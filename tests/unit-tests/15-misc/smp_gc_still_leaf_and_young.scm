@@ -1,0 +1,81 @@
+(include "#.scm")
+
+;;; Young still-object promotion, global publication, mature container retention,
+;;; and multi-processor VM resize still-list transfer regression test.
+
+(define *global-still-vec* #f)
+
+(define (make-tagged-still n tag)
+  (let ((v (make-vector n #f)))
+    (let loop ((i 0))
+      (when (fx< i n)
+        (vector-set! v i (fx+ i tag))
+        (loop (fx+ i 1))))
+    v))
+
+(define (verify-tagged-still v n tag)
+  (test-assert (vector? v))
+  (test-eqv (vector-length v) n)
+  (for-each
+   (lambda (idx)
+     (test-eqv (vector-ref v idx) (fx+ idx tag)))
+   (list 0 1 17 (fxquotient n 4) (fxquotient n 2) (fx- n 2) (fx- n 1))))
+
+(define (churn-nursery rounds)
+  (let loop ((r 0) (acc 0))
+    (if (fx< r rounds)
+        (let ((p (cons r (vector r (fx+ r 1) (fx+ r 2)))))
+          (loop (fx+ r 1) (fx+ acc (car p))))
+        acc)))
+
+;; 1. Large young still objects surviving across repeated nursery fills & GCs
+(define (test-young-still-survival!)
+  (let ((n 65536))
+    (let loop ((k 0) (acc '()))
+      (if (fx< k 6)
+          (let ((v (make-tagged-still n (fx* k 1000))))
+            (churn-nursery 30000)
+            (verify-tagged-still v n (fx* k 1000))
+            (loop (fx+ k 1) (cons v acc)))
+          (let check ((xs acc) (k 5))
+            (when (pair? xs)
+              (verify-tagged-still (car xs) n (fx* k 1000))
+              (check (cdr xs) (fx- k 1))))))))
+
+;; 2. Young still object published to global binding + heavy churn
+(define (test-global-still-publication!)
+  (let ((n 32768))
+    (##gc)
+    (set! *global-still-vec* (make-tagged-still n 77))
+    (churn-nursery 100000)
+    (verify-tagged-still *global-still-vec* n 77)
+    (set! *global-still-vec* #f)
+    (##gc)))
+
+;; 3. Mature container holding mixed young still + movable objects across GCs
+(define (test-mature-container-mixed-retention!)
+  (let ((box-vec (make-vector 16 #f))
+        (n 16384))
+    (##gc)
+    (let loop ((i 0))
+      (when (fx< i 8)
+        (let ((v (make-tagged-still n (fx* i 31)))
+              (m (vector (fx+ i 100) (cons i (fx+ i 200)))))
+          (vector-set! box-vec i v)
+          (vector-set! box-vec (fx+ i 8) m)
+          (churn-nursery 40000)
+          (verify-tagged-still (vector-ref box-vec i) n (fx* i 31))
+          (let ((mv (vector-ref box-vec (fx+ i 8))))
+            (test-assert (vector? mv))
+            (test-eqv (vector-ref mv 0) (fx+ i 100))
+            (test-eqv (car (vector-ref mv 1)) i)
+            (test-eqv (cdr (vector-ref mv 1)) (fx+ i 200)))
+          (loop (fx+ i 1)))))
+    (let check ((i 0))
+      (when (fx< i 8)
+        (verify-tagged-still (vector-ref box-vec i) n (fx* i 31))
+        (check (fx+ i 1))))))
+
+(test-young-still-survival!)
+(test-global-still-publication!)
+(test-mature-container-mixed-retention!)

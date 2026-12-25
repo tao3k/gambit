@@ -193,7 +193,7 @@ ___WORD n;)
                         if (body[___STILL_MARK - ___STILL_BODY] == -1)
                           body[___STILL_MARK - ___STILL_BODY] = 0;
 #else
-                        if (___WORD_LOAD_RELAXED(&body[___STILL_MARK - ___STILL_BODY]) == -1)
+                        if (___WORD_LOAD_RELAXED(___CAST(___VOLATILE ___WORD*, &body[___STILL_MARK - ___STILL_BODY])) == -1)
                           {
                             if (is_single)
                               body[___STILL_MARK - ___STILL_BODY] = 0;
@@ -220,7 +220,8 @@ ___WORD n;)
                                 still_objs_to_scan = ___CAST(___WORD, body - ___STILL_BODY);
                               }
                           }
-                        else if (___COMPARE_AND_SWAP_WORD(&body[___STILL_MARK - ___STILL_BODY],
+                        else if (___WORD_LOAD_RELAXED(___CAST(___VOLATILE ___WORD*, &body[___STILL_MARK - ___STILL_BODY])) == -1 &&
+                                 ___COMPARE_AND_SWAP_WORD(&body[___STILL_MARK - ___STILL_BODY],
                                                           -1,
                                                           ___CAST(___WORD, still_objs_to_scan)) == -1)
                           {
@@ -393,7 +394,7 @@ ___WORD n;)
                         if (body[___STILL_MARK - ___STILL_BODY] == -1)
                           body[___STILL_MARK - ___STILL_BODY] = 0;
 #else
-                        if (___WORD_LOAD_RELAXED(&body[___STILL_MARK - ___STILL_BODY]) == -1)
+                        if (___WORD_LOAD_RELAXED(___CAST(___VOLATILE ___WORD*, &body[___STILL_MARK - ___STILL_BODY])) == -1)
                           {
                             if (is_single)
                               body[___STILL_MARK - ___STILL_BODY] = 0;
@@ -420,7 +421,8 @@ ___WORD n;)
                                 still_objs_to_scan = ___CAST(___WORD, body - ___STILL_BODY);
                               }
                           }
-                        else if (___COMPARE_AND_SWAP_WORD(&body[___STILL_MARK - ___STILL_BODY],
+                        else if (___WORD_LOAD_RELAXED(___CAST(___VOLATILE ___WORD*, &body[___STILL_MARK - ___STILL_BODY])) == -1 &&
+                                 ___COMPARE_AND_SWAP_WORD(&body[___STILL_MARK - ___STILL_BODY],
                                                           -1,
                                                           ___CAST(___WORD, still_objs_to_scan)) == -1)
                           {
@@ -685,7 +687,7 @@ ___WORD n;)
                     if (body[___STILL_MARK - ___STILL_BODY] == -1)
                       body[___STILL_MARK - ___STILL_BODY] = 0;
 #else
-                    if (___WORD_LOAD_RELAXED(&body[___STILL_MARK - ___STILL_BODY]) == -1)
+                    if (___WORD_LOAD_RELAXED(___CAST(___VOLATILE ___WORD*, &body[___STILL_MARK - ___STILL_BODY])) == -1)
                       {
                         if (is_single)
                           body[___STILL_MARK - ___STILL_BODY] = 0;
@@ -720,7 +722,8 @@ ___WORD n;)
                               = ___CAST(___WORD,body - ___STILL_BODY);
                           }
                       }
-                    else if (___COMPARE_AND_SWAP_WORD(&body[___STILL_MARK - ___STILL_BODY],
+                    else if (___WORD_LOAD_RELAXED(___CAST(___VOLATILE ___WORD*, &body[___STILL_MARK - ___STILL_BODY])) == -1 &&
+                             ___COMPARE_AND_SWAP_WORD(&body[___STILL_MARK - ___STILL_BODY],
                                                       -1,
                                                       ___CAST(___WORD,still_objs_to_scan))
                              == -1)

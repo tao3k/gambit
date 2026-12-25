@@ -124,7 +124,7 @@ ___BOOL force_contract;)
       gc_policy_tier2_should_deescalate (
         ___vms->mem.occupied_words_mature_movable_ +
           ___vms->mem.occupied_words_survivor_ +
-          ___vms->mem.occupied_words_still_,
+          gc_occupied_words_still_load (___vms),
         ___vms->mem.l2_sections_,
         1,
         1,

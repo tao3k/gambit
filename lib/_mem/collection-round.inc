@@ -522,7 +522,7 @@ ___SIZE_TS requested_words_still;)
           }
         if (___vms->mem.gc_tier_ == ___GC_TIER_FLAT_COPY &&
             ___vms->mem.custom_msection_alloc_ == 0 &&
-            gc_policy_tier1_should_escalate (live_mov + ___vms->mem.occupied_words_still_,
+            gc_policy_tier1_should_escalate (live_mov + gc_occupied_words_still_load (___vms),
                                              ___vms->mem.l2_sections_,
                                              ___vms->mem.gc_pause_budget_us_,
                                              pause_us,
@@ -621,6 +621,10 @@ ___PSDKR)
   alloc_stack_ptr = ___ps->fp;
   alloc_heap_ptr  = ___ps->hp;
 
+  /* Service pending asynchronous Major GC handshakes with flushed registers
+   * and restore stack_limit before checking for real stack msection overflow. */
+  ___gc_poll_async_major_handshake (___ps, 1);
+
 #ifdef ___DEBUG_STACK_LIMIT
   ___ps->stack_limit_line = line;
   ___ps->stack_limit_file = file;
@@ -636,6 +640,8 @@ ___PSDKR)
 
   if (alloc_stack_ptr < alloc_stack_limit + ___MSECTION_FUDGE)
     {
+      /* Spilling to a new stack msection creates a break frame: mark escaped. */
+      ___WORD_STORE_RELAXED(&___ps->mem.local_young_escaped_, 1);
       /*
        * There isn't enough free space in the current stack msection.
        */

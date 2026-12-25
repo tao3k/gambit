@@ -50,7 +50,7 @@
 #endif
 
 #ifndef ___GNUC_HOST_FUNCTION_ATTRIBUTES
-#if !__clang__ && ___GNUC_VERSION >= 400000
+#if !defined(__clang__) && ___GNUC_VERSION >= 400000
 /* downgrade optimization level when optimized-module limit is exceeded */
 #if defined(___LBLCOUNT) && ___OPTIMIZED_MODULE_LIMIT > 0 && ___LBLCOUNT > ___OPTIMIZED_MODULE_LIMIT
 #define ___GNUC_HOST_FUNCTION_ATTRIBUTES @CONF_GNUC_HOST_FUNCTION_ATTRIBUTES_UNOPTIMIZED_MODULE@
@@ -215,7 +215,7 @@
 #else
 #ifndef ___NOT_USE_LABEL_VALUES
 #ifdef __GNUC__
-#if __llvm__ && !__clang__ && ___GNUC_VERSION < 405000
+#if defined(__llvm__) && !defined(__clang__) && ___GNUC_VERSION < 405000
 /* Avoid possible LLVM GCC bug with label values */
 #define ___NOT_USE_LABEL_VALUES
 #else
@@ -236,7 +236,7 @@
 #else
 #ifndef ___DONT_INLINE_JUMPS
 /* Choose to inline jumps by default on clang and gcc, but not when file is large */
-#if (__clang__ || ___GNUC_VERSION) && (___INLINE_JUMPS_LIMIT == 0 || (defined(___LBLCOUNT) && ___LBLCOUNT < ___INLINE_JUMPS_LIMIT))
+#if (defined(__clang__) || ___GNUC_VERSION) && (___INLINE_JUMPS_LIMIT == 0 || (defined(___LBLCOUNT) && ___LBLCOUNT < ___INLINE_JUMPS_LIMIT))
 #define ___INLINE_JUMPS
 #endif
 #endif
@@ -249,7 +249,7 @@
 #else
 #ifndef ___DONT_TRUST_C_TCO
 /* Choose to inline jumps by default on clang and gcc on certain platforms that should support TCO */
-#if (__clang__ || ___GNUC_VERSION >= 1502000) && (defined(___CPU_x86) || defined(___CPU_aarch64))
+#if (defined(__clang__) || ___GNUC_VERSION >= 1502000) && (defined(___CPU_x86) || defined(___CPU_aarch64))
 #define ___TRUST_C_TCO
 #endif
 #endif
@@ -348,6 +348,52 @@
 #ifndef ___DONT_HAVE_CONDITION_VARIABLE
 #define @CONF_HAVE_CONDITION_VARIABLE@
 #endif
+#endif
+#endif
+
+
+/*
+ * Portable compile-time assertion, alignment, and restrict qualifiers.
+ * Uses native C11/C++11/C23 keywords when available and degrades cleanly
+ * on older C99/C89 and MSVC toolchains.
+ */
+
+#ifndef ___STATIC_ASSERT
+#if defined(__cplusplus) && __cplusplus >= 201103L
+#define ___STATIC_ASSERT(cond,msg) static_assert((cond), msg)
+#elif !defined(__cplusplus) && defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
+#define ___STATIC_ASSERT(cond,msg) _Static_assert((cond), msg)
+#else
+#define ___STATIC_ASSERT_JOIN2(a,b) a##b
+#define ___STATIC_ASSERT_JOIN(a,b) ___STATIC_ASSERT_JOIN2(a,b)
+#define ___STATIC_ASSERT(cond,msg) \
+typedef char ___STATIC_ASSERT_JOIN(___static_assert_line_,__LINE__)[(cond) ? 1 : -1]
+#endif
+#endif
+
+#ifndef ___ALIGNAS
+#if defined(__cplusplus) && __cplusplus >= 201103L
+#define ___ALIGNAS(n) alignas(n)
+#elif !defined(__cplusplus) && defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
+#define ___ALIGNAS(n) _Alignas(n)
+#elif defined(__GNUC__) || defined(__clang__)
+#define ___ALIGNAS(n) __attribute__((aligned(n)))
+#elif defined(_MSC_VER)
+#define ___ALIGNAS(n) __declspec(align(n))
+#else
+#define ___ALIGNAS(n)
+#endif
+#endif
+
+#ifndef ___RESTRICT
+#if !defined(__cplusplus) && defined(__STDC_VERSION__) && __STDC_VERSION__ >= 199901L
+#define ___RESTRICT restrict
+#elif defined(__GNUC__) || defined(__clang__)
+#define ___RESTRICT __restrict__
+#elif defined(_MSC_VER)
+#define ___RESTRICT __restrict
+#else
+#define ___RESTRICT
 #endif
 #endif
 

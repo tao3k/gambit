@@ -118,6 +118,19 @@ extern ___BOOL ___garbage_collect_pstate
          ___SIZE_TS requested_words_still),
         ());
 
+extern ___BOOL ___gc_try_local_nursery_collect
+   ___P((___processor_state ___ps),
+        ());
+
+extern ___BOOL ___gc_idle_cooperative_step
+   ___P((___processor_state ___ps),
+        ());
+
+extern void ___gc_poll_async_major_handshake
+   ___P((___processor_state ___ps,
+         int regs_flushed),
+        ());
+
 
 #ifdef ___DEBUG_STACK_LIMIT
 

@@ -58,12 +58,16 @@
 
           (##declare (not interrupts-enabled))
 
-          ;; Remove an item from the deq containing it.
+          ;; Remove an item from the deq containing it and self-link it so
+          ;; repeated removals on an already-detached node are idempotent and
+          ;; cannot corrupt live neighbors through stale links.
 
           (let ((item-next (,',next item))
                 (item-prev (,',prev item)))
             (,',next-set! item-prev item-next)
-            (,',prev-set! item-next item-prev))))
+            (,',prev-set! item-next item-prev)
+            (,',next-set! item item)
+            (,',prev-set! item item))))
 
      (##define-macro (,empty? deq)
        `(let ((deq ,deq))
@@ -367,6 +371,23 @@
  macro-thread-btq-container-set!
 )
 
+(define-rbtree-insert-variant
+ implement-btq-lifo
+ ##btq-insert-lifo!
+ macro-btq-color
+ macro-btq-color-set!
+ macro-btq-parent
+ macro-btq-parent-set!
+ macro-btq-left
+ macro-btq-left-set!
+ macro-btq-right
+ macro-btq-right-set!
+ macro-thread-higher-or-equal-prio?
+ macro-btq-leftmost
+ macro-btq-leftmost-set!
+ macro-thread-btq-container-set!
+)
+
 (macro-define-syntax macro-if-btq-next
   (lambda (stx)
     (syntax-case stx ()
@@ -574,6 +595,8 @@
   (interrupts-tail  init: '())
   (last-processor   init: #f)
   (pinned           init: #f)
+  (intr-defer       init: 0)
+  (tgroup-shard     init: #f)
 )
 
 ;;; Access to floating point fields.
@@ -699,9 +722,18 @@
        (macro-thread-denv-cache2-set! thread (macro-make-thread-denv-cache2 p))
        (macro-thread-denv-cache3-set! thread (macro-make-thread-denv-cache3 p))
        (macro-btq-deq-init! thread)
-       (macro-lock-tgroup! tgroup)
-       (macro-tgroup-threads-deq-insert-at-tail! tgroup thread)
-       (macro-unlock-tgroup! tgroup)
+       (let* ((shards (macro-tgroup-shards-acquire tgroup))
+              (shard
+               (if shards
+                   (##vector-ref
+                    shards
+                    (##fxmodulo (##current-processor-id)
+                                (##vector-length shards)))
+                   tgroup)))
+         (macro-thread-tgroup-shard-set! thread shard)
+         (macro-lock-tgroup! shard)
+         (macro-tgroup-threads-deq-insert-at-tail! shard thread)
+         (macro-unlock-tgroup! shard))
        (macro-thread-last-processor-set! thread (macro-current-processor))
        thread)))
 
@@ -710,6 +742,9 @@
 
      (##declare (not interrupts-enabled))
 
+     (if (and (##not (macro-tgroup-shards-acquire tgroup))
+              (##fx> (##current-vm-processor-count) 1))
+         (##tgroup-ensure-shards! tgroup))
      (macro-thread-init! (macro-construct-thread) thunk name tgroup)))
 
 (##define-macro (macro-thread-btq-remove-if-in-btq! thread)
@@ -723,16 +758,20 @@
        (if parent
            (begin
 
-             ;; btq is either a mutex or a condition variable
-
-             ;;TODO: find way to combine the btq lock!/unlock! with caller
-             (let ((btq (macro-thread->btq thread)))
-               ;;TODO: don't busy wait!
-               (let loop ()
-                 (if (##not (macro-trylock-btq! btq))
-                     (begin
-                       ;;(##c-code "printf(\"macro-thread-btq-remove-if-in-btq! couldn't lock btq...\\n\");");;TODO: remove
-                       (loop))))
-               (##thread-btq-remove! thread)
-               (macro-unlock-btq! btq)))))))
+             ;; btq is either a mutex or a condition variable.
+             ;; Uphold btq -> thread lock order via trylock with thread-lock
+             ;; backoff so peer wakers holding btq and waiting on thread cannot
+             ;; AB/BA spinlock-deadlock.
+             (let loop ()
+               (let ((btq (macro-thread->btq thread)))
+                 (if btq
+                     (if (macro-trylock-btq! btq)
+                         (begin
+                           (##thread-btq-remove! thread)
+                           (macro-unlock-btq! btq))
+                         (begin
+                           (macro-unlock-thread! thread)
+                           (macro-cpu-relax!)
+                           (macro-lock-thread! thread)
+                           (loop)))))))))))
 

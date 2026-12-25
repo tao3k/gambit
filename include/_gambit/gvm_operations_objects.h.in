@@ -99,7 +99,7 @@ ___VECTUPDATESMALL(___BODY_AS(v,___tBOXVALUES),___INT(i),val,___VALUESSIZE(v),__
 #define ___VECTORSET(v,i,val) ___GC_STORE_SLOT(___ps,(v),___FXINDX_WORD(___BODY_AS((v),___tVECTOR),(i)),(val));
 #define ___VECTORSET_INIT(v,i,val) ___GC_STORE_SLOT_INIT(___FXINDX_WORD(___BODY_AS((v),___tVECTOR),(i)),(val));
 #define ___VECTORSHRINK(v,i) do { ___SCMOBJ ___gsh_v=(v); ___WORD *___gsh_hp=&___VECTOR_HEADER(___gsh_v); ___GC_SHRINK_HEADER(___ps,___gsh_v,___gsh_hp,(___WORD_LOAD_RELAXED(___CAST(___VOLATILE ___WORD*,___gsh_hp))&~___LMASK)+___CAST(___WORD,___CAST(___UWORD,(i))<<(___LF-___TB_FIXNUM+___LWS))); } while (0);
-#define ___VECTORCAS(v,i,val,oldval)___gc_slot_cas_barrier(___ps,(v),___FXINDX_WORD(___BODY_AS((v),___tVECTOR),(i)),(val),(oldval),___EXT(___gc_write_barrier_slow_val))
+#define ___VECTORCAS(v,i,val,oldval)___gc_slot_cas_barrier(___ps,(v),___FXINDX_WORD(___BODY_AS((v),___tVECTOR),(i)),(val),(oldval),___EXT(___gc_write_barrier_slow_val),___EXT(___gc_satb_barrier_val))
 #define ___VECTORINC(v,i,val)___gc_vector_inc_barrier(___ps,___FXINDX_WORD(___BODY_AS((v),___tVECTOR),(i)),(val),___EXT(___zero_gc_region_trap))
 #define ___VECTORINBOUNDSP(v,i)(___CAST_UWORD(___INT(i))<___VECTORSIZE(v))
 
@@ -364,7 +364,7 @@ ___FIELD(STRUCTURE,obj,___STRUCTURE_TYPE)
 #define ___UNCHECKEDSTRUCTUREREF(x,i,type,proc)___FETCH_WORD_FX(___BODY_AS(x,___tSTRUCTURE),i)
 #define ___UNCHECKEDSTRUCTURESET(x,val,i,type,proc) ___GC_STORE_SLOT(___ps,(x),___FXINDX_WORD(___BODY_AS((x),___tSTRUCTURE),(i)),(val));
 #define ___UNCHECKEDSTRUCTURESET_INIT(x,val,i,type,proc) ___GC_STORE_SLOT_INIT(___FXINDX_WORD(___BODY_AS((x),___tSTRUCTURE),(i)),(val));
-#define ___UNCHECKEDSTRUCTURECAS(x,val,oldval,i,type,proc)___gc_slot_cas_barrier(___ps,(x),___FXINDX_WORD(___BODY_AS((x),___tSTRUCTURE),(i)),(val),(oldval),___EXT(___gc_write_barrier_slow_val))
+#define ___UNCHECKEDSTRUCTURECAS(x,val,oldval,i,type,proc)___gc_slot_cas_barrier(___ps,(x),___FXINDX_WORD(___BODY_AS((x),___tSTRUCTURE),(i)),(val),(oldval),___EXT(___gc_write_barrier_slow_val),___EXT(___gc_satb_barrier_val))
 
 
 #define ___RATNUM_SIZE 2
@@ -489,8 +489,91 @@ ___FIELD(SYMBOL,sym,___SYMBOL_GLOBAL)
 
 #define ___GLOBALVARREF(gv)___GLOCELL(___GLOBALVARSTRUCT(gv)->val)
 #define ___GLOBALVARPRIMREF(gv)___PRMCELL(___GLOBALVARSTRUCT(gv)->prm)
-#define ___GLOBALVARSET(gv,x) do { ___ZERO_GC_CHECK_GLOBAL_WRITE(___ps); ___GLOCELL(___GLOBALVARSTRUCT(gv)->val) = (x); } while (0);
-#define ___GLOBALVARPRIMSET(gv,x)___PRMCELL(___GLOBALVARSTRUCT(gv)->prm) = x;
+#ifndef ___SINGLE_THREADED_VMS
+#define ___GLOBALVARSET(gv,x) \
+do { \
+  ___SCMOBJ ___gvs_x = (x); \
+  ___WORD *___gvs_slot = &___GLOCELL(___GLOBALVARSTRUCT(gv)->val); \
+  if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0)) \
+    ___gc_satb_slot_cold(___ps, ___gvs_slot, ___gvs_x, ___EXT(___gc_satb_barrier_val)); \
+  if (___MEM_ALLOCATED(___gvs_x)) \
+    { \
+      ___UWORD ___gvs_base = ___ps->mem.alloc_msection_base_; \
+      if (___EXPECT_FALSE(___gvs_base == 0 || \
+          (___CAST(___UWORD, ___gvs_x) & ~___GC_MSECTION_ALIGN_MASK) == ___gvs_base)) \
+        ___WORD_STORE_RELAXED(&___ps->mem.local_young_escaped_, 1); \
+      if (___EXPECT_FALSE(___ps->mem.smp_active_ != 0)) \
+        ___WORD_STORE_RELEASE(___CAST(___VOLATILE ___WORD*, ___gvs_slot), ___gvs_x); \
+      else \
+        ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*, ___gvs_slot), ___gvs_x); \
+    } \
+  else \
+    ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*, ___gvs_slot), ___gvs_x); \
+} while (0);
+#define ___GLOBALVARPRIMSET(gv,x) \
+do { \
+  ___SCMOBJ ___gvp_x = (x); \
+  ___WORD *___gvp_slot = &___PRMCELL(___GLOBALVARSTRUCT(gv)->prm); \
+  if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0)) \
+    ___gc_satb_slot_cold(___ps, ___gvp_slot, ___gvp_x, ___EXT(___gc_satb_barrier_val)); \
+  if (___MEM_ALLOCATED(___gvp_x)) \
+    { \
+      ___UWORD ___gvp_base = ___ps->mem.alloc_msection_base_; \
+      if (___EXPECT_FALSE(___gvp_base == 0 || \
+          (___CAST(___UWORD, ___gvp_x) & ~___GC_MSECTION_ALIGN_MASK) == ___gvp_base)) \
+        ___WORD_STORE_RELAXED(&___ps->mem.local_young_escaped_, 1); \
+      if (___EXPECT_FALSE(___ps->mem.smp_active_ != 0)) \
+        ___WORD_STORE_RELEASE(___CAST(___VOLATILE ___WORD*, ___gvp_slot), ___gvp_x); \
+      else \
+        ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*, ___gvp_slot), ___gvp_x); \
+    } \
+  else \
+    ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*, ___gvp_slot), ___gvp_x); \
+} while (0);
+#else
+#define ___GLOBALVARSET(gv,x) \
+do { \
+  ___SCMOBJ ___gvs_x = (x); \
+  if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0)) \
+    { \
+      ___SCMOBJ ___gvs_old = ___GLOCELL(___GLOBALVARSTRUCT(gv)->val); \
+      if (___EXPECT_FALSE(___ps->zero_gc_region_active_ != 0)) \
+        ___EXT(___gc_satb_barrier_val)(___ps, ___FIX(0)); \
+      if (___MEM_ALLOCATED(___gvs_old)) \
+        ___EXT(___gc_satb_barrier_val)(___ps, ___gvs_old); \
+      if (___EXPECT_FALSE(___ps->mem.satb_active_ > 1) && ___MEM_ALLOCATED(___gvs_x)) \
+        ___EXT(___gc_satb_barrier_val)(___ps, ___gvs_x); \
+    } \
+  if (___MEM_ALLOCATED(___gvs_x)) \
+    { \
+      ___UWORD ___gvs_base = ___ps->mem.alloc_msection_base_; \
+      if (___EXPECT_FALSE(___gvs_base == 0 || \
+          (___CAST(___UWORD, ___gvs_x) & ~___GC_MSECTION_ALIGN_MASK) == ___gvs_base)) \
+        ___WORD_STORE_RELAXED(&___ps->mem.local_young_escaped_, 1); \
+    } \
+  ___GLOCELL(___GLOBALVARSTRUCT(gv)->val) = ___gvs_x; \
+} while (0);
+#define ___GLOBALVARPRIMSET(gv,x) \
+do { \
+  ___SCMOBJ ___gvp_x = (x); \
+  if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0)) \
+    { \
+      ___SCMOBJ ___gvp_old = ___PRMCELL(___GLOBALVARSTRUCT(gv)->prm); \
+      if (___MEM_ALLOCATED(___gvp_old)) \
+        ___EXT(___gc_satb_barrier_val)(___ps, ___gvp_old); \
+      if (___EXPECT_FALSE(___ps->mem.satb_active_ > 1) && ___MEM_ALLOCATED(___gvp_x)) \
+        ___EXT(___gc_satb_barrier_val)(___ps, ___gvp_x); \
+    } \
+  if (___MEM_ALLOCATED(___gvp_x)) \
+    { \
+      ___UWORD ___gvp_base = ___ps->mem.alloc_msection_base_; \
+      if (___EXPECT_FALSE(___gvp_base == 0 || \
+          (___CAST(___UWORD, ___gvp_x) & ~___GC_MSECTION_ALIGN_MASK) == ___gvp_base)) \
+        ___WORD_STORE_RELAXED(&___ps->mem.local_young_escaped_, 1); \
+    } \
+  ___PRMCELL(___GLOBALVARSTRUCT(gv)->prm) = ___gvp_x; \
+} while (0);
+#endif
 
 #define ___MAKESYMBOL(name,hash) \
 (___BEGIN_ALLOC_SUBTYPED(___MAKE_HD_WORDS(___SYMBOL_SIZE,___sSYMBOL)), \
@@ -509,18 +592,36 @@ ___ADD_SUBTYPED_ELEM(___SYMKEY_NEXT,___FAL), \
 ___END_ALLOC_SUBTYPED(___KEYWORD_SIZE), \
 ___GET_SUBTYPED(___KEYWORD_SIZE))
 
+#ifndef ___SINGLE_THREADED_VMS
+#define ___SYMBOLNAME(sym) \
+___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*,&___SYMKEY_NAME_FIELD(sym)))
+#define ___SYMBOLNAMESET(sym,val) \
+do { ___SCMOBJ ___wbo=(sym); ___SCMOBJ ___wbv=(val); ___WORD *___wbs=&___SYMKEY_NAME_FIELD(___wbo); ___GC_WRITE_BARRIER(___ps,___wbo,___wbs,___wbv); ___WORD_STORE_RELEASE(___CAST(___VOLATILE ___WORD*,___wbs),___wbv); } while (0);
+#define ___KEYWORDNAME(key) \
+___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*,&___SYMKEY_NAME_FIELD(key)))
+#define ___KEYWORDNAMESET(key,val) \
+do { ___SCMOBJ ___wbo=(key); ___SCMOBJ ___wbv=(val); ___WORD *___wbs=&___SYMKEY_NAME_FIELD(___wbo); ___GC_WRITE_BARRIER(___ps,___wbo,___wbs,___wbv); ___WORD_STORE_RELEASE(___CAST(___VOLATILE ___WORD*,___wbs),___wbv); } while (0);
+#else
 #define ___SYMBOLNAME(sym)___SYMKEY_NAME_FIELD(sym)
-#define ___SYMBOLNAMESET(sym,val) ___GC_STORE_SLOT(___ps,(sym),&___SYMKEY_NAME_FIELD((sym)),(val));
+#define ___SYMBOLNAMESET(sym,val) do { ___SCMOBJ ___wbo=(sym); ___SCMOBJ ___wbv=(val); ___WORD *___wbs=&___SYMKEY_NAME_FIELD(___wbo); ___GC_WRITE_BARRIER(___ps,___wbo,___wbs,___wbv); ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*,___wbs),___wbv); } while (0);
 #define ___KEYWORDNAME(key)___SYMKEY_NAME_FIELD(key)
-#define ___KEYWORDNAMESET(key,val) ___GC_STORE_SLOT(___ps,(key),&___SYMKEY_NAME_FIELD((key)),(val));
+#define ___KEYWORDNAMESET(key,val) do { ___SCMOBJ ___wbo=(key); ___SCMOBJ ___wbv=(val); ___WORD *___wbs=&___SYMKEY_NAME_FIELD(___wbo); ___GC_WRITE_BARRIER(___ps,___wbo,___wbs,___wbv); ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*,___wbs),___wbv); } while (0);
+#endif
 
 #define ___SYMBOLHASH(sym)___SYMKEY_HASH_FIELD(sym)
 #define ___SYMBOLHASHSET(sym,val)___SYMKEY_HASH_FIELD(sym) = val;
 #define ___KEYWORDHASH(key)___SYMKEY_HASH_FIELD(key)
 #define ___KEYWORDHASHSET(key,val)___SYMKEY_HASH_FIELD(key) = val;
 
+#ifndef ___SINGLE_THREADED_VMS
+#define ___SYMBOLINTERNEDP(sym) \
+___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*,&___SYMKEY_NEXT_FIELD(sym)))
+#define ___KEYWORDINTERNEDP(key) \
+___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*,&___SYMKEY_NEXT_FIELD(key)))
+#else
 #define ___SYMBOLINTERNEDP(sym)___SYMKEY_NEXT_FIELD(sym)
 #define ___KEYWORDINTERNEDP(key)___SYMKEY_NEXT_FIELD(key)
+#endif
 
 #define ___SYMBOL2STRINGP_NOTFALSEP(var,x)(___temp=___SYMBOLNAME(x),___EXPECT_FALSE(___FIXNUMP(___temp))?0:(var=___temp,1))
 #define ___SYMBOL2STRINGP(x)(___SYMBOL2STRINGP_NOTFALSEP(___temp,x)?___temp:___FAL)

@@ -311,6 +311,12 @@ ___virtual_machine_state ___vms;)
       memset (ps->mem.wb_young_sec_cache_, 0, sizeof (ps->mem.wb_young_sec_cache_));
       memset (ps->mem.wb_card_cache_, 0, sizeof (ps->mem.wb_card_cache_));
       ___GC_CLEAR_WB_HOT_CARDS (ps);
+      /* On single-processor VMs (np == 1), core-private local nursery GC is
+       * unused; keep local_young_escaped_ = 1 so wb_card_cache_ and
+       * wb_young_sec_cache_ populate immediately at full hit rate. */
+      ___WORD_STORE_RELAXED(&ps->mem.local_young_escaped_, (np > 1) ? 0 : 1);
+      ps->mem.gc_local_eligible_ = 0;
+      ps->mem.satb_seen_epoch_ = 0;
       ps->mem.young_weak_alloc_ = 0;
       ps->mem.wb_tier_silent_ = 0;
       ___GC_SYNC_WB_FLAGS (ps);
@@ -411,8 +417,11 @@ ___virtual_machine_state ___vms;)
           memset (ps->mem.wb_card_cache_, 0, sizeof (ps->mem.wb_card_cache_));
           ___GC_CLEAR_WB_HOT_CARDS (ps);
         }
+      ___WORD_STORE_RELAXED(&ps->mem.local_young_escaped_, 1);
+      ps->mem.gc_local_eligible_ = 0;
+      ps->mem.satb_seen_epoch_ = 0;
       ps->mem.young_weak_alloc_ = 0;
-      ps->mem.wb_tier_silent_ = 1;
+      ps->mem.wb_tier_silent_ = (ps->mem.satb_active_ == 0) ? 1 : 0;
       ___GC_SYNC_WB_FLAGS (ps);
     }
 

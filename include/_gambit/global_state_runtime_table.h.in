@@ -1,3 +1,20 @@
+    void *(*___alloc_rc_no_register)
+       ___P((___SIZE_T bytes),
+            ());
+    void *(*___register_rc)
+       ___P((___PSD
+             void *ptr),
+            ());
+    void *(*___alloc_rc)
+       ___P((___PSD
+             ___SIZE_T bytes),
+            ());
+    void (*___release_rc)
+       ___P((void *ptr),
+            ());
+    void (*___addref_rc)
+       ___P((void *ptr),
+            ());
     ___WORD (*___refcount_rc)
        ___P((void *ptr),
             ());
@@ -49,21 +66,8 @@
              ___SCMOBJ key,
              ___SCMOBJ val),
             ());
-    ___SCMOBJ (*___gc_hash_table_set_ps)
-       ___P((___processor_state ___ps,
-             ___SCMOBJ ht,
-             ___SCMOBJ key,
-             ___SCMOBJ val),
-            ());
     ___SCMOBJ (*___gc_hash_table_union_find)
        ___P((___SCMOBJ ht,
-             ___SCMOBJ key1,
-             ___SCMOBJ key2,
-             ___BOOL find),
-            ());
-    ___SCMOBJ (*___gc_hash_table_union_find_ps)
-       ___P((___processor_state ___ps,
-             ___SCMOBJ ht,
              ___SCMOBJ key1,
              ___SCMOBJ key2,
              ___BOOL find),
@@ -71,54 +75,6 @@
     ___SCMOBJ (*___gc_hash_table_rehash)
        ___P((___SCMOBJ ht_src,
              ___SCMOBJ ht_dst),
-            ());
-    ___SCMOBJ (*___gc_hash_table_rehash_ps)
-       ___P((___processor_state ___ps,
-             ___SCMOBJ ht_src,
-             ___SCMOBJ ht_dst),
-            ());
-    void (*___gc_write_barrier_slow_val)
-       ___P((___processor_state ___ps,
-             ___SCMOBJ obj,
-             ___WORD *slot_ptr,
-             ___SCMOBJ val),
-            ());
-    void (*___gc_store_barrier_trap)
-       ___P((___processor_state ___ps,
-             ___SCMOBJ obj,
-             ___WORD *slot_ptr,
-             ___SCMOBJ val),
-            ());
-    void (*___gc_always_barrier_trap)
-       ___P((___processor_state ___ps,
-             ___SCMOBJ obj,
-             ___WORD *slot_ptr,
-             ___SCMOBJ val),
-            ());
-    void (*___gc_store_same3_trap)
-       ___P((___processor_state ___ps,
-             ___SCMOBJ obj,
-             ___WORD *s1,
-             ___WORD *s2,
-             ___WORD *s3,
-             ___SCMOBJ val),
-            ());
-    void (*___gc_write_barrier_slow)
-       ___P((___processor_state ___ps,
-             ___SCMOBJ obj,
-             ___WORD *slot_ptr),
-            ());
-    void (*___gc_write_barrier_range)
-       ___P((___processor_state ___ps,
-             ___SCMOBJ obj,
-             ___WORD *start_ptr,
-             ___SIZE_TS words),
-            ());
-    void (*___gc_shrink_object_slow)
-       ___P((___processor_state ___ps,
-             ___SCMOBJ obj,
-             ___WORD *hdr_ptr,
-             ___WORD new_head),
             ());
     void (*___cleanup) ___PVOID;
     void (*___cleanup_and_exit_process)
@@ -132,6 +88,12 @@
     ___BOOL (*___garbage_collect)
        ___P((___PSD
              ___SIZE_TS requested_words_still),
+            ());
+    void (*___enter_blocking_ffi)
+       ___P((___processor_state ___ps),
+            ());
+    void (*___leave_blocking_ffi)
+       ___P((___processor_state ___ps),
             ());
     void (*___enter_zero_gc_region)
        ___P((___processor_state ___ps),
@@ -167,6 +129,80 @@
             ());
     void (*___zero_gc_shm_slab_unborrow_span)
        ___P((void *token),
+            ());
+    void (*___gc_write_barrier_slow_val)
+       ___P((___processor_state ___ps,
+             ___SCMOBJ obj,
+             ___WORD *slot_ptr,
+             ___SCMOBJ val),
+            ());
+    void (*___gc_store_barrier_trap)
+       ___P((___processor_state ___ps,
+             ___SCMOBJ obj,
+             ___WORD *slot_ptr,
+             ___SCMOBJ val),
+            ());
+    void (*___gc_always_barrier_trap)
+       ___P((___processor_state ___ps,
+             ___SCMOBJ obj,
+             ___WORD *slot_ptr,
+             ___SCMOBJ val),
+            ());
+    void (*___gc_satb_imm_trap)
+       ___P((___processor_state ___ps,
+             ___WORD *slot_ptr),
+            ());
+    void (*___gc_store_same3_trap)
+       ___P((___processor_state ___ps,
+             ___SCMOBJ obj,
+             ___WORD *s1,
+             ___WORD *s2,
+             ___WORD *s3,
+             ___SCMOBJ val),
+            ());
+    void (*___gc_write_barrier_slow)
+       ___P((___processor_state ___ps,
+             ___SCMOBJ obj,
+             ___WORD *slot_ptr),
+            ());
+    void (*___gc_write_barrier_range)
+       ___P((___processor_state ___ps,
+             ___SCMOBJ obj,
+             ___WORD *start_ptr,
+             ___SIZE_TS words),
+            ());
+    void (*___gc_satb_barrier_val)
+       ___P((___processor_state ___ps,
+             ___SCMOBJ old_val),
+            ());
+    void (*___gc_satb_barrier_range)
+       ___P((___processor_state ___ps,
+             ___WORD *start_ptr,
+             ___SIZE_TS words),
+            ());
+    void (*___gc_shrink_object_slow)
+       ___P((___processor_state ___ps,
+             ___SCMOBJ obj,
+             ___WORD *hdr_ptr,
+             ___WORD new_head),
+            ());
+    ___SCMOBJ (*___gc_hash_table_set_ps)
+       ___P((___processor_state ___ps,
+             ___SCMOBJ ht,
+             ___SCMOBJ key,
+             ___SCMOBJ val),
+            ());
+    ___SCMOBJ (*___gc_hash_table_rehash_ps)
+       ___P((___processor_state ___ps,
+             ___SCMOBJ ht_src,
+             ___SCMOBJ ht_dst),
+            ());
+    ___SCMOBJ (*___gc_hash_table_union_find_ps)
+       ___P((___processor_state ___ps,
+             ___SCMOBJ ht,
+             ___SCMOBJ key1,
+             ___SCMOBJ key2,
+             ___BOOL find),
             ());
     ___SCMOBJ (*___setup_vmstate)
        ___P((___virtual_machine_state ___vms),

@@ -12,7 +12,7 @@
 #include "setup.h"
 #include "mem.h"
 #include "c_intf.h"
-#include "conc_primitives.h"
+#include "_conc/srfi230.h"
 
 #include "stamp-release.h"
 #include "stamp.h"

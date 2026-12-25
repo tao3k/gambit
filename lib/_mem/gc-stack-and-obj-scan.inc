@@ -399,6 +399,20 @@ ___PSDKR)
 }
 
 
+#ifndef ___SINGLE_THREADED_VMS
+#define UNMARKED_MOVABLE(obj) \
+(((unmarked_typ = ___HD_TYP(___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, (unmarked_body=___BODY0(obj)) - 1)))) == ___MOVABLE0 && \
+  gc_movable0_is_fromspace (___VMSTATE_FROM_PSTATE(___ps), unmarked_body - 1)) || \
+ (unmarked_typ == ___MOVABLE1 && \
+  ((gc_is_minor == ___GC_MODE_FULL && \
+    gc_addr_is_full_fromspace (___VMSTATE_FROM_PSTATE(___ps), unmarked_body - 1)) || \
+   (gc_is_minor == ___GC_MODE_MINOR_EVAC && \
+    gc_addr_in_evac_section (___VMSTATE_FROM_PSTATE(___ps), unmarked_body - 1)))))
+
+#define UNMARKED_STILL(obj) \
+(unmarked_typ == ___STILL && \
+ ___WORD_LOAD_RELAXED(___CAST(___VOLATILE ___WORD*, &unmarked_body[___STILL_MARK - ___STILL_BODY])) == -1)
+#else
 #define UNMARKED_MOVABLE(obj) \
 (((unmarked_typ = ___HD_TYP((unmarked_body=___BODY0(obj))[-1])) == ___MOVABLE0 && \
   gc_movable0_is_fromspace (___VMSTATE_FROM_PSTATE(___ps), unmarked_body - 1)) || \
@@ -411,6 +425,7 @@ ___PSDKR)
 #define UNMARKED_STILL(obj) \
 (unmarked_typ == ___STILL && \
  unmarked_body[___STILL_MARK - ___STILL_BODY] == -1)
+#endif
 
 #define UNMARKED(obj) \
 (UNMARKED_MOVABLE(obj) || UNMARKED_STILL(obj))

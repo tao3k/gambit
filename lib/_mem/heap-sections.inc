@@ -468,6 +468,7 @@ ___processor_state ___ps;)
   ___msection *ms;
   ___UWORD prev_base = ___ps->mem.alloc_msection_base_;
   words_prev_msections += alloc_heap_ptr - alloc_heap_start;
+  ___WORD_STORE_RELAXED(&___ps->mem.local_young_escaped_, 1);
   if (prev_base != 0)
     ___ps->mem.wb_young_sec_cache_[(prev_base >> (___LWS + 17)) & (___GC_WB_YOUNG_SEC_CACHE_SIZE - 1)] = prev_base;
   ms = next_msection_without_locking (___ps, stack_msection);
@@ -483,6 +484,7 @@ ___processor_state ___ps;)
   ___msection *ms;
   ___UWORD prev_base = ___ps->mem.alloc_msection_base_;
   words_prev_msections += alloc_heap_ptr - alloc_heap_start;
+  ___WORD_STORE_RELAXED(&___ps->mem.local_young_escaped_, 1);
   if (prev_base != 0)
     ___ps->mem.wb_young_sec_cache_[(prev_base >> (___LWS + 17)) & (___GC_WB_YOUNG_SEC_CACHE_SIZE - 1)] = prev_base;
   ALLOC_MEM_LOCK();

@@ -6433,28 +6433,6 @@ fi
 
 ###############################################################################
 #
-# Check if the runtime system must be compiled to support multiple OS
-# threads per Gambit VM instance.  In other words, is it allowed for
-# multiple OS threads to be running in a given VM instance?
-
-# Check whether --enable-multiple-threaded-vms was given.
-if test "${enable_multiple_threaded_vms+set}" = set; then :
-  enableval=$enable_multiple_threaded_vms; ENABLE_MULTIPLE_THREADED_VMS=$enableval
-else
-  ENABLE_MULTIPLE_THREADED_VMS=no
-fi
-
-
-if test "$ENABLE_MULTIPLE_THREADED_VMS" = no; then
-  CONF_SINGLE_MULTIPLE_THREADED_VMS="___SINGLE_THREADED_VMS"
-else
-  CONF_SINGLE_MULTIPLE_THREADED_VMS="___MULTIPLE_THREADED_VMS"
-fi
-
-
-
-###############################################################################
-#
 # Check if the SMP Scheme thread scheduler should be enabled.
 
 # Check whether --enable-smp was given.
@@ -6469,6 +6447,30 @@ if test "$ENABLE_SMP" = yes; then
   RTLIB_COND_EXPAND_FEATURES="$RTLIB_COND_EXPAND_FEATURES(define-cond-expand-feature|enable-smp|)"
 else
   RTLIB_COND_EXPAND_FEATURES="$RTLIB_COND_EXPAND_FEATURES(define-cond-expand-feature|disable-smp|)"
+fi
+
+###############################################################################
+#
+# Check if the runtime system must be compiled to support multiple OS
+# threads per Gambit VM instance.  In other words, is it allowed for
+# multiple OS threads to be running in a given VM instance?
+# When --enable-smp is enabled, default to YES and reject an explicit disable.
+
+# Check whether --enable-multiple-threaded-vms was given.
+if test "${enable_multiple_threaded_vms+set}" = set; then :
+  enableval=$enable_multiple_threaded_vms; ENABLE_MULTIPLE_THREADED_VMS=$enableval
+else
+  ENABLE_MULTIPLE_THREADED_VMS=$ENABLE_SMP
+fi
+
+if test "$ENABLE_SMP" = yes -a "$ENABLE_MULTIPLE_THREADED_VMS" = no; then
+  as_fn_error $? "--enable-smp requires --enable-multiple-threaded-vms (cannot combine with --disable-multiple-threaded-vms)" "$LINENO" 5
+fi
+
+if test "$ENABLE_MULTIPLE_THREADED_VMS" = no; then
+  CONF_SINGLE_MULTIPLE_THREADED_VMS="___SINGLE_THREADED_VMS"
+else
+  CONF_SINGLE_MULTIPLE_THREADED_VMS="___MULTIPLE_THREADED_VMS"
 fi
 
 ###############################################################################

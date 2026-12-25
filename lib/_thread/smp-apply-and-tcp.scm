@@ -97,23 +97,24 @@
           (##close-port server-port)))))
 
 (define-prim (##tcp-service-update! server-address-and-port-number new-value)
-  (macro-mutex-lock! ##tcp-service-mutex #f (macro-current-thread))
-  (let ((old-value
-         (##table-ref ##tcp-service-table
-                      server-address-and-port-number
-                      #f)))
-    (if old-value
-        (let ((server-port (##car old-value))
-              (thread (##cdr old-value)))
-          (##close-port server-port)
-          (##thread-terminate! thread)))
-    (if new-value
-        (##table-set! ##tcp-service-table
-                      server-address-and-port-number
-                      new-value)
-        (##table-set! ##tcp-service-table
-                      server-address-and-port-number))
-    (macro-mutex-unlock! ##tcp-service-mutex)))
+  (##with-mutex
+   ##tcp-service-mutex
+   (lambda ()
+     (let ((old-value
+            (##table-ref ##tcp-service-table
+                         server-address-and-port-number
+                         #f)))
+       (if old-value
+           (let ((server-port (##car old-value))
+                 (thread (##cdr old-value)))
+             (##close-port server-port)
+             (##thread-terminate! thread)))
+       (if new-value
+           (##table-set! ##tcp-service-table
+                         server-address-and-port-number
+                         new-value)
+           (##table-set! ##tcp-service-table
+                         server-address-and-port-number))))))
 
 (define-prim (##tcp-service-register! port-number-or-address-or-settings thunk tg tgroup)
   (##process-tcp-server-psettings
@@ -204,11 +205,11 @@
 
 ;; (##current-user-interrupt-handler) is called on each user interrupt.
 
-(define ##user-interrupt-pending? #f)
+(define ##user-interrupt-pending-box (##vector #f))
 
 (define-prim (##defer-user-interrupts)
    (##declare (not interrupts-enabled))
-   (set! ##user-interrupt-pending? #t)
+   (##vector-cas! ##user-interrupt-pending-box 0 #t #f)
    (##void))
 
 (define defer-user-interrupts ##defer-user-interrupts)
@@ -222,10 +223,8 @@
          (##declare (not interrupts-enabled))
          (##declare (not safe)) ;; avoid procedure check on the call
          (if (##not (##eq? val ##defer-user-interrupts))
-             (let ((int? ##user-interrupt-pending?))
-               (set! ##user-interrupt-pending? #f)
-               (if int?
-                   (val))))
+             (if (##eq? (##vector-cas! ##user-interrupt-pending-box 0 #f #t) #t)
+                 (val)))
          val)))))
 
 (define current-user-interrupt-handler

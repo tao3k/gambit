@@ -849,12 +849,7 @@ ___PSDKR)
           {
             /* Scan has terminated */
 
-#ifdef ___CONDVAR_BROADCAST
             ___CONDVAR_BROADCAST(scan_termination_condvar);
-#else
-            for (i=np-1; i>=0; i--)
-              ___CONDVAR_SIGNAL(scan_termination_condvar);
-#endif
 
             ___MUTEX_UNLOCK(scan_termination_mutex);
 
@@ -921,6 +916,7 @@ ___BOOL force_contract;)
       ___vms->mem.gc_is_single_worker_ = 1u;
 #endif
       ___vms->mem.full_compact_radix_dirty_ = 0u;
+      gc_commit_plab_sections_stw (___vms);
       ___vms->mem.gc_is_minor_ =
         gc_select_minor_or_full (___vms, requested_words_still, force_contract);
 

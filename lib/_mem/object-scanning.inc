@@ -87,7 +87,12 @@ ___PSDKR)
   while ((base = ___CAST(___WORD*,still_objs_to_scan)) != 0)
     {
       ___WORD *body = base + ___STILL_BODY;
-      still_objs_to_scan = base[___STILL_MARK];
+      still_objs_to_scan =
+#ifndef ___SINGLE_THREADED_VMS
+        ___WORD_LOAD_RELAXED(___CAST(___VOLATILE ___WORD*, &base[___STILL_MARK]));
+#else
+        base[___STILL_MARK];
+#endif
       scan (___PSP body, body[-1], 0);
     }
 }

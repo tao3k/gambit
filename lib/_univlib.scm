@@ -5194,6 +5194,9 @@ promise.then(onFulfilled, onRejected);
 (define-prim (##foreign-address f)
   0)
 
+(define-prim (##current-vm-processor-count)
+  1)
+
 (define-prim (foreign-address f)
   (macro-force-vars (f)
     (macro-check-foreign f 1 (foreign-address f)

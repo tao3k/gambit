@@ -57,6 +57,7 @@
 ;;; Implementation of blocked thread queues and timeout queues.
 
 (implement-btq) ;; defines ##btq-insert!, etc
+(implement-btq-lifo) ;; defines ##btq-insert-lifo! for depth-first fork-join spawn
 (implement-toq) ;; defines ##toq-insert!, etc
 
 ;;;----------------------------------------------------------------------------
@@ -77,10 +78,253 @@
 
 ;;;----------------------------------------------------------------------------
 
+;;; Atomic scheduler primitives (Dekker epoch parker & lock-free steal peek).
+;;; Uses existing processor slot 15 (unused-field15, sole writer = owning proc):
+;;;   bits 0..21  (#x3fffff)  : monotonic unpinned-enqueue epoch (sole writer)
+;;;   bits 22..28 (#x1fc00000): per-processor rotating steal cursor (sole writer)
+;;; All values stay within positive 29-bit fixnum range (32-bit & 64-bit safe).
+
+(##define-macro (macro-struct-slot-acquire obj idx)
+  `(macro-case-target
+    ((c C)
+     (##c-code
+      "___RESULT = ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, ___FXINDX_WORD(___BODY_AS(___ARG1, ___tSTRUCTURE), ___ARG2)));"
+      ,obj ,idx))
+    (else
+     (##unchecked-structure-ref ,obj ,idx #f #f))))
+
+(##define-macro (macro-struct-slot-release-set! obj idx val)
+  `(macro-case-target
+    ((c C)
+     (##c-code
+      "___WORD *___s = ___FXINDX_WORD(___BODY_AS(___ARG1, ___tSTRUCTURE), ___ARG2);
+       ___GC_WRITE_BARRIER(___ps, ___ARG1, ___s, ___ARG3);
+       ___WORD_STORE_RELEASE(___CAST(___VOLATILE ___WORD*, ___s), ___ARG3);
+       ___RESULT = ___VOID;"
+      ,obj ,idx ,val))
+    (else
+     (##unchecked-structure-set! ,obj ,val ,idx #f #f))))
+
+(##define-macro (macro-shared-memory-barrier!)
+  `(macro-case-target
+    ((c C)
+     (##c-code "___SHARED_MEMORY_BARRIER(); ___RESULT = ___VOID;"))
+    (else
+     (##void))))
+
+(##define-macro (macro-cpu-relax!)
+  `(macro-case-target
+    ((c C)
+     (##c-code "___CPU_RELAX(); ___RESULT = ___VOID;"))
+    (else
+     (##void))))
+
+(##define-macro (macro-current-processor-runq-bit-active?)
+  `(macro-case-target
+    ((c C)
+     (##c-code
+      "___RESULT = ___BOOLEAN(___AW_LOAD_ACQUIRE(&___ps->runq_bit_active_) != 0);"))
+    (else #f)))
+
+;; Lazy self-cleaning wait-free multi-word runqueue non-empty bitmap updates
+;; (always called while holding the target processor's low-level lock,
+;; serializing transitions per id while keeping distinct processor bits
+;; interference-free across all 0 <= id < ___MAX_PROCESSORS).
+(##define-macro (macro-processor-runq-insert! proc thread)
+  `(let ((p ,proc))
+     (##btq-insert! p ,thread)
+     (macro-case-target
+      ((c C)
+       (##c-code
+        "if (___EXPECT_FALSE(___ps->mem.smp_active_ != 0)) {
+           ___WORD id = ___INT(___ARG1);
+           ___virtual_machine_state vm = ___VMSTATE_FROM_PSTATE(___ps);
+           ___processor_state tps = ___PSTATE_FROM_PROCESSOR_ID(id, vm);
+           if (___AW_LOAD_ACQUIRE(&tps->runq_bit_active_) == 0) {
+             ___AW_STORE_RELEASE(&tps->runq_bit_active_, 1);
+             if (id >= 0 && id < ___MAX_PROCESSORS) {
+               ___WORD widx = id / ___WORD_WIDTH;
+               ___WORD bit = id % ___WORD_WIDTH;
+               ___AW_FETCH_OR_RELEASE(
+                 &vm->runq_nonempty_bits_[widx],
+                 ___CAST(___WORD, ___CAST(___UWORD, 1) << bit));
+             }
+           }
+         }
+         ___RESULT = ___VOID;"
+        (macro-processor-id p)))
+      (else
+       (##void)))))
+
+(##define-macro (macro-processor-runq-insert-lifo! proc thread)
+  `(let ((p ,proc))
+     (##btq-insert-lifo! p ,thread)
+     (macro-case-target
+      ((c C)
+       (##c-code
+        "if (___EXPECT_FALSE(___ps->mem.smp_active_ != 0)) {
+           ___WORD id = ___INT(___ARG1);
+           ___virtual_machine_state vm = ___VMSTATE_FROM_PSTATE(___ps);
+           ___processor_state tps = ___PSTATE_FROM_PROCESSOR_ID(id, vm);
+           if (___AW_LOAD_ACQUIRE(&tps->runq_bit_active_) == 0) {
+             ___AW_STORE_RELEASE(&tps->runq_bit_active_, 1);
+             if (id >= 0 && id < ___MAX_PROCESSORS) {
+               ___WORD widx = id / ___WORD_WIDTH;
+               ___WORD bit = id % ___WORD_WIDTH;
+               ___AW_FETCH_OR_RELEASE(
+                 &vm->runq_nonempty_bits_[widx],
+                 ___CAST(___WORD, ___CAST(___UWORD, 1) << bit));
+             }
+           }
+         }
+         ___RESULT = ___VOID;"
+        (macro-processor-id p)))
+      (else
+       (##void)))))
+
+(##define-macro (macro-processor-runq-remove! proc thread)
+  `(##btq-remove! ,thread))
+
+(##define-macro (macro-processor-runq-clear-if-empty! proc)
+  `(let ((p ,proc))
+     (if (##eq? (macro-btq-leftmost p) p)
+         (macro-case-target
+          ((c C)
+           (##c-code
+            "if (___EXPECT_FALSE(___ps->mem.smp_active_ != 0)) {
+               ___WORD id = ___INT(___ARG1);
+               ___virtual_machine_state vm = ___VMSTATE_FROM_PSTATE(___ps);
+               ___processor_state tps = ___PSTATE_FROM_PROCESSOR_ID(id, vm);
+               if (___AW_LOAD_ACQUIRE(&tps->runq_bit_active_) != 0) {
+                 ___AW_STORE_RELEASE(&tps->runq_bit_active_, 0);
+                 if (id >= 0 && id < ___MAX_PROCESSORS) {
+                   ___WORD widx = id / ___WORD_WIDTH;
+                   ___WORD bit = id % ___WORD_WIDTH;
+                   ___AW_FETCH_AND_RELEASE(
+                     &vm->runq_nonempty_bits_[widx],
+                     ___CAST(___WORD, ~(___CAST(___UWORD, 1) << bit)));
+                 }
+               }
+             }
+             ___RESULT = ___VOID;"
+            (macro-processor-id p)))
+          (else
+           (##void))))))
+
+(##define-macro (macro-vm-idle-processor-count-acquire vm)
+  `(macro-struct-slot-acquire ,vm 19))
+
+(##define-macro (macro-vm-idle-processor-count-release-set! vm count)
+  `(macro-struct-slot-release-set! ,vm 19 ,count))
+
+(##define-macro (macro-processor-enqueue-epoch-acquire proc)
+  `(let ((w (macro-struct-slot-acquire ,proc 15)))
+     (if (##fixnum? w) (##fxand w #x3fffff) 0)))
+
+(##define-macro (macro-processor-steal-cursor-advance! proc np)
+  `(macro-case-target
+    ((c C)
+     (##c-code
+      "___SCMOBJ p = ___ARG1;
+       ___WORD span = ___INT(___ARG2) - 1;
+       ___VOLATILE ___WORD *slot15 =
+         ___CAST(___VOLATILE ___WORD*, &___BODY_AS(p, ___tSTRUCTURE)[15]);
+       ___WORD raw = ___WORD_LOAD_RELAXED(slot15);
+       ___WORD bits = ___FIXNUMP(raw) ? raw : ___FIX(0);
+       ___WORD epoch = ___FIXAND(bits, ___FIX(0x3fffff));
+       ___WORD cur = (___INT(bits) >> 22) & 0x7f;
+       ___WORD next = (span > 0) ? ((cur + 1 >= span) ? 0 : cur + 1) : 0;
+       ___WORD_STORE_RELAXED(slot15, ___FIXIOR(___FIX(next << 22), epoch));
+       ___RESULT = ___FIX(next);"
+      ,proc ,np))
+    (else 0)))
+
+(define-prim (##vm-enqueue-epoch-sum)
+  (##declare (not interrupts-enabled))
+  (macro-case-target
+   ((c C) (##vm-work-park-epoch))
+   (else 0)))
+
+(##define-macro (macro-notify-idle-after-local-enqueue! proc)
+  `(macro-case-target
+    ((c C)
+     (let ((flags
+            (##c-code
+             "___WORD ___f = 0;
+              if (___EXPECT_FALSE(___ps->mem.smp_active_ != 0)) {
+                ___virtual_machine_state ___vms = ___VMSTATE_FROM_PSTATE(___ps);
+                ___SCMOBJ ___vm = ___ARG1;
+                ___SHARED_MEMORY_BARRIER();
+                if (___EXPECT_FALSE((___AU32_LOAD_ACQUIRE(&___vms->work_parker_word_) & 0xffffu) != 0u))
+                  ___f |= 1;
+                {
+                  ___WORD ___idle = ___WORD_LOAD_ACQUIRE(
+                    ___CAST(___VOLATILE ___WORD*, &___BODY_AS(___vm, ___tSTRUCTURE)[19]));
+                  if (___EXPECT_FALSE(___FIXNUMP(___idle) && ___FIXGT(___idle, ___FIX(0))))
+                    ___f |= 2;
+                }
+              }
+              ___RESULT = ___FIX(___f);"
+             (macro-current-vm))))
+       (if (##not (##fx= flags 0))
+           (begin
+             (if (##not (##fx= (##fxand flags 1) 0))
+                 (##vm-work-notify-one!))
+             (if (##not (##fx= (##fxand flags 2) 0))
+                 (##wake-up-one-processor))))))
+    (else
+     (##void))))
+
+;; In-order successor inside an already-locked btq red-black tree.
+;; Tail-recursive, zero allocation; sentinel parent links stop at `queue`.
+(define-prim (##thread-priority-successor node queue)
+  (##declare (not interrupts-enabled) (not safe))
+  (let ((right (macro-btq-right node)))
+    (if (##not (##eq? right queue))
+        (let descend ((node right))
+          (let ((left (macro-btq-left node)))
+            (if (##eq? left queue) node (descend left))))
+        (let ascend ((node node) (parent (macro-btq-parent node)))
+          (cond ((##eq? parent queue) queue)
+                ((##eq? node (macro-btq-left parent)) parent)
+                (else (ascend parent (macro-btq-parent parent))))))))
+
+;; In-order predecessor inside an already-locked btq red-black tree.
+(define-prim (##thread-priority-predecessor node queue)
+  (##declare (not interrupts-enabled) (not safe))
+  (let ((left (macro-btq-left node)))
+    (if (##not (##eq? left queue))
+        (let descend ((node left))
+          (let ((right (macro-btq-right node)))
+            (if (##eq? right queue) node (descend right))))
+        (let ascend ((node node) (parent (macro-btq-parent node)))
+          (cond ((##eq? parent queue) queue)
+                ((##eq? node (macro-btq-right parent)) parent)
+                (else (ascend parent (macro-btq-parent parent))))))))
+
+;; Rightmost (oldest) thread sharing the highest effective priority in `queue`.
+;; O(log N), strictly zero heap allocation (never box top-prio across loop,
+;; because callers hold victim's processor spinlock!).
+(define-prim (##thread-priority-oldest-highest queue)
+  (##declare (not interrupts-enabled) (not safe))
+  (let ((top (macro-btq-leftmost queue)))
+    (if (##eq? top queue)
+        queue
+        (let ((top-floats (macro-thread-floats top)))
+          (let walk ((node (macro-btq-left queue)) (best top))
+            (if (##eq? node queue)
+                best
+                (if (##fl< (macro-effective-priority (macro-thread-floats node))
+                           (macro-effective-priority top-floats))
+                    (walk (macro-btq-left node) best)
+                    (walk (macro-btq-right node) node))))))))
+
+;;;----------------------------------------------------------------------------
+
 ;;; Operations on processor run queues.
 
 (##define-macro (macro-add-thread-to-run-queue-of-current-processor-without-locking! thread)
-  `(##btq-insert! (macro-current-processor) ,thread))
+  `(macro-processor-runq-insert! (macro-current-processor) ,thread))
 
 (##define-macro (macro-add-thread-to-run-queue-of-current-processor! thread)
   `(let ((thread ,thread))
@@ -98,12 +342,14 @@
           ;; the thread is pinned to a processor, so add it to that run queue
           (let ((processor pinned))
             (macro-lock-processor! processor)
-            (##btq-insert! processor thread)
+            (macro-processor-runq-insert! processor thread)
             (macro-unlock-processor! processor)
             (##wait-abort! processor)))
         (begin
           ;; the thread is not pinned, so add it to the current processor
-          (macro-add-thread-to-run-queue-of-current-processor! thread)))))
+          ;; and Dekker-notify any idle peer via monotonic enqueue epoch.
+          (macro-add-thread-to-run-queue-of-current-processor! thread)
+          (macro-notify-idle-after-local-enqueue! (macro-current-processor))))))
 
 (##define-macro (macro-add-thread-to-run-queue-of-current-processor-preferably! thread)
   `(##add-thread-to-run-queue-of-current-processor-preferably-out-of-line! ,thread))
@@ -113,7 +359,10 @@
   (##declare (not interrupts-enabled))
 
   (define (add-to-current-processor!)
-    (macro-add-thread-to-run-queue-of-current-processor! thread))
+    (macro-lock-current-processor!)
+    (macro-processor-runq-insert-lifo! (macro-current-processor) thread)
+    (macro-unlock-current-processor!)
+    (macro-notify-idle-after-local-enqueue! (macro-current-processor)))
 
   (let ((pinned (macro-thread-pinned thread)))
     (if pinned
@@ -121,25 +370,33 @@
           ;; the thread is pinned to a processor, so add it to that run queue
           (let ((processor pinned))
             (macro-lock-processor! processor)
-            (##btq-insert! processor thread)
+            (macro-processor-runq-insert! processor thread)
             (macro-unlock-processor! processor)
             (##wait-abort! processor)))
-        (if (##not (macro-trylock-current-vm!))
-            (add-to-current-processor!)
-            (let ((processor (macro-processor-deq-head (macro-current-vm))))
-              (if (##eq? processor (macro-current-vm))
-                  (begin
-                    ;; no processor is currently idle
-                    (macro-unlock-current-vm!)
-                    (add-to-current-processor!))
-                  (begin
-                    ;; a processor that is currently idle was found
-                    (macro-processor-deq-remove! processor)
-                    (macro-unlock-current-vm!)
-                    (macro-lock-processor! processor)
-                    (##btq-insert! processor thread)
-                    (macro-unlock-processor! processor)
-                    (##wait-abort-no-remove! processor))))))))
+        (let ((vm (macro-current-vm)))
+          (if (or (##not (##fx> (macro-vm-idle-processor-count-acquire vm) 0))
+                  (##not (macro-trylock-current-vm!)))
+              (add-to-current-processor!)
+              (let ((processor (macro-processor-deq-head vm)))
+                (if (##eq? processor vm)
+                    (begin
+                      ;; no processor is currently idle
+                      (macro-unlock-current-vm!)
+                      (add-to-current-processor!))
+                    (begin
+                      ;; a processor that is currently idle was found
+                      (if (##not (##eq? (macro-processor-deq-next processor) processor))
+                          (begin
+                            (macro-processor-deq-remove! processor)
+                            (macro-processor-deq-init! processor)
+                            (macro-vm-idle-processor-count-release-set!
+                             vm
+                             (##fx- (macro-vm-idle-processor-count-acquire vm) 1))))
+                      (macro-unlock-current-vm!)
+                      (macro-lock-processor! processor)
+                      (macro-processor-runq-insert! processor thread)
+                      (macro-unlock-processor! processor)
+                      (##wait-abort-no-remove! processor)))))))))
 
 (##define-macro (macro-add-thread-to-run-queue-of-some-processor! thread)
   `(##add-thread-to-run-queue-of-some-processor-out-of-line! ,thread))

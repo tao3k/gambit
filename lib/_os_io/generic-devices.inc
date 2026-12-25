@@ -98,6 +98,9 @@ ___device_select_state *state;
 int fd;
 int for_op;)
 {
+  if (fd < 0 || fd >= ___PSTATE->os.fdset.size)
+    return;
+
   if (for_op == FOR_READING)
     ___FD_SET(fd, state->readfds);
   else
@@ -122,6 +125,43 @@ ___device_select_state *state;
 int fd;
 int for_op;)
 {
+  if (fd < 0)
+    return;
+
+  if (state->pollfd_count >= state->pollfd_cap)
+    {
+      ___select_reactor *r =
+        ___CAST(___select_reactor*, ___WORD_LOAD_ACQUIRE (&___PSTATE->os.reactor));
+      if (r != NULL)
+        {
+          int ncap = reactor_grow_cap (r->pollfd_cap, state->pollfd_count + 1);
+          if (ncap > 0)
+            {
+              struct pollfd *np =
+                ___CAST(struct pollfd*,
+                        ___ALLOC_MEM ((___SIZE_T)ncap * sizeof (struct pollfd)));
+              if (np != NULL)
+                {
+                  if (r->pollfd_cap > 0)
+                    {
+                      memcpy (np, r->pollfds,
+                              (___SIZE_T)r->pollfd_cap * sizeof (struct pollfd));
+                      ___FREE_MEM (r->pollfds);
+                    }
+                  r->pollfds = np;
+                  r->pollfd_cap = ncap;
+                  state->pollfds = np;
+                  state->pollfd_cap = ncap;
+                }
+            }
+        }
+      if (state->pollfd_count >= state->pollfd_cap)
+        {
+          state->add_fd_err = ___FIX(___HEAP_OVERFLOW_ERR);
+          return;
+        }
+    }
+
   state->pollfds[state->pollfd_count].fd = fd;
 
   if (for_op == FOR_READING)
@@ -130,6 +170,63 @@ int for_op;)
     state->pollfds[state->pollfd_count].events = POLLOUT;
 
   ++state->pollfd_count;
+}
+
+#endif
+
+#if defined(USE_kqueue) || defined(USE_epoll)
+
+void ___device_select_add_fd
+   ___P((___device_select_state *state,
+         int fd,
+         int for_op),
+        (state,
+         fd,
+         for_op)
+___device_select_state *state;
+int fd;
+int for_op;)
+{
+  ___select_reactor *r = ___CAST(___select_reactor*, state->reactor);
+  ___reactor_fd_slot *slot;
+  unsigned char bit;
+
+  if (fd < 0 || r == NULL)
+    return;
+
+  if (!reactor_ensure_fd (r, fd))
+    {
+      state->add_fd_err = ___FIX(___HEAP_OVERFLOW_ERR);
+      return;
+    }
+
+  state->readfds = r->read_bits;
+  state->writefds = r->write_bits;
+  state->fd_bits_cap = r->bits_cap;
+
+  slot = &r->fd_slots[fd];
+  bit = (for_op == FOR_READING) ? 1 : 2;
+  if (slot->want_mask == 0)
+    {
+      /* Reserve both want_fds and dirty_fds capacity up front so allocation
+       * failure propagates cleanly before entering the kernel wait and every
+       * readiness bit set during this round can be cleared in O(ready). */
+      if (!reactor_ensure_int_vec (&r->want_fds, &r->want_cap, r->want_count + 1) ||
+          !reactor_ensure_int_vec (&r->dirty_fds, &r->dirty_cap, r->want_count + 1))
+        {
+          state->add_fd_err = ___FIX(___HEAP_OVERFLOW_ERR);
+          return;
+        }
+      r->want_fds[r->want_count++] = fd;
+      slot->want_gen = state->current_dev_gen;
+      slot->want_dev = state->current_dev;
+    }
+  else if (slot->want_gen != state->current_dev_gen)
+    {
+      slot->want_gen = state->current_dev_gen;
+      slot->want_dev = state->current_dev;
+    }
+  slot->want_mask |= bit;
 }
 
 #endif
@@ -161,22 +258,25 @@ HANDLE wait_obj;)
 #endif
 
 
-___SCMOBJ ___device_select
+___HIDDEN ___SCMOBJ device_select_impl
    ___P((___device **devs,
          int nb_read_devs,
          int nb_write_devs,
          int nb_event_devs,
-         ___time timeout),
+         ___time timeout,
+         ___BOOL allow_park),
         (devs,
          nb_read_devs,
          nb_write_devs,
          nb_event_devs,
-         timeout)
+         timeout,
+         allow_park)
 ___device **devs;
 int nb_read_devs;
 int nb_write_devs;
 int nb_event_devs;
-___time timeout;)
+___time timeout;
+___BOOL allow_park;)
 {
   ___SCMOBJ e;
   int event_pos = nb_event_devs;
@@ -188,6 +288,16 @@ ___time timeout;)
   int i;
   int prev;
   ___time delta;
+  int devs_next_inline[64];
+  ___BOOL devs_next_heap = 0;
+  ___BOOL park_ffi = 0;
+  (void)allow_park;
+  (void)park_ffi;
+#ifdef USE_POSIX
+  ___processor_state ___ps = ___PSTATE;
+  ___select_reactor *r =
+    ___CAST(___select_reactor*, ___WORD_LOAD_ACQUIRE (&___ps->os.reactor));
+#endif
 
 #ifdef USE_ASYNC_DEVICE_SELECT_ABORT
 
@@ -196,17 +306,35 @@ ___time timeout;)
 #endif
 
   state.devs = devs;
-
+  state.devs_next = devs_next_inline;
   state.timeout = timeout;
   state.relative_timeout = POS_INFINITY;
+  state.timeout_reached = 0;
+
+  if (read_pos > 64)
+    {
+#ifdef USE_POSIX
+      if (r != NULL && reactor_ensure_dev_cap (r, read_pos))
+        state.devs_next = r->devs_next;
+      else
+#endif
+        {
+          state.devs_next =
+            ___CAST(int*, ___ALLOC_MEM ((___SIZE_T)read_pos * sizeof (int)));
+          if (state.devs_next == NULL)
+            return ___FIX(___HEAP_OVERFLOW_ERR);
+          devs_next_heap = 1;
+        }
+    }
 
 #ifdef USE_select_or_poll
 
+  state.add_fd_err = ___FIX(___NO_ERR);
+
 #ifdef USE_select
   {
-    ___processor_state ___ps = ___PSTATE;
-
     state.highest_fd_plus_1 = 0;
+    state.fd_bits_cap = ___ps->os.fdset.size;
     state.readfds = ___CAST(___fdbits*, ___ps->os.fdset.readfds);
     state.writefds = ___CAST(___fdbits*, ___ps->os.fdset.writefds);
     state.exceptfds = ___CAST(___fdbits*, ___ps->os.fdset.exceptfds);
@@ -219,9 +347,27 @@ ___time timeout;)
 
 #ifdef USE_poll
   {
-    ___processor_state ___ps = ___PSTATE;
-
+    if (r == NULL)
+      {
+        e = ___FIX(___HEAP_OVERFLOW_ERR);
+        goto select_free_scratch;
+      }
+    if (r->pollfd_cap < 64)
+      {
+        struct pollfd *np =
+          ___CAST(struct pollfd*, ___ALLOC_MEM (64 * sizeof (struct pollfd)));
+        if (np == NULL)
+          {
+            e = ___FIX(___HEAP_OVERFLOW_ERR);
+            goto select_free_scratch;
+          }
+        r->pollfds = np;
+        r->pollfd_cap = 64;
+      }
+    state.pollfds = r->pollfds;
+    state.pollfd_cap = r->pollfd_cap;
     state.pollfd_count = 0;
+    state.fd_bits_cap = ___ps->os.fdset.size;
     state.readfds = ___CAST(___fdbits*, ___ps->os.fdset.readfds);
     state.writefds = ___CAST(___fdbits*, ___ps->os.fdset.writefds);
     ___FD_ZERO(state.readfds, ___ps->os.fdset.size);
@@ -229,14 +375,54 @@ ___time timeout;)
   }
 #endif
 
+#if defined(USE_kqueue) || defined(USE_epoll)
+  {
+    if (r == NULL)
+      {
+        e = ___FIX(___HEAP_OVERFLOW_ERR);
+        goto select_free_scratch;
+      }
+    if ((e = reactor_ensure_open (___ps, r)) != ___FIX(___NO_ERR))
+      goto select_free_scratch;
+    reactor_clear_dirty (r);
+    {
+      int wi;
+      for (wi = 0; wi < r->want_count; wi++)
+        {
+          int wfd = r->want_fds[wi];
+          if (wfd >= 0 && wfd < r->fd_slots_cap)
+            {
+              r->fd_slots[wfd].want_mask = 0;
+              r->fd_slots[wfd].want_dev = NULL;
+            }
+        }
+      r->want_count = 0;
+    }
+    state.reactor = r;
+    state.current_dev = NULL;
+    state.current_dev_gen = 0;
+    state.immediate_ready = 0;
+    state.fd_bits_cap = r->bits_cap;
+    state.readfds = r->read_bits;
+    state.writefds = r->write_bits;
+  }
+#endif
+
 #ifdef USE_ASYNC_DEVICE_SELECT_ABORT
 
+#if defined(USE_select) || defined(USE_poll)
   /* monitor self-pipe for available data to read */
 
   ___device_select_add_fd (&state,
-                           ___PSTATE->os.select_abort.reading_fd,
+                           ___ps->os.select_abort.reading_fd,
                            FOR_READING);
+#endif
 
+#endif
+
+#ifdef USE_POSIX
+  if (___AW_LOAD_ACQUIRE (&sigchld_pending))
+    device_process_sweep_orphans (___global_device_group ());
 #endif
 
 #endif
@@ -280,6 +466,31 @@ ___time timeout;)
       while (i != -1)
         {
           ___device *d = devs[i];
+          if (d == NULL)
+            {
+              /*
+               * Failed device borrow (device was already released while its
+               * condvar remained queued): unlink from setup pass, keep
+               * devs[i] == NULL so ___os_condvar_select wakes the waiter,
+               * preserve read/write/event index mapping for all live devices,
+               * and force a non-blocking poll so we never sleep indefinitely.
+               */
+              int j = state.devs_next[i];
+              if (prev == -1)
+                dev_list = j;
+              else
+                state.devs_next[prev] = j;
+#ifdef USE_MsgWaitForMultipleObjects
+              state.devs_next[i] = -1;
+#endif
+              state.timeout = ___time_mod.time_neg_infinity;
+              i = j;
+              continue;
+            }
+#if defined(USE_kqueue) || defined(USE_epoll)
+          state.current_dev = d;
+          state.current_dev_gen = ___AW_LOAD_ACQUIRE (&d->dev_gen);
+#endif
           if ((e = ___device_select_virt
                      (d,
                       i>=write_pos ? FOR_READING
@@ -297,7 +508,7 @@ ___time timeout;)
             {
               int j;
               if (e != ___FIX(___SELECT_SETUP_DONE))
-                return e;
+                goto select_free_scratch;
               j = state.devs_next[i];
               if (prev == -1)
                 dev_list = j;
@@ -312,6 +523,14 @@ ___time timeout;)
 
       pass++;
     }
+
+#ifdef USE_select_or_poll
+  if (state.add_fd_err != ___FIX(___NO_ERR))
+    {
+      e = state.add_fd_err;
+      goto select_free_scratch;
+    }
+#endif
 
   ___absolute_time_to_relative_time (state.timeout, &delta);
 
@@ -329,246 +548,11 @@ ___time timeout;)
 
 #ifdef USE_select_or_poll
 
-#ifdef USE_select
+#include "_os_io/device-select-kqueue.inc"
 
-  /*
-   * Heartbeat interrupts must be disabled in case they are based on the
-   * real-time timer.  This is needed to bypass issues in two buggy
-   * operating systems:
-   *
-   * - On MacOS X, the virtual-time timer does not fire at the correct
-   *   rate (apparently this happens only on machines with more than
-   *   one core).
-   *
-   * - On CYGWIN, the select system call can be interrupted by the
-   *   timer and in some cases the error "No child processes" will
-   *   be returned by select.
-   */
+#include "_os_io/device-select-epoll.inc"
 
-  {
-    ___mask_heartbeat_interrupts_state heartbeat_interrupts;
-    struct timeval delta_tv_struct;
-    struct timeval *delta_tv = &delta_tv_struct;
-    int result;
-
-    ___absolute_time_to_nonnegative_timeval_maybe_NULL (delta, &delta_tv);
-
-    if (delta_tv != NULL &&
-        state.highest_fd_plus_1 == 0)
-      {
-        /*
-         * ___device_select is only being called for sleeping until a
-         * certain timeout or interrupt occurs.  This is a case that
-         * can be optimized.
-         */
-
-        if (delta_tv->tv_sec < 0 ||
-            (delta_tv->tv_sec == 0 &&
-             delta_tv->tv_usec == 0))
-          {
-            /*
-             * The timeout has already passed, so we don't need to
-             * sleep.  This simple optimization avoids doing a system
-             * call to the select or nanosleep functions (which can be
-             * expensive on some operating systems).
-             */
-
-            result = 0;
-
-            goto select_done;
-          }
-#ifndef USE_ASYNC_DEVICE_SELECT_ABORT
-#ifdef USE_nanosleep
-        else
-          {
-            /*
-             * For better timeout resolution, the nanosleep function
-             * is used instead of the select function.  On some
-             * operating systems (e.g. OpenBSD 4.5) the nanosleep
-             * function can be more expensive than a call to select,
-             * but the better timeout resolution outweighs the run
-             * time cost.
-             *
-             * This optimization is not used when it is necessary to
-             * abort ___device_select asynchronously.
-             */
-
-            struct timespec delta_ts_struct;
-            delta_ts_struct.tv_sec = delta_tv->tv_sec;
-            delta_ts_struct.tv_nsec = delta_tv->tv_usec * 1000;
-
-            ___mask_heartbeat_interrupts_begin (&heartbeat_interrupts);
-
-            result = nanosleep (&delta_ts_struct, NULL);
-
-            if (result < 0)
-              e = err_code_from_errno ();
-
-            ___mask_heartbeat_interrupts_end (&heartbeat_interrupts);
-
-            goto select_done;
-          }
-#endif
-#endif
-      }
-
-    ___mask_heartbeat_interrupts_begin (&heartbeat_interrupts);
-
-    result =
-      select (state.highest_fd_plus_1,
-              ___CAST(fd_set*, state.readfds),
-              ___CAST(fd_set*, state.writefds),
-              ___CAST(fd_set*, state.exceptfds),
-              delta_tv);
-
-    if (result < 0)
-      e = err_code_from_errno ();
-
-    ___mask_heartbeat_interrupts_end (&heartbeat_interrupts);
-
-  select_done:
-
-    state.timeout_reached = (result == 0);
-  }
-
-#endif
-
-#ifdef USE_poll
-  {
-    ___mask_heartbeat_interrupts_state heartbeat_interrupts;
-    struct timeval delta_tv_struct;
-    struct timeval *delta_tv = &delta_tv_struct;
-
-#ifdef USE_ppoll
-    struct timespec delta_ts_struct;
-    struct timespec *delta_ts;
-#else
-    int delta_msecs;
-#endif
-    int result;
-
-    ___absolute_time_to_nonnegative_timeval_maybe_NULL (delta, &delta_tv);
-
-    /* pure sleep optimizations */
-    if (delta_tv != NULL &&
-        state.pollfd_count == 0)
-      {
-        if (delta_tv->tv_sec < 0 ||
-            (delta_tv->tv_sec == 0 &&
-             delta_tv->tv_usec == 0))
-          {
-            result = 0;
-            goto poll_done;
-          }
-#ifndef USE_ASYNC_DEVICE_SELECT_ABORT
-#ifdef USE_nanosleep
-        else
-          {
-            struct timespec delta_ts_struct;
-            delta_ts_struct.tv_sec = delta_tv->tv_sec;
-            delta_ts_struct.tv_nsec = delta_tv->tv_usec * 1000;
-
-            ___mask_heartbeat_interrupts_begin (&heartbeat_interrupts);
-
-            result = nanosleep (&delta_ts_struct, NULL);
-
-            if (result < 0)
-              e = err_code_from_errno ();
-
-            ___mask_heartbeat_interrupts_end (&heartbeat_interrupts);
-
-            goto poll_done;
-          }
-#endif
-#endif
-      }
-
-    /* setup timeout */
-#ifdef USE_ppoll
-
-    if (delta_tv != NULL)
-      {
-        /* ppoll doesn't like negative times */
-        if (delta_tv->tv_sec < 0)
-          {
-            delta_ts_struct.tv_sec = 0;
-            delta_ts_struct.tv_nsec = 0;
-          }
-        else
-          {
-            delta_ts_struct.tv_sec = delta_tv->tv_sec;
-            delta_ts_struct.tv_nsec = delta_tv->tv_usec * 1000;
-          }
-
-        delta_ts = &delta_ts_struct;
-      }
-    else
-      delta_ts = NULL;
-
-#else
-
-    if (delta_tv != NULL)
-      {
-        if (delta_tv->tv_sec < 0)
-          delta_msecs = 0;
-        else if (delta_tv->tv_sec < (INT_MAX / 1000))
-          delta_msecs = delta_tv->tv_sec * 1000 + delta_tv->tv_usec / 1000;
-        else
-          delta_msecs = INT_MAX;
-      }
-    else
-      delta_msecs = -1;
-
-#endif
-
-    /* see comments on select above regarding heartbeat interrupts */
-    ___mask_heartbeat_interrupts_begin (&heartbeat_interrupts);
-
-#ifdef USE_ppoll
-    result = ppoll (state.pollfds, state.pollfd_count, delta_ts, NULL);
-#else
-    result = poll (state.pollfds, state.pollfd_count, delta_msecs);
-#endif
-
-    if (result < 0)
-      e = err_code_from_errno ();
-
-    ___mask_heartbeat_interrupts_end (&heartbeat_interrupts);
-
-    /* Set the active bitmaps */
-    if (result > 0)
-      {
-        int errmask = (POLLERR | POLLHUP | POLLNVAL);
-        int active = result;
-        int x;
-
-        for (x = 0; active > 0; ++x)
-          {
-            if (state.pollfds[x].revents)
-              {
-                if (state.pollfds[x].events & POLLIN)
-                  {
-                    if (state.pollfds[x].revents & (POLLIN | errmask))
-                      ___FD_SET(state.pollfds[x].fd, state.readfds);
-                  }
-
-                if (state.pollfds[x].events & POLLOUT)
-                  {
-                    if (state.pollfds[x].revents & (POLLOUT | errmask))
-                      ___FD_SET(state.pollfds[x].fd, state.writefds);
-                  }
-
-                --active;
-              }
-          }
-      }
-
-  poll_done:
-
-    state.timeout_reached = (result == 0);
-  }
-#endif
-
+#include "_os_io/device-select-posix.inc"
 #endif
 
 #ifdef USE_MsgWaitForMultipleObjects
@@ -585,15 +569,31 @@ ___time timeout;)
       {
         DWORD n;
 
+        DWORD wait_err = 0;
+
+        if (allow_park && delta_msecs != 0)
+          ___enter_blocking_ffi (___PSTATE);
         n = MsgWaitForMultipleObjects
               (state.nb_wait_objs,
                state.wait_objs_buffer,
                FALSE,
                delta_msecs,
                state.message_queue_mask);
+        if (n == WAIT_FAILED)
+          wait_err = GetLastError ();
+        if (allow_park && delta_msecs != 0)
+          ___leave_blocking_ffi (___PSTATE);
 
         if (n == WAIT_FAILED)
           {
+            if (wait_err == ERROR_INVALID_HANDLE)
+              {
+                /* Another processor concurrently closed a waitable handle;
+                 * re-check device stages instead of aborting the scheduler. */
+                state.timeout_reached = 1;
+                break;
+              }
+            SetLastError (wait_err);
             e = err_code_from_GetLastError ();
             break;
           }
@@ -701,9 +701,11 @@ ___time timeout;)
 
 #ifdef USE_ASYNC_DEVICE_SELECT_ABORT
 
-#ifdef USE_select_or_poll
+#if defined(USE_select) || defined(USE_poll)
 
-  if (___FD_ISSET(___PSTATE->os.select_abort.reading_fd, state.readfds))
+  if (___PSTATE->os.select_abort.reading_fd >= 0 &&
+      ___PSTATE->os.select_abort.reading_fd < state.fd_bits_cap &&
+      ___FD_ISSET(___PSTATE->os.select_abort.reading_fd, state.readfds))
     {
       /* self-pipe has available data to read, discard all of it */
 
@@ -712,7 +714,7 @@ ___time timeout;)
       for (;;)
         {
           char buf[256];
-          int n = read (___PSTATE->os.select_abort.reading_fd, buf, sizeof(buf));
+          ssize_t n = read (___PSTATE->os.select_abort.reading_fd, buf, sizeof(buf));
 
           if (n < 0)
             {
@@ -724,13 +726,18 @@ ___time timeout;)
                   break;
                 }
             }
-          else if (n < sizeof(buf))
+          else if (___CAST(size_t, n) < sizeof(buf))
             break;
         }
     }
 
 #endif
 
+#endif
+
+#ifdef USE_POSIX
+  if (___AW_LOAD_ACQUIRE (&sigchld_pending))
+    device_process_sweep_orphans (___global_device_group ());
 #endif
 
   if (e == ___FIX(___NO_ERR))
@@ -751,6 +758,23 @@ ___time timeout;)
               break;
         }
     }
+#ifdef USE_POSIX
+  else if (e == ___FIX(___ERRNO_ERR(EINTR)))
+    {
+      /*
+       * A SIGCHLD or heartbeat signal interrupted select()/poll() with EINTR.
+       * Do not inspect fd bitmaps (pollfds/fd_sets are undefined on EINTR),
+       * but still check FOR_EVENT process devices whose child exited during
+       * the sweep above so process-status wakes up immediately.
+       */
+      for (i=event_pos-1; i>=0; i--)
+        {
+          ___device *d = devs[i];
+          if (d != NULL && ___device_kind (d) == ___PROCESS_DEVICE_KIND)
+            ___device_select_virt (d, FOR_EVENT, i, ___SELECT_PASS_CHECK, &state);
+        }
+    }
+#endif
 
 #ifdef USE_ASYNC_DEVICE_SELECT_ABORT
 
@@ -759,7 +783,53 @@ ___time timeout;)
 
 #endif
 
+ select_free_scratch:
+#if defined(USE_kqueue) || defined(USE_epoll)
+  if (e != ___FIX(___NO_ERR) && r != NULL && r->want_count > 0)
+    {
+      int wi;
+      for (wi = 0; wi < r->want_count; wi++)
+        {
+          int wfd = r->want_fds[wi];
+          if (wfd >= 0 && wfd < r->fd_slots_cap)
+            {
+              r->fd_slots[wfd].want_mask = 0;
+              r->fd_slots[wfd].want_dev = NULL;
+            }
+        }
+      r->want_count = 0;
+    }
+#endif
+  if (devs_next_heap)
+    ___FREE_MEM (state.devs_next);
+
   return e;
+}
+
+
+___SCMOBJ ___device_select
+   ___P((___device **devs,
+         int nb_read_devs,
+         int nb_write_devs,
+         int nb_event_devs,
+         ___time timeout),
+        (devs,
+         nb_read_devs,
+         nb_write_devs,
+         nb_event_devs,
+         timeout)
+___device **devs;
+int nb_read_devs;
+int nb_write_devs;
+int nb_event_devs;
+___time timeout;)
+{
+  return device_select_impl (devs,
+                             nb_read_devs,
+                             nb_write_devs,
+                             nb_event_devs,
+                             timeout,
+                             0);
 }
 
 
@@ -768,13 +838,67 @@ void ___device_select_abort
         (___ps)
 ___processor_state ___ps;)
 {
+#ifndef ___SINGLE_THREADED_VMS
+  if (___ps->vmstate != NULL)
+    ___vm_work_notify_all (___ps->vmstate);
+#endif
+
 #ifdef USE_ASYNC_DEVICE_SELECT_ABORT
 
 #ifdef USE_POSIX
+  int saved_errno = errno;
 
-  static char buf[] = { 0 };
+#if defined(USE_kqueue)
+  {
+    ___select_reactor *r =
+      ___CAST(___select_reactor*, ___SIGNAL_SAFE_WORD_LOAD_ACQUIRE (&___ps->os.reactor));
+    if (r != NULL)
+      {
+        int afd = ___CAST(int, ___AW_SIGNAL_LOAD_ACQUIRE (&r->abort_fd));
+        if (afd >= 0)
+          {
+#ifdef EVFILT_USER
+            if (r->use_evfilt_user)
+              {
+                struct kevent ev;
+                EV_SET (&ev, 1, EVFILT_USER, 0, NOTE_TRIGGER, 0, NULL);
+                (void)kevent (afd, &ev, 1, NULL, 0, NULL);
+                errno = saved_errno;
+                return;
+              }
+#endif
+            {
+              static const char buf[1] = { 0 };
+              ssize_t ign = write (afd, buf, 1);
+              (void)ign;
+            }
+          }
+      }
+  }
+#elif defined(USE_epoll)
+  {
+    ___select_reactor *r =
+      ___CAST(___select_reactor*, ___SIGNAL_SAFE_WORD_LOAD_ACQUIRE (&___ps->os.reactor));
+    if (r != NULL)
+      {
+        int wfd = ___CAST(int, ___AW_SIGNAL_LOAD_ACQUIRE (&r->abort_fd));
+        if (wfd >= 0)
+          {
+            ___U64 one = 1;
+            ssize_t ign = write (wfd, &one, sizeof (one));
+            (void)ign;
+          }
+      }
+  }
+#else
+  {
+    static const char buf[1] = { 0 };
+    ssize_t ign = write (___ps->os.select_abort.writing_fd, buf, 1);
+    (void)ign;
+  }
+#endif
 
-  int dummy = write (___ps->os.select_abort.writing_fd, buf, 1); /* ignore error */
+  errno = saved_errno;
 
 #endif
 
@@ -807,6 +931,10 @@ ___SCMOBJ ___device_close
 ___device *self;
 int direction;)
 {
-  return ___device_close_virt (self, direction);
+  ___SCMOBJ e;
+  ___AW_STORE_RELEASE (&self->dev_gen, next_device_gen ());
+  e = ___device_close_virt (self, direction);
+  ___AW_STORE_RELEASE (&self->dev_gen, next_device_gen ());
+  return e;
 }
 

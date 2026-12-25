@@ -209,7 +209,7 @@ ___CAST_U64((val)<<(((i)&7)<<3))
 #define ___ROTL32(n,shift) ((shift)==0 ? (n) : ((___CAST(___U32,n)<<(shift)) | (___CAST(___U32,n)>>(32-(shift)))))
 #define ___ROTR32(n,shift) ((shift)==0 ? (n) : ((___CAST(___U32,n)>>(shift)) | (___CAST(___U32,n)<<(32-(shift)))))
 #define ___ROTL64(n,shift) ((shift)==0 ? (n) : ((___CAST(___U64,n)<<(shift)) | (___CAST(___U64,n)>>(64-(shift)))))
-#define ___ROTR64(n,shift) ((shift)==0 ? (n) : ((___CAST(___U64,n)>>(shift)) | (___CAST(___U64,n)<<(64-(shift)))))
+#define ___ROTR64(n,shift) ((shift)==0 ? ___CAST(___U64,n) : ((___CAST(___U64,n)>>(shift)) | (___CAST(___U64,n)<<(64-(shift)))))
 
 typedef union ___F32_U32_union { ___F32 f32; ___U32 u32; } ___F32_U32;
 typedef union ___U32_F32_union { ___U32 u32; ___F32 f32; } ___U32_F32;

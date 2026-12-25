@@ -314,23 +314,36 @@ ___SCMOBJ peer;)
 #else
 
   ___device_tcp_client *d =
-    ___CAST(___device_tcp_client*,___FOREIGN_PTR_FIELD(dev));
+    ___CAST(___device_tcp_client*, device_borrow_from_foreign (dev));
   struct sockaddr sa;
   SOCKET_LEN_TYPE salen;
 
-  if (d->base.base.read_stage != ___STAGE_OPEN &&
-      d->base.base.write_stage != ___STAGE_OPEN)
+  if (d == NULL)
     return ___FIX(___CLOSED_DEVICE_ERR);
+
+  if (DEVICE_STAGE_LOAD (&d->base.base.read_stage) != ___STAGE_OPEN &&
+      DEVICE_STAGE_LOAD (&d->base.base.write_stage) != ___STAGE_OPEN)
+    {
+      ___device_release (___CAST(___device*, d));
+      return ___FIX(___CLOSED_DEVICE_ERR);
+    }
 
   if (d->try_connect_again != 0)
     {
       if (try_connect (d) == 0)
         {
           if (d->try_connect_again != 0)
-            return ___ERR_CODE_EAGAIN;
+            {
+              ___device_release (___CAST(___device*, d));
+              return ___ERR_CODE_EAGAIN;
+            }
         }
       else
-        return ERR_CODE_FROM_SOCKET_CALL;
+        {
+          ___SCMOBJ err = ERR_CODE_FROM_SOCKET_CALL;
+          ___device_release (___CAST(___device*, d));
+          return err;
+        }
     }
 
   salen = sizeof (sa);
@@ -342,9 +355,11 @@ ___SCMOBJ peer;)
       ___SCMOBJ e = ERR_CODE_FROM_SOCKET_CALL;
       if (NOT_CONNECTED(e) && !d->connect_done)
         e = ___ERR_CODE_EAGAIN;
+      ___device_release (___CAST(___device*, d));
       return e;
     }
 
+  ___device_release (___CAST(___device*, d));
   return ___release_scmobj (___sockaddr_to_SCMOBJ (&sa, salen, ___RETURN_POS));
 
 #endif
@@ -465,14 +480,22 @@ ___SCMOBJ dev_condvar;)
 
   ___SCMOBJ dev = ___CONDVAR_NAME_FIELD(dev_condvar);
   ___device_tcp_server *d =
-    ___CAST(___device_tcp_server*,___FOREIGN_PTR_FIELD(dev));
+    ___CAST(___device_tcp_server*, device_borrow_from_foreign (dev));
   ___SCMOBJ e;
   ___device_tcp_client *client = 0;
   ___SCMOBJ result;
 
+  if (d == NULL)
+    return ___FIX(___CLOSED_DEVICE_ERR);
+
   if ((e = ___device_tcp_server_read (d, ___global_device_group (), &client))
       != ___FIX(___NO_ERR))
-    return e;
+    {
+      ___device_release (___CAST(___device*, d));
+      return e;
+    }
+
+  ___device_release (___CAST(___device*, d));
 
   e = ___NONNULLPOINTER_to_SCMOBJ
         (___PSTATE,
@@ -484,7 +507,7 @@ ___SCMOBJ dev_condvar;)
 
   if (e != ___FIX(___NO_ERR))
     {
-      ___device_cleanup (___CAST(___device*,d)); /* ignore error */
+      ___device_cleanup (___CAST(___device*,client)); /* ignore error */
       return e;
     }
 
@@ -506,17 +529,28 @@ ___SCMOBJ dev;)
 #else
 
   ___device_tcp_server *d =
-    ___CAST(___device_tcp_server*,___FOREIGN_PTR_FIELD(dev));
+    ___CAST(___device_tcp_server*, device_borrow_from_foreign (dev));
   struct sockaddr sa;
   SOCKET_LEN_TYPE salen = sizeof (sa);
 
-  if (d->base.read_stage != ___STAGE_OPEN &&
-      d->base.write_stage != ___STAGE_OPEN)
+  if (d == NULL)
     return ___FIX(___CLOSED_DEVICE_ERR);
 
-  if (getsockname (d->s, &sa, &salen) < 0)
-    return ERR_CODE_FROM_SOCKET_CALL;
+  if (DEVICE_STAGE_LOAD (&d->base.read_stage) != ___STAGE_OPEN &&
+      DEVICE_STAGE_LOAD (&d->base.write_stage) != ___STAGE_OPEN)
+    {
+      ___device_release (___CAST(___device*, d));
+      return ___FIX(___CLOSED_DEVICE_ERR);
+    }
 
+  if (getsockname (d->s, &sa, &salen) < 0)
+    {
+      ___SCMOBJ err = ERR_CODE_FROM_SOCKET_CALL;
+      ___device_release (___CAST(___device*, d));
+      return err;
+    }
+
+  ___device_release (___CAST(___device*, d));
   return ___release_scmobj (___sockaddr_to_SCMOBJ (&sa, salen, ___RETURN_POS));
 
 #endif
@@ -611,21 +645,27 @@ ___SCMOBJ hi;)
 
   ___SCMOBJ dev = ___CONDVAR_NAME_FIELD(dev_condvar);
   ___device_udp *d =
-    ___CAST(___device_udp*,___FOREIGN_PTR_FIELD(dev));
+    ___CAST(___device_udp*, device_borrow_from_foreign (dev));
   ___SCMOBJ e;
   ___SSIZE_T n = 0;
   ___SCMOBJ result;
+
+  if (d == NULL)
+    return ___FIX(___CLOSED_DEVICE_ERR);
 
   if (buffer == ___FAL)
     {
       ___U8 buf[MAX_DATAGRAM_LENGTH];
 
-      if ((e = ___device_udp_read_raw
-                  (d,
-                   buf,
-                   MAX_DATAGRAM_LENGTH,
-                   &n))
-          != ___FIX(___NO_ERR))
+      e = ___device_udp_read_raw
+            (d,
+             buf,
+             MAX_DATAGRAM_LENGTH,
+             &n);
+
+      ___device_release (___CAST(___device*, d));
+
+      if (e != ___FIX(___NO_ERR))
         return e;
 
       result = ___alloc_scmobj (___PSTATE, ___sU8VECTOR, n);
@@ -641,12 +681,15 @@ ___SCMOBJ hi;)
     }
   else
     {
-      if ((e = ___device_udp_read_raw
-                  (d,
-                   ___CAST(___U8*,___BODY_AS(buffer,___tU8VECTOR)) + ___INT(lo),
-                   ___INT(hi)-___INT(lo),
-                   &n))
-          != ___FIX(___NO_ERR))
+      e = ___device_udp_read_raw
+            (d,
+             ___CAST(___U8*,___BODY_AS(buffer,___tU8VECTOR)) + ___INT(lo),
+             ___INT(hi)-___INT(lo),
+             &n);
+
+      ___device_release (___CAST(___device*, d));
+
+      if (e != ___FIX(___NO_ERR))
         return e;
 
       result = ___FIX(n);
@@ -680,11 +723,14 @@ ___SCMOBJ hi;)
 
   ___SCMOBJ dev = ___CONDVAR_NAME_FIELD(dev_condvar);
   ___device_udp *d =
-    ___CAST(___device_udp*,___FOREIGN_PTR_FIELD(dev));
+    ___CAST(___device_udp*, device_borrow_from_foreign (dev));
   ___SCMOBJ e;
   ___SSIZE_T n = 0;
   ___U8 *buf = ___CAST(___U8*,___BODY_AS(buffer,___tU8VECTOR));
   ___SSIZE_T len;
+
+  if (d == NULL)
+    return ___FIX(___CLOSED_DEVICE_ERR);
 
   if (lo == ___FAL)
     len = ___INT(___U8VECTORLENGTH(buffer));
@@ -694,8 +740,10 @@ ___SCMOBJ hi;)
       len = ___INT(hi)-___INT(lo);
     }
 
-  if ((e = ___device_udp_write_raw (d, buf, len, &n))
-      != ___FIX(___NO_ERR))
+  e = ___device_udp_write_raw (d, buf, len, &n);
+  ___device_release (___CAST(___device*, d));
+
+  if (e != ___FIX(___NO_ERR))
     return e;
 
   if (n != len)
@@ -722,11 +770,17 @@ ___SCMOBJ source;)
 #else
 
   ___device_udp *d =
-    ___CAST(___device_udp*,___FOREIGN_PTR_FIELD(dev));
+    ___CAST(___device_udp*, device_borrow_from_foreign (dev));
 
-  if (d->base.read_stage != ___STAGE_OPEN &&
-      d->base.write_stage != ___STAGE_OPEN)
+  if (d == NULL)
     return ___FIX(___CLOSED_DEVICE_ERR);
+
+  if (DEVICE_STAGE_LOAD (&d->base.read_stage) != ___STAGE_OPEN &&
+      DEVICE_STAGE_LOAD (&d->base.write_stage) != ___STAGE_OPEN)
+    {
+      ___device_release (___CAST(___device*, d));
+      return ___FIX(___CLOSED_DEVICE_ERR);
+    }
 
   if (source == ___FAL)
     {
@@ -734,24 +788,41 @@ ___SCMOBJ source;)
       SOCKET_LEN_TYPE salen = sizeof (sa);
 
       if (getsockname (d->s, &sa, &salen) < 0)
-        return ERR_CODE_FROM_SOCKET_CALL;
+        {
+          ___SCMOBJ err = ERR_CODE_FROM_SOCKET_CALL;
+          ___device_release (___CAST(___device*, d));
+          return err;
+        }
 
+      ___device_release (___CAST(___device*, d));
       return ___release_scmobj (___sockaddr_to_SCMOBJ (&sa,
                                                        salen,
                                                        ___RETURN_POS));
     }
   else
     {
+      struct sockaddr sa_copy;
+      SOCKET_LEN_TYPE salen_copy;
+
       if (d->source_salen == 0) /* no message received yet? */
-        return ___FAL;
+        {
+          ___device_release (___CAST(___device*, d));
+          return ___FAL;
+        }
 
       if (d->source_same_as_previous) /* last source address same as previously read? */
-        return ___TRU;
+        {
+          ___device_release (___CAST(___device*, d));
+          return ___TRU;
+        }
 
       d->source_same_as_previous = 1;
+      sa_copy = d->source_sa;
+      salen_copy = d->source_salen;
+      ___device_release (___CAST(___device*, d));
 
-      return ___release_scmobj (___sockaddr_to_SCMOBJ (&d->source_sa,
-                                                       d->source_salen,
+      return ___release_scmobj (___sockaddr_to_SCMOBJ (&sa_copy,
+                                                       salen_copy,
                                                        ___RETURN_POS));
     }
 
@@ -779,18 +850,26 @@ ___SCMOBJ port_num;)
   ___SCMOBJ e;
   ___SCMOBJ dev = ___CONDVAR_NAME_FIELD(dev_condvar);
   ___device_udp *d =
-    ___CAST(___device_udp*,___FOREIGN_PTR_FIELD(dev));
+    ___CAST(___device_udp*, device_borrow_from_foreign (dev));
 
-  if (d->base.read_stage != ___STAGE_OPEN &&
-      d->base.write_stage != ___STAGE_OPEN)
+  if (d == NULL)
     return ___FIX(___CLOSED_DEVICE_ERR);
 
-  if ((e = ___SCMOBJ_to_sockaddr (addr,
-                                  port_num,
-                                  &d->dest_sa,
-                                  &d->dest_salen,
-                                  1)) /* argument 1 of udp-destination-set! */
-      != ___FIX(___NO_ERR))
+  if (DEVICE_STAGE_LOAD (&d->base.read_stage) != ___STAGE_OPEN &&
+      DEVICE_STAGE_LOAD (&d->base.write_stage) != ___STAGE_OPEN)
+    {
+      ___device_release (___CAST(___device*, d));
+      return ___FIX(___CLOSED_DEVICE_ERR);
+    }
+
+  e = ___SCMOBJ_to_sockaddr (addr,
+                             port_num,
+                             &d->dest_sa,
+                             &d->dest_salen,
+                             1); /* argument 1 of udp-destination-set! */
+  ___device_release (___CAST(___device*, d));
+
+  if (e != ___FIX(___NO_ERR))
     return e;
 
   return ___FIX(___NO_ERR);
@@ -811,14 +890,18 @@ ___SCMOBJ dev;)
 #else
 
   ___device_udp *d =
-    ___CAST(___device_udp*,___FOREIGN_PTR_FIELD(dev));
+    ___CAST(___device_udp*, device_borrow_from_foreign (dev));
 
-  int optVal;
+  int optVal = 0;
   SOCKET_LEN_TYPE optLen = sizeof(optVal);
+
+  if (d == NULL)
+    return ___FIX(___CLOSED_DEVICE_ERR);
 
   optLen = sizeof(optVal);
   getsockopt(d->s, SOL_SOCKET, SO_RCVBUF, (char*) &optVal, &optLen);
 
+  ___device_release (___CAST(___device*, d));
   return ___FIX(optVal);
 
 #endif
@@ -837,14 +920,18 @@ ___SCMOBJ dev;)
 #else
 
   ___device_udp *d =
-    ___CAST(___device_udp*,___FOREIGN_PTR_FIELD(dev));
+    ___CAST(___device_udp*, device_borrow_from_foreign (dev));
 
-  int optVal;
+  int optVal = 0;
   SOCKET_LEN_TYPE optLen = sizeof(optVal);
+
+  if (d == NULL)
+    return ___FIX(___CLOSED_DEVICE_ERR);
 
   optLen = sizeof(optVal);
   getsockopt(d->s, SOL_SOCKET, SO_SNDBUF, (char*) &optVal, &optLen);
 
+  ___device_release (___CAST(___device*, d));
   return ___FIX(optVal);
 
 #endif

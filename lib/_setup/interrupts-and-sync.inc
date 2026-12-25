@@ -1,7 +1,8 @@
 /*---------------------------------------------------------------------------*/
 
 /*
- * Synchronous operations.
+ * Synchronous operations: binary-tree barrier + sense-reversing active-subset
+ * barrier (when one or more processors are parked in blocking FFI).
  */
 
 #define WASTE_TIME() ___CPU_RELAX()
@@ -21,37 +22,93 @@
 #define OP_ACTLOG_STOP             OP_MAKE(62,0)
 #define OP_NOOP                    OP_MAKE(63,0)
 
-#define SYNC_WAITING -1
+#define SYNC_WAITING (___CAST(___WORD,-1))
 
-#define SYNC_INIT_MSG(var) var = SYNC_WAITING
+#define SYNC_INIT_MSG(var) \
+___WORD_STORE_RELEASE(&(var), SYNC_WAITING)
 
 #define SYNC_GET_MSG_SPIN_TIMEOUT 2000
 
-#define SYNC_GET_MSG(expr) \
+#ifdef ___SYNC_USE_FUTEX
+
+/*
+ * Lock-free Dekker futex tree messaging:
+ *   - Fast path when peers are spinning takes zero mutexes, zero atomic RMWs,
+ *     and zero syscalls.
+ *   - Slow path increments sync_futex_waiters with SeqCst before re-checking
+ *     the message slot, pairing with the sender's Release + SeqCst fence
+ *     before inspecting sync_futex_waiters so lost wakeups are impossible.
+ */
+#define SYNC_GET_MSG(dst,field) \
 do { \
      int loops_left = SYNC_GET_MSG_SPIN_TIMEOUT; \
-     while ((expr) == SYNC_WAITING) \
+     while (((dst) = ___WORD_LOAD_ACQUIRE(&(field))) == SYNC_WAITING) \
+       { \
+         WASTE_TIME(); \
+         if (--loops_left == 0) \
+           { \
+             ___VOLATILE uint32_t *seq_p = \
+               ___CAST(___VOLATILE uint32_t*, &___ps->sync_futex_seq); \
+             ___VOLATILE uint32_t *wt_p = \
+               ___CAST(___VOLATILE uint32_t*, &___ps->sync_futex_waiters); \
+             uint32_t seq = ___CONC_U32_LOAD_ACQUIRE(seq_p); \
+             loops_left = SYNC_GET_MSG_SPIN_TIMEOUT; \
+             (void)___CONC_U32_FETCH_ADD_SEQ_CST(wt_p, 1u); \
+             ___SHARED_MEMORY_BARRIER(); \
+             if (((dst) = ___WORD_LOAD_ACQUIRE(&(field))) == SYNC_WAITING) \
+               ___CONC_FUTEX_WAIT_U32(seq_p, seq); \
+             (void)___CONC_U32_FETCH_SUB_SEQ_CST(wt_p, 1u); \
+             if ((dst) != SYNC_WAITING) \
+               break; \
+           } \
+       } \
+   } while (0)
+
+#define SYNC_SEND_MSG(ps,op_field,op_val,id_field,id_val) \
+do { \
+     ___VOLATILE uint32_t *wt_p = \
+       ___CAST(___VOLATILE uint32_t*, &(ps)->sync_futex_waiters); \
+     (ps)->op_field = (op_val); \
+     ___WORD_STORE_RELEASE(&(ps)->id_field, ___CAST(___WORD, (id_val))); \
+     ___SHARED_MEMORY_BARRIER(); \
+     if (___EXPECT_FALSE(___CONC_U32_LOAD_ACQUIRE(wt_p) != 0u)) \
+       { \
+         ___VOLATILE uint32_t *seq_p = \
+           ___CAST(___VOLATILE uint32_t*, &(ps)->sync_futex_seq); \
+         (void)___CONC_U32_FETCH_ADD_SEQ_CST(seq_p, 1u); \
+         ___CONC_FUTEX_WAKE_ALL_U32(seq_p); \
+       } \
+   } while (0)
+
+#else
+
+#define SYNC_GET_MSG(dst,field) \
+do { \
+     int loops_left = SYNC_GET_MSG_SPIN_TIMEOUT; \
+     while (((dst) = ___WORD_LOAD_ACQUIRE(&(field))) == SYNC_WAITING) \
        { \
          WASTE_TIME(); \
          if (--loops_left == 0) \
            { \
              loops_left = SYNC_GET_MSG_SPIN_TIMEOUT; \
              ___MUTEX_LOCK(___ps->sync_mut); \
-             if ((expr) == SYNC_WAITING) \
+             if (((dst) = ___WORD_LOAD_ACQUIRE(&(field))) == SYNC_WAITING) \
                ___sync_wait (___ps); \
              ___MUTEX_UNLOCK(___ps->sync_mut); \
            } \
        } \
    } while (0)
 
-#define SYNC_SEND_MSG(ps,field,val) \
+#define SYNC_SEND_MSG(ps,op_field,op_val,id_field,id_val) \
 do { \
-     ___MUTEX_LOCK(ps->sync_mut); \
-     ps->field = val; \
-     ___SHARED_MEMORY_BARRIER(); /* make sure write happens promptly */  \
-     ___MUTEX_UNLOCK(ps->sync_mut); \
-     ___CONDVAR_SIGNAL(ps->sync_cv); \
+     ___MUTEX_LOCK((ps)->sync_mut); \
+     (ps)->op_field = (op_val); \
+     ___WORD_STORE_RELEASE(&(ps)->id_field, ___CAST(___WORD, (id_val))); \
+     ___CONDVAR_SIGNAL((ps)->sync_cv); \
+     ___MUTEX_UNLOCK((ps)->sync_mut); \
    } while (0)
+
+#endif
 
 
 ___HIDDEN void ___sync_wait
@@ -85,32 +142,191 @@ ___sync_op_struct *sop_ptr;)
 
   ___PSGET
   ___virtual_machine_state ___vms = ___VMSTATE_FROM_PSTATE(___ps);
+  ___vm_lifecycle *life = ___CAST(___vm_lifecycle*, ___vms->lifecycle);
   int id = ___PROCESSOR_ID(___ps, ___vms); /* id of this processor */
   int child_id1 = id*2+1;          /* id of child 1 */
   int child_id2 = id*2+2;          /* id of child 2 */
-  int n = ___vms->processor_count; /* processor count */
+  int n = vm_int_load_acq (&___vms->processor_count); /* processor count */
   ___sync_op_struct sop = *sop_ptr;
-  int sid = id;
+  ___WORD sid = id;
 
   /*
-   * This function performs a barrier synchronization by imposing a
-   * tree structure on the set of processors in this Gambit VM.
+   * When one or more processors are parked in blocking FFI, synchronize only
+   * across the snapshotted active subset using a double-buffered sense-reversing
+   * adaptive-spin + futex barrier (zero overhead when sync_parked_count == 0).
    */
+  if (life != NULL &&
+      ___WORD_LOAD_ACQUIRE (&life->sync_use_active_barrier) != 0)
+    {
+      if (life->sync_active_count <= 1)
+        return id;
+
+#ifdef ___SYNC_USE_FUTEX
+      {
+        ___CONC_VOLATILE uint32_t *gen_p =
+          ___CAST(___CONC_VOLATILE uint32_t*, ___AU32_PTR (&life->sync_bar_gen_));
+        uint32_t my_gen;
+        unsigned int slot;
+
+        SYNC_BAR_LOCK (life);
+        my_gen = ___CONC_U32_LOAD_RELAXED (gen_p) >> 1;
+        slot = my_gen & 1u;
+        if (life->sync_bar_arrived == 0)
+          {
+            life->sync_bar_sop = sop;
+            life->sync_bar_winner = id;
+          }
+        else
+          {
+            ___sync_op_struct *cur = &life->sync_bar_sop;
+            if (sop.op < cur->op)
+              {
+                *cur = sop;
+                life->sync_bar_winner = id;
+              }
+            else if (sop.op == cur->op)
+              {
+                if (COMBINING_OP(sop.op))
+                  {
+                    switch (COMBINING_OP(sop.op))
+                      {
+                      case COMBINING_AND:
+                        cur->arg[0] &= sop.arg[0];
+                        break;
+                      case COMBINING_ADD:
+                        cur->arg[0] += sop.arg[0];
+                        break;
+                      case COMBINING_MAX:
+                        if (cur->arg[0] < sop.arg[0]) cur->arg[0] = sop.arg[0];
+                        break;
+                      }
+                    if (id < life->sync_bar_winner)
+                      life->sync_bar_winner = id;
+                  }
+                else if (id < life->sync_bar_winner)
+                  {
+                    *cur = sop;
+                    life->sync_bar_winner = id;
+                  }
+              }
+          }
+
+        life->sync_bar_arrived++;
+        if (life->sync_bar_arrived == life->sync_active_count)
+          {
+            uint32_t next_word = (my_gen + 1u) << 1;
+            uint32_t old_word;
+            life->sync_bar_out_sop[slot] = life->sync_bar_sop;
+            life->sync_bar_out_winner[slot] = life->sync_bar_winner;
+            life->sync_bar_arrived = 0;
+            old_word = ___CONC_U32_XCHG_ACQ_REL (gen_p, next_word);
+            SYNC_BAR_UNLOCK (life);
+            if (old_word & 1u)
+              ___CONC_FUTEX_WAKE_ALL_U32 (gen_p);
+          }
+        else
+          {
+            unsigned int spins = 0u;
+            uint32_t expected_base = my_gen << 1;
+            uint32_t waiter_word = expected_base | 1u;
+            SYNC_BAR_UNLOCK (life);
+            while ((___CONC_U32_LOAD_ACQUIRE (gen_p) >> 1) == my_gen)
+              {
+                if (spins < 1024u)
+                  {
+                    ___CPU_RELAX ();
+                    spins++;
+                  }
+                else
+                  {
+                    uint32_t expected = expected_base;
+                    if (___CONC_U32_CAS_ACQ_REL (gen_p, &expected, waiter_word) ||
+                        expected == waiter_word)
+                      {
+                        while (___CONC_U32_LOAD_ACQUIRE (gen_p) == waiter_word)
+                          ___CONC_FUTEX_WAIT_U32 (gen_p, waiter_word);
+                      }
+                    break;
+                  }
+              }
+          }
+
+        *sop_ptr = life->sync_bar_out_sop[slot];
+        return life->sync_bar_out_winner[slot];
+      }
+#else
+      {
+        uint32_t my_gen;
+        unsigned int slot;
+        ___VOLATILE ___U32 *gen_p = ___AU32_PTR (&life->sync_bar_gen_);
+        ___MUTEX_LOCK (life->sync_part_mut);
+        my_gen = ___CAST(uint32_t, *gen_p);
+        slot = my_gen & 1u;
+        if (life->sync_bar_arrived == 0)
+          {
+            life->sync_bar_sop = sop;
+            life->sync_bar_winner = id;
+          }
+        else
+          {
+            ___sync_op_struct *cur = &life->sync_bar_sop;
+            if (sop.op < cur->op)
+              {
+                *cur = sop;
+                life->sync_bar_winner = id;
+              }
+            else if (sop.op == cur->op && COMBINING_OP(sop.op))
+              {
+                switch (COMBINING_OP(sop.op))
+                  {
+                  case COMBINING_AND: cur->arg[0] &= sop.arg[0]; break;
+                  case COMBINING_ADD: cur->arg[0] += sop.arg[0]; break;
+                  case COMBINING_MAX:
+                    if (cur->arg[0] < sop.arg[0]) cur->arg[0] = sop.arg[0];
+                    break;
+                  }
+                if (id < life->sync_bar_winner)
+                  life->sync_bar_winner = id;
+              }
+            else if (sop.op == cur->op && id < life->sync_bar_winner)
+              {
+                *cur = sop;
+                life->sync_bar_winner = id;
+              }
+          }
+        life->sync_bar_arrived++;
+        if (life->sync_bar_arrived == life->sync_active_count)
+          {
+            life->sync_bar_out_sop[slot] = life->sync_bar_sop;
+            life->sync_bar_out_winner[slot] = life->sync_bar_winner;
+            life->sync_bar_arrived = 0;
+            *gen_p = my_gen + 1u;
+            ___CONDVAR_BROADCAST (life->sync_part_cv);
+          }
+        else
+          {
+            while (*gen_p == my_gen)
+              ___CONDVAR_WAIT (life->sync_part_cv, life->sync_part_mut);
+          }
+        ___MUTEX_UNLOCK (life->sync_part_mut);
+        *sop_ptr = life->sync_bar_out_sop[slot];
+        return life->sync_bar_out_winner[slot];
+      }
+#endif
+    }
 
   /*
-   * Check operations from children processors and self to
-   * determine the highest priority operation.
+   * Full-roster binary-tree barrier across all processors in this Gambit VM.
    */
 
   if (child_id1 < n)
     {
-      int sid1;
+      ___WORD sid1;
       ___sync_op_struct sop1;
 
-      SYNC_GET_MSG(sid1 = ___ps->sync_id1);
-      SYNC_INIT_MSG(___ps->sync_id1);
-
+      SYNC_GET_MSG(sid1, ___ps->sync_id1);
       sop1 = ___ps->sync_op1;
+      SYNC_INIT_MSG(___ps->sync_id1);
 
       if (sop1.op < sop.op)
         {
@@ -138,13 +354,12 @@ ___sync_op_struct *sop_ptr;)
 
       if (child_id2 < n)
         {
-          int sid2;
+          ___WORD sid2;
           ___sync_op_struct sop2;
 
-          SYNC_GET_MSG(sid2 = ___ps->sync_id2);
-          SYNC_INIT_MSG(___ps->sync_id2);
-
+          SYNC_GET_MSG(sid2, ___ps->sync_id2);
           sop2 = ___ps->sync_op2;
+          SYNC_INIT_MSG(___ps->sync_id2);
 
           if (sop2.op < sop.op)
             {
@@ -172,71 +387,63 @@ ___sync_op_struct *sop_ptr;)
         }
     }
 
-  /*
-   * Propagate highest priority operation to parent processor.
-   */
-
   if (id == 0)
     {
-      /*
-       * Special case operation that sets processor_count because this
-       * information is used by the barrier_sync algorithm itself.
-       */
       if (sop.op == OP_SET_PROCESSOR_COUNT)
-        ___vms->processor_count = sop.arg[0];
+        {
+          int old_pc = ___vms->processor_count;
+          int new_pc = ___CAST(int, sop.arg[0]);
+          int pi;
+          int smp_flag = (new_pc > 1) ? 1 : 0;
+          for (pi = 0; pi < new_pc; pi++)
+            {
+              ___processor_state pps = ___PSTATE_FROM_PROCESSOR_ID(pi, ___vms);
+              pps->mem.smp_active_ = smp_flag;
+              ___GC_SYNC_WB_FLAGS (pps);
+            }
+          if (old_pc <= 1 && new_pc > 1)
+            {
+              /* While smp_active_ == 0, processor 0 skipped runq bitmap updates.
+               * Conservatively mark bit 0 active before waking sibling cores;
+               * the lazy self-cleaning stealer clears bit 0 if p0's runq is empty. */
+              ___processor_state p0 = ___PSTATE_FROM_PROCESSOR_ID(0, ___vms);
+              ___AW_STORE_RELEASE(&p0->runq_bit_active_, 1);
+              ___AW_FETCH_OR_RELEASE(&___vms->runq_nonempty_bits_[0], ___CAST(___WORD, 1));
+            }
+          vm_int_store_rel (&___vms->processor_count, new_pc);
+        }
     }
   else
     {
       ___processor_state parent = ___PSTATE_FROM_PROCESSOR_ID((id-1)>>1,___vms);
 
       if (id & 1)
-        {
-          parent->sync_op1 = sop;
-          SYNC_SEND_MSG(parent, sync_id1, sid);
-        }
+        SYNC_SEND_MSG(parent, sync_op1, sop, sync_id1, sid);
       else
-        {
-          parent->sync_op2 = sop;
-          SYNC_SEND_MSG(parent, sync_id2, sid);
-        }
+        SYNC_SEND_MSG(parent, sync_op2, sop, sync_id2, sid);
 
-      /*
-       * Wait for parent to reply with winning operation.
-       */
-
-      SYNC_GET_MSG(sid = ___ps->sync_id0);
-      SYNC_INIT_MSG(___ps->sync_id0);
-
+      SYNC_GET_MSG(sid, ___ps->sync_id0);
       sop = ___ps->sync_op0;
+      SYNC_INIT_MSG(___ps->sync_id0);
     }
-
-  /*
-   * Propagate winning operation to children processors.
-   */
 
   if (child_id1 < n)
     {
       ___processor_state child1 = ___PSTATE_FROM_PROCESSOR_ID(child_id1,___vms);
 
-      child1->sync_op0 = sop;
-      SYNC_SEND_MSG(child1, sync_id0, sid);
+      SYNC_SEND_MSG(child1, sync_op0, sop, sync_id0, sid);
 
       if (child_id2 < n)
         {
           ___processor_state child2 = ___PSTATE_FROM_PROCESSOR_ID(child_id2,___vms);
 
-          child2->sync_op0 = sop;
-          SYNC_SEND_MSG(child2, sync_id0, sid);
+          SYNC_SEND_MSG(child2, sync_op0, sop, sync_id0, sid);
         }
     }
 
-  /*
-   * Return winning operation and id of originating processor.
-   */
-
   *sop_ptr = sop;
 
-  return sid;
+  return ___CAST(int, sid);
 
 #endif
 }
@@ -302,30 +509,12 @@ ___SCMOBJ thunk;)
   ___SCMOBJ ___err;
   ___sync_op_struct sop;
 
-  /*
-   * Start the processor's execution by a call to thunk.  This call
-   * will return when the processor's execution terminates, typically
-   * when the Gambit VM terminates normally or with an error.
-   */
-
   ___err = ___run (___PSP thunk);
-
-  /*
-   * The error code must be sent to processor 0 because it is the one
-   * that must handle this error code (terminate the VM) and it has
-   * started the VM.
-   */
 
   sop.op = OP_PROCESSOR_0_THROW_ERROR;
   sop.arg[0] = ___err;
 
   on_all_processors (___PSP &sop);
-
-  /*
-   * Participate in future synchronous operations (this is needed
-   * because the cleanup and termination of a processor is done using
-   * a synchronous operation).
-   */
 
   for (;;)
     service_sync_op (___PSPNC);
@@ -339,28 +528,22 @@ ___thread *self;)
 {
   ___processor_state ___ps = ___CAST(___processor_state,self->data_ptr);
   ___SCMOBJ thunk = self->data_scmobj;
+#ifndef ___SINGLE_THREADED_VMS
+  ___virtual_machine_state ___vms = ___VMSTATE_FROM_PSTATE(___ps);
+  ___vm_lifecycle *life = ___CAST(___vm_lifecycle*, ___vms->lifecycle);
+  int id = ___PROCESSOR_ID(___ps, ___vms);
+#endif
   ___sync_op_struct sop;
 
-  /*
-   * Setup current OS thread so that it can find the processor state
-   * it is running.
-   */
+#ifndef ___SINGLE_THREADED_VMS
+  if (life != NULL && vm_launch_wait (life, id) != ___LAUNCH_RUN)
+    return;
+#endif
 
   ___thread_set_pstate (___ps);
 
-  /*
-   * Participate in the synchronous operation that initiated the
-   * resizing of the VM.
-   */
-
   sop.op = OP_NOOP;
   execute_sync_op_loop (___PSP &sop, 0);
-
-  /*
-   * Start processor's execution by a call to thunk.  The processor's
-   * termination code will be propagated to processor 0 which will
-   * call ___throw_error with this code, normally terminating the VM.
-   */
 
   ___run_and_throw_error_on_processor_0 (___PSP thunk);
 }
@@ -375,6 +558,12 @@ ___PSDKR
 ___SCMOBJ err;)
 {
   ___PSGET
+
+  if (___ps != NULL && ___ps->zero_gc_region_depth_ > 0)
+    ___ps->zero_gc_region_depth_ = 0;
+
+  if (___ps != NULL && ___ps->ffi_park_depth > 0)
+    (void)___leave_blocking_ffi_all (___ps);
 
   ___THROW (err);
 }
@@ -401,142 +590,7 @@ ___SCMOBJ ___vm_resize_pstate
    ___P((___processor_state ___ps,
          ___SCMOBJ thunk,
          ___WORD target_processor_count),
-        (___ps,
-         thunk,
-         target_processor_count)
-___processor_state ___ps;
-___SCMOBJ thunk;
-___WORD target_processor_count;)
-{
-  ___SCMOBJ err = ___FIX(___NO_ERR);
-
-#ifndef ___SINGLE_THREADED_VMS
-
-  ___virtual_machine_state ___vms = ___VMSTATE_FROM_PSTATE(___ps);
-  int id = ___PROCESSOR_ID(___ps, ___vms); /* id of this processor */
-  ___sync_op_struct sop;
-  int initial = ___vms->processor_count;
-
-  if (id == 0)
-    {
-      ___vms->mem.target_processor_count_ = target_processor_count;
-
-#ifdef ___ACTIVITY_LOG
-      if (target_processor_count > ___vms->actlog.max_processor_count)
-        ___vms->actlog.max_processor_count = target_processor_count;
-#endif
-    }
-
-  if (___vms->mem.the_msections_->nb_sections - ___vms->mem.nb_msections_assigned_ <
-      ___MIN_NB_MSECTIONS_PER_PROCESSOR * (target_processor_count - initial))
-    {
-      if (___garbage_collect_pstate (___ps, 0))
-        {
-          /*
-           * A heap overflow occurred, indicating the VM has
-           * insufficient space to accomodate the target number of
-           * processors.
-           */
-
-          if (id == 0)
-            ___vms->mem.target_processor_count_ = initial;
-
-          return ___FIX(___HEAP_OVERFLOW_ERR);
-        }
-    }
-
-  if (id != 0)
-    {
-      /*
-       * Wait for processor 0 to set ___vms->processor_count.
-       */
-
-      BARRIER();
-
-      /*
-       * Terminate current processor if it is no longer needed.
-       */
-
-      if (id >= target_processor_count)
-        {
-          ___cleanup_pstate (___ps);
-          ___thread_exit (); /* this call does not return */
-        }
-    }
-  else
-    {
-      int i;
-
-      /* Setup processor state of each additional processor */
-
-      for (i=initial; i<target_processor_count; i++)
-        {
-          ___processor_state ps = ___PSTATE_FROM_PROCESSOR_ID(i,___vms);
-
-          if ((err = ___setup_pstate (ps, ___vms))
-              != ___FIX(___NO_ERR))
-            {
-              while (--i >= initial)
-                ___cleanup_pstate (ps);
-
-              BARRIER();
-
-              return err;
-            }
-        }
-
-      /*
-       * Set processor_count synchronously.
-       */
-
-      sop.op = OP_SET_PROCESSOR_COUNT;
-      sop.arg[0] = target_processor_count;
-      barrier_sync_op (___PSP &sop);
-
-      if (target_processor_count < initial)
-        {
-          /*
-           * Join processors that are reclaimed when number of
-           * processors shrinks.
-           */
-
-          for (i=initial-1; i>=target_processor_count; i--)
-            {
-              ___processor_state ps = ___PSTATE_FROM_PROCESSOR_ID(i,___vms);
-              ___thread *t = &ps->os_thread;
-
-              ___thread_join (t); /* ignore error */
-            }
-        }
-      else
-        {
-          /*
-           * Create new processors when number of processors grows.
-           */
-
-          for (i=initial; i<target_processor_count; i++)
-            {
-              ___processor_state ps = ___PSTATE_FROM_PROCESSOR_ID(i,___vms);
-              ___thread *t = &ps->os_thread;
-
-              t->start_fn = start_processor_execution;
-              t->data_ptr = ___CAST_VOIDPTR(ps);
-              t->data_scmobj = thunk;
-
-              if ((err = ___thread_create (t)) != ___FIX(___NO_ERR))
-                {
-                  /* TODO: improve error handling */
-                  static char *msgs[] = { "Could not create OS thread", NULL };
-                  ___fatal_error (msgs);
-                }
-            }
-        }
-    }
-
-#endif
-
-  return err;
-}
+        ());
 
 
 void execute_sync_op
@@ -605,16 +659,11 @@ ___BOOL first_iter;)
            * synchronization to get out of sync).
            */
 
-          ___ps->intr_flag[___INTR_SYNC_OP] = ___FIX(0);
+          ___WORD_STORE_RELEASE(&___ps->intr_flag[___INTR_SYNC_OP], ___FIX(0));
         }
 
       if (sop.op == OP_NOOP)
         {
-          /*
-           * Stop looping when all operations performed, but
-           * must loop at least twice to reset ___INTR_SYNC_OP flag.
-           */
-
           if (!first_iter)
             break;
         }
@@ -638,6 +687,10 @@ ___BOOL first_iter;)
 
       first_iter = 0;
     }
+
+#ifndef ___SINGLE_THREADED_VMS
+  sync_op_leave (___vms);
+#endif
 
   if (id == 0 && ___err != ___FIX(___NO_ERR))
     ___throw_error (___PSP ___err);
@@ -669,24 +722,257 @@ ___sync_op_struct *sop_ptr;)
 {
   ___PSGET
   ___virtual_machine_state ___vms = ___VMSTATE_FROM_PSTATE(___ps);
+  int saved_park = 0;
 
+  /* Fail closed if a zero-GC enclave or C-level zero-GC region attempts a sync op. */
   if (___EXPECT_FALSE(___ps->zero_gc_region_active_ != 0))
     ___zero_gc_region_trap (___ps, ___ZERO_GC_VIOLATION_TRAP);
+
   if (___EXPECT_FALSE(___ps->zero_gc_region_depth_ > 0))
     {
       ___ps->zero_gc_violations_++;
       return;
     }
 
-  /* force processors to call service_sync_op */
+  /* Defensively unpark if a parked blocking-FFI thread invokes a sync op. */
+  if (___ps->ffi_park_depth > 0)
+    saved_park = ___leave_blocking_ffi_all (___ps);
 
   ___ACTLOG_BEGIN(on_all,_);
 
+#ifndef ___SINGLE_THREADED_VMS
+  {
+    ___vm_lifecycle *life = ___CAST(___vm_lifecycle*, ___vms->lifecycle);
+    int requester = ___PROCESSOR_ID (___ps, ___vms);
+    int requires_full = (sop_ptr->op == OP_VM_RESIZE ||
+                         sop_ptr->op == OP_PROCESSOR_0_THROW_ERROR ||
+                         sop_ptr->op == OP_FDSET_RESIZE);
+    int blocking_parks = 0;
+    int enlisting_mine = 0;
+    int enlist_done = 0;
+    int enlist_count = 0;
+    unsigned char enlist_mask[___MAX_PROCESSORS];
+    int initiator = 0;
+    int target_n = 0;
+
+    if (life != NULL)
+      {
+        for (;;)
+          {
+            uint32_t wake_prev = 0u;
+            SYNC_PART_LOCK (life);
+            if (life->sync_op_state == SYNC_OP_RUNNING)
+              {
+                if (life->sync_active[requester])
+                  {
+                    if (!requires_full ||
+                        ___WORD_LOAD_ACQUIRE (&life->sync_use_active_barrier) == 0)
+                      {
+                        if (enlisting_mine)
+                          {
+                            life->sync_enlisting = 0;
+                            enlisting_mine = 0;
+                          }
+                        if (blocking_parks)
+                          {
+                            life->sync_block_new_parks--;
+                            blocking_parks = 0;
+                            wake_prev = SYNC_PART_BUMP (life);
+                          }
+                        SYNC_PART_UNLOCK (life);
+                        SYNC_PART_WAKE (life, wake_prev);
+                        break;
+                      }
+                    /* A partial-roster GC round is running while we need a full roster:
+                     * service the partial round cleanly first so parked threads can unpark. */
+                    SYNC_PART_UNLOCK (life);
+                    {
+                      ___sync_op_struct noop;
+                      noop.op = OP_NOOP;
+                      noop.arg[0] = 0;
+                      noop.arg[1] = 0;
+                      execute_sync_op_loop (___PSP &noop, 1);
+                    }
+                    continue;
+                  }
+                SYNC_PART_WAIT (life);
+                SYNC_PART_UNLOCK (life);
+                continue;
+              }
+            if (life->sync_op_state == SYNC_OP_DRAINING ||
+                (life->sync_enlisting != 0 && !enlisting_mine))
+              {
+                SYNC_PART_WAIT (life);
+                SYNC_PART_UNLOCK (life);
+                continue;
+              }
+
+            /* SYNC_OP_IDLE: close & drain lock-free blocking-FFI fast gate before
+             * reading sync_parked_count / sync_parked[]. */
+            sync_ffi_gate_lock_and_drain (life);
+            {
+              int parked_n = SYNC_PARKED_COUNT_LOAD (life);
+              if (requires_full && parked_n > 0)
+                {
+                  int k;
+                  int np = vm_int_load_acq (&___vms->processor_count);
+                  if (!blocking_parks)
+                    {
+                      life->sync_block_new_parks++;
+                      blocking_parks = 1;
+                    }
+                  /* Wake any reactors parked in blocking OS I/O waits or idle futexes
+                   * so requires_full (OP_VM_RESIZE / OP_FDSET_RESIZE / shutdown) never deadlocks. */
+                  ___vm_work_notify_all (___vms);
+                  for (k = 0; k < np; k++)
+                    {
+                      if (SYNC_PARKED_LOAD (life, k))
+                        ___device_select_abort (___PSTATE_FROM_PROCESSOR_ID (k, ___vms));
+                    }
+                  SYNC_PART_WAIT (life);
+                  SYNC_PART_UNLOCK (life);
+                  continue;
+                }
+              /* Idle-only parallel STW GC worker enlistment (formally verified in Lean 4 +
+               * Quint + CBMC PSO): wake IDLE_PARKED cores for multi-section OP_GC so
+               * single-thread workloads on -pN get full parallel STW speedup without ever
+               * disturbing FFI_PARKED or Zero-GC Enclave cores. */
+              if (!requires_full && sop_ptr->op == OP_GARBAGE_COLLECT && !enlist_done && parked_n > 0)
+                {
+                  int k;
+                  int np = vm_int_load_acq (&___vms->processor_count);
+                  if (!enlisting_mine)
+                    {
+                      int heap_secs =
+                        (___vms->mem.the_msections_ != 0)
+                        ? ___vms->mem.the_msections_->nb_sections
+                        : 0;
+                      enlist_count = 0;
+                      if (np > 1 && heap_secs >= 4)
+                        {
+                          for (k = 0; k < np; k++)
+                            {
+                              enlist_mask[k] = 0;
+                              if (k != requester && SYNC_PARKED_LOAD (life, k))
+                                {
+                                  ___processor_state pk = ___PSTATE_FROM_PROCESSOR_ID (k, ___vms);
+                                  if (___AW_LOAD_ACQUIRE (&pk->idle_parked_) != 0 &&
+                                      pk->zero_gc_region_depth_ == 0)
+                                    {
+                                      enlist_mask[k] = 1;
+                                      enlist_count++;
+                                    }
+                                }
+                            }
+                        }
+                      if (enlist_count > 0)
+                        {
+                          life->sync_enlisting = 1;
+                          enlisting_mine = 1;
+                          if (!blocking_parks)
+                            {
+                              life->sync_block_new_parks++;
+                              blocking_parks = 1;
+                            }
+                          ___vm_work_notify_all (___vms);
+                          SYNC_PART_WAIT (life);
+                          SYNC_PART_UNLOCK (life);
+                          continue;
+                        }
+                      enlist_done = 1;
+                    }
+                  else
+                    {
+                      int still_parked = 0;
+                      for (k = 0; k < np; k++)
+                        if (enlist_mask[k] && SYNC_PARKED_LOAD (life, k))
+                          still_parked++;
+                      if (still_parked > 0)
+                        {
+                          ___vm_work_notify_all (___vms);
+                          SYNC_PART_WAIT (life);
+                          SYNC_PART_UNLOCK (life);
+                          continue;
+                        }
+                      enlist_done = 1;
+                    }
+                }
+              if (enlisting_mine)
+                {
+                  life->sync_enlisting = 0;
+                  enlisting_mine = 0;
+                }
+              if (blocking_parks)
+                {
+                  life->sync_block_new_parks--;
+                  blocking_parks = 0;
+                }
+              {
+                int i;
+                int active_n = 0;
+                int coord = -1;
+                int post_parked_n = SYNC_PARKED_COUNT_LOAD (life);
+                target_n = vm_int_load_acq (&___vms->processor_count);
+                for (i = 0; i < ___MAX_PROCESSORS; i++)
+                  {
+                    life->sync_active[i] = 0;
+                    life->sync_targets[i] = 0;
+                    life->sync_active_rank[i] = -1;
+                  }
+                for (i = 0; i < target_n; i++)
+                  {
+                    if (!SYNC_PARKED_LOAD (life, i))
+                      {
+                        life->sync_active[i] = 1;
+                        life->sync_active_rank[i] = active_n;
+                        if (i != requester)
+                          life->sync_targets[i] = 1;
+                        if (coord < 0)
+                          coord = i;
+                        active_n++;
+                      }
+                  }
+                if (coord < 0)
+                  {
+                    life->sync_active[requester] = 1;
+                    life->sync_active_rank[requester] = 0;
+                    coord = requester;
+                    active_n = 1;
+                  }
+                life->sync_active_count = active_n;
+                life->sync_active_remaining = active_n;
+                life->sync_enlisted_idle_count = enlist_count;
+                life->sync_coord_id = coord;
+                life->sync_bar_arrived = 0;
+                life->sync_op_state = SYNC_OP_RUNNING;
+                SYNC_OP_STATE_STORE_REL (life, SYNC_OP_RUNNING);
+                ___WORD_STORE_RELEASE (&life->sync_use_active_barrier,
+                                       (post_parked_n > 0) ? 1 : 0);
+                initiator = 1;
+                wake_prev = SYNC_PART_BUMP (life);
+              }
+            }
+            SYNC_PART_UNLOCK (life);
+            SYNC_PART_WAKE (life, wake_prev);
+            break;
+          }
+
+        if (initiator)
+          raise_sync_op_interrupt_targets (___vms, life->sync_targets, target_n);
+      }
+    else
+      {
+        ___raise_interrupt_vmstate (___vms, ___INTR_SYNC_OP);
+      }
+  }
+#else
   ___raise_interrupt_vmstate (___vms, ___INTR_SYNC_OP);
+#endif
 
   execute_sync_op_loop (___PSP sop_ptr, 1);
 
   ___ACTLOG_END();
+
+  if (saved_park > 0)
+    ___enter_blocking_ffi_depth (___ps, saved_park);
 }
-
-

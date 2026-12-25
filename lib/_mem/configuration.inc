@@ -1,17 +1,5 @@
 /*---------------------------------------------------------------------------*/
 
-/*
- * Default STW synchronization participant macros for standalone generational-gc
- * builds (overridden seamlessly when smp-runtime provides FFI parking).
- */
-#ifndef ___sync_coordinator_id
-#define ___sync_coordinator_id(vms)       0
-#define ___sync_processor_active(vms, k)  1
-#define ___sync_active_count(vms)         ((vms)->processor_count)
-#define ___sync_active_rank(vms, pid)     (pid)
-#define ___sync_active_mutator_count(vms) ((vms)->processor_count)
-#endif
-
 #ifdef ___DEBUG_GARBAGE_COLLECT
 
 /*
