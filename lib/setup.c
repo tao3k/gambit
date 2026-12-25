@@ -34,4 +34,5 @@
 #include "_setup/subprocedure-intro.inc"
 #include "_setup/pstate-vmstate-setup.inc"
 #include "_setup/runtime-options.inc"
+#include "_setup/gstate-runtime-exports.inc"
 #include "_setup/program-setup.inc"

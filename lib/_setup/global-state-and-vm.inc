@@ -244,14 +244,14 @@ ___SCMOBJ intr;)
 
   tail = ___PROCESSOR_INTERRUPTS_TAIL_FIELD(ps);
 
-  ___FIELD(VECTOR,intr,0) = ___NUL;
+  ___GC_STORE_SLOT(___PSTATE, intr, &___FIELD(VECTOR,intr,0), ___NUL);
 
-  ___PROCESSOR_INTERRUPTS_TAIL_FIELD(ps) = intr;
+  ___GC_STORE_SLOT(___PSTATE, ps, &___PROCESSOR_INTERRUPTS_TAIL_FIELD(ps), intr);
 
   if (tail == ___NUL)
-    ___PROCESSOR_INTERRUPTS_HEAD_FIELD(ps) = intr;
+    ___GC_STORE_SLOT(___PSTATE, ps, &___PROCESSOR_INTERRUPTS_HEAD_FIELD(ps), intr);
   else
-    ___FIELD(VECTOR,tail,0) = intr;
+    ___GC_STORE_SLOT(___PSTATE, tail, &___FIELD(VECTOR,tail,0), intr);
 
   ___SHARED_MEMORY_BARRIER(); /* make sure write happens promptly */
 
@@ -277,10 +277,10 @@ ___processor_state ___ps;)
     {
       ___SCMOBJ next = ___VECTORELEM(intr, 0);
 
-      ___PROCESSOR_INTERRUPTS_HEAD_FIELD(ps) = next;
+      ___GC_STORE_SLOT(___PSTATE, ps, &___PROCESSOR_INTERRUPTS_HEAD_FIELD(ps), next);
 
       if (next == ___NUL)
-        ___PROCESSOR_INTERRUPTS_TAIL_FIELD(ps) = ___NUL;
+        ___GC_STORE_SLOT(___PSTATE, ps, &___PROCESSOR_INTERRUPTS_TAIL_FIELD(ps), ___NUL);
 
       ___SHARED_MEMORY_BARRIER(); /* make sure write happens promptly */
     }

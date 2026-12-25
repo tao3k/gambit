@@ -90,16 +90,28 @@ ___SCMOBJ new_table;)
   switch (subtype)
     {
     case ___sKEYWORD:
+#ifndef ___SINGLE_THREADED_VMS
+      ___WORD_STORE_RELEASE(
+        ___CAST(___VOLATILE ___WORD*, &___GSTATE->keyword_table),
+        new_table);
+#else
       ___GSTATE->keyword_table = new_table;
+#endif
       break;
     default: /* assume ___sSYMBOL */
+#ifndef ___SINGLE_THREADED_VMS
+      ___WORD_STORE_RELEASE(
+        ___CAST(___VOLATILE ___WORD*, &___GSTATE->symbol_table),
+        new_table);
+#else
       ___GSTATE->symbol_table = new_table;
+#endif
       break;
     }
 }
 
 
-___HIDDEN ___SCMOBJ alloc_symkey_table
+___HIDDEN ___SCMOBJ alloc_symkey_table_locked
    ___P((unsigned int subtype,
          ___SIZE_TS length),
         (subtype,
@@ -107,16 +119,22 @@ ___HIDDEN ___SCMOBJ alloc_symkey_table
 unsigned int subtype;
 ___SIZE_TS length;)
 {
-  ___SCMOBJ tbl = ___make_vector (NULL, length+1, ___NUL);
+  ___SCMOBJ tbl = alloc_scmobj_perm_locked (___sVECTOR, (length+1)<<___LWS);
 
   if (!___FIXNUMP(tbl))
-    ___VECTORELEM(tbl, 0) = ___FIX(0);
+    {
+      ___SIZE_TS i;
+
+      ___VECTORELEM(tbl, 0) = ___FIX(0);
+      for (i=1; i<=length; i++)
+        ___VECTORELEM(tbl, i) = ___NUL;
+    }
 
   return tbl;
 }
 
 
-void ___intern_symkey
+___HIDDEN void intern_symkey_locked
    ___P((___SCMOBJ symkey),
         (symkey)
 ___SCMOBJ symkey;)
@@ -128,23 +146,31 @@ ___SCMOBJ symkey;)
           + 1;
 
   /*
-   * Add symbol/keyword to the appropriate list.
+   * Add symbol/keyword to the appropriate list using release publication so
+   * concurrent lock-free readers observe fully initialized symbol/keyword
+   * headers and next pointers on weak-memory architectures.
    */
 
-  ___SYMKEY_NEXT_FIELD(symkey) = ___VECTORELEM(tbl, i);
-  ___VECTORELEM(tbl, i) = symkey;
+  ___WORD_STORE_RELAXED(
+    ___CAST(___VOLATILE ___WORD*, &___SYMKEY_NEXT_FIELD(symkey)),
+    ___VECTORELEM(tbl, i));
+  ___WORD_STORE_RELEASE(
+    ___CAST(___VOLATILE ___WORD*, &___VECTORELEM(tbl, i)),
+    symkey);
 
-  ___VECTORELEM(tbl, 0) = ___FIXADD(___VECTORELEM(tbl, 0), ___FIX(1));
+  ___WORD_STORE_RELAXED(
+    ___CAST(___VOLATILE ___WORD*, &___VECTORELEM(tbl, 0)),
+    ___FIXADD(___VECTORELEM(tbl, 0), ___FIX(1)));
 
   /*
    * Grow and rehash the table when it is too loaded (above an average
    * list length of 4).
    */
 
-  if (___INT(___VECTORELEM(tbl, 0)) > ___INT(___VECTORLENGTH(tbl)) * 4)
+  if (___INT(___VECTORELEM(tbl, 0)) > ___CAST(___WORD, ___INT(___VECTORLENGTH(tbl)) * 4))
     {
       int new_len = (___INT(___VECTORLENGTH(tbl))-1) * 2;
-      ___SCMOBJ newtbl = alloc_symkey_table (subtype, new_len);
+      ___SCMOBJ newtbl = alloc_symkey_table_locked (subtype, new_len);
 
       if (!___FIXNUMP(newtbl))
         {
@@ -158,16 +184,136 @@ ___SCMOBJ symkey;)
                   int j = ___INT(___SYMKEY_HASH_FIELD(symkey))%new_len + 1;
 
                   probe = ___SYMKEY_NEXT_FIELD(symkey);
-                  ___SYMKEY_NEXT_FIELD(symkey) = ___VECTORELEM(newtbl, j);
-                  ___VECTORELEM(newtbl,j) = symkey;
+                  ___WORD_STORE_RELEASE(
+                    ___CAST(___VOLATILE ___WORD*, &___SYMKEY_NEXT_FIELD(symkey)),
+                    ___VECTORELEM(newtbl, j));
+                  ___WORD_STORE_RELEASE(
+                    ___CAST(___VOLATILE ___WORD*, &___VECTORELEM(newtbl, j)),
+                    symkey);
                 }
             }
 
-          ___VECTORELEM(newtbl, 0) = ___VECTORELEM(tbl, 0);
+          ___WORD_STORE_RELAXED(
+            ___CAST(___VOLATILE ___WORD*, &___VECTORELEM(newtbl, 0)),
+            ___VECTORELEM(tbl, 0));
 
           symkey_table_set (subtype, newtbl);
         }
     }
+}
+
+
+void ___intern_symkey
+   ___P((___SCMOBJ symkey),
+        (symkey)
+___SCMOBJ symkey;)
+{
+  GLOBAL_MEM_LOCK();
+  intern_symkey_locked (symkey);
+  GLOBAL_MEM_UNLOCK();
+}
+
+
+___SCMOBJ ___symkey_table_snapshot
+   ___P((___processor_state ___ps,
+         unsigned int subtype),
+        (___ps,
+         subtype)
+___processor_state ___ps;
+unsigned int subtype;)
+{
+  ___SIZE_TS cap = 0;
+  ___SCMOBJ vec = ___FIX(___HEAP_OVERFLOW_ERR);
+
+  for (;;)
+    {
+      ___SCMOBJ tbl;
+      ___SIZE_TS count;
+
+      GLOBAL_MEM_LOCK();
+      tbl = symkey_table (subtype);
+      count = ___CAST(___SIZE_TS,___INT(___VECTORELEM(tbl, 0)));
+
+      if (___FIXNUMP(vec))
+        {
+          GLOBAL_MEM_UNLOCK();
+          cap = count + (count >> 3) + 64;
+          vec = ___make_vector (___ps, cap, ___FAL);
+          if (___FIXNUMP(vec))
+            return vec;
+          continue;
+        }
+
+      if (count > cap)
+        {
+          GLOBAL_MEM_UNLOCK();
+          ___still_obj_refcount_dec (vec);
+          cap = (cap * 2 > count) ? cap * 2 : (count + (count >> 1) + 64);
+          vec = ___make_vector (___ps, cap, ___FAL);
+          if (___FIXNUMP(vec))
+            return vec;
+          continue;
+        }
+
+      {
+        ___SIZE_TS pos = 0;
+        int i;
+
+        for (i=___INT(___VECTORLENGTH(tbl))-1; i>0; i--)
+          {
+            ___SCMOBJ probe = ___VECTORELEM(tbl, i);
+
+            while (probe != ___NUL && pos < cap)
+              {
+                ___VECTORELEM(vec, pos++) = probe;
+                probe = ___SYMKEY_NEXT_FIELD(probe);
+              }
+          }
+
+        while (pos < cap)
+          ___VECTORELEM(vec, pos++) = ___FAL;
+      }
+
+      GLOBAL_MEM_UNLOCK();
+      return vec;
+    }
+}
+
+
+___HIDDEN ___SCMOBJ new_symkey_locked
+   ___P((___SCMOBJ name, /* name must be a permanent object */
+         unsigned int subtype),
+        (name,
+         subtype)
+___SCMOBJ name;
+unsigned int subtype;)
+{
+  ___SCMOBJ obj;
+
+  switch (subtype)
+    {
+    case ___sKEYWORD:
+      obj = alloc_scmobj_perm_locked (___sKEYWORD, ___KEYWORD_SIZE<<___LWS);
+      break;
+    default: /* assume ___sSYMBOL */
+      obj = alloc_scmobj_perm_locked (___sSYMBOL, ___SYMBOL_SIZE<<___LWS);
+      break;
+    }
+
+  if (___FIXNUMP(obj))
+    return obj;
+
+  /* object layout is same for ___sSYMBOL and ___sKEYWORD */
+
+  ___SYMKEY_NAME_FIELD(obj) = name;
+  ___SYMKEY_HASH_FIELD(obj) = ___hash_scheme_string (name);
+
+  if (subtype == ___sSYMBOL)
+    ___SYMBOL_GLOBAL_FIELD(obj) = ___CAST(___SCMOBJ,___CAST(___glo_struct*,0));
+
+  intern_symkey_locked (obj);
+
+  return obj;
 }
 
 
@@ -180,38 +326,16 @@ ___SCMOBJ name;
 unsigned int subtype;)
 {
   ___SCMOBJ obj;
-  ___SCMOBJ tbl;
 
-  switch (subtype)
-    {
-    case ___sKEYWORD:
-      obj = ___alloc_scmobj (NULL, ___sKEYWORD, ___KEYWORD_SIZE<<___LWS);
-      break;
-    default: /* assume ___sSYMBOL */
-      obj = ___alloc_scmobj (NULL, ___sSYMBOL, ___SYMBOL_SIZE<<___LWS);
-      break;
-    }
-
-  if (___FIXNUMP(obj))
-    return obj;
-
-  tbl = symkey_table (subtype);
-
-  /* object layout is same for ___sSYMBOL and ___sKEYWORD */
-
-  ___SYMKEY_NAME_FIELD(obj) = name;
-  ___SYMKEY_HASH_FIELD(obj) = ___hash_scheme_string (name);
-
-  if (subtype == ___sSYMBOL)
-    ___SYMBOL_GLOBAL_FIELD(obj) = ___CAST(___SCMOBJ,___CAST(___glo_struct*,0));
-
-  ___intern_symkey (obj);
+  GLOBAL_MEM_LOCK();
+  obj = new_symkey_locked (name, subtype);
+  GLOBAL_MEM_UNLOCK();
 
   return obj;
 }
 
 
-___SCMOBJ ___find_symkey_from_UTF_8_string
+___HIDDEN ___SCMOBJ find_symkey_from_UTF_8_string_locked
    ___P((char *str,
          unsigned int subtype),
         (str,
@@ -250,7 +374,25 @@ unsigned int subtype;)
 }
 
 
-___SCMOBJ ___find_symkey_from_scheme_string
+___SCMOBJ ___find_symkey_from_UTF_8_string
+   ___P((char *str,
+         unsigned int subtype),
+        (str,
+         subtype)
+char *str;
+unsigned int subtype;)
+{
+  ___SCMOBJ obj;
+
+  GLOBAL_MEM_LOCK();
+  obj = find_symkey_from_UTF_8_string_locked (str, subtype);
+  GLOBAL_MEM_UNLOCK();
+
+  return obj;
+}
+
+
+___HIDDEN ___SCMOBJ find_symkey_from_scheme_string_locked
    ___P((___SCMOBJ str,
          unsigned int subtype),
         (str,
@@ -285,6 +427,24 @@ unsigned int subtype;)
 }
 
 
+___SCMOBJ ___find_symkey_from_scheme_string
+   ___P((___SCMOBJ str,
+         unsigned int subtype),
+        (str,
+         subtype)
+___SCMOBJ str;
+unsigned int subtype;)
+{
+  ___SCMOBJ obj;
+
+  GLOBAL_MEM_LOCK();
+  obj = find_symkey_from_scheme_string_locked (str, subtype);
+  GLOBAL_MEM_UNLOCK();
+
+  return obj;
+}
+
+
 ___SCMOBJ ___make_symkey_from_UTF_8_string
    ___P((___UTF_8STRING str,
          unsigned int subtype),
@@ -293,7 +453,11 @@ ___SCMOBJ ___make_symkey_from_UTF_8_string
 ___UTF_8STRING str;
 unsigned int subtype;)
 {
-  ___SCMOBJ obj = ___find_symkey_from_UTF_8_string (str, subtype);
+  ___SCMOBJ obj;
+
+  GLOBAL_MEM_LOCK();
+  obj = find_symkey_from_UTF_8_string_locked (str, subtype);
+  GLOBAL_MEM_UNLOCK();
 
   if (obj == ___FAL)
     {
@@ -308,7 +472,11 @@ unsigned int subtype;)
           != ___FIX(___NO_ERR))
         return err;
 
-      obj = ___new_symkey (name, subtype);
+      GLOBAL_MEM_LOCK();
+      obj = find_symkey_from_UTF_8_string_locked (str, subtype);
+      if (obj == ___FAL)
+        obj = new_symkey_locked (name, subtype);
+      GLOBAL_MEM_UNLOCK();
     }
 
   return obj;
@@ -323,22 +491,30 @@ ___SCMOBJ ___make_symkey_from_scheme_string
 ___SCMOBJ str;
 unsigned int subtype;)
 {
-  ___SCMOBJ obj = ___find_symkey_from_scheme_string (str, subtype);
+  ___SCMOBJ obj;
+
+  GLOBAL_MEM_LOCK();
+
+  obj = find_symkey_from_scheme_string_locked (str, subtype);
 
   if (obj == ___FAL)
     {
       ___SIZE_T n = ___INT(___STRINGLENGTH(str));
-      ___SCMOBJ name = ___alloc_scmobj (NULL, ___sSTRING, n<<___LCS);
+      ___SCMOBJ name = alloc_scmobj_perm_locked (___sSTRING, n<<___LCS);
 
       if (___FIXNUMP(name))
-        return name;
+        obj = name;
+      else
+        {
+          memmove (___BODY_AS(name,___tSUBTYPED),
+                   ___BODY_AS(str,___tSUBTYPED),
+                   n<<___LCS);
 
-      memmove (___BODY_AS(name,___tSUBTYPED),
-               ___BODY_AS(str,___tSUBTYPED),
-               n<<___LCS);
-
-      obj = ___new_symkey (name, subtype);
+          obj = new_symkey_locked (name, subtype);
+        }
     }
+
+  GLOBAL_MEM_UNLOCK();
 
   return obj;
 }
@@ -355,8 +531,12 @@ unsigned int subtype;
 void (*visit) ();
 void *data;)
 {
-  ___SCMOBJ tbl = symkey_table (subtype);
+  ___SCMOBJ tbl;
   int i;
+
+  GLOBAL_MEM_LOCK();
+
+  tbl = symkey_table (subtype);
 
   for (i=___INT(___VECTORLENGTH(tbl))-1; i>0; i--)
     {
@@ -368,6 +548,8 @@ void *data;)
           probe = ___SYMKEY_NEXT_FIELD(probe);
         }
     }
+
+  GLOBAL_MEM_UNLOCK();
 }
 
 

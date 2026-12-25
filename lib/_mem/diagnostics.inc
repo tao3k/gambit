@@ -1,11 +1,9 @@
 /*---------------------------------------------------------------------------*/
 
 
-#define fromspace_offset ((___MSECTION_SIZE>>1) - tospace_offset)
+#define start_of_fromspace(ms) ((ms)->base + ((___MSECTION_SIZE>>1) - (ms)->active_offset))
 
-#define start_of_fromspace(ms) ms->base + fromspace_offset
-
-#define start_of_tospace(ms) ms->base + tospace_offset
+#define start_of_tospace(ms) ((ms)->base + (ms)->active_offset)
 
 #define SET_MAX(var,val) do { if ((var) < (val)) var = val; } while (0)
 #define SET_MIN(var,val) do { if ((var) > (val)) var = val; } while (0)
@@ -754,21 +752,20 @@ ___WORD obj;)
               if (i2 >= 0 && i2 < the_msections->nb_sections)
                 {
                   ___PTRDIFF_T pos2 = hd_ptr2 -
-                                      (the_msections->sections[i2]->base +
-                                       tospace_offset);
+                                      start_of_tospace(the_msections->sections[i2]);
                   if (pos2 < 0 || pos2 >= ___MSECTION_SIZE>>1)
                     bug (___PSP obj, 0, "was copied outside of tospace");
-                  else if (___HD_TYP((*hd_ptr2)) != ___MOVABLE0)
-                    bug (___PSP obj, 0, "was copied and copy is not ___MOVABLE0");
+                  else if (___HD_TYP((*hd_ptr2)) != ___MOVABLE1)
+                    bug (___PSP obj, 0, "was copied and copy is not ___MOVABLE1");
                 }
               else
                 bug (___PSP obj, 0, "was copied outside of tospace");
             }
-          else if (___HD_TYP(head) != ___MOVABLE0)
-            bug (___PSP obj, ___HTB, "should be ___MOVABLE0");
-          else
+          else if (___HD_TYP(head) != ___MOVABLE0 && ___HD_TYP(head) != ___MOVABLE1)
+            bug (___PSP obj, ___HTB, "should be ___MOVABLE0 or ___MOVABLE1");
+          else if (___HD_TYP(head) == ___MOVABLE0)
             {
-              pos -= tospace_offset;
+              pos -= the_msections->sections[i]->active_offset;
               if (pos >= 0 && pos < ___MSECTION_SIZE>>1)
                 bug (___PSP obj, 0, "is in tospace");
             }

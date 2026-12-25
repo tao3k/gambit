@@ -80,6 +80,8 @@ ___PSDKR)
           {
             ALLOC_MEM_UNLOCK();
 
+            gc_triggered_by_limit = 1;
+
             return 1; /* trigger GC */
           }
       }

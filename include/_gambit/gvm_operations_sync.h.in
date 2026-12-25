@@ -8,10 +8,10 @@ ___END_ALLOC_SUBTYPED(___WILL_SIZE), \
 ___GET_SUBTYPED(___WILL_SIZE))
 
 #define ___WILLTESTATOR(will)___WILL_TESTATOR_FIELD(will)
-#define ___WILLTESTATORSET(will,val)___WILL_TESTATOR_FIELD(will) = val;
+#define ___WILLTESTATORSET(will,val) ___GC_STORE_SLOT(___ps,(will),&___WILL_TESTATOR_FIELD((will)),(val));
 
 #define ___WILLACTION(will)___WILL_ACTION_FIELD(will)
-#define ___WILLACTIONSET(will,val)___WILL_ACTION_FIELD(will) = val;
+#define ___WILLACTIONSET(will,val) ___GC_STORE_SLOT(___ps,(will),&___WILL_ACTION_FIELD((will)),(val));
 
 
 #define ___FOREIGN_SIZE       3
@@ -46,6 +46,10 @@ ___FIELD(FOREIGN,foreign,___FOREIGN_PTR)
 #define ___GCHASHTABLE_FLAG_MEM_ALLOC_KEYS 16
 #define ___GCHASHTABLE_FLAG_NEED_REHASH    32
 #define ___GCHASHTABLE_FLAG_UNION_FIND     64
+#define ___GCHASHTABLE_FLAG_SCHEME_INDEX   128
+#define ___GCHASHTABLE_FLAG_REHASHING      256
+#define ___GCHASHTABLE_CURSOR_SHIFT        9
+#define ___GCHASHTABLE_CURSOR_UNIT         (1 << ___GCHASHTABLE_CURSOR_SHIFT)
 
 #define ___GCHASHTABLE_NEXT_FIELD(gcht) \
 ___FIELD(WEAK,gcht,___GCHASHTABLE_NEXT)
@@ -62,15 +66,15 @@ ___FIELD(WEAK,gcht,___GCHASHTABLE_MIN_COUNT)
 #define ___GCHASHTABLE_FREE_FIELD(gcht) \
 ___FIELD(WEAK,gcht,___GCHASHTABLE_FREE)
 
-#define ___GCHASHTABLEREF(x,y)___EXT(___gc_hash_table_ref)(x,y)
-#define ___GCHASHTABLESET(x,y,z)___EXT(___gc_hash_table_set)(x,y,z)
-#define ___GCHASHTABLEUNION(x,y,z)___EXT(___gc_hash_table_union_find)(x,y,z,0)
-#define ___GCHASHTABLEFIND(x,y,z)___EXT(___gc_hash_table_union_find)(x,y,z,1)
-#define ___GCHASHTABLEREHASH(x,y)___EXT(___gc_hash_table_rehash)(x,y)
+#define ___GCHASHTABLEREF(x,y)___EXT(___gc_hash_table_ref_ps)(___ps,x,y)
+#define ___GCHASHTABLESET(x,y,z)___EXT(___gc_hash_table_set_ps)(___ps,x,y,z)
+#define ___GCHASHTABLEUNION(x,y,z)___EXT(___gc_hash_table_union_find_ps)(___ps,x,y,z,0)
+#define ___GCHASHTABLEFIND(x,y,z)___EXT(___gc_hash_table_union_find_ps)(___ps,x,y,z,1)
+#define ___GCHASHTABLEREHASH(x,y)___EXT(___gc_hash_table_rehash_ps)(___ps,x,y)
 
 #define ___GCHASHTABLELENGTH(gcht)___HD_FIELDS_FIX(___SUBTYPED_TO_BODY(gcht)[-1])
 #define ___GCHASHTABLEFIELDREF(gcht,i)*___CAST_WORDPTR(___CAST_WORD(___BODY_AS(gcht,___tWEAK))+((i)<<(___LWS-___TB_FIXNUM)))
-#define ___GCHASHTABLEFIELDSET(gcht,i,val)*___CAST_WORDPTR(___CAST_WORD(___BODY_AS(gcht,___tWEAK))+((i)<<(___LWS-___TB_FIXNUM)))=val;
+#define ___GCHASHTABLEFIELDSET(gcht,i,val) ___GC_STORE_SLOT(___ps,(gcht),___CAST(___WORD*,___CAST(___WORD,___BODY_AS((gcht),___tWEAK))+((i)<<(___LWS-___TB_FIXNUM))),(val));
 
 #if ___WS == 4
 
@@ -106,7 +110,7 @@ ___GCHASHTABLE_HASH_STEP_MULT(hash,step,obj,size)
 
 
 #define ___CURRENTTHREAD ___PROCESSOR_CURRENT_THREAD_FIELD(___CURRENTPROCESSOR)
-#define ___CURRENTTHREADSET(thread)___CURRENTTHREAD = thread;
+#define ___CURRENTTHREADSET(thread) ___GC_STORE_SLOT(___ps,___CURRENTPROCESSOR,&___CURRENTTHREAD,(thread));
 
 #define ___PROCESSOR_SCMOBJ(ps) \
 ___STRUCTURE_FROM_START(___ALIGNUP((ps)->processor_scmobj,___WS))
@@ -303,7 +307,9 @@ else \
     ___ps->stack_break = ___fp; \
   } \
 thread = ___CURRENTTHREAD; \
-___CONTINUATION_FRAME_FIELD(___THREAD_CONT_FIELD(thread)) = frame;
+{ ___SCMOBJ ___ts_cont = ___THREAD_CONT_FIELD(thread); \
+  ___GC_STORE_SLOT_ALWAYS(___ps,___ts_cont,&___CONTINUATION_FRAME_FIELD(___ts_cont),frame); \
+}
 
 
 #define ___JUMP_THREAD_SAVE1(jump) \
@@ -357,9 +363,9 @@ ___CONTINUATION_FRAME_FIELD(___THREAD_CONT_FIELD(thread)) = frame;
   ___SET_FP(___ps->stack_break) \
   ___SET_STK(-___BREAK_FRAME_NEXT,___CONTINUATION_FRAME_FIELD(cont)) \
   ___FORBID_STACK_OVERFLOW_UNDO(___fp) \
-  ___CONTINUATION_FRAME_FIELD(cont) = ___END_OF_CONT_MARKER; \
+  ___GC_STORE_IMM_SLOT(___ps,&___CONTINUATION_FRAME_FIELD(cont),___END_OF_CONT_MARKER); \
   ___INTERRUPT_MASK_SET(___DENV_INTERRUPT_MASK_FIELD(___THREAD_DENV_FIELD(thread))); \
-  ___THREAD_LAST_PROCESSOR_FIELD(thread) = ___CURRENTPROCESSOR; \
+  ___GC_STORE_SLOT(___ps,thread,&___THREAD_LAST_PROCESSOR_FIELD(thread),___CURRENTPROCESSOR); \
   ___CURRENTTHREADSET(thread) \
   ___SET_R0(___ps->handler_break) \
 }
@@ -634,11 +640,9 @@ ___SET_STK(-___BREAK_FRAME_NEXT,___CONTINUATION_FRAME_FIELD(cont)) \
 ___FORBID_STACK_OVERFLOW_UNDO(___fp) \
 temp = ___CONTINUATION_DENV_FIELD(cont); \
 thread = ___CURRENTTHREAD; \
-___THREAD_DENV_FIELD(thread) = temp; \
+___GC_STORE_SLOT(___ps,thread,&___THREAD_DENV_FIELD(thread),temp); \
 temp = ___ENV_PARAM_VAL_FIELD(___DENV_LOCAL_FIELD(temp)); \
-___THREAD_DENV_CACHE1_FIELD(thread) = temp; \
-___THREAD_DENV_CACHE2_FIELD(thread) = temp; \
-___THREAD_DENV_CACHE3_FIELD(thread) = temp; \
+___GC_STORE_SLOT_SAME3(___ps,thread,&___THREAD_DENV_CACHE1_FIELD(thread),&___THREAD_DENV_CACHE2_FIELD(thread),&___THREAD_DENV_CACHE3_FIELD(thread),temp); \
 ___SET_R0(___ps->handler_break)
 
 #define ___JUMP_CONTINUATION_GRAFT_NO_WINDING2(jump) \
@@ -702,11 +706,9 @@ ___SET_R0(___ps->handler_break)
   ___FORBID_STACK_OVERFLOW_UNDO(___fp) \
   temp = ___CONTINUATION_DENV_FIELD(cont); \
   thread = ___CURRENTTHREAD; \
-  ___THREAD_DENV_FIELD(thread) = temp; \
+  ___GC_STORE_SLOT(___ps,thread,&___THREAD_DENV_FIELD(thread),temp); \
   temp = ___ENV_PARAM_VAL_FIELD(___DENV_LOCAL_FIELD(temp)); \
-  ___THREAD_DENV_CACHE1_FIELD(thread) = temp; \
-  ___THREAD_DENV_CACHE2_FIELD(thread) = temp; \
-  ___THREAD_DENV_CACHE3_FIELD(thread) = temp; \
+  ___GC_STORE_SLOT_SAME3(___ps,thread,&___THREAD_DENV_CACHE1_FIELD(thread),&___THREAD_DENV_CACHE2_FIELD(thread),&___THREAD_DENV_CACHE3_FIELD(thread),temp); \
   ___JUMPPRM(___NOTHING,___ps->handler_break) \
 }
 

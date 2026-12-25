@@ -95,19 +95,30 @@ OS_IO_SOURCES = _os_io/device-groups.inc _os_io/nonblocking-pumps.inc \
   _os_io/device-open-core.inc _os_io/device-open-net-dir.inc \
   _os_io/device-select-loop.inc _os_io/module-setup.inc
 MEMORY_SOURCES = _mem/configuration.inc _mem/heap-parameters.inc \
-  _mem/aligned-and-rc-allocation.inc _mem/movable-sections.inc \
+  _mem/adaptive-scaling.inc _mem/aligned-and-rc-allocation.inc \
+  _mem/movable-sections.inc _mem/section-radix.inc _mem/hint-tables.inc \
+  _mem/write-barrier.inc _mem/gc-bounded-budget.inc _mem/immix-pacing.inc \
+  _mem/gc-policy-controller.inc _mem/immix-holes.inc \
   _mem/permanent-allocation.inc _mem/still-and-object-allocation.inc \
   _mem/symbols-and-keywords.inc _mem/diagnostics.inc \
-  _mem/heap-sections.inc _mem/gc-roots-and-marking.inc \
-  _mem/object-scanning.inc _mem/wills-and-weak-tables.inc \
-  _mem/hash-tables.inc _mem/continuation-and-resize.inc \
-  _mem/collection-round.inc _mem/heap-limits-and-stats.inc
+  _mem/heap-sections.inc _mem/generational-survivor.inc \
+  _mem/gc-roots-and-marking.inc _mem/gc-stack-and-obj-scan.inc \
+  _mem/object-scanning.inc _mem/generational-minor-order.inc \
+  _mem/generational-minor.inc _mem/generational-minor-finalize.inc \
+  _mem/generational-card-scan.inc _mem/major-immix-stack.inc \
+  _mem/major-immix-mark.inc _mem/major-immix-stills.inc \
+  _mem/major-immix-remark.inc _mem/major-immix-sweep.inc \
+  _mem/major-immix-trigger.inc _mem/mem-setup-cleanup.inc \
+  _mem/wills-and-weak-tables.inc _mem/weak-table-sweep.inc \
+  _mem/hash-table-ops.inc _mem/continuation-and-resize.inc \
+  _mem/heap-verify.inc _mem/collection-round.inc \
+  _mem/heap-limits-and-stats.inc
 SETUP_SOURCES = _setup/global-state-and-vm.inc _setup/interrupts-and-sync.inc \
   _setup/vm-resize-and-processors.inc _setup/module-setup.inc \
   _setup/char-ops.inc _setup/num-ops.inc \
   _setup/math-fallbacks.inc _setup/c-call-handler.inc \
   _setup/subprocedure-intro.inc _setup/pstate-vmstate-setup.inc \
-  _setup/runtime-options.inc _setup/program-setup.inc
+  _setup/gstate-runtime-exports.inc _setup/runtime-options.inc _setup/program-setup.inc
 NORMAL_INC = $(OS_IO_SOURCES) $(MEMORY_SOURCES) $(SETUP_SOURCES)
 NORMAL_H = setup.h mem.h os.h os_setup.h os_base.h os_thread.h os_time.h os_shell.h os_files.h os_dyn.h os_tty.h os_io.h c_intf.h actlog.h dead.h
 NORMAL_O = main@obj@ setup@obj@ mem@obj@ c_intf@obj@ actlog@obj@ os_setup@obj@ os_base@obj@ os_thread@obj@ os_time@obj@ os_shell@obj@ os_files@obj@ os_dyn@obj@ os_tty@obj@ os_io@obj@
