@@ -273,6 +273,15 @@
         (macro-thread-specific-set! thread obj)
         (##void)))))
 
+(define-prim (##thread-control-state thread)
+  (##declare (not interrupts-enabled))
+  (macro-thread-control-state thread))
+
+(define-prim (##thread-control-state-set! thread obj)
+  (##declare (not interrupts-enabled))
+  (macro-thread-control-state-set! thread obj)
+  (##void))
+
 ;;;----------------------------------------------------------------------------
 
 ;; The procedure thread-interrupt! causes the target thread to either

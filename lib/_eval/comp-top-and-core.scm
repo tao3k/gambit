@@ -448,18 +448,27 @@
 ;;; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 
 (define (##comp-ref cte src tail?)
-  (##variable src)
-  (let ((x (##var-lookup cte src)))
-    (if (loc-access? x)
-        (let ((var (loc-access-var x))
-              (up (loc-access-up x))
-              (over (loc-access-over x)))
-          (macro-gen ##gen-loc-ref src
-            var
-            up
-            over))
-        (macro-gen ##gen-glo-ref src
-          x))))
+  (let ((descr (##macro-lookup cte (##source-code src))))
+    (if (and (##vector? descr)
+             (##eq? (##macro-descr-def-syntax? descr) 'identifier))
+        (##comp-expr
+         cte
+         (##sourcify-deep ((##macro-descr-expander descr) src) src)
+         tail?
+         #t)
+        (begin
+          (##variable src)
+          (let ((x (##var-lookup cte src)))
+            (if (loc-access? x)
+                (let ((var (loc-access-var x))
+                      (up (loc-access-up x))
+                      (over (loc-access-over x)))
+                  (macro-gen ##gen-loc-ref src
+                    var
+                    up
+                    over))
+                (macro-gen ##gen-glo-ref src
+                  x)))))))
 
 ;;; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 
@@ -597,28 +606,37 @@
   (##shape src src 3)
   (let* ((code (##source-code src))
          (var-src (##sourcify (##cadr code) src))
-         (val-src (##sourcify (##caddr code) src)))
-    (##variable var-src)
-    (let ((x (##var-lookup cte var-src)))
-      (if (loc-access? x)
-          (let ((var (loc-access-var x)))
-            (if (and (##var-c? var)
-                     (##not (##var-c-boxed? var)))
-                (##raise-expression-parsing-exception
-                 'variable-is-immutable
-                 src
-                 (##var-c-name var))
-                (let ((val (##comp-subexpr cte val-src #f)))
-                  (let ((up (loc-access-up x))
-                        (over (loc-access-over x)))
-                    (macro-gen ##gen-loc-set src
-                      var
-                      up
-                      over
-                      val)))))
-          (macro-gen ##gen-glo-set src
-            x
-            (##comp-subexpr cte val-src #f))))))
+         (val-src (##sourcify (##caddr code) src))
+         (descr (##macro-lookup cte (##source-code var-src))))
+    (if (and (##vector? descr)
+             (##eq? (##macro-descr-def-syntax? descr) 'identifier))
+        (##comp-expr
+         cte
+         (##sourcify-deep ((##macro-descr-expander descr) src) src)
+         tail?
+         #t)
+        (begin
+          (##variable var-src)
+          (let ((x (##var-lookup cte var-src)))
+            (if (loc-access? x)
+                (let ((var (loc-access-var x)))
+                  (if (and (##var-c? var)
+                           (##not (##var-c-boxed? var)))
+                      (##raise-expression-parsing-exception
+                       'variable-is-immutable
+                       src
+                       (##var-c-name var))
+                      (let ((val (##comp-subexpr cte val-src #f)))
+                        (let ((up (loc-access-up x))
+                              (over (loc-access-over x)))
+                          (macro-gen ##gen-loc-set src
+                            var
+                            up
+                            over
+                            val)))))
+                (macro-gen ##gen-glo-set src
+                  x
+                  (##comp-subexpr cte val-src #f))))))))
 
 ;;; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 
