@@ -77,6 +77,22 @@
 #endif
 #endif
 
+#ifndef ___U8_LOAD_RELAXED
+#ifdef ___SINGLE_THREADED_VMS
+#define ___U8_LOAD_RELAXED(p)             (*(p))
+#define ___U8_LOAD_ACQUIRE(p)             (*(p))
+#define ___U8_STORE_RELEASE(p,v)          do { *(p) = (v); } while (0)
+#elif defined(__ATOMIC_RELAXED)
+#define ___U8_LOAD_RELAXED(p)             __atomic_load_n((p), __ATOMIC_RELAXED)
+#define ___U8_LOAD_ACQUIRE(p)             __atomic_load_n((p), __ATOMIC_ACQUIRE)
+#define ___U8_STORE_RELEASE(p,v)          __atomic_store_n((p), (v), __ATOMIC_RELEASE)
+#else
+#define ___U8_LOAD_RELAXED(p)             (*(p))
+#define ___U8_LOAD_ACQUIRE(p)             (*(p))
+#define ___U8_STORE_RELEASE(p,v)          do { *(p) = (v); } while (0)
+#endif
+#endif
+
 #ifndef ___PTR_LOAD_ACQUIRE
 #ifdef ___SINGLE_THREADED_VMS
 #define ___PTR_LOAD_ACQUIRE(p)            (*(p))
@@ -94,6 +110,7 @@
 #define ___CONC_BLOOM_WORDS        64u
 #define ___CONC_MATURE_BLOOM_SHIFT 18u
 
+#define ___GC_BLOOM_HELPERS_DEFINED 1
 static inline ___U64 ___conc_still_bloom_hash(___U64 addr)
 {
   return (addr >> 3) * ___CAST(___U64, 0x9E3779B97F4A7C15ULL);

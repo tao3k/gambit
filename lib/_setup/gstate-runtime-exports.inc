@@ -81,6 +81,27 @@ ___HIDDEN void setup_dynamic_linking_runtime ___PVOID
   ___GSTATE->___garbage_collect
     = ___garbage_collect;
 
+  ___GSTATE->___enter_zero_gc_region
+    = ___enter_zero_gc_region;
+
+  ___GSTATE->___leave_zero_gc_region
+    = ___leave_zero_gc_region;
+
+  ___GSTATE->___zero_gc_region_trap
+    = ___zero_gc_region_trap;
+
+  ___GSTATE->___call_in_zero_gc_region
+    = ___call_in_zero_gc_region;
+
+  ___GSTATE->___call_in_zero_gc_request_arena
+    = ___call_in_zero_gc_request_arena;
+
+  ___GSTATE->___zero_gc_shm_slab_borrow_span
+    = ___zero_gc_shm_slab_borrow_span;
+
+  ___GSTATE->___zero_gc_shm_slab_unborrow_span
+    = ___zero_gc_shm_slab_unborrow_span;
+
   ___GSTATE->___setup_vmstate
     = ___setup_vmstate;
 
@@ -350,3 +371,5 @@ ___HIDDEN void setup_dynamic_linking_runtime ___PVOID
 
 #endif
 }
+
+

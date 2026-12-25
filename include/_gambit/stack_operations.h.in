@@ -31,7 +31,7 @@
 
 #define ___PRM(i,glo)___PRMCELL(___GLOSTRUCT(i,glo).prm)
 #define ___GLO(i,glo)___GLOCELL(___GLOSTRUCT(i,glo).val)
-#define ___SET_GLO(i,glo,x)___GLO(i,glo)=x;
+#define ___SET_GLO(i,glo,x) do { ___ZERO_GC_CHECK_GLOBAL_WRITE(___ps); ___GLO(i,glo) = (x); } while (0);
 #ifdef ___BIND_LATE
 #define ___GLOSTRUCT(i,glo)(*___CAST(___glo_struct*,___glotbl[i]))
 #else

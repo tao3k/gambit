@@ -806,5 +806,6 @@ ___HIDDEN void setup_dynamic_linking ___PVOID
     = ___set_data_rc;
 
   setup_dynamic_linking_runtime ();
+
 #endif
 }

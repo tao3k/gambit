@@ -699,13 +699,12 @@ ___FIELD(STRUCTURE,port,___PORT_EVENT_CONDVAR)
       else \
        { \
          ___temp = ___STRINGREF(___PORT_CHAR_RBUF_FIELD(port),rlo); \
-         ___PORT_CHAR_RLO_FIELD(port) = rlo = ___FIXADD(rlo,___FIX(1L)); \
+         rlo = ___FIXADD(rlo,___FIX(1L)); \
+         ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*,&___PORT_CHAR_RLO_FIELD(port)),rlo); \
          if (___CHAREQP(___temp,___CHR(10))) \
            { \
-             ___PORT_CHAR_RCURLINE_FIELD(port) = \
-               ___FIXADD(___PORT_CHAR_RCHARS_FIELD(port),rlo); \
-             ___PORT_CHAR_RLINES_FIELD(port) = \
-               ___FIXADD(___PORT_CHAR_RLINES_FIELD(port),___FIX(1L)); \
+             ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*,&___PORT_CHAR_RCURLINE_FIELD(port)),___FIXADD(___PORT_CHAR_RCHARS_FIELD(port),rlo)); \
+             ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*,&___PORT_CHAR_RLINES_FIELD(port)),___FIXADD(___PORT_CHAR_RLINES_FIELD(port),___FIX(1L))); \
            } \
        } \
       ___PRIMITIVEUNLOCK(mutex,___FIX(___OBJ_LOCK1),___FIX(___OBJ_LOCK2)) \
@@ -736,13 +735,11 @@ else \
         else \
           { \
             ___STRINGSET(wbuf,___FIXSUB(whi,___FIX(1L)),c) \
-            ___PORT_CHAR_WHI_FIELD(port) = whi; \
+            ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*,&___PORT_CHAR_WHI_FIELD(port)),whi); \
             if (___CHAREQP(c,___CHR(10))) \
               { \
-                ___PORT_CHAR_WCURLINE_FIELD(port) = \
-                  ___FIXADD(___PORT_CHAR_WCHARS_FIELD(port),whi); \
-                ___PORT_CHAR_WLINES_FIELD(port) = \
-                  ___FIXADD(___PORT_CHAR_WLINES_FIELD(port),___FIX(1L)); \
+                ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*,&___PORT_CHAR_WCURLINE_FIELD(port)),___FIXADD(___PORT_CHAR_WCHARS_FIELD(port),whi)); \
+                ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*,&___PORT_CHAR_WLINES_FIELD(port)),___FIXADD(___PORT_CHAR_WLINES_FIELD(port),___FIX(1L))); \
               } \
             ___temp = ___VOID; \
           } \

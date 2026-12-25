@@ -197,6 +197,39 @@
                            (caddr p)))))
      objs))
 
+  (if (or (pair? *zero-gc-verified-exports*)
+          (pair? *zero-gc-required-externs*))
+      (begin
+        (targ-display "#ifdef __cplusplus")
+        (targ-line)
+        (targ-display "extern \"C\" {")
+        (targ-line)
+        (targ-display "#endif")
+        (targ-line)
+        (for-each
+         (lambda (ename)
+           (targ-display "const int ___ZGC_VERIFIED_")
+           (targ-display (scheme-id->c-id ename))
+           (targ-display " = 1;")
+           (targ-line))
+         (reverse *zero-gc-verified-exports*))
+        (for-each
+         (lambda (xname)
+           (if (not (zero-gc-str-member? xname *zero-gc-verified-exports*))
+               (begin
+                 (targ-display "extern const int ___ZGC_VERIFIED_")
+                 (targ-display (scheme-id->c-id xname))
+                 (targ-display ";")
+                 (targ-line))))
+         (reverse *zero-gc-required-externs*))
+        (targ-display "#ifdef __cplusplus")
+        (targ-line)
+        (targ-display "}")
+        (targ-line)
+        (targ-display "#endif")
+        (targ-line)
+        (targ-line)))
+
   (targ-code* '("BEGIN_MOD_PRM"))
 
   (def-mod-prm-glo "DEF_MOD_PRM")
@@ -212,6 +245,18 @@
       (targ-display x)
       (targ-line))
     c-inits)
+
+  (for-each
+    (lambda (xname)
+      (if (not (zero-gc-str-member? xname *zero-gc-verified-exports*))
+          (begin
+            (targ-display "(void)*(volatile const int *)&___ZGC_VERIFIED_")
+            (targ-display (scheme-id->c-id xname))
+            (targ-display ";")
+            (targ-line))))
+    (reverse *zero-gc-required-externs*))
+
+  (targ-dump-zero-gc-c99-inits)
 
   (targ-code* '("END_MOD_C_INIT"))
 

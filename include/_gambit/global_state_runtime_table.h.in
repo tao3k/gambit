@@ -133,6 +133,41 @@
        ___P((___PSD
              ___SIZE_TS requested_words_still),
             ());
+    void (*___enter_zero_gc_region)
+       ___P((___processor_state ___ps),
+            ());
+    void (*___leave_zero_gc_region)
+       ___P((___processor_state ___ps),
+            ());
+    void (*___zero_gc_region_trap)
+       ___P((___processor_state ___ps,
+             int violation_code),
+            ());
+    ___SCMOBJ (*___call_in_zero_gc_region)
+       ___P((___processor_state ___ps,
+             ___SCMOBJ proc,
+             int nargs,
+             const ___SCMOBJ *args,
+             ___SIZE_TS scratch_words,
+             int *violation_out),
+            ());
+    ___SCMOBJ (*___call_in_zero_gc_request_arena)
+       ___P((___processor_state ___ps,
+             ___SCMOBJ proc,
+             int nargs,
+             const ___SCMOBJ *args,
+             ___SIZE_TS scratch_words,
+             int *violation_out),
+            ());
+    void *(*___zero_gc_shm_slab_borrow_span)
+       ___P((___SCMOBJ span_obj,
+             ___SIZE_TS elem_bytes,
+             ___SIZE_TS *out_len,
+             void **out_token),
+            ());
+    void (*___zero_gc_shm_slab_unborrow_span)
+       ___P((void *token),
+            ());
     ___SCMOBJ (*___setup_vmstate)
        ___P((___virtual_machine_state ___vms),
             ());

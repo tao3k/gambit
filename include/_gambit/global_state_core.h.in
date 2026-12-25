@@ -4,6 +4,10 @@ typedef struct ___global_state_struct
   {
     ___virtual_machine_state_struct vmstate0; /* first VM */
 
+#ifdef ___SINGLE_THREADED_VMS
+    ___processor_state zero_gc_up_pstate_; /* active UP Zero-GC shadow enclave pstate */
+#endif
+
 #ifndef ___SINGLE_VM
     ___MUTEX_DECL(vm_list_mut) /* mutex for accessing VM list */
 #endif

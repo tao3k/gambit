@@ -228,7 +228,14 @@ PRIMS_SOURCES = _prims/prim-table.scm _prims/specializers.scm \
   _prims/expanders-numeric-cases.scm _prims/expanders-numeric-defs.scm \
   _prims/expanders-chars-and-vectors.scm _prims/expanders-struct-io-misc.scm \
   _prims/simplifiers.scm
-MODULES_SLICE_SCM = $(T_C_2_SOURCES) $(PTREE1_SOURCES) $(GVM_SOURCES) $(T_C_1_SOURCES) $(PRIMS_SOURCES)
+GVM_ZERO_GC_SOURCES = _gvm/zero-gc-check.scm _gvm/zero-gc-unboxed.scm
+PTREE1_ZERO_GC_SOURCES = _ptree1/zero-gc-decls.scm
+T_C_1_ZERO_GC_SOURCES = _t-c-1/zero-gc-c99-types.scm _t-c-1/zero-gc-c99-bounds.scm \
+  _t-c-1/zero-gc-c99-ipc.scm _t-c-1/zero-gc-c99-sroa.scm \
+  _t-c-1/zero-gc-c99.scm _t-c-1/zero-gc-c99-driver.scm \
+  _t-c-1/zero-gc-bare.scm
+MODULES_SLICE_SCM = $(T_C_2_SOURCES) $(PTREE1_SOURCES) $(GVM_SOURCES) $(T_C_1_SOURCES) $(PRIMS_SOURCES) \
+  $(GVM_ZERO_GC_SOURCES) $(PTREE1_ZERO_GC_SOURCES) $(T_C_1_ZERO_GC_SOURCES)
 MODULES_C = $(LIBRARY_MODULES_C) $(EXECUTABLE_MODULES_C)
 OBJECTS = $(LIBRARY_OBJECTS) $(EXECUTABLE_OBJECTS)
 
@@ -326,9 +333,9 @@ _gsc@obj@: _gsc.c
 
 _gsc.c: $(srcdirpfx)$(rootfromhere)/gsi/main.scm
 _t-c-2.c: $(T_C_2_SOURCES)
-_ptree1.c: $(PTREE1_SOURCES)
-_gvm.c: $(GVM_SOURCES)
-_t-c-1.c: $(T_C_1_SOURCES)
+_ptree1.c: $(PTREE1_SOURCES) $(PTREE1_ZERO_GC_SOURCES)
+_gvm.c: $(GVM_SOURCES) $(GVM_ZERO_GC_SOURCES)
+_t-c-1.c: $(T_C_1_SOURCES) $(T_C_1_ZERO_GC_SOURCES)
 _prims.c: $(PRIMS_SOURCES)
 
 $(MODULES_C): \

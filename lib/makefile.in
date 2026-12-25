@@ -119,8 +119,14 @@ SETUP_SOURCES = _setup/global-state-and-vm.inc _setup/interrupts-and-sync.inc \
   _setup/math-fallbacks.inc _setup/c-call-handler.inc \
   _setup/subprocedure-intro.inc _setup/pstate-vmstate-setup.inc \
   _setup/gstate-runtime-exports.inc _setup/runtime-options.inc _setup/program-setup.inc
-NORMAL_INC = $(OS_IO_SOURCES) $(MEMORY_SOURCES) $(SETUP_SOURCES)
-NORMAL_H = setup.h mem.h os.h os_setup.h os_base.h os_thread.h os_time.h os_shell.h os_files.h os_dyn.h os_tty.h os_io.h c_intf.h actlog.h dead.h
+ZERO_GC_SOURCES = _zero_gc/region.inc _zero_gc/ring.inc _zero_gc/mpsc.inc \
+  _zero_gc/wait.inc _zero_gc/broadcast.inc _zero_gc/broadcast-wait.inc \
+  _zero_gc/slab.inc _zero_gc/slab-io.inc _zero_gc/slab-fd-io.inc \
+  _zero_gc/slab-fd-iov.inc _zero_gc/poller.inc _zero_gc/shm-attach.inc \
+  _zero_gc/shm-broadcast-slab.inc _zero_gc/shm-slab-typed.inc \
+  _zero_gc/shm-broadcast-typed.inc
+NORMAL_INC = $(OS_IO_SOURCES) $(MEMORY_SOURCES) $(SETUP_SOURCES) $(ZERO_GC_SOURCES)
+NORMAL_H = setup.h mem.h os.h os_setup.h os_base.h os_thread.h os_time.h os_shell.h os_files.h os_dyn.h os_tty.h os_io.h c_intf.h actlog.h dead.h conc_primitives.h _conc/prologue.h _conc/os_futex.h _conc/futex.h
 NORMAL_O = main@obj@ setup@obj@ mem@obj@ c_intf@obj@ actlog@obj@ os_setup@obj@ os_base@obj@ os_thread@obj@ os_time@obj@ os_shell@obj@ os_files@obj@ os_dyn@obj@ os_tty@obj@ os_io@obj@
 NORMAL_O_PLUS = +main@obj@ +setup@obj@ +mem@obj@ +c_intf@obj@ +actlog@obj@ +os_setup@obj@ +os_base@obj@ +os_thread@obj@ +os_time@obj@ +os_shell@obj@ +os_files@obj@ +os_dyn@obj@ +os_tty@obj@ +os_io@obj@
 NORMAL_O_COMMA = main@obj@,setup@obj@,mem@obj@,c_intf@obj@,actlog@obj@,os_setup@obj@,os_base@obj@,os_thread@obj@,os_time@obj@,os_shell@obj@,os_files@obj@,os_dyn@obj@,os_tty@obj@,os_io@obj@
@@ -157,7 +163,10 @@ KERNEL_SOURCES = _kernel/c-decls.scm _kernel/handlers.scm \
   _kernel/interrupts-and-dynamic-env.scm _kernel/gc-and-vm-c.scm \
   _kernel/alloc-c.scm _kernel/alloc-univ.scm \
   _kernel/code-and-closures-c.scm _kernel/continuations-and-symbols-c.scm \
-  _kernel/os-primitives-c.scm _kernel/startup-and-modules.scm
+  _kernel/os-primitives-c.scm _kernel/zero-gc-ring.scm \
+  _kernel/zero-gc-broadcast.scm _kernel/zero-gc-slab.scm \
+  _kernel/zero-gc-poller.scm _kernel/zero-gc-shm.scm \
+  _kernel/startup-and-modules.scm
 EVAL_SOURCES = _eval/source-and-cte.scm _eval/macros-and-lookup.scm \
   _eval/comp-top-and-core.scm _eval/comp-forms.scm \
   _eval/comp-body-and-defs.scm _eval/gen-and-cprc-core.scm \
@@ -392,7 +401,7 @@ $(GAMBIT_LIB_O): $(GAMBIT_LIB_C)
 main@obj@: main.c os.h os_setup.h os_base.h os_shell.h setup.h
 	@BUILD_OBJ_RTS@ -D___LIBRARY
 
-setup@obj@: setup.c $(SETUP_SOURCES) os.h os_setup.h os_base.h os_files.h os_dyn.h os_thread.h setup.h mem.h c_intf.h
+setup@obj@: setup.c $(SETUP_SOURCES) $(ZERO_GC_SOURCES) os.h os_setup.h os_base.h os_files.h os_dyn.h os_thread.h setup.h mem.h c_intf.h conc_primitives.h
 	@BUILD_OBJ_RTS@ -D___LIBRARY
 
 mem@obj@: mem.c $(MEMORY_SOURCES) os.h os_setup.h os_base.h os_time.h setup.h mem.h c_intf.h actlog.h
