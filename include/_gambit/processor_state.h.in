@@ -1,0 +1,109 @@
+#endif
+
+#ifdef ___ACTIVITY_LOG
+    ___pstate_actlog actlog; /* activity log state */
+#endif
+
+    ___pstate_os os; /* OS specific state */
+
+    ___pstate_mem mem; /* memory management state */
+
+#ifdef ___DEBUG_CTRL_FLOW_HISTORY
+    unsigned int ctrl_flow_history_index;
+    ___source_location ctrl_flow_history[___CTRL_FLOW_HISTORY_LENGTH];
+#endif
+
+#ifdef ___DEBUG_STACK_LIMIT
+    ___source_location poll_location;
+    ___source_location stack_limit_location;
+#endif
+
+#ifdef ___DEBUG_HEAP_LIMIT
+    ___source_location check_heap_location;
+    ___source_location heap_limit_location;
+#endif
+
+#ifdef ___HEARTBEAT_USING_POLL_COUNTDOWN
+    int heartbeat_interval;
+    int heartbeat_countdown;
+#endif
+
+#ifdef ___USE_SETJMP
+    ___jmpbuf_struct *catcher;
+    ___SCMOBJ longjmp_err;
+#endif
+
+#ifndef ___SINGLE_THREADED_VMS
+
+    /* this processor's VM */
+    ___virtual_machine_state vmstate;
+
+    /* this processor's OS thread */
+    ___thread os_thread;
+
+    /* for implementation of on_all_processors */
+    ___VOLATILE int sync_id0;
+    ___sync_op_struct sync_op0;
+    ___VOLATILE int sync_id1;
+    ___sync_op_struct sync_op1;
+    ___VOLATILE int sync_id2;
+    ___sync_op_struct sync_op2;
+    ___MUTEX_DECL(sync_mut)
+    ___CONDVAR_DECL(sync_cv)
+
+#endif
+
+#ifdef ___SUPPORT_PSTATE_BIND
+    ___processor_state pstate_binding;
+#endif
+  } ___processor_state_struct;
+
+#ifdef ___SUPPORT_LOWLEVEL_EXEC
+
+typedef struct ___lowlevel_processor_state_struct
+  {
+    ___WORD *return_sp;
+    ___WORD *return_handler;
+  } ___lowlevel_processor_state_struct;
+
+typedef struct ___aligned_lowlevel_processor_state_struct
+  {
+#ifdef ___PSTATE_ALIGN_MODULUS
+    /*
+     * pad so that the structure will be of a size that is a multiple
+     * of ___PSTATE_ALIGN_MODULUS
+     */
+    ___WORD padding[(___PSTATE_ALIGN_MODULUS
+#ifdef ___SUPPORT_LOWLEVEL_EXEC
+                     - sizeof(___lowlevel_processor_state_struct)
+#endif
+                    ) >> ___LWS];
+#endif
+    ___lowlevel_processor_state_struct llpstate;
+  } ___aligned_lowlevel_processor_state_struct;
+
+#endif
+
+typedef struct ___aligned_processor_state_struct
+  {
+#ifdef ___SUPPORT_LOWLEVEL_EXEC
+    ___aligned_lowlevel_processor_state_struct aligned_llpstate;
+#endif
+
+    ___processor_state_struct pstate;
+
+#if ___MAX_PROCESSORS > 1
+#ifdef ___PSTATE_ALIGN_MULTIPLIER
+    /*
+     * pad so that ___aligned_processor_state_struct is a size that is
+     * a multiple of ___PSTATE_ALIGN_MULTIPLIER
+     */
+    char padding[___PSTATE_ALIGN_MULTIPLIER -
+                 (___PSTATE_ALIGN_MODULUS + sizeof(___processor_state_struct))
+                 % ___PSTATE_ALIGN_MULTIPLIER];
+#endif
+#endif
+  } ___aligned_processor_state_struct;
+
+typedef void (___HOST_ABI *___host) ___P((___HOST_PROC_PARAMS_ANSI),());
+

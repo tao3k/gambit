@@ -1,0 +1,380 @@
+;;;----------------------------------------------------------------------------
+
+(define-prim (##thread-execute-and-end! thunk)
+
+  (##declare (not interrupts-enabled))
+
+  (##thread-end-current-thread! #f (thunk)))
+
+(define-prim (##thread-check-interrupts!)
+  (##declare (interrupts-enabled))
+  (##declare (not inline))
+  (##thread-void-action!)) ;; interrupts will be checked here
+
+(define-prim (##thread-void-action!)
+  (##declare (not interrupts-enabled))
+  (##void))
+
+(define-prim (##thread-abandoned-mutex-action!)
+  (##declare (not interrupts-enabled))
+  (macro-raise (macro-make-constant-abandoned-mutex-exception)))
+
+(define-prim (##thread-locked-mutex-action!)
+  (##declare (not interrupts-enabled))
+  #t)
+
+(define-prim (##thread-signaled-condvar-action!)
+  (##declare (not interrupts-enabled))
+  #t)
+
+(define-prim (##thread-timeout-action!)
+  (##declare (not interrupts-enabled))
+  #f)
+
+(define-prim (##thread-deadlock-action!)
+
+  (##declare (not interrupts-enabled))
+
+  (macro-raise (macro-make-constant-deadlock-exception))
+
+  ;; return void so that primordial thread will continue normally
+  ;; if exception handler returns
+
+  (##void))
+
+(define-prim (##thread-suspend! thread)
+  (##declare (not interrupts-enabled))
+  (macro-not-yet-implemented));;;;;;;;;;;;;;;;
+
+(define-prim (##thread-resume! thread)
+  (##declare (not interrupts-enabled))
+  (macro-not-yet-implemented));;;;;;;;;;;;;;
+
+(define-prim (##primordial-exception-handler exc)
+  (##declare (not interrupts-enabled))
+  (let ((handler ##primordial-exception-handler-hook))
+    (if (##procedure? handler)
+      (handler exc ##thread-end-with-uncaught-exception!)
+      (##thread-end-with-uncaught-exception! exc))))
+
+(define ##primordial-thread #f)
+
+(define primordial-exception-handler ##primordial-exception-handler)
+
+(define ##primordial-exception-handler-hook #f)
+
+(define (##primordial-exception-handler-hook-set! handler)
+  (set! ##primordial-exception-handler-hook handler))
+
+(define (##startup-processor!)
+
+  (declare (not interrupts-enabled))
+
+  ;; Assumes that exclusive access to the processor has been acquired.
+  ;; Note: this is done when the low-level runtime system creates the
+  ;; processor object.
+
+  ;; initialize fields of the processor object
+  (macro-processor-init! (##current-processor) (##current-processor-id))
+
+  ;; enable interrupting this processor
+  (##enable-interrupts!)
+
+  ;; start scheduling threads on this processor
+  (##thread-schedule-with-acquired-processor!))
+
+(##c-return-on-other-processor-hook-set!
+ (lambda (id)
+   (##thread-migrate-to! id)))
+
+(define-prim (##thread-migrate-to! id)
+  (##declare (not interrupts-enabled))
+  (macro-thread-save!
+   (lambda (current-thread id)
+     (let ((p (##processor id)))
+       (macro-lock-processor! p)
+       ;;TODO: reenable
+       ;;(macro-thread-unboost-and-clear-quantum-used! current-thread)
+       (macro-thread-resume-thunk-set! current-thread ##thread-void-action!)
+       (##btq-insert! p current-thread)
+       (macro-unlock-processor! p)
+       (##wait-abort! p)
+       ;;TODO: fix this
+       ;;wait a short moment so that the thread-schedule! does not steal the thread
+       (let loop ((n 10000000)) (if (##fx> n 0) (loop (##fx- n 1))))
+       (macro-processor-current-thread-set! (macro-current-processor) #f)
+       (##thread-schedule!)))
+   id))
+
+(define-prim (##thread-start-on! id thread)
+  (##declare (not interrupts-enabled))
+  (let ((p (##processor id)))
+    (##btq-insert! p thread)
+    (##wait-abort! p)
+    ;;(macro-thread-reschedule-if-needed!)
+    thread))
+
+(define (##cvmr n)
+  (##current-vm-resize ##startup-processor! n))
+
+(define (##startup-parallelism!)
+  (let* ((level
+          (##get-parallelism-level))
+         (nb-procs
+          (if (##fx> level 0) level (##fx+ (##cpu-count) level))))
+    (if (##fx> nb-procs 1)
+        (##cvmr nb-procs))))
+
+;; The ##startup-threading! procedure initializes the thread system.
+;; It creates the primordial thread, the primordial thread group and
+;; the run queue of processor 0.  The run queue of a processor
+;; contains the runnable threads that are waiting for the processor to
+;; be available to execute them.  A thread is "running" when a
+;; processor is currently executing it.  When a processor starts
+;; executing a thread, the thread is removed from the processor's run
+;; queue.  Since the primordial thread is initially the only runnable
+;; thread, ##startup-threading! creates an empty run queue and the
+;; primordial thread becomes the current thread of processor 0.
+
+(define-prim (##startup-threading!)
+
+  (##declare (not interrupts-enabled))
+
+  (macro-vm-init! (macro-current-vm))
+  (macro-unlock-current-vm!)
+
+  (macro-processor-init! (##current-processor) (##current-processor-id))
+  (macro-unlock-current-processor!)
+
+  (let* ((primordial-tgroup
+          (##make-tgroup 'primordial #f))
+         (input-port
+          (macro-parameter-descr-value
+           (macro-parameter-descr ##current-input-port)))
+         (output-port
+          (macro-parameter-descr-value
+           (macro-parameter-descr ##current-output-port)))
+         (primordial-thread
+          (##make-root-thread
+           #f
+           'primordial
+           primordial-tgroup
+           input-port
+           output-port)))
+
+    (macro-thread-exception?-set! primordial-thread #f) ;; indicate started
+
+    (macro-processor-current-thread-set!
+     (macro-current-processor)
+     primordial-thread)
+
+    (set! ##primordial-thread primordial-thread)
+
+    ;; These parameters are locally bound in all threads, so the value
+    ;; field of the parameter descriptors are of no use and can be cleared.
+    (macro-parameter-descr-value-set!
+     (macro-parameter-descr ##current-exception-handler)
+     #f)
+    (macro-parameter-descr-value-set!
+     (macro-parameter-descr ##current-input-port)
+     #f)
+    (macro-parameter-descr-value-set!
+     (macro-parameter-descr ##current-output-port)
+     #f)
+
+    ;; assign serial number 1 to primordial thread
+    (##object->serial-number primordial-thread)
+
+    ;;(##set-heartbeat-interval! 1.0)
+    (##set-heartbeat-interval! (macro-default-heartbeat-interval))
+
+    (##interrupt-vector-set! 2 ##thread-heartbeat!) ;; ___INTR_HEARTBEAT
+    (##interrupt-vector-set! 3 ##user-interrupt!) ;; ___INTR_USER
+    (##interrupt-vector-set! 4 ##gc-interrupt!) ;; ___INTR_GC
+    (##interrupt-vector-set! 5 ##other-interrupt!) ;; ___INTR_OTHER
+
+    (##void)))
+
+(define-prim (##gc-interrupt!)
+
+  (##declare (not interrupts-enabled))
+
+  (##interrupt-some-thread-async! ##handle-gc-interrupt!))
+
+(define-prim (##interrupt-some-thread-async! thunk)
+
+  (##declare (not interrupts-enabled))
+
+  (if (macro-current-thread)
+      (thunk)
+      (##thread-intr! ##primordial-thread #t thunk)))
+
+;;;----------------------------------------------------------------------------
+
+;;; Mailbox operations.
+
+(define-prim (##thread-mailbox-get! thread)
+  (##declare (not interrupts-enabled))
+  (or (macro-thread-mailbox thread)
+      (let ((mb (macro-make-mailbox)))
+        (or (macro-thread-mailbox thread)
+            (begin
+              (macro-thread-mailbox-set! thread mb)
+              mb)))))
+
+(define-prim (##thread-mailbox-rewind)
+  (##declare (not interrupts-enabled))
+  (let ((mb (##thread-mailbox-get! (macro-current-thread))))
+    (macro-mailbox-cursor-set! mb #f)
+    (##void)))
+
+(define-prim (thread-mailbox-rewind)
+  (##thread-mailbox-rewind))
+
+(define-prim (##thread-mailbox-extract-and-rewind)
+  (##declare (not interrupts-enabled))
+  (let* ((mb
+          (##thread-mailbox-get! (macro-current-thread)))
+         (cursor
+          (macro-mailbox-cursor mb)))
+    (if cursor
+      (let* ((next (macro-fifo-next cursor))
+             (next2 (macro-fifo-next next)))
+        (macro-fifo-next-set! cursor next2)
+        (if (##not (##pair? next2))
+          (macro-fifo-tail-set! (macro-mailbox-fifo mb) cursor))
+        (macro-mailbox-cursor-set! mb #f)))
+    (##void)))
+
+(define-prim (thread-mailbox-extract-and-rewind)
+  (##thread-mailbox-extract-and-rewind))
+
+(define-prim (##thread-mailbox-next-or-receive
+              extract-and-rewind?
+              prim
+              absrel-timeout
+              timeout-val)
+  (##declare (not interrupts-enabled))
+  (let* ((mb
+          (##thread-mailbox-get! (macro-current-thread)))
+         (cursor
+          (macro-mailbox-cursor mb))
+         (next
+          (if cursor
+            (macro-fifo-next cursor)
+            (macro-mailbox-fifo mb)))
+         (next2
+          (macro-fifo-next next)))
+    (if (##pair? next2)
+      (let ((result (macro-fifo-elem next2)))
+        (if extract-and-rewind?
+          (let ((next3 (macro-fifo-next next2)))
+            (macro-fifo-next-set! next next3)
+            (if (##not (##pair? next3))
+              (macro-fifo-tail-set! (macro-mailbox-fifo mb) next))
+            (macro-mailbox-cursor-set! mb #f))
+          (macro-mailbox-cursor-set! mb next))
+        result)
+      (let ((timeout
+             (##absrel-timeout->timeout
+              (if (##eq? absrel-timeout (macro-absent-obj))
+                #f
+                absrel-timeout))))
+        (let loop ()
+          (let* ((mb
+                  (##thread-mailbox-get! (macro-current-thread)))
+                 (mutex
+                  (macro-mailbox-mutex mb)))
+            (macro-mutex-lock! mutex #f (macro-current-thread))
+            (let* ((cursor
+                    (macro-mailbox-cursor mb))
+                   (next
+                    (if cursor
+                      (macro-fifo-next cursor)
+                      (macro-mailbox-fifo mb)))
+                   (next2
+                    (macro-fifo-next next)))
+              (if (##pair? next2)
+                (let ((result (macro-fifo-elem next2)))
+                  (if extract-and-rewind?
+                    (let ((next3 (macro-fifo-next next2)))
+                      (macro-fifo-next-set! next next3)
+                      (if (##not (##pair? next3))
+                        (macro-fifo-tail-set! (macro-mailbox-fifo mb) next))
+                      (macro-mailbox-cursor-set! mb #f))
+                    (macro-mailbox-cursor-set! mb next))
+                  (macro-mutex-unlock! mutex)
+                  (let ()
+                    (declare (interrupts-enabled))
+                    result))
+                (if (##mutex-signal-and-condvar-wait!
+                     mutex
+                     (macro-mailbox-condvar mb)
+                     timeout)
+                  (loop)
+                  (if (##eq? timeout-val (macro-absent-obj))
+                    (##raise-mailbox-receive-timeout-exception
+                     prim
+                     absrel-timeout
+                     timeout-val)
+                    timeout-val))))))))))
+
+(define-prim (thread-mailbox-next
+              #!optional
+              (absrel-timeout (macro-absent-obj))
+              (timeout-val (macro-absent-obj)))
+  (macro-force-vars (absrel-timeout)
+    (if (or (##eq? absrel-timeout (macro-absent-obj))
+            (macro-absrel-time-or-false? absrel-timeout))
+      (##thread-mailbox-next-or-receive
+       #f
+       thread-mailbox-next
+       absrel-timeout
+       timeout-val)
+      (##fail-check-absrel-time-or-false
+       1
+       thread-mailbox-next
+       absrel-timeout
+       timeout-val))))
+
+(define-prim (thread-receive
+              #!optional
+              (absrel-timeout (macro-absent-obj))
+              (timeout-val (macro-absent-obj)))
+  (macro-force-vars (absrel-timeout)
+    (if (or (##eq? absrel-timeout (macro-absent-obj))
+            (macro-absrel-time-or-false? absrel-timeout))
+      (##thread-mailbox-next-or-receive
+       #t
+       thread-receive
+       absrel-timeout
+       timeout-val)
+      (##fail-check-absrel-time-or-false
+       1
+       thread-receive
+       absrel-timeout
+       timeout-val))))
+
+(define-prim (##thread-send thread obj)
+  (##declare (not interrupts-enabled))
+  (let* ((mb
+          (##thread-mailbox-get! thread))
+         (mutex
+          (macro-mailbox-mutex mb)))
+    (##check-heap-limit) ;; prevent GC while mutex is locked
+    (macro-mutex-lock! mutex #f (macro-current-thread))
+    (macro-fifo-insert-at-tail! (macro-mailbox-fifo mb) obj)
+    (macro-mutex-unlock! mutex)
+    (##condvar-signal! (macro-mailbox-condvar mb) #f)
+    (##void)))
+
+(define-prim (thread-send thread obj)
+  (macro-force-vars (thread)
+    (macro-check-thread thread 1 (thread-send thread obj)
+      (begin
+        (macro-lock-thread! thread)
+        (macro-check-initialized-thread thread (thread-send thread obj)
+          (begin
+            (macro-unlock-thread! thread)
+            (##thread-send thread obj)))))));;TODO: merge unlock and lock
+

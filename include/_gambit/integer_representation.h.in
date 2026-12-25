@@ -1,0 +1,19 @@
+/*---------------------------------------------------------------------------*/
+
+/*
+ * IMPORTANT NOTE
+ *
+ * As a general principle, the macros are written in such a way that all
+ * macros which expand into C expressions yield PRIMARY C expressions.
+ * Also, macros assume that arguments are PRIMARY expressions.  A PRIMARY
+ * expression is either:
+ *
+ *   an identifier, or
+ *   a non-negative constant, or
+ *   a parenthesized expression.
+ *
+ * This convention avoids many operator priority problems and helps keep
+ * the number of parentheses down.  On the other hand, it is easy to
+ * introduce errors when modifying these macros so be careful.
+ */
+
