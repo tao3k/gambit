@@ -5130,16 +5130,16 @@ end-of-code
       (and module-struct
            (##c-code
             "___RESULT = ___CAST(___module_struct*,___FOREIGN_PTR_FIELD(___ARG1))->init_mod (___PSPNC);"
-            module-struct))))
-
-  (##main-set!
-   (lambda ()
-     (##exit-cleanup))))
+            module-struct)))))
 
  (else
 
   (define-prim (##init-mod module-descr)
     #f)))
+
+(##main-set!
+ (lambda ()
+   (##exit-cleanup)))
 
 (define ##registered-modules '()) ;; collection of modules registered in the system
 

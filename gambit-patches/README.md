@@ -34,6 +34,7 @@ Gambit and the changes we maintain in this fork.
 | [Entry wrappers](#split-c-entries) | Preserve proper tail calls through split and grouped C entries at `-O0` | Gerbil fork only |
 | [#20](https://git.cons.io/mighty-gerbils/gambit/pulls/20) | Run the host code of an `##inline-host-expression` whose value is not used, on the universal targets | no PR yet |
 | [Entries named `~`](#deleting-entries-with-a-tilde) | Don't delete the home directory when `delete-file-or-directory` finds an entry named `~` | [#1086](https://github.com/gambit/gambit/pull/1086) |
+| [End of program](#testing-the-end-of-a-program) | [js, python] Force the output of stdout and stderr when a program ends without calling `exit` | no PR yet |
 
 When you add a fix, commit it with its tests, and then add it to this table. When Gambit merges one,
 write that here too: the next merge of upstream may conflict with our version, and then upstream's
@@ -128,6 +129,17 @@ runtime for Node, then run `./gambit-patches/test-inline-host-expression.sh`. It
 `-target js`, checks that the host code is emitted and that an unused
 `##fx+` is not, and runs the program with node if it is installed.
 `make ut-js` runs `tests/unit-tests/15-misc/inline_host_expression.scm`.
+
+## Testing the end of a program
+
+A program compiled to C runs `##exit-cleanup` after its last module, which
+forces the output of the predefined ports. The universal targets only did
+that in `exit`, so `(display "x")` as a whole program printed nothing.
+They now have the same default `##main` as C.
+
+From the root of a Gambit build, run `make _gambit.js` and then
+`./gambit-patches/test-js-end-of-program.sh`. It needs node. `make ut-js`
+can't check this, because it adds a call to `##exit` to each test.
 
 ## Testing x87 precision
 
