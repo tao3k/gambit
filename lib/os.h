@@ -174,6 +174,11 @@
 #define ___stat stat64
 #define ___lstat lstat64
 #define ___fstat fstat64
+#if defined(HAVE_STRUCT_STAT64_ST_MTIM_TV_NSEC)
+#define USE_stat_tim
+#elif defined(HAVE_STRUCT_STAT64_ST_MTIMESPEC_TV_NSEC)
+#define USE_stat_timespec
+#endif
 #else
 #ifdef HAVE_STAT
 #define USE_stat
@@ -181,6 +186,11 @@
 #define ___stat stat
 #define ___lstat lstat
 #define ___fstat fstat
+#if defined(HAVE_STRUCT_STAT_ST_MTIM_TV_NSEC)
+#define USE_stat_tim
+#elif defined(HAVE_STRUCT_STAT_ST_MTIMESPEC_TV_NSEC)
+#define USE_stat_timespec
+#endif
 #ifdef USE_openat
 #ifdef HAVE_FSTATAT
 #define USE_fstatat

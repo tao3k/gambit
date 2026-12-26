@@ -35,6 +35,7 @@ Gambit and the changes we maintain in this fork.
 | [#20](https://git.cons.io/mighty-gerbils/gambit/pulls/20) | Run the host code of an `##inline-host-expression` whose value is not used, on the universal targets | no PR yet |
 | [Entries named `~`](#deleting-entries-with-a-tilde) | Don't delete the home directory when `delete-file-or-directory` finds an entry named `~` | [#1086](https://github.com/gambit/gambit/pull/1086) |
 | [End of program](#testing-the-end-of-a-program) | [js, python] Force the output of stdout and stderr when a program ends without calling `exit` | no PR yet |
+| [File timestamps](#file-timestamps) | Preserve subsecond access, modification and change times in POSIX file-info | Gerbil fork only |
 
 When you add a fix, commit it with its tests, and then add it to this table. When Gambit merges one,
 write that here too: the next merge of upstream may conflict with our version, and then upstream's
@@ -129,6 +130,17 @@ runtime for Node, then run `./gambit-patches/test-inline-host-expression.sh`. It
 `-target js`, checks that the host code is emitted and that an unused
 `##fx+` is not, and runs the program with node if it is installed.
 `make ut-js` runs `tests/unit-tests/15-misc/inline_host_expression.scm`.
+
+## File timestamps
+
+Two writes of the same size within a second can look identical to a file
+cache when the runtime discards fractional seconds. Configure checks for
+the POSIX and BSD timestamp fields on the stat structure used by the build.
+Older systems without either layout keep whole-second timestamps.
+
+On a filesystem with subsecond timestamps, run
+`./gambit-patches/test-file-times.sh` from the build directory. It sets
+two distinct modification times in one second and checks both readings.
 
 ## Testing the end of a program
 

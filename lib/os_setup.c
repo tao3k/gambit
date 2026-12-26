@@ -2079,6 +2079,23 @@ ___SCMOBJ modification_time;)
 #define ___FILE_INFO_ATTRIBUTES             12
 #define ___FILE_INFO_CREATION_TIME          13
 
+/* Keep the fractional seconds when stat supplies a timespec. */
+#define STAT_SECONDS(ts) (___CAST(___F64,(ts).tv_sec) + ___CAST(___F64,(ts).tv_nsec) * 1.0e-9)
+
+#if defined(USE_stat_tim)
+#define STAT_ATIME(s) STAT_SECONDS((s).st_atim)
+#define STAT_MTIME(s) STAT_SECONDS((s).st_mtim)
+#define STAT_CTIME(s) STAT_SECONDS((s).st_ctim)
+#elif defined(USE_stat_timespec)
+#define STAT_ATIME(s) STAT_SECONDS((s).st_atimespec)
+#define STAT_MTIME(s) STAT_SECONDS((s).st_mtimespec)
+#define STAT_CTIME(s) STAT_SECONDS((s).st_ctimespec)
+#else
+#define STAT_ATIME(s) ___CAST(___F64,(s).st_atime)
+#define STAT_MTIME(s) ___CAST(___F64,(s).st_mtime)
+#define STAT_CTIME(s) ___CAST(___F64,(s).st_ctime)
+#endif
+
 ___SCMOBJ ___os_file_info
    ___P((___SCMOBJ fi,
          ___SCMOBJ path,
@@ -2220,7 +2237,7 @@ ___SCMOBJ chase;)
         ___release_scmobj (x);
 
       if ((result = ___F64_to_SCMOBJ (___ps,
-                                      ___CAST(___F64,s.st_atime),
+                                      STAT_ATIME(s),
                                       &x,
                                       ___RETURN_POS))
           != ___FIX(___NO_ERR))
@@ -2230,7 +2247,7 @@ ___SCMOBJ chase;)
         ___release_scmobj (x);
 
       if ((result = ___F64_to_SCMOBJ (___ps,
-                                      ___CAST(___F64,s.st_mtime),
+                                      STAT_MTIME(s),
                                       &x,
                                       ___RETURN_POS))
           != ___FIX(___NO_ERR))
@@ -2240,7 +2257,7 @@ ___SCMOBJ chase;)
         ___release_scmobj (x);
 
       if ((result = ___F64_to_SCMOBJ (___ps,
-                                      ___CAST(___F64,s.st_ctime),
+                                      STAT_CTIME(s),
                                       &x,
                                       ___RETURN_POS))
           != ___FIX(___NO_ERR))

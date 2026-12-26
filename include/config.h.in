@@ -304,6 +304,10 @@
 /* Determine which types are available */
 
 #undef HAVE_STRUCT_STAT64
+#undef HAVE_STRUCT_STAT_ST_MTIM_TV_NSEC
+#undef HAVE_STRUCT_STAT_ST_MTIMESPEC_TV_NSEC
+#undef HAVE_STRUCT_STAT64_ST_MTIM_TV_NSEC
+#undef HAVE_STRUCT_STAT64_ST_MTIMESPEC_TV_NSEC
 
 /* Define appropriately if sys/types.h does not define socklen_t.  */
 #undef socklen_t

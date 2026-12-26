@@ -1663,6 +1663,9 @@ AC_DEFUN([AC_CHECK_STAT],
                 [AC_DEFINE([HAVE_STRUCT_STAT64],[],[Defined when struct stat64 is available])],
                 [],
                 [#include <sys/stat.h>])
+  AC_CHECK_MEMBERS([struct stat.st_mtim.tv_nsec, struct stat.st_mtimespec.tv_nsec,
+                    struct stat64.st_mtim.tv_nsec, struct stat64.st_mtimespec.tv_nsec],
+                   [], [], [#include <sys/stat.h>])
 ])
 
 AC_DEFUN([AC_CHECK_GETCWD],
