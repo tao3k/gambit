@@ -33,6 +33,7 @@ Gambit and the changes we maintain in this fork.
 | [Split C entries](#split-c-entries) | Give externally reachable GVM labels their own C entry points with `gsc -c-entries` | Gerbil fork only |
 | [Entry wrappers](#split-c-entries) | Preserve proper tail calls through split and grouped C entries at `-O0` | Gerbil fork only |
 | [#20](https://git.cons.io/mighty-gerbils/gambit/pulls/20) | Run the host code of an `##inline-host-expression` whose value is not used, on the universal targets | no PR yet |
+| [Entries named `~`](#deleting-entries-with-a-tilde) | Don't delete the home directory when `delete-file-or-directory` finds an entry named `~` | no PR yet |
 
 When you add a fix, commit it with its tests, and then add it to this table. When Gambit merges one,
 write that here too: the next merge of upstream may conflict with our version, and then upstream's
@@ -134,3 +135,16 @@ On x86-64, run `./gambit-patches/test-x87-precision.sh` from the root of a
 Gambit build. It compiles a program that reads the x87 control word and
 calls the C library's `strtod`. With `-mpc64` the program starts in double
 precision, and musl's `strtod("0.1")` returns 0.099999999999994316.
+
+## Deleting entries with a tilde
+
+`(delete-file-or-directory dir #t)` called `path-expand` on the name of each
+entry, so an entry named `~` deleted the content of the home directory, and
+`~~` the content of the installation directory. The names are now appended to
+the path of the directory as they are. The path given by the caller still
+expands `~`.
+
+`make ut` runs `tests/unit-tests/12-os/delete_file_or_directory.scm`. The
+test sets `HOME` to a temporary directory, and it doesn't try `~~` if an
+earlier check failed. Run it in a container if you test a Gambit that lacks
+the fix.
