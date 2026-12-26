@@ -790,11 +790,21 @@
     top-cte))
 
 (define (##top-cte-add-macro! top-cte name def)
-  (let* ((cte (##cte-top-cte top-cte))
-         (global-name (##cte-global-macro-name cte name)))
-    (##cte-mutate-top-cte!
-     top-cte
-     (lambda (cte) (##cte-add-macro cte global-name def)))))
+
+  ;; a new macro is added at the tail with a mutation, because the code
+  ;; compiled between two definitions keeps its CTE, so relinking for
+  ;; each definition would retain a quadratic amount of memory; a
+  ;; redefinition relinks, so code compiled before it keeps the old macro
+
+  (let* ((top (##cte-top-cte top-cte))
+         (global-name (##cte-global-macro-name top name)))
+    (let loop ((prev-cte top-cte) (cte top))
+      (cond ((##cte-top? cte)
+             (##cte-parent-cte-set! prev-cte (##cte-macro cte global-name def)))
+            ((and (##cte-macro? cte) (##eq? global-name (##cte-macro-name cte)))
+             (##cte-top-cte-set! top-cte (##cte-add-macro top global-name def)))
+            (else
+             (loop cte (##cte-parent-cte cte)))))))
 
 (define (##top-cte-add-macro-no-dups! top-cte name def)
 

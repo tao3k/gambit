@@ -36,6 +36,7 @@ Gambit and the changes we maintain in this fork.
 | [Entries named `~`](#deleting-entries-with-a-tilde) | Don't delete the home directory when `delete-file-or-directory` finds an entry named `~` | [#1086](https://github.com/gambit/gambit/pull/1086) |
 | [End of program](#testing-the-end-of-a-program) | [js, python] Force the output of stdout and stderr when a program ends without calling `exit` | no PR yet |
 | [File timestamps](#file-timestamps) | Preserve subsecond access, modification and change times in POSIX file-info | Gerbil fork only |
+| [#26](https://git.cons.io/mighty-gerbils/gambit/pulls/26) | Add a new top-level macro without copying the environment, which interpreted code kept alive | no PR yet |
 
 When you add a fix, commit it with its tests, and then add it to this table. When Gambit merges one,
 write that here too: the next merge of upstream may conflict with our version, and then upstream's
