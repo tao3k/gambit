@@ -8,7 +8,7 @@ Gambit and the changes we maintain in this fork.
 | [`aac2800b`](https://git.cons.io/mighty-gerbils/gambit/commit/aac2800ba03e4909b124e2a1962be70672ec2f54) | [js] Make flexpt return 1 in the same special cases as pow in C | [#1075](https://github.com/gambit/gambit/pull/1075) (merged) |
 | [`7e1dc81e`](https://git.cons.io/mighty-gerbils/gambit/commit/7e1dc81eb943e14a8941e12b7e4de9b0dcdc2503) | [js] Don't overflow the JavaScript stack when a deep recursion returns | [#1078](https://github.com/gambit/gambit/pull/1078) |
 | [`61d84451`](https://git.cons.io/mighty-gerbils/gambit/commit/61d844518225d0985a12776f3c82a96febe6c7d0) | [js] Fix the decoding of 4-byte UTF-8 and of u8vector ports | [#1077](https://github.com/gambit/gambit/pull/1077) |
-| [`bd66b3ae`](https://git.cons.io/mighty-gerbils/gambit/commit/bd66b3ae05c99b84e55aec0524ae449f439c4787) | Count the largest flonum as finite on the universal targets | no PR yet |
+| [`bd66b3ae`](https://git.cons.io/mighty-gerbils/gambit/commit/bd66b3ae05c99b84e55aec0524ae449f439c4787) | Count the largest flonum as finite on the universal targets | merged as [`4daa37ef`](https://github.com/gambit/gambit/commit/4daa37ef747e4b5baed976a4d29f3bf96aa7c185) |
 | [`cdd19d54`](https://git.cons.io/mighty-gerbils/gambit/commit/cdd19d54f7d6eb57d79441daa81314ea697fd9f7) | Accept any number of arguments in inlined fxmax, fxmin, flmax and flmin | no PR yet |
 | [`66dc01e9`](https://git.cons.io/mighty-gerbils/gambit/commit/66dc01e94465a2043992a65198c389d62e1a8c59) | Use typed arrays for the constants that are homogeneous vectors | no PR yet |
 | [`ad45308e`](https://git.cons.io/mighty-gerbils/gambit/commit/ad45308e2ce3f10b30acfc7ffb0fb78b653a06ec) | [js] Intern the symbol and the keyword named `__proto__` | no PR yet |
@@ -21,7 +21,7 @@ Gambit and the changes we maintain in this fork.
 | [`371ba3b8`](https://git.cons.io/mighty-gerbils/gambit/commit/371ba3b871428f08df599558b12d78865f376fd6) | [js] Preempt threads in compiled code, and do not sleep in interpreted code | no PR yet |
 | [`87e8cdce`](https://git.cons.io/mighty-gerbils/gambit/commit/87e8cdce32f1e6333a3dba4389512c348710de23) | [js] Move the elements of vectors without a Scheme loop | no PR yet |
 | [`8e6fa11c`](https://git.cons.io/mighty-gerbils/gambit/commit/8e6fa11ca0775d62b1667254b9d7c79768d8d3b0) | Convert whole flonums to exact integers faster | [#1079](https://github.com/gambit/gambit/pull/1079) (merged) |
-| [`9972e5ad`](https://git.cons.io/mighty-gerbils/gambit/commit/9972e5add3593a4444708af775db84c3cb8d7965) | Use named constants in the fast path of ##flonum->exact | [#1081](https://github.com/gambit/gambit/pull/1081) |
+| [`9972e5ad`](https://git.cons.io/mighty-gerbils/gambit/commit/9972e5add3593a4444708af775db84c3cb8d7965) | Use named constants in the fast path of ##flonum->exact | [#1081](https://github.com/gambit/gambit/pull/1081) (closed) |
 | [`867d6769`](https://git.cons.io/mighty-gerbils/gambit/commit/867d6769b1554cd8c187407e9ca8036be5567063) | Implement ##structure-instance-of? in the universal backend | [#1080](https://github.com/gambit/gambit/pull/1080) |
 | [`4f3b1963`](https://git.cons.io/mighty-gerbils/gambit/commit/4f3b1963ef1b16639358e2f7a8b8280047bef480) | Use GCC `preserve_none` for Scheme hosts on x86-64 and AArch64 Linux | Gerbil fork only |
 | [`58d3bf7d`](https://git.cons.io/mighty-gerbils/gambit/commit/58d3bf7d635a742143a0342ee76e74c446d806ac) | Add the `#!missing-argument` special object | Gerbil fork only |
@@ -33,7 +33,7 @@ Gambit and the changes we maintain in this fork.
 | [Split C entries](#split-c-entries) | Give externally reachable GVM labels their own C entry points with `gsc -c-entries` | Gerbil fork only |
 | [Entry wrappers](#split-c-entries) | Preserve proper tail calls through split and grouped C entries at `-O0` | Gerbil fork only |
 | [#20](https://git.cons.io/mighty-gerbils/gambit/pulls/20) | Run the host code of an `##inline-host-expression` whose value is not used, on the universal targets | no PR yet |
-| [Entries named `~`](#deleting-entries-with-a-tilde) | Don't delete the home directory when `delete-file-or-directory` finds an entry named `~` | no PR yet |
+| [Entries named `~`](#deleting-entries-with-a-tilde) | Don't delete the home directory when `delete-file-or-directory` finds an entry named `~` | [#1086](https://github.com/gambit/gambit/pull/1086) |
 
 When you add a fix, commit it with its tests, and then add it to this table. When Gambit merges one,
 write that here too: the next merge of upstream may conflict with our version, and then upstream's
