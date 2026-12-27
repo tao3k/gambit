@@ -3485,6 +3485,14 @@ int pumps_on;)
 
 /* Process stream device */
 
+#ifdef USE_WIN32
+
+/* Exit code of a process ended by a signal, as reported by Unix shells. */
+
+#define WIN32_SIGNAL_EXIT_CODE(signo) ___CAST(DWORD,128 + (signo))
+
+#endif
+
 typedef struct ___device_process_struct
   {
     ___device_pipe base;
@@ -3495,6 +3503,7 @@ typedef struct ___device_process_struct
 
 #ifdef USE_WIN32
     PROCESS_INFORMATION pi;  /* process information */
+    int signo;  /* the signal that ended the process, or 0 */
 #endif
 
     int status;          /* process status */
@@ -3584,8 +3593,14 @@ ___device_process *dev;)
       if (!GetExitCodeProcess (dev->pi.hProcess, &status))
         return err_code_from_GetLastError ();
 
+      /* a signal gives the same status as waitpid */
+
       if (status != STILL_ACTIVE)
-        ___device_process_status_set (dev, status << 8); /* ignore error */
+        ___device_process_status_set /* ignore error */
+          (dev,
+           (dev->signo != 0 && status == WIN32_SIGNAL_EXIT_CODE(dev->signo))
+           ? dev->signo
+           : status << 8);
 
 #endif
     }
@@ -3895,6 +3910,7 @@ int direction;)
   d->base.h_wr = hstdin;
   d->base.poll_interval_nsecs = 0; /* writing end already opened */
   d->pi = pi;
+  d->signo = 0;
   d->status = -1;
   d->got_status = 0;
   d->cleanuped = 0;
@@ -8951,12 +8967,16 @@ ___BOOL *need_quotes;)
         else
           {
             double_backslash = FALSE;
-            if (c == ___UNICODE_SPACE)
+            if (c == ___UNICODE_SPACE ||
+                c == ___UNICODE_TAB ||
+                c == ___UNICODE_LINEFEED)
               quotes = TRUE;
           }
       }
 
-    if (increase > 0)
+    /* without quotes, an empty argument would disappear */
+
+    if (len == 0 || increase > 0)
       quotes = TRUE;
 
     if (quotes)
@@ -9569,6 +9589,9 @@ void *context;)
 #endif
 }
 
+/* Returns 0 or a negated errno. A process that has ended isn't an error.
+   Windows has no signals. There, 0 checks the process, and SIGKILL (9) and
+   SIGTERM (15) both end it at once, but not the processes it has started. */
 ___SCMOBJ ___os_device_process_signal
    ___P((___SCMOBJ dev, int signo),
         (dev, signo)
@@ -9585,7 +9608,30 @@ int signo;)
   ___thread_sigmask (SIG_SETMASK, &previous, NULL);
   return ___FIX(-error);
 #else
+#ifdef USE_WIN32
+  ___device_process *d =
+    ___CAST(___device_process*,___FOREIGN_PTR_FIELD(dev));
+
+  if (d->got_status ||
+      WaitForSingleObject (d->pi.hProcess, 0) == WAIT_OBJECT_0 ||
+      signo == 0)
+    return ___FIX(0);
+
+  if (signo != 9 && signo != 15)
+    return ___FIX(-EINVAL);
+
+  if (d->signo == 0) /* otherwise it is ending already */
+    {
+      if (TerminateProcess (d->pi.hProcess, WIN32_SIGNAL_EXIT_CODE(signo)))
+        d->signo = signo;
+      else if (GetLastError () != ERROR_ACCESS_DENIED) /* it is ending */
+        return ___FIX(-EPERM);
+    }
+
+  return ___FIX(0);
+#else
   return ___FIX(___UNIMPL_ERR);
+#endif
 #endif
 }
 

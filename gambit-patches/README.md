@@ -37,6 +37,9 @@ Gambit and the changes we maintain in this fork.
 | [End of program](#testing-the-end-of-a-program) | [js, python] Force the output of stdout and stderr when a program ends without calling `exit` | no PR yet |
 | [File timestamps](#file-timestamps) | Preserve subsecond access, modification and change times in POSIX file-info | Gerbil fork only |
 | [#26](https://git.cons.io/mighty-gerbils/gambit/pulls/26) | Add a new top-level macro without copying the environment, which interpreted code kept alive | no PR yet |
+| [`c7336750`](https://git.cons.io/mighty-gerbils/gambit/commit/c73367504afc57f02b5e0347e98cf2db07b03857) | Report the failure of the C compiler on Windows: [`gambuild-C.bat`](#small-faults-on-windows) always exited with 0 | no PR yet |
+| [`73224ae9`](https://git.cons.io/mighty-gerbils/gambit/commit/73224ae96760d0ec941ab564dbc26482b54f1602) | Pass empty arguments, and arguments with a tab, to [processes on Windows](#small-faults-on-windows) | no PR yet |
+| [`928c5aa5`](https://git.cons.io/mighty-gerbils/gambit/commit/928c5aa540ef905f447bf2c8287f69adf168501f) | End processes with [`##os-device-process-signal`](#small-faults-on-windows) on Windows | Gerbil fork only |
 
 When you add a fix, commit it with its tests, and then add it to this table. When Gambit merges one,
 write that here too: the next merge of upstream may conflict with our version, and then upstream's
@@ -173,3 +176,47 @@ expands `~`.
 test sets `HOME` to a temporary directory, and it doesn't try `~~` if an
 earlier check failed. Run it in a container if you test a Gambit that lacks
 the fix.
+
+## Small faults on Windows
+
+These are three separate changes. The first two apply to upstream's master.
+
+`gambuild-C.bat` kept the exit status of the C compiler, but ended with
+`exit /b 0`. So `gsc` exited with 0 when the C compiler or `pkg-config`
+failed, and the object file was missing. It now ends with that status.
+`tests/unit-tests/12-os/c_compiler_status.scm` compiles C code with an
+`#error` as an object file, a dynamic file and a program.
+
+A process on Windows gets one command line, which it splits by itself. An
+argument was only quoted if it had a space, a quote or a trailing backslash.
+An empty argument disappeared, so the next one took its place, and a tab
+split an argument in two. Both are quoted now, and newlines too. Quotes and
+the backslashes before them were already right. This holds for programs that
+split their command line like the C library of Microsoft. `cmd` and batch
+files have rules of their own, which Gambit doesn't follow.
+`tests/unit-tests/12-os/process_arguments.scm` starts `gsi` with arguments of
+each kind and compares what it gets.
+
+`##os-device-process-signal`, which only this fork has, returned an
+unimplemented error on Windows. Windows has no signals, so:
+
+- 0 checks the process, without ending it;
+- 9 (`SIGKILL`) and 15 (`SIGTERM`) end it at once. It can't clean up, and
+  the processes it has started go on;
+- the others return `-EINVAL`, `SIGCONT` too;
+- a process that has ended isn't an error, as on POSIX.
+
+The exit code of a process ended this way is 128 plus the signal, for other
+programs that wait for it. In Gambit its status is the number of the signal,
+as from `waitpid`. `tests/unit-tests/12-os/process_signal.scm` checks this on
+all systems.
+
+`make ut` in `tests` runs all three. To run one, with `X` for its name:
+
+    cd tests
+    ../gsi/gsi -:~~bin=../bin,~~lib=../lib,~~include=../include -f unit-tests/12-os/X.scm
+
+The third one needs a bootstrapped Gambit (`make bootstrap`, `make bootclean`,
+twice, then `make core`, as in Gerbil's `build.sh`). The C files in the
+repository are older than `_io.scm`, and a first `make core` uses them as they
+are.
