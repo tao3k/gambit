@@ -399,6 +399,7 @@
 
 (define targ-module-rd-res #f) ; set of resources read from
 (define targ-module-wr-res #f) ; set of resources written to
+(define targ-module-max-stk-cache-vars 0) ; max concurrent clean-copy stack scalars
 
 (define targ-fp-cache #f) ; floating point number cache
 (define targ-fr-cell #f)  ; cell of floating point region start
@@ -420,6 +421,7 @@
   (set! targ-prc-objs-to-scan (queue-empty))
   (set! targ-module-rd-res    (make-stretchable-vector #f))
   (set! targ-module-wr-res    (make-stretchable-vector #f))
+  (set! targ-module-max-stk-cache-vars 0)
   (set! targ-fp-cache #f)
   (set! targ-fr-cell #f)
   (set! targ-sharing-table    (make-table))
@@ -439,6 +441,7 @@
   (set! targ-prc-objs-to-scan #f)
   (set! targ-module-rd-res #f)
   (set! targ-module-wr-res #f)
+  (set! targ-module-max-stk-cache-vars 0)
   (set! targ-fp-cache #f)
   (set! targ-fr-cell #f)
   (set! targ-sharing-table #f)

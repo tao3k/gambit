@@ -11,8 +11,18 @@
            (cons 'r n)))
 
         ((stk? opnd)
-         (targ-rd-fp)
-         (list "STK" (- (stk-num opnd) targ-proc-fp)))
+         (let* ((slot (stk-num opnd))
+                (cached (targ-stk-cache-probe slot)))
+           (targ-stk-cache-consume-read! slot)
+           (if cached
+               cached
+               (let ((off (- slot targ-proc-fp)))
+                 (targ-rd-fp)
+                 (if (targ-stk-cache-eligible? slot)
+                     (let ((wvar (targ-stk-cache-enter slot)))
+                       (targ-emit (list "SET_W" wvar (list "STK" off)))
+                       wvar)
+                     (list "STK" off))))))
 
         ((glo? opnd)
          (let ((name (glo-name opnd)))
@@ -39,16 +49,23 @@
 
   (cond ((reg? loc)
          (let ((n (reg-num loc)))
-           (targ-wr-reg n)))
+           (targ-wr-reg n))
+         (targ-opnd loc))
 
         ((stk? loc)
-         (targ-rd-fp))
+         (if targ-fp-cache-enabled?
+           (targ-fp-cache-invalidate loc))
+         (targ-stk-cache-invalidate loc)
+         (targ-rd-fp)
+         (list "STK" (- (stk-num loc) targ-proc-fp)))
 
         ((glo? loc)
          (let ((name (glo-name loc)))
-           (targ-use-glo name #t))))
+           (targ-use-glo name #t))
+         (targ-opnd loc))
 
-  (targ-opnd loc))
+        (else
+         (targ-opnd loc))))
 
 (define (targ-loc loc val) ; store GVM location
   (let ((x (targ-loc-no-invalidate loc val)))
@@ -66,8 +83,16 @@
            (list 'set-r n val)))
 
         ((stk? loc)
-         (targ-rd-fp)
-         (list "SET_STK" (- (stk-num loc) targ-proc-fp) val))
+         (let* ((slot (stk-num loc))
+                (off (- slot targ-proc-fp)))
+           (targ-rd-fp)
+           (if (targ-stk-cache-eligible? slot)
+               (let ((wvar (or (targ-stk-cache-probe slot)
+                               (targ-stk-cache-enter slot))))
+                 (list "SET_STK_W" off wvar val))
+               (begin
+                 (targ-stk-cache-invalidate loc)
+                 (list "SET_STK" off val)))))
 
         ((glo? loc)
          (let ((name (glo-name loc)))
@@ -102,7 +127,10 @@
            (if (and targ-fp-cache-enabled? (or (reg? opnd) (stk? opnd)))
                (let ((stamp1 (targ-fp-cache-probe opnd)))
                  (if stamp1
-                     (targ-unboxed-loc->code opnd stamp1)
+                     (begin
+                       (if (stk? opnd)
+                           (targ-stk-cache-consume-read! (stk-num opnd)))
+                       (targ-unboxed-loc->code opnd stamp1))
                      (let* ((stamp2 (targ-fp-cache-enter opnd #f))
                             (code (targ-unboxed-loc->code opnd stamp2)))
                        (targ-emit
@@ -114,6 +142,7 @@
   (if (and targ-fp-cache-enabled? (or (reg? loc) (stk? loc)))
     (begin
       (targ-fp-cache-invalidate loc)
+      (targ-stk-cache-invalidate loc)
       (let* ((stamp (targ-fp-cache-enter loc #t))
              (code (targ-unboxed-loc->code loc stamp)))
         (list "SET_F64" code val)))
@@ -151,6 +180,66 @@
     sn))
 
 ;;;----------------------------------------------------------------------------
+
+;; Basic-block clean-copy stack scalar cache management.
+;; Eliminates redundant stack reloads across heap allocations and pointer writes
+;; under -fno-strict-aliasing while remaining strictly local to non-GC regions.
+
+(define targ-stk-cache-enabled? #f)
+(set! targ-stk-cache-enabled? #t)
+
+(define (targ-stk-cache-disable!)
+  (set! targ-stk-cache-active? #f)
+  (set! targ-stk-cache #f))
+
+(define (targ-stk-cache-init!)
+  (set! targ-stk-cache-active? #t)
+  (set! targ-stk-cache (cons 0 '())))
+
+(define (targ-stk-cache-consume-read! slot)
+  (if targ-bb-stk-uses
+    (let ((rem (stretchable-vector-ref targ-bb-stk-uses slot)))
+      (if (> rem 0)
+        (stretchable-vector-set! targ-bb-stk-uses slot (- rem 1))))))
+
+(define (targ-stk-cache-eligible? slot)
+  (and targ-stk-cache-enabled?
+       targ-stk-cache-active?
+       targ-stk-cache
+       targ-bb-stk-uses
+       (>= (stretchable-vector-ref targ-bb-stk-uses slot) 1)))
+
+(define (targ-stk-cache-var idx)
+  (list (string-append "w" (number->string idx))))
+
+(define (targ-stk-cache-probe slot)
+  (and targ-stk-cache-enabled?
+       targ-stk-cache-active?
+       targ-stk-cache
+       (let ((entry (assv slot (cdr targ-stk-cache))))
+         (and entry (cdr entry)))))
+
+(define (targ-stk-cache-enter slot)
+  (let* ((idx (car targ-stk-cache))
+         (next-idx (+ idx 1))
+         (wvar (targ-stk-cache-var idx)))
+    (set-car! targ-stk-cache next-idx)
+    (set-cdr! targ-stk-cache (cons (cons slot wvar) (cdr targ-stk-cache)))
+    (if (> next-idx targ-proc-max-stk-cache-vars)
+      (begin
+        (set! targ-proc-max-stk-cache-vars next-idx)
+        (if (> next-idx targ-module-max-stk-cache-vars)
+          (set! targ-module-max-stk-cache-vars next-idx))))
+    wvar))
+
+(define (targ-stk-cache-invalidate opnd)
+  (if (and targ-stk-cache (stk? opnd))
+    (let ((slot (stk-num opnd)))
+      (let loop ((lst (cdr targ-stk-cache)) (acc '()))
+        (if (pair? lst)
+          (if (= (caar lst) slot)
+            (set-cdr! targ-stk-cache (append (reverse acc) (cdr lst)))
+            (loop (cdr lst) (cons (car lst) acc))))))))
 
 ;; Floating point number cache management.
 

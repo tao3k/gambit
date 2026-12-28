@@ -2040,6 +2040,7 @@ targ-lbl-alloc ;; variable
 targ-make-cell
 targ-max-small-allocation
 targ-min-word-size
+targ-module-max-stk-cache-vars
 targ-module-rd-res
 targ-module-wr-res
 targ-msection-fudge
@@ -2067,13 +2068,27 @@ targ-will-space
 ;; defined in "_t-c-2.scm"
 
 (namespace ("c#"
+targ-bb-stk-uses
 targ-fixed-arity
 targ-lbl-goto?
 targ-lbl-num
 targ-lbl-val?
 targ-make-glbl
+targ-proc-max-stk-cache-vars
 targ-res-op
+targ-scan-bb-stk-uses
 targ-scan-procedure
+targ-stk-cache
+targ-stk-cache-active?
+targ-stk-cache-consume-read!
+targ-stk-cache-disable!
+targ-stk-cache-eligible?
+targ-stk-cache-enabled?
+targ-stk-cache-enter
+targ-stk-cache-init!
+targ-stk-cache-invalidate
+targ-stk-cache-probe
+targ-stk-cache-var
 ))
 
 ;;-----------------------------------------------------------------------------
