@@ -10,6 +10,7 @@
 #define ___INCLUDED_FROM_OS_IO
 #define ___VERSION 409008
 #include "gambit.h"
+#include <limits.h>
 
 #include "os_setup.h"
 #include "os_thread.h"
@@ -949,6 +950,10 @@ ___time timeout;)
   int write_pos = event_pos + nb_write_devs;
   int read_pos = write_pos + nb_read_devs;
   ___device_select_state state;
+  int local_next[MAX_CONDVARS];
+#ifdef USE_poll
+  struct pollfd local_pollfds[MAX_CONDVARS];
+#endif
   int pass;
   int dev_list;
   int i;
@@ -960,6 +965,32 @@ ___time timeout;)
   ___BOOL aborted = 0;
 
 #endif
+
+  /* The abort pipe may need one more poll slot than there are devices. */
+  state.devs_next = local_next;
+#ifdef USE_poll
+  state.pollfds = local_pollfds;
+#endif
+  if (read_pos >= MAX_CONDVARS)
+    {
+      ___SIZE_T n = read_pos;
+      if (read_pos == INT_MAX || n > (___SIZE_T)-1 / sizeof (int))
+        return ___FIX(___HEAP_OVERFLOW_ERR);
+
+      state.devs_next = ___CAST(int*, ___ALLOC_MEM(n * sizeof (int)));
+      if (state.devs_next == NULL)
+        return ___FIX(___HEAP_OVERFLOW_ERR);
+
+#ifdef USE_poll
+      if (n+1 > (___SIZE_T)-1 / sizeof (struct pollfd) ||
+          (state.pollfds = ___CAST(struct pollfd*,
+                                   ___ALLOC_MEM((n+1) * sizeof (struct pollfd)))) == NULL)
+        {
+          ___FREE_MEM(state.devs_next);
+          return ___FIX(___HEAP_OVERFLOW_ERR);
+        }
+#endif
+    }
 
   state.devs = devs;
 
@@ -1063,7 +1094,7 @@ ___time timeout;)
             {
               int j;
               if (e != ___FIX(___SELECT_SETUP_DONE))
-                return e;
+                goto cleanup;
               j = state.devs_next[i];
               if (prev == -1)
                 dev_list = j;
@@ -1524,6 +1555,15 @@ ___time timeout;)
     e = ___FIX(___ERRNO_ERR(EINTR));
 
 #endif
+
+ cleanup:
+  if (state.devs_next != local_next)
+    {
+#ifdef USE_poll
+      ___FREE_MEM(state.pollfds);
+#endif
+      ___FREE_MEM(state.devs_next);
+    }
 
   return e;
 }
@@ -11635,45 +11675,75 @@ ___SCMOBJ timeout;)
     }
   else
     {
-      ___device *devs[MAX_CONDVARS];
-      ___SCMOBJ condvars[MAX_CONDVARS];
+      ___device *local_devs[MAX_CONDVARS];
+      ___SCMOBJ local_condvars[MAX_CONDVARS];
+      ___device **devs = local_devs;
+      ___SCMOBJ *condvars = local_condvars;
+      int capacity = MAX_CONDVARS;
       ___SCMOBJ condvar;
       int event_pos = 0;
       int write_pos = 0;
       int read_pos = 0;
       int i;
-      int j;
+
+      e = ___FIX(___HEAP_OVERFLOW_ERR);
 
       condvar = ___BTQ_DEQ_NEXT_FIELD(devices);
 
       while (condvar != devices)
         {
           ___SCMOBJ owner = ___BTQ_OWNER_FIELD(condvar);
-          if (read_pos < MAX_CONDVARS-1)
+
+          /* A full scratch array does not make the remaining devices
+             ready. Grow only on overflow, without a second deque walk. */
+          if (read_pos == capacity)
             {
-              ___BTQ_OWNER_FIELD(condvar) = owner & ~___FIX(1);
-              switch (___INT(owner)>>1)
-                {
-                case FOR_READING:
-                  condvars[read_pos++] = condvar;
-                  break;
-                case FOR_WRITING:
-                  condvars[read_pos++] = condvars[write_pos];
-                  condvars[write_pos++] = condvar;
-                  break;
-                case FOR_EVENT:
-                  condvars[read_pos++] = condvars[write_pos];
-                  condvars[write_pos++] = condvars[event_pos];
-                  condvars[event_pos++] = condvar;
-                  break;
-                }
+              ___SCMOBJ *larger;
+              if (capacity > INT_MAX / 2 ||
+                  (___SIZE_T)capacity > (___SIZE_T)-1 / (2 * sizeof (___SCMOBJ)))
+                goto cleanup;
+              capacity *= 2;
+              larger = ___CAST(___SCMOBJ*, ___ALLOC_MEM(capacity * sizeof (___SCMOBJ)));
+              if (larger == NULL)
+                goto cleanup;
+              memcpy (larger, condvars, read_pos * sizeof (___SCMOBJ));
+              if (condvars != local_condvars)
+                ___FREE_MEM(condvars);
+              condvars = larger;
             }
-          else
+
+          ___BTQ_OWNER_FIELD(condvar) = owner & ~___FIX(1);
+          switch (___INT(owner)>>1)
             {
-              ___BTQ_OWNER_FIELD(condvar) = owner | ___FIX(1);
-              to = ___time_mod.time_neg_infinity;
+            case FOR_READING:
+              condvars[read_pos++] = condvar;
+              break;
+            case FOR_WRITING:
+              if (read_pos != write_pos)
+                condvars[read_pos] = condvars[write_pos];
+              read_pos++;
+              condvars[write_pos++] = condvar;
+              break;
+            case FOR_EVENT:
+              if (read_pos != write_pos)
+                condvars[read_pos] = condvars[write_pos];
+              read_pos++;
+              if (write_pos != event_pos)
+                condvars[write_pos] = condvars[event_pos];
+              write_pos++;
+              condvars[event_pos++] = condvar;
+              break;
             }
           condvar = ___BTQ_DEQ_NEXT_FIELD(condvar);
+        }
+
+      if (read_pos > MAX_CONDVARS)
+        {
+          if ((___SIZE_T)read_pos > (___SIZE_T)-1 / sizeof (___device*))
+            goto cleanup;
+          devs = ___CAST(___device**, ___ALLOC_MEM(read_pos * sizeof (___device*)));
+          if (devs == NULL)
+            goto cleanup;
         }
 
       for (i=0; i<read_pos; i++)
@@ -11700,6 +11770,12 @@ ___SCMOBJ timeout;)
               ___BTQ_OWNER_FIELD(condvar) |= ___FIX(1);
             }
         }
+
+    cleanup:
+      if (devs != NULL && devs != local_devs)
+        ___FREE_MEM(devs);
+      if (condvars != local_condvars)
+        ___FREE_MEM(condvars);
     }
 
   return e;

@@ -90,6 +90,7 @@ typedef struct ___device_struct
     int write_stage;               /* ___STAGE_OPEN ... ___STAGE_CLOSED */
   } ___device;
 
+/* Initial fd bitmap size and stack capacity, not a limit on waiters. */
 #ifndef MAX_CONDVARS
 #define MAX_CONDVARS 8192
 #endif
@@ -121,7 +122,7 @@ typedef struct ___device_select_state_struct
     ___F64 relative_timeout; /* relative timeout of the select in seconds */
     ___BOOL timeout_reached; /* did select reach the timeout? */
 
-    int devs_next[MAX_CONDVARS];
+    int *devs_next;
 
 #ifdef USE_select_or_poll
 
@@ -133,7 +134,7 @@ typedef struct ___device_select_state_struct
 #endif
 
 #ifdef USE_poll
-    struct pollfd pollfds[MAX_CONDVARS];
+    struct pollfd *pollfds;
     int pollfd_count;
     /* active set bitmaps */
     ___fdbits *readfds;

@@ -40,6 +40,7 @@ Gambit and the changes we maintain in this fork.
 | [`c7336750`](https://git.cons.io/mighty-gerbils/gambit/commit/c73367504afc57f02b5e0347e98cf2db07b03857) | Report the failure of the C compiler on Windows: [`gambuild-C.bat`](#small-faults-on-windows) always exited with 0 | no PR yet |
 | [`73224ae9`](https://git.cons.io/mighty-gerbils/gambit/commit/73224ae96760d0ec941ab564dbc26482b54f1602) | Pass empty arguments, and arguments with a tab, to [processes on Windows](#small-faults-on-windows) | no PR yet |
 | [`928c5aa5`](https://git.cons.io/mighty-gerbils/gambit/commit/928c5aa540ef905f447bf2c8287f69adf168501f) | End processes with [`##os-device-process-signal`](#small-faults-on-windows) on Windows | Gerbil fork only |
+| [I/O waiters](#io-waiters) | Grow the scheduler's scratch arrays for large wait sets | Gerbil fork only |
 
 When you add a fix, commit it with its tests, and then add it to this table. When Gambit merges one,
 write that here too: the next merge of upstream may conflict with our version, and then upstream's
@@ -220,3 +221,14 @@ The third one needs a bootstrapped Gambit (`make bootstrap`, `make bootclean`,
 twice, then `make core`, as in Gerbil's `build.sh`). The C files in the
 repository are older than `_io.scm`, and a first `make core` uses them as they
 are.
+
+## I/O waiters
+
+The select and poll schedulers used to report every waiter past 8,191 as
+ready and retry immediately. A server with many idle connections could
+keep an entire core busy. The scheduler now grows its temporary storage
+when the stack arrays fill. The common path still avoids allocation.
+
+Run `gambit-patches/test-condvar-overflow.sh` from a POSIX Gambit build
+with one processor and epoll disabled. It checks that 10,000 waiters on
+an empty pipe stay asleep until a write wakes them all.
