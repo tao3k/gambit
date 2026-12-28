@@ -46,7 +46,7 @@
 #define ___IMP_FUNC(type,name)extern type name
 #define ___IMP_DATA(type,name)extern type name
 
-#ifdef ___SHARED
+#if defined(___SHARED) && !defined(___GAMBIT_PCH_BUILD)
 #ifdef ___LIBRARY
 #undef ___EXP_FUNC
 #define ___EXP_FUNC(type,name)___EXPORT_FUNC(type,name)
@@ -66,7 +66,7 @@
 #endif
 
 #ifndef ___CAN_IMPORT_EXPORTED
-#ifdef ___SHARED
+#if defined(___SHARED) && !defined(___GAMBIT_PCH_BUILD)
 #ifndef ___PRIMAL
 #undef ___BIND_LATE
 #define ___BIND_LATE

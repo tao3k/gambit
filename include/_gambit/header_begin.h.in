@@ -5,7 +5,9 @@
  */
 
 #ifndef ___GAMBIT_H
+#ifndef ___GAMBIT_PCH_BUILD
 #define ___GAMBIT_H
+#endif
 
 #ifndef ___VERSION
 #define ___VERSION 409008
@@ -14,6 +16,8 @@
 #if ___VERSION != 409008
 #include "gambit-not409008.h"
 #else
+
+#ifndef ___GAMBIT_CORE_PCH_LOADED
 
 #ifdef HAVE_CONFIG_H
 #include "config.h"

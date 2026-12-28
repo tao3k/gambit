@@ -553,11 +553,13 @@ ___global_state ___gs;) \
 } \
 ___END_C_LINKAGE
 
+#ifndef ___GAMBIT_PCH_BUILD
 #ifdef ___LIBRARY
-
 #define ___MAIN_PROC
+#endif
+#endif
 
-#else
+#ifndef ___MAIN_PROC
 
 #ifdef ___OS_WIN32
 #ifdef _WINDOWS

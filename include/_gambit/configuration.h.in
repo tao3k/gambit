@@ -94,6 +94,7 @@
  * unless compiling a flat link file).
  */
 
+#ifndef ___GAMBIT_PCH_BUILD
 #ifdef ___LIBRARY
 #ifdef ___APPLICATION
 #error "Define either ___LIBRARY or ___APPLICATION"
@@ -104,6 +105,7 @@
 #define ___LIBRARY
 #else
 #define ___APPLICATION
+#endif
 #endif
 #endif
 #endif

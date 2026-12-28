@@ -150,8 +150,8 @@ _t-cpu-backend-x86@obj@,_t-cpu-backend-arm@obj@,_t-cpu-backend-riscv@obj@,\
 _t-cpu@obj@,\
 _t-c-1@obj@,_t-c-2@obj@,_t-c-3@obj@,\
 _gsclib@obj@
-LIBRARY_MODULES_O_IN_COMPILE_ORDER = _t-univ-2@obj@ _t-univ-3@obj@ \
-_t-univ-1@obj@ _prims@obj@ _t-univ-4@obj@ _t-c-2@obj@ _front@obj@ \
+LIBRARY_MODULES_O_IN_COMPILE_ORDER = _prims@obj@ _t-univ-2@obj@ _t-c-2@obj@ \
+_t-univ-3@obj@ _t-univ-1@obj@ _t-univ-4@obj@ _front@obj@ \
 _ptree1@obj@ _ptree2@obj@ _gvm@obj@ _t-c-1@obj@ _x86@obj@ \
 _t-cpu-abstract-machine@obj@ _t-cpu-backend-x86@obj@ \
 _t-cpu-backend-arm@obj@ _t-cpu-backend-riscv@obj@ _arm@obj@ \
@@ -159,8 +159,8 @@ _source@obj@ _t-cpu-primitives@obj@ _riscv@obj@ _utils@obj@ \
 _asm@obj@ _gsclib@obj@ _parms@obj@ _t-c-3@obj@ _codegen@obj@ \
 _back@obj@ _env@obj@ _host@obj@ _t-cpu-object-desc@obj@ _t-cpu@obj@ \
 _t-cpu-utils@obj@ _assert@obj@
-LIBRARY_MODULES_C_IN_COMPILE_ORDER = _t-univ-2.c _t-univ-3.c \
-_t-univ-1.c _prims.c _t-univ-4.c _t-c-2.c _front.c \
+LIBRARY_MODULES_C_IN_COMPILE_ORDER = _prims.c _t-univ-2.c _t-c-2.c \
+_t-univ-3.c _t-univ-1.c _t-univ-4.c _front.c \
 _ptree1.c _ptree2.c _gvm.c _t-c-1.c _x86.c \
 _t-cpu-abstract-machine.c _t-cpu-backend-x86.c \
 _t-cpu-backend-arm.c _t-cpu-backend-riscv.c _arm.c \
@@ -174,8 +174,8 @@ LIBRARY_OBJECTS_PLUS = $(LIBRARY_NORMAL_O_PLUS) \
 $(LIBRARY_MODULES_O_PLUS) +$(GAMBIT_GSC_LIB_O)
 LIBRARY_OBJECTS_COMMA = $(LIBRARY_NORMAL_O_COMMA),\
 $(LIBRARY_MODULES_O_COMMA),$(GAMBIT_GSC_LIB_O)
-LIBRARY_OBJECTS_IN_COMPILE_ORDER = $(LIBRARY_MODULES_O_IN_COMPILE_ORDER) \
-$(LIBRARY_NORMAL_O_IN_COMPILE_ORDER) $(GAMBIT_GSC_LIB_O)
+LIBRARY_OBJECTS_IN_COMPILE_ORDER = $(GAMBIT_GSC_LIB_O) \
+$(LIBRARY_MODULES_O_IN_COMPILE_ORDER) $(LIBRARY_NORMAL_O_IN_COMPILE_ORDER)
 
 LIBRARIES = $(LIBRARY)$(LIB_VERSION_SUFFIX)
 
@@ -372,7 +372,15 @@ $(srcdirpfx)_codegen\#.scm \
 $(srcdirpfx)fixnum.scm \
 $(srcdirpfx)generic.scm
 
-$(MODULES_O): $(srcdirpfx)$(rootfromhere)/include/gambit.h
+GAMBIT_BUILD_PCH_DEP = $(patsubst @%,,@GAMBIT_BUILD_PCH_DEP@)
+
+$(MODULES_O) $(GAMBIT_GSC_LIB_O) $(LINKFILE_O): $(srcdirpfx)$(rootfromhere)/include/gambit.h $(GAMBIT_BUILD_PCH_DEP)
+
+$(rootfromhere)/include/gambit-build.h.pch: $(srcdirpfx)$(rootfromhere)/include/gambit.h
+	@cd $(rootfromhere)/include && $(MAKE) gambit-build.h.pch
+
+$(rootfromhere)/include/gambit-build-pch.h.gch: $(srcdirpfx)$(rootfromhere)/include/gambit.h
+	@cd $(rootfromhere)/include && $(MAKE) gambit-build-pch.h.gch
 
 bootstrap-pre:
 

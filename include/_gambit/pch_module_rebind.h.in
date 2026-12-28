@@ -1,0 +1,419 @@
+/*---------------------------------------------------------------------------*/
+
+/*
+ * Two-stage precompiled header (PCH) per-module macro rebinding.
+ *
+ * Stage 1 (___GAMBIT_PCH_BUILD) precompiles all system headers and
+ * module-invariant Gambit C type and runtime declarations once.
+ * Stage 2 (___GAMBIT_CORE_PCH_LOADED) rebinds only the preprocessor macros
+ * that depend on per-translation-unit definitions placed prior to
+ * #include "gambit.h".
+ */
+
+#endif /* !defined(___GAMBIT_CORE_PCH_LOADED) */
+
+#ifdef ___GAMBIT_PCH_BUILD
+
+#undef ___OFDCOUNT
+#undef ___GLOCOUNT
+#undef ___SYMCOUNT
+#undef ___KEYCOUNT
+#undef ___LBLCOUNT
+#undef ___CNSCOUNT
+#undef ___SUBCOUNT
+
+#undef ___GAMBIT_PCH_BUILD
+#define ___GAMBIT_CORE_PCH_LOADED
+
+#else
+
+#ifdef ___GAMBIT_CORE_PCH_LOADED
+
+#ifdef ___DYNAMIC
+#undef ___NONDYNAMIC
+#undef ___NONSHARED
+#undef ___BIND_EARLY
+#undef ___LIBRARY
+#define ___LIBRARY
+#undef ___SHARED
+#define ___SHARED
+#undef ___BIND_LATE
+#define ___BIND_LATE
+#undef ___GLOSTRUCT
+#define ___GLOSTRUCT(i,glo)(*___CAST(___glo_struct*,___glotbl[i]))
+#endif
+
+#ifdef ___SHARED
+#ifdef ___LIBRARY
+#undef ___EXP_FUNC
+#define ___EXP_FUNC(type,name)___EXPORT_FUNC(type,name)
+#undef ___EXP_DATA
+#define ___EXP_DATA(type,name)___EXPORT_DATA(type,name)
+#endif
+#ifndef ___PRIMAL
+#undef ___IMP_FUNC
+#define ___IMP_FUNC(type,name)___IMPORT_FUNC(type,name)
+#undef ___IMP_DATA
+#define ___IMP_DATA(type,name)___IMPORT_DATA(type,name)
+#ifndef ___CAN_IMPORT_EXPORTED
+#undef ___BIND_LATE
+#define ___BIND_LATE
+#undef ___GLOSTRUCT
+#define ___GLOSTRUCT(i,glo)(*___CAST(___glo_struct*,___glotbl[i]))
+#endif
+#endif
+#endif
+
+#if defined(___SHARED) && !defined(___PRIMAL) && !defined(___DYNAMIC_TLS) && defined(___THREAD_LOCAL_STORAGE_CLASS)
+#undef ___USE_THREAD_LOCAL_STORAGE_GETTER_SETTER
+#define ___USE_THREAD_LOCAL_STORAGE_GETTER_SETTER
+#undef ___GET_REAL_PSTATE
+#define ___GET_REAL_PSTATE() ___CAST(___processor_state,___EXT(___get_tls_ptr) ())
+#undef ___SET_REAL_PSTATE
+#define ___SET_REAL_PSTATE(ps) ___set_tls_ptr(___CAST_VOIDPTR(ps))
+#endif
+
+#if defined(___LIBRARY) || defined(___FLAT_LINKFILE)
+#ifdef ___APPLICATION
+#error "Define either ___LIBRARY or ___APPLICATION"
+#endif
+#undef ___LIBRARY
+#define ___LIBRARY
+#undef ___MAIN_PROC
+#define ___MAIN_PROC
+#else
+#ifndef ___APPLICATION
+#define ___APPLICATION
+#endif
+#endif
+
+#ifdef ___MODULE_NAME
+#if defined(___HOST_PROC_PARAMS_THRESHOLD_FP) && (___HOST_PROC_PARAMS_IN_REGS >= ___HOST_PROC_PARAMS_THRESHOLD_FP)
+#undef ___D_FP
+#define ___D_FP
+#endif
+#if defined(___HOST_PROC_PARAMS_THRESHOLD_HEAP) && (___HOST_PROC_PARAMS_IN_REGS >= ___HOST_PROC_PARAMS_THRESHOLD_HEAP)
+#undef ___D_HEAP
+#define ___D_HEAP
+#endif
+#if defined(___HOST_PROC_PARAMS_THRESHOLD_R0) && (___HOST_PROC_PARAMS_IN_REGS >= ___HOST_PROC_PARAMS_THRESHOLD_R0)
+#undef ___D_R0
+#define ___D_R0
+#endif
+#if defined(___HOST_PROC_PARAMS_THRESHOLD_R1) && (___HOST_PROC_PARAMS_IN_REGS >= ___HOST_PROC_PARAMS_THRESHOLD_R1)
+#undef ___D_R1
+#define ___D_R1
+#endif
+#if defined(___HOST_PROC_PARAMS_THRESHOLD_R2) && (___HOST_PROC_PARAMS_IN_REGS >= ___HOST_PROC_PARAMS_THRESHOLD_R2)
+#undef ___D_R2
+#define ___D_R2
+#endif
+#if defined(___HOST_PROC_PARAMS_THRESHOLD_R3) && (___HOST_PROC_PARAMS_IN_REGS >= ___HOST_PROC_PARAMS_THRESHOLD_R3)
+#undef ___D_R3
+#define ___D_R3
+#endif
+#if defined(___HOST_PROC_PARAMS_THRESHOLD_R4) && (___HOST_PROC_PARAMS_IN_REGS >= ___HOST_PROC_PARAMS_THRESHOLD_R4)
+#undef ___D_R4
+#define ___D_R4
+#endif
+#if defined(___HOST_PROC_PARAMS_THRESHOLD_R5) && (___HOST_PROC_PARAMS_IN_REGS >= ___HOST_PROC_PARAMS_THRESHOLD_R5)
+#undef ___D_R5
+#define ___D_R5
+#endif
+#if defined(___HOST_PROC_PARAMS_THRESHOLD_R6) && (___HOST_PROC_PARAMS_IN_REGS >= ___HOST_PROC_PARAMS_THRESHOLD_R6)
+#undef ___D_R6
+#define ___D_R6
+#endif
+#if defined(___HOST_PROC_PARAMS_THRESHOLD_R7) && (___HOST_PROC_PARAMS_IN_REGS >= ___HOST_PROC_PARAMS_THRESHOLD_R7)
+#undef ___D_R7
+#define ___D_R7
+#endif
+#if defined(___HOST_PROC_PARAMS_THRESHOLD_R8) && (___HOST_PROC_PARAMS_IN_REGS >= ___HOST_PROC_PARAMS_THRESHOLD_R8)
+#undef ___D_R8
+#define ___D_R8
+#endif
+#if defined(___HOST_PROC_PARAMS_THRESHOLD_R9) && (___HOST_PROC_PARAMS_IN_REGS >= ___HOST_PROC_PARAMS_THRESHOLD_R9)
+#undef ___D_R9
+#define ___D_R9
+#endif
+#if defined(___HOST_PROC_PARAMS_THRESHOLD_R10) && (___HOST_PROC_PARAMS_IN_REGS >= ___HOST_PROC_PARAMS_THRESHOLD_R10)
+#undef ___D_R10
+#define ___D_R10
+#endif
+#if defined(___HOST_PROC_PARAMS_THRESHOLD_R11) && (___HOST_PROC_PARAMS_IN_REGS >= ___HOST_PROC_PARAMS_THRESHOLD_R11)
+#undef ___D_R11
+#define ___D_R11
+#endif
+#if defined(___HOST_PROC_PARAMS_THRESHOLD_R12) && (___HOST_PROC_PARAMS_IN_REGS >= ___HOST_PROC_PARAMS_THRESHOLD_R12)
+#undef ___D_R12
+#define ___D_R12
+#endif
+#if defined(___HOST_PROC_PARAMS_THRESHOLD_R13) && (___HOST_PROC_PARAMS_IN_REGS >= ___HOST_PROC_PARAMS_THRESHOLD_R13)
+#undef ___D_R13
+#define ___D_R13
+#endif
+#if defined(___HOST_PROC_PARAMS_THRESHOLD_R14) && (___HOST_PROC_PARAMS_IN_REGS >= ___HOST_PROC_PARAMS_THRESHOLD_R14)
+#undef ___D_R14
+#define ___D_R14
+#endif
+#if defined(___HOST_PROC_PARAMS_THRESHOLD_R15) && (___HOST_PROC_PARAMS_IN_REGS >= ___HOST_PROC_PARAMS_THRESHOLD_R15)
+#undef ___D_R15
+#define ___D_R15
+#endif
+#if defined(___HOST_PROC_PARAMS_THRESHOLD_R16) && (___HOST_PROC_PARAMS_IN_REGS >= ___HOST_PROC_PARAMS_THRESHOLD_R16)
+#undef ___D_R16
+#define ___D_R16
+#endif
+#if defined(___HOST_PROC_PARAMS_THRESHOLD_R17) && (___HOST_PROC_PARAMS_IN_REGS >= ___HOST_PROC_PARAMS_THRESHOLD_R17)
+#undef ___D_R17
+#define ___D_R17
+#endif
+#if defined(___HOST_PROC_PARAMS_THRESHOLD_R18) && (___HOST_PROC_PARAMS_IN_REGS >= ___HOST_PROC_PARAMS_THRESHOLD_R18)
+#undef ___D_R18
+#define ___D_R18
+#endif
+#if defined(___HOST_PROC_PARAMS_THRESHOLD_R19) && (___HOST_PROC_PARAMS_IN_REGS >= ___HOST_PROC_PARAMS_THRESHOLD_R19)
+#undef ___D_R19
+#define ___D_R19
+#endif
+#if defined(___HOST_PROC_PARAMS_THRESHOLD_R20) && (___HOST_PROC_PARAMS_IN_REGS >= ___HOST_PROC_PARAMS_THRESHOLD_R20)
+#undef ___D_R20
+#define ___D_R20
+#endif
+#if defined(___HOST_PROC_PARAMS_THRESHOLD_R21) && (___HOST_PROC_PARAMS_IN_REGS >= ___HOST_PROC_PARAMS_THRESHOLD_R21)
+#undef ___D_R21
+#define ___D_R21
+#endif
+#if defined(___HOST_PROC_PARAMS_THRESHOLD_R22) && (___HOST_PROC_PARAMS_IN_REGS >= ___HOST_PROC_PARAMS_THRESHOLD_R22)
+#undef ___D_R22
+#define ___D_R22
+#endif
+#if defined(___HOST_PROC_PARAMS_THRESHOLD_R23) && (___HOST_PROC_PARAMS_IN_REGS >= ___HOST_PROC_PARAMS_THRESHOLD_R23)
+#undef ___D_R23
+#define ___D_R23
+#endif
+#if defined(___HOST_PROC_PARAMS_THRESHOLD_R24) && (___HOST_PROC_PARAMS_IN_REGS >= ___HOST_PROC_PARAMS_THRESHOLD_R24)
+#undef ___D_R24
+#define ___D_R24
+#endif
+#endif
+
+#if !defined(___INLINE_JUMPS) && !defined(___DONT_INLINE_JUMPS) && (__clang__ || ___GNUC_VERSION) && defined(___LBLCOUNT) && ___LBLCOUNT < ___INLINE_JUMPS_LIMIT
+#define ___INLINE_JUMPS
+#if defined(___MULTIPLE_HOSTS) && defined(___USE_PROPER_TAIL_CALL_EXCLUSIVELY_TO_EXIT_HOST)
+#undef ___DONT_JUMP_WITH_EXIT_HOST
+#undef ___JUMP_WITH_EXIT_HOST
+#define ___JUMP_WITH_EXIT_HOST
+#endif
+#ifdef ___USE_LABEL_VALUES
+#undef ___END_SW
+#define ___END_SW ___jumpext:;
+#undef ___JUMP
+#define ___JUMP(dest)___JUMPFAST(dest)
+#ifdef ___JUMP_WITH_EXIT_HOST
+#undef ___JUMPFAST
+#define ___JUMPFAST(dest){___pc=dest; ___EXIT_HOST();}
+#endif
+#else
+#ifdef ___JUMP_WITH_EXIT_HOST
+#undef ___SW_JUMP_LABEL
+#define ___SW_JUMP_LABEL
+#undef ___JUMPFAST
+#define ___JUMPFAST(dest){___pc=dest; ___EXIT_HOST();}
+#endif
+#if !(!defined(___USE_TAIL_CALL_TO_EXIT_HOST) && defined(___MULTIPLE_HOSTS))
+#undef ___JUMP
+#define ___JUMP(dest)___JUMPFAST(dest)
+#endif
+#endif
+#undef ___JUMPRET
+#define ___JUMPRET(val)___JUMPFAST(val)
+#if defined(___USE_PROPER_TAIL_CALL_EXCLUSIVELY_TO_EXIT_HOST) && defined(___HOST_PROC_PARAMS_THRESHOLD_PC) && (___HOST_PROC_PARAMS_IN_REGS >= ___HOST_PROC_PARAMS_THRESHOLD_PC) && !defined(___SAFE_CALLS)
+#undef ___JUMPPRMFIXED
+#define ___JUMPPRMFIXED(nargs,val) \
+{ ___temp = (val); \
+  ___pc = ___FIXED_ENTRY_PC(___temp); \
+  ___HOST_PROC_UPDATE_PC_ALL \
+  ___TAIL_CALL_VOID(___LABEL_HOST_GET(___temp)(___HOST_PROC_PARAMS_ID)); }
+#undef ___JUMPGLOFIXED
+#define ___JUMPGLOFIXED(nargs,i,glo) \
+{ ___SELF=___GLO(i,glo); \
+  ___JUMPPRMFIXED(nargs,___LABEL_ENTRY_GET(___SELF)) }
+#endif
+#endif
+
+#if defined(___C_ENTRIES) && defined(___SINGLE_HOST)
+#undef ___C_ENTRIES
+#define ___DECL_C_FIXED(name)
+#define ___DEF_C_ENTRY(name,n)
+#define ___DEF_C_FIXED(name,arity)
+#define ___DEF_C_GROUP(name)
+#define ___DEF_C_GROUP_FIXED(name)
+#elif defined(___C_ENTRIES)
+#ifndef ___SUPPORTS_C_ENTRIES
+#error "-c-entries requires multiple hosts, musttail and a PC argument"
+#endif
+#undef ___MODULE_FLAGS
+#define ___MODULE_FLAGS 0
+#define ___C_BODY_(name) ___body##name
+#define ___C_BODY(name) ___C_BODY_(name)
+#define ___C_FIXED_(name) ___fixed##name
+#define ___C_FIXED(name) ___C_FIXED_(name)
+#define ___DECL_C_FIXED(name) ___DECL_P_HOST(___C_FIXED(name))
+#undef ___BEGIN_P_COD
+#define ___BEGIN_P_COD \
+static inline __attribute__((always_inline)) void ___HOST_ABI \
+___C_BODY(___PH_PROC)(___HOST_PROC_PARAMS_ANSI) { \
+___WORD ___start, ___temp; \
+___S32 ___s32_temp; ___U32 ___u32_temp; \
+___S64 ___s64_temp; ___U64 ___u64_temp; \
+___HOST_PROC_DECL_PC_ALL \
+___HOST_PROC_GET_PC_ALL ___start = ___MLBL(___PH_LBL0);
+#undef ___BEGIN_P_HLBL
+#undef ___DEF_P_HLBL_INTRO
+#undef ___DEF_P_HLBL
+#undef ___END_P_HLBL
+#define ___BEGIN_P_HLBL
+#define ___DEF_P_HLBL_INTRO
+#define ___DEF_P_HLBL(id)
+#define ___END_P_HLBL
+#undef ___BEGIN_P_SW
+#undef ___DEF_SW
+#undef ___END_P_SW
+#define ___BEGIN_P_SW ___REGISTER_HOST_ENTRY switch (___pc) {
+#define ___DEF_SW(n) case n:
+#define ___END_P_SW default: __builtin_unreachable(); } ___jumpext:;
+#undef ___JUMP
+#undef ___JUMPFAST
+#define ___JUMP(dest) { ___pc = dest; ___EXIT_HOST(); }
+#define ___JUMPFAST(dest) ___JUMP(dest)
+#define ___DEF_C_ENTRY(name,n) \
+static void ___GNUC_HOST_FUNCTION_ATTRIBUTES ___HOST_ABI name(___HOST_PROC_PARAMS_ANSI) { \
+  ___pc = n; \
+  ___TAIL_CALL_VOID(___C_BODY(___PH_PROC)(___HOST_PROC_PARAMS_ID)); \
+}
+#define ___DEF_C_GROUP(name) \
+static void ___GNUC_HOST_FUNCTION_ATTRIBUTES ___HOST_ABI name(___HOST_PROC_PARAMS_ANSI) { \
+  ___WORD first = ___MLBL(___PH_LBL0); \
+  ___pc = ___pc == ___FIXED_ENTRY_PC(first) ? (___WORD)-1 \
+          : (___pc - first) / (___LABEL_SIZE * ___WS); \
+  ___TAIL_CALL_VOID(___C_BODY(___PH_PROC)(___HOST_PROC_PARAMS_ID)); \
+}
+#define ___DEF_C_GROUP_FIXED(name) \
+static void ___HOST_ABI ___C_FIXED(name)(___HOST_PROC_PARAMS_ANSI) { \
+  ___pc = ___FIXED_ENTRY_PC(___MLBL(___PH_LBL0)); \
+  ___TAIL_CALL_VOID(name(___HOST_PROC_PARAMS_ID)); \
+}
+#define ___DEF_C_FIXED(name,arity) \
+___DEF_C_ENTRY(___C_FIXED(name), (___WORD)-1) \
+static void ___GNUC_HOST_FUNCTION_ATTRIBUTES ___HOST_ABI name(___HOST_PROC_PARAMS_ANSI) { \
+  if (___pc != ___FIXED_ENTRY_PC(___MLBL(___PH_LBL0)) && ___ps->na != arity) { \
+    ___ps->temp1 = ___MLBL(___PH_LBL0); \
+    ___pc = ___ps->handler_wrong_nargs; \
+    ___TAIL_CALL_VOID(___LABEL_HOST_GET(___pc)(___HOST_PROC_PARAMS_ID)); \
+  } \
+  ___TAIL_CALL_VOID(___C_FIXED(name)(___HOST_PROC_PARAMS_ID)); \
+}
+#undef ___FIXED_ENTRY
+#undef ___JUMPINTFIXED
+#define ___FIXED_ENTRY(lbl) if (___pc == (___WORD)-1) goto lbl;
+#define ___JUMPINTFIXED(nargs,prc,lbl,host) \
+{ ___HOST_PROC_UPDATE_PC_ALL \
+  ___TAIL_CALL_VOID(___C_FIXED(host)(___HOST_PROC_PARAMS_ID)); }
+#endif
+
+#ifdef ___OFDCOUNT
+#if ___OFDCOUNT > 0
+#undef ___OFDTBL
+#define ___OFDTBL ___ofdtbl,sizeof(___ofdtbl)/sizeof(___WORD)
+#endif
+#else
+#define ___OFDCOUNT 0
+#endif
+
+#ifdef ___GLOCOUNT
+#if ___GLOCOUNT > 0
+#undef ___GLODECL
+#undef ___GLOTBL
+#ifdef ___BIND_LATE
+#define ___GLODECL ___LOCAL ___FAKEWORD ___glotbl[___GLOCOUNT];
+#define ___GLOTBL ___glotbl,___GLOCOUNT,___SUPCOUNT,___glo_names
+#else
+#define ___GLODECL
+#define ___GLOTBL 0,0,0,0
+#endif
+#endif
+#else
+#define ___GLOCOUNT 0
+#endif
+
+#ifdef ___SYMCOUNT
+#if ___SYMCOUNT > 0
+#undef ___SYMDECL
+#undef ___SYMTBL
+#ifdef ___BIND_LATE
+#define ___SYMDECL ___LOCAL ___FAKEWORD ___symtbl[___SYMCOUNT];
+#define ___SYMTBL ___symtbl,___SYMCOUNT,___sym_names
+#else
+#define ___SYMDECL
+#define ___SYMTBL ___symtbl,___SYMCOUNT,0
+#endif
+#endif
+#else
+#define ___SYMCOUNT 0
+#endif
+
+#ifdef ___KEYCOUNT
+#if ___KEYCOUNT > 0
+#undef ___KEYDECL
+#undef ___KEYTBL
+#ifdef ___BIND_LATE
+#define ___KEYDECL ___LOCAL ___FAKEWORD ___keytbl[___KEYCOUNT];
+#define ___KEYTBL ___keytbl,___KEYCOUNT,___key_names
+#else
+#define ___KEYDECL
+#define ___KEYTBL ___keytbl,___KEYCOUNT,0
+#endif
+#endif
+#else
+#define ___KEYCOUNT 0
+#endif
+
+#ifdef ___LBLCOUNT
+#if ___LBLCOUNT > 0
+#undef ___LBLTBL
+#define ___LBLTBL &___lp,___lbltbl,___LBLCOUNT
+#endif
+#else
+#define ___LBLCOUNT 0
+#endif
+
+#ifdef ___CNSCOUNT
+#if ___CNSCOUNT > 0
+#undef ___CNSTBL
+#define ___CNSTBL ___cnstbl,___CNSCOUNT
+#endif
+#else
+#define ___CNSCOUNT 0
+#endif
+
+#ifdef ___SUBCOUNT
+#if ___SUBCOUNT > 0
+#undef ___SUBTBL
+#define ___SUBTBL ___subtbl,___SUBCOUNT
+#endif
+#else
+#define ___SUBCOUNT 0
+#endif
+
+#endif /* defined(___GAMBIT_CORE_PCH_LOADED) */
+
+#if ___LBLCOUNT > 0
+___LOCAL ___WORD ___lp; /* Module's label table pointer */
+#endif
+
+___GLODECL
+___SYMDECL
+___KEYDECL
+
+#endif /* ___GAMBIT_PCH_BUILD */

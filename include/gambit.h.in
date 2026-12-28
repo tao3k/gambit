@@ -53,4 +53,5 @@
 #include "_gambit/zero_gc_ipc_inline.h.in"
 #include "_gambit/runtime_os_exports.h.in"
 #include "_gambit/declarations_end.h.in"
+#include "_gambit/pch_module_rebind.h.in"
 #include "_gambit/header_end.h.in"
