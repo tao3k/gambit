@@ -153,6 +153,7 @@ DISTFILES = $(RCFILES) $(GENDISTFILES)
 
 INSTFILES_LIB_DATA = $(GAMBIT_GSI_LIB_C) $(LIBRARIES_SCM)
 
+GAMBITDIR_BIN = $(rootfromhere)/bin
 GAMBITDIR_INCLUDE = $(srcdirpfx)$(rootfromhere)/include
 GAMBITDIR_LIB = $(srcdirpfx)$(rootfromhere)/lib
 GAMBITDIR_LIB_GSI = $(srcdirpfx)$(rootfromhere)/gsi
@@ -185,9 +186,9 @@ phase2: $(LINKFILE_C)
 
 phase3:
 	@if test "@ENABLE_SHARED@" = "yes"; then \
-	  $(MAKE) $(LIBRARY_OBJECTS_IN_COMPILE_ORDER); \
+	  $(MAKE) $(LIBRARY_OBJECTS_IN_COMPILE_ORDER) $(EXECUTABLE_OBJECTS_IN_COMPILE_ORDER); \
 	else \
-	  $(MAKE) $(LIBRARY); \
+	  $(MAKE) $(LIBRARY) $(EXECUTABLE_OBJECTS_IN_COMPILE_ORDER); \
 	fi
 
 phase4: core
@@ -210,13 +211,13 @@ $(LINKFILE_C): $(EXECUTABLE_MODULES_C) $(GAMBIT_GSI_LIB_C)
 	@SETDLPATHBOOT@ $(rootfromhere)/gsc-boot -:~~bin=$(srcdirpfx)$(rootfromhere)/bin,~~lib=$(srcdirpfx)$(rootfromhere)/lib,~~include=$(srcdirpfx)$(rootfromhere)/include -f @COMPILATION_OPTIONS@ $(PRELUDE_OPT) -warnings -link -l _$(GAMBITGSILIB) -o $@ -preload $(EXECUTABLE_MODULES_C)
 
 _gsi@obj@: _gsi.c
-	@BUILD_OBJ@
+	@BUILD_OBJ_MODULE@
 
 $(LINKFILE_O): $(LINKFILE_C)
-	@BUILD_OBJ@
+	@BUILD_OBJ_MODULE@
 
 .c@obj@:
-	@BUILD_OBJ@ -D___LIBRARY
+	@BUILD_OBJ_MODULE@ -D___LIBRARY
 
 .scm.c:
 	@SETDLPATHBOOT@ $(rootfromhere)/gsc-boot -:~~bin=$(srcdirpfx)$(rootfromhere)/bin,~~lib=$(srcdirpfx)$(rootfromhere)/lib,~~include=$(srcdirpfx)$(rootfromhere)/include -f @COMPILATION_OPTIONS@ $(PRELUDE_OPT) -warnings -c $(srcdirpfx)$*.scm
@@ -250,14 +251,18 @@ $(srcdirpfx)$(rootfromhere)/lib/_syntax.scm \
 $(srcdirpfx)$(rootfromhere)/lib/_with-syntax-boot.scm
 
 GAMBIT_BUILD_PCH_DEP = $(patsubst @%,,@GAMBIT_BUILD_PCH_DEP@)
+GAMBIT_BUILD_OBJ_DEP = $(patsubst @%,,@GAMBIT_BUILD_OBJ_DEP@)
 
-$(MODULES_O) $(GAMBIT_GSI_LIB_O) $(LINKFILE_O): $(srcdirpfx)$(rootfromhere)/include/gambit.h $(GAMBIT_BUILD_PCH_DEP)
+$(MODULES_O) $(GAMBIT_GSI_LIB_O) $(LINKFILE_O): $(srcdirpfx)$(rootfromhere)/include/gambit.h $(GAMBIT_BUILD_PCH_DEP) $(GAMBIT_BUILD_OBJ_DEP)
 
 $(rootfromhere)/include/gambit-build.h.pch: $(srcdirpfx)$(rootfromhere)/include/gambit.h
 	@cd $(rootfromhere)/include && $(MAKE) gambit-build.h.pch
 
 $(rootfromhere)/include/gambit-build-pch.h.gch: $(srcdirpfx)$(rootfromhere)/include/gambit.h
 	@cd $(rootfromhere)/include && $(MAKE) gambit-build-pch.h.gch
+
+$(rootfromhere)/bin/gambuild-C: $(rootfromhere)/bin/gambuild-C.unix
+	@cd $(rootfromhere)/bin && $(MAKE) gambuild-C
 
 bootstrap-pre:
 

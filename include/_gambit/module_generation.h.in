@@ -711,13 +711,13 @@ ___CAST(___virtual_machine_state,ps)
 
 #ifndef ___IMPORTED_ADR_IS_CONST
 
-#define ___BEGIN_SYM ___LOCAL ___FAKEWORD ___symtbl[___SYMCOUNT];
+#define ___BEGIN_SYM ___SHARD_DEF ___FAKEWORD ___symtbl[___SYMCOUNT];
 #define ___DEF_SYM(i,sym,str)
 #define ___END_SYM
 
 #define ___DEF_MOD_SYM(i,sym,str)___symtbl[i]=(___FAKEWORD)(sym);
 
-#define ___BEGIN_KEY ___LOCAL ___FAKEWORD ___keytbl[___KEYCOUNT];
+#define ___BEGIN_KEY ___SHARD_DEF ___FAKEWORD ___keytbl[___KEYCOUNT];
 #define ___DEF_KEY(i,key,str)
 #define ___END_KEY
 
@@ -725,13 +725,13 @@ ___CAST(___virtual_machine_state,ps)
 
 #else
 
-#define ___BEGIN_SYM ___LOCAL ___FAKEWORD ___symtbl[]={
+#define ___BEGIN_SYM ___SHARD_DEF ___FAKEWORD ___symtbl[]={
 #define ___DEF_SYM(i,sym,str)(___FAKEWORD)(sym),
 #define ___END_SYM 0};
 
 #define ___DEF_MOD_SYM(i,sym,str)
 
-#define ___BEGIN_KEY ___LOCAL ___FAKEWORD ___keytbl[]={
+#define ___BEGIN_KEY ___SHARD_DEF ___FAKEWORD ___keytbl[]={
 #define ___DEF_KEY(i,key,str)(___FAKEWORD)(key),
 #define ___END_KEY 0};
 

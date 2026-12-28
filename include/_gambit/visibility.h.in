@@ -2,12 +2,31 @@
 
 /* Visibility directives. */
 
-#ifndef ___HIDDEN
-#define ___HIDDEN static
+#ifdef ___SINGLE_HOST
+#undef ___GAMBIT_SHARD
 #endif
 
 #ifndef ___LOCAL
 #define ___LOCAL static
+#endif
+
+#ifdef ___GAMBIT_SHARD
+#define ___SHARD_HIDDEN __attribute__((visibility("hidden")))
+#ifndef ___HIDDEN
+#define ___HIDDEN ___SHARD_HIDDEN
+#endif
+#define ___SHARD_DEF ___SHARD_HIDDEN
+#if ___GAMBIT_SHARD == 0
+#define ___SHARD_DATA ___SHARD_HIDDEN
+#else
+#define ___SHARD_DATA extern ___SHARD_HIDDEN
+#endif
+#else
+#ifndef ___HIDDEN
+#define ___HIDDEN static
+#endif
+#define ___SHARD_DEF ___LOCAL
+#define ___SHARD_DATA ___LOCAL
 #endif
 
 #ifdef _MSC_VER

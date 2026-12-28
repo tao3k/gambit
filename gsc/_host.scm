@@ -1209,6 +1209,19 @@ ___RESULT = ___FAL;
 "))
     (else #f)))
 
+(define (**default-host-shard-weight)
+  (cond-expand
+    ((compilation-target C)
+     ;; The bootstrap compiler is built against the previous release header.
+     (##c-code "
+#ifdef ___DEFAULT_HOST_SHARD_WEIGHT
+___RESULT = ___DEFAULT_HOST_SHARD_WEIGHT;
+#else
+___RESULT = ___FAL;
+#endif
+"))
+    (else #f)))
+
 (define (**compilation-target)
   (##compilation-target))
 

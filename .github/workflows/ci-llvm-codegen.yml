@@ -8,6 +8,7 @@ on:
       - llvm-codegen
       - build-pch-lpt
       - gvm-stk-clean-copy
+      - gvm-host-sharding
   pull_request:
     branches:
       - gerbil-patches
@@ -15,6 +16,7 @@ on:
       - llvm-codegen
       - build-pch-lpt
       - gvm-stk-clean-copy
+      - gvm-host-sharding
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -62,6 +64,13 @@ jobs:
           grep -q '^#define ___PASS_HOT_PS_IN_HOST_PROC_PARAMS' /tmp/gambit_macros.h
           grep -q '^#define ___NOT_USE_LABEL_VALUES' /tmp/gambit_macros.h
           rm -f /tmp/gambit_macros.h
+          grep -q 'host-shards' lib/_num.c
+          grep -q 'GAMBIT_SHARD == 1' lib/_num.c
+          if nm -g --defined-only lib/_num.o | grep -E '___(H_|lp|symtbl|keytbl|cnstbl|subtbl|glotbl)'; then
+            echo "ERROR: leaked module-internal symbol in relocatable-merged lib/_num.o"
+            exit 1
+          fi
+          sh gambit-patches/test-c-entries.sh
       - name: Verify zero indirectbr and preserve_nonecc musttail in LLVM IR
         run: |
           "$CLANG_BIN" -S -emit-llvm -O1 -Iinclude -Ilib -D___PRIMAL -D___LIBRARY lib/_num.c -o /tmp/_num_tail.ll
@@ -107,8 +116,8 @@ jobs:
           rm -f tests/mix.c tests/mix_.c tests/mix.o tests/mix_.o tests/mix tests/test6.out
           make -C bench bench-host-abi-quick
           cd tests
-          ../gsi/gsi -:=.. run-unit-tests.scm unit-tests/00-test unit-tests/01-fixnum unit-tests/04-list unit-tests/05-char unit-tests/06-thread unit-tests/08-symkey unit-tests/10-tables unit-tests/15-misc/tail_calls.scm unit-tests/15-misc/llvm_host_abi_switch_tco.scm unit-tests/15-misc/gvm_stk_clean_copy.scm
-          ../gsi/gsi -:=.. run-unit-tests.scm -gsc unit-tests/15-misc/llvm_host_abi_switch_tco.scm unit-tests/15-misc/gvm_stk_clean_copy.scm
+          ../gsi/gsi -:=.. run-unit-tests.scm unit-tests/00-test unit-tests/01-fixnum unit-tests/04-list unit-tests/05-char unit-tests/06-thread unit-tests/08-symkey unit-tests/10-tables unit-tests/15-misc/tail_calls.scm unit-tests/15-misc/llvm_host_abi_switch_tco.scm unit-tests/15-misc/gvm_stk_clean_copy.scm unit-tests/15-misc/gvm_host_sharding.scm
+          ../gsi/gsi -:=.. run-unit-tests.scm -gsc unit-tests/15-misc/llvm_host_abi_switch_tco.scm unit-tests/15-misc/gvm_stk_clean_copy.scm unit-tests/15-misc/gvm_host_sharding.scm
 
   llvm-x86_64-triple-zero-c2mir:
     name: LLVM Clang x86-64 Triple-Zero Track (--disable-trust-c-tco + c2mir JIT Gate)
@@ -173,8 +182,8 @@ jobs:
           make -C tests core test2 test3 test7 test8 test9
           make -C bench bench-host-abi-quick
           cd tests
-          ../gsi/gsi -:=.. run-unit-tests.scm unit-tests/00-test unit-tests/01-fixnum unit-tests/04-list unit-tests/05-char unit-tests/06-thread unit-tests/08-symkey unit-tests/10-tables unit-tests/15-misc/tail_calls.scm unit-tests/15-misc/llvm_host_abi_switch_tco.scm unit-tests/15-misc/gvm_stk_clean_copy.scm
-          ../gsi/gsi -:=.. run-unit-tests.scm -gsc unit-tests/15-misc/llvm_host_abi_switch_tco.scm unit-tests/15-misc/gvm_stk_clean_copy.scm
+          ../gsi/gsi -:=.. run-unit-tests.scm unit-tests/00-test unit-tests/01-fixnum unit-tests/04-list unit-tests/05-char unit-tests/06-thread unit-tests/08-symkey unit-tests/10-tables unit-tests/15-misc/tail_calls.scm unit-tests/15-misc/llvm_host_abi_switch_tco.scm unit-tests/15-misc/gvm_stk_clean_copy.scm unit-tests/15-misc/gvm_host_sharding.scm
+          ../gsi/gsi -:=.. run-unit-tests.scm -gsc unit-tests/15-misc/llvm_host_abi_switch_tco.scm unit-tests/15-misc/gvm_stk_clean_copy.scm unit-tests/15-misc/gvm_host_sharding.scm
 
   llvm-x86_64-tpde-single-pass:
     name: LLVM x86-64 TPDE-LLVM Single-Pass Backend Gate (--disable-trust-c-tco + tpde-llc)
@@ -260,5 +269,5 @@ jobs:
           make -C tests core test2 test3 test7 test8 test9
           make -C bench bench-host-abi-quick
           cd tests
-          ../gsi/gsi -:=.. run-unit-tests.scm unit-tests/00-test unit-tests/01-fixnum unit-tests/04-list unit-tests/05-char unit-tests/06-thread unit-tests/08-symkey unit-tests/10-tables unit-tests/15-misc/tail_calls.scm unit-tests/15-misc/llvm_host_abi_switch_tco.scm unit-tests/15-misc/gvm_stk_clean_copy.scm
-          ../gsi/gsi -:=.. run-unit-tests.scm -gsc unit-tests/15-misc/llvm_host_abi_switch_tco.scm unit-tests/15-misc/gvm_stk_clean_copy.scm
+          ../gsi/gsi -:=.. run-unit-tests.scm unit-tests/00-test unit-tests/01-fixnum unit-tests/04-list unit-tests/05-char unit-tests/06-thread unit-tests/08-symkey unit-tests/10-tables unit-tests/15-misc/tail_calls.scm unit-tests/15-misc/llvm_host_abi_switch_tco.scm unit-tests/15-misc/gvm_stk_clean_copy.scm unit-tests/15-misc/gvm_host_sharding.scm
+          ../gsi/gsi -:=.. run-unit-tests.scm -gsc unit-tests/15-misc/llvm_host_abi_switch_tco.scm unit-tests/15-misc/gvm_stk_clean_copy.scm unit-tests/15-misc/gvm_host_sharding.scm

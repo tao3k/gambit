@@ -29,6 +29,24 @@
 
 #ifdef ___GAMBIT_CORE_PCH_LOADED
 
+#ifdef ___SINGLE_HOST
+#undef ___GAMBIT_SHARD
+#endif
+
+#ifdef ___GAMBIT_SHARD
+#define ___SHARD_HIDDEN __attribute__((visibility("hidden")))
+#undef ___HIDDEN
+#define ___HIDDEN ___SHARD_HIDDEN
+#undef ___SHARD_DEF
+#define ___SHARD_DEF ___SHARD_HIDDEN
+#undef ___SHARD_DATA
+#if ___GAMBIT_SHARD == 0
+#define ___SHARD_DATA ___SHARD_HIDDEN
+#else
+#define ___SHARD_DATA extern ___SHARD_HIDDEN
+#endif
+#endif
+
 #ifdef ___DYNAMIC
 #undef ___NONDYNAMIC
 #undef ___NONSHARED
@@ -288,25 +306,25 @@ ___HOST_PROC_GET_PC_ALL ___start = ___MLBL(___PH_LBL0);
 #define ___JUMP(dest) { ___pc = dest; ___EXIT_HOST(); }
 #define ___JUMPFAST(dest) ___JUMP(dest)
 #define ___DEF_C_ENTRY(name,n) \
-static void ___GNUC_HOST_FUNCTION_ATTRIBUTES ___HOST_ABI name(___HOST_PROC_PARAMS_ANSI) { \
+___HIDDEN void ___GNUC_HOST_FUNCTION_ATTRIBUTES ___HOST_ABI name(___HOST_PROC_PARAMS_ANSI) { \
   ___pc = n; \
   ___TAIL_CALL_VOID(___C_BODY(___PH_PROC)(___HOST_PROC_PARAMS_ID)); \
 }
 #define ___DEF_C_GROUP(name) \
-static void ___GNUC_HOST_FUNCTION_ATTRIBUTES ___HOST_ABI name(___HOST_PROC_PARAMS_ANSI) { \
+___HIDDEN void ___GNUC_HOST_FUNCTION_ATTRIBUTES ___HOST_ABI name(___HOST_PROC_PARAMS_ANSI) { \
   ___WORD first = ___MLBL(___PH_LBL0); \
   ___pc = ___pc == ___FIXED_ENTRY_PC(first) ? (___WORD)-1 \
           : (___pc - first) / (___LABEL_SIZE * ___WS); \
   ___TAIL_CALL_VOID(___C_BODY(___PH_PROC)(___HOST_PROC_PARAMS_ID)); \
 }
 #define ___DEF_C_GROUP_FIXED(name) \
-static void ___HOST_ABI ___C_FIXED(name)(___HOST_PROC_PARAMS_ANSI) { \
+___HIDDEN void ___HOST_ABI ___C_FIXED(name)(___HOST_PROC_PARAMS_ANSI) { \
   ___pc = ___FIXED_ENTRY_PC(___MLBL(___PH_LBL0)); \
   ___TAIL_CALL_VOID(name(___HOST_PROC_PARAMS_ID)); \
 }
 #define ___DEF_C_FIXED(name,arity) \
 ___DEF_C_ENTRY(___C_FIXED(name), (___WORD)-1) \
-static void ___GNUC_HOST_FUNCTION_ATTRIBUTES ___HOST_ABI name(___HOST_PROC_PARAMS_ANSI) { \
+___HIDDEN void ___GNUC_HOST_FUNCTION_ATTRIBUTES ___HOST_ABI name(___HOST_PROC_PARAMS_ANSI) { \
   if (___pc != ___FIXED_ENTRY_PC(___MLBL(___PH_LBL0)) && ___ps->na != arity) { \
     ___ps->temp1 = ___MLBL(___PH_LBL0); \
     ___pc = ___ps->handler_wrong_nargs; \
@@ -336,7 +354,7 @@ static void ___GNUC_HOST_FUNCTION_ATTRIBUTES ___HOST_ABI name(___HOST_PROC_PARAM
 #undef ___GLODECL
 #undef ___GLOTBL
 #ifdef ___BIND_LATE
-#define ___GLODECL ___LOCAL ___FAKEWORD ___glotbl[___GLOCOUNT];
+#define ___GLODECL ___SHARD_DATA ___FAKEWORD ___glotbl[___GLOCOUNT];
 #define ___GLOTBL ___glotbl,___GLOCOUNT,___SUPCOUNT,___glo_names
 #else
 #define ___GLODECL
@@ -352,7 +370,7 @@ static void ___GNUC_HOST_FUNCTION_ATTRIBUTES ___HOST_ABI name(___HOST_PROC_PARAM
 #undef ___SYMDECL
 #undef ___SYMTBL
 #ifdef ___BIND_LATE
-#define ___SYMDECL ___LOCAL ___FAKEWORD ___symtbl[___SYMCOUNT];
+#define ___SYMDECL ___SHARD_DATA ___FAKEWORD ___symtbl[___SYMCOUNT];
 #define ___SYMTBL ___symtbl,___SYMCOUNT,___sym_names
 #else
 #define ___SYMDECL
@@ -368,7 +386,7 @@ static void ___GNUC_HOST_FUNCTION_ATTRIBUTES ___HOST_ABI name(___HOST_PROC_PARAM
 #undef ___KEYDECL
 #undef ___KEYTBL
 #ifdef ___BIND_LATE
-#define ___KEYDECL ___LOCAL ___FAKEWORD ___keytbl[___KEYCOUNT];
+#define ___KEYDECL ___SHARD_DATA ___FAKEWORD ___keytbl[___KEYCOUNT];
 #define ___KEYTBL ___keytbl,___KEYCOUNT,___key_names
 #else
 #define ___KEYDECL
@@ -409,11 +427,26 @@ static void ___GNUC_HOST_FUNCTION_ATTRIBUTES ___HOST_ABI name(___HOST_PROC_PARAM
 #endif /* defined(___GAMBIT_CORE_PCH_LOADED) */
 
 #if ___LBLCOUNT > 0
-___LOCAL ___WORD ___lp; /* Module's label table pointer */
+___SHARD_DATA ___WORD ___lp; /* Module's label table pointer */
 #endif
 
 ___GLODECL
 ___SYMDECL
 ___KEYDECL
+
+#if defined(___GAMBIT_SHARD) && ___GAMBIT_SHARD > 0
+#if ___SYMCOUNT > 0 && !defined(___BIND_LATE)
+extern ___SHARD_HIDDEN ___FAKEWORD ___symtbl[];
+#endif
+#if ___KEYCOUNT > 0 && !defined(___BIND_LATE)
+extern ___SHARD_HIDDEN ___FAKEWORD ___keytbl[];
+#endif
+#if ___CNSCOUNT > 0
+extern ___SHARD_HIDDEN ___WORD ___cnstbl[];
+#endif
+#if ___SUBCOUNT > 0
+extern ___SHARD_HIDDEN ___FAKEWORD ___subtbl[];
+#endif
+#endif
 
 #endif /* ___GAMBIT_PCH_BUILD */

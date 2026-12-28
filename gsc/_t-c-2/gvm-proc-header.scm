@@ -30,6 +30,7 @@
     (set! targ-proc-zero-gc-allocated? #f)
     (set! targ-proc-zgc-f64-analysis   #f)
     (set! targ-proc-max-stk-cache-vars 0)
+    (set! targ-proc-uses-c-code?       (not (not (proc-obj-c-name proc))))
     (set! targ-bb-stk-uses             #f)
     (set! targ-stk-cache               #f)
     (set! targ-stk-cache-active?       #f)
@@ -82,7 +83,9 @@
                       targ-proc-rd-res
                       targ-proc-wr-res
                       info
-                      targ-proc-max-stk-cache-vars))
+                      targ-proc-max-stk-cache-vars
+                      targ-proc-code-length
+                      targ-proc-uses-c-code?))
             (let loop3 ((l ord-lbls) (i i))
               (if (pair? l)
                 (let ((x (car l)))
@@ -142,6 +145,8 @@
              (cons 'psr n)))
           (else ; must be stack slot
            (list "PSSTK" (- (stk-num opnd) targ-proc-fp)))))
+
+  (set! targ-proc-uses-c-code? #t)
 
   (let* ((arity (c-proc-arity c-proc))
          (pc (targ-label-info arity #f))
@@ -331,6 +336,7 @@
                  "##vector-set!" "##unchecked-structure-set!"))
        #t))
 (define targ-proc-max-stk-cache-vars 0)
+(define targ-proc-uses-c-code?    #f)
 (define targ-bb-stk-uses          #f)
 (define targ-stk-cache            #f)
 (define targ-stk-cache-active?    #f)

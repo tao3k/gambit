@@ -140,7 +140,7 @@ test4:
 test5:
 	@echo "------------ TEST 5 (compiler generating C code)"
 	rm -f mix.c
-	@SETDLPATH@ $(rootfromhere)/gsc/gsc@exe@ -:~~bin=$(srcdirpfx)$(rootfromhere)/bin,~~lib=$(srcdirpfx)$(rootfromhere)/lib,~~include=$(srcdirpfx)$(rootfromhere)/include -f -c -no-c-entries -nb-gvm-regs 5 -nb-arg-regs 3 mix.scm
+	@SETDLPATH@ $(rootfromhere)/gsc/gsc@exe@ -:~~bin=$(srcdirpfx)$(rootfromhere)/bin,~~lib=$(srcdirpfx)$(rootfromhere)/lib,~~include=$(srcdirpfx)$(rootfromhere)/include -f -c -no-c-entries -no-host-shards -nb-gvm-regs 5 -nb-arg-regs 3 mix.scm
 	diff $(srcdirpfx)test5.ok mix.c
 
 test6:

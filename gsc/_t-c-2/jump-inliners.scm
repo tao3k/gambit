@@ -760,6 +760,7 @@
     (proc-obj-inline-set!
       prim
       (lambda (opnds loc sn)
+        (set! targ-proc-uses-c-code? #t)
         (targ-use-all-res)
         (let ((n (length opnds)))
           (if (= n 0)

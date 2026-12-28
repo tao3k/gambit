@@ -24,6 +24,8 @@
 **compilation-meta-info-add!
 **compilation-module-ref-set!
 **comply-to-standard-scheme?
+**default-c-entry-limit
+**default-host-shard-weight
 **display-message-with-locat
 **in-new-compilation-ctx
 **locat-start-position ;; TODO: remove after bootstrap
@@ -2075,6 +2077,7 @@ targ-lbl-num
 targ-lbl-val?
 targ-make-glbl
 targ-proc-max-stk-cache-vars
+targ-proc-uses-c-code?
 targ-res-op
 targ-scan-bb-stk-uses
 targ-scan-procedure

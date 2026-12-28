@@ -67,7 +67,154 @@
                                (targ-c-string script-line)
                                0))))
 
-(define (targ-dump-sym-key-glo-comp sym-list key-list glo-list)
+(define (targ-begin-shard-guard shard-idx)
+  (targ-line)
+  (targ-display "#if !defined(")
+  (targ-display c-id-prefix)
+  (targ-display-no-line-info "GAMBIT_SHARD) || ")
+  (targ-display c-id-prefix)
+  (targ-display-no-line-info "GAMBIT_SHARD == ")
+  (targ-display-no-line-info shard-idx)
+  (targ-line))
+
+(define (targ-end-shard-guard)
+  (targ-display "#endif /* ")
+  (targ-display-no-line-info c-id-prefix)
+  (targ-display-no-line-info "GAMBIT_SHARD */")
+  (targ-line))
+
+(define (targ-meta-info-forces-single-host? meta-info)
+  (define (contains-single-host? s)
+    (and (string? s)
+         (let ((n (string-length s))
+               (pat "-D___SINGLE_HOST")
+               (m 16))
+           (let loop ((i 0))
+             (and (<= (+ i m) n)
+                  (or (let check ((j 0))
+                        (or (= j m)
+                            (and (char=? (string-ref s (+ i j))
+                                         (string-ref pat j))
+                                 (check (+ j 1)))))
+                      (loop (+ i 1))))))))
+  (and (pair? meta-info)
+       (let ((cc-opts (assq 'cc-options meta-info)))
+         (and cc-opts
+              (let loop ((xs (cdr cc-opts)))
+                (and (pair? xs)
+                     (or (contains-single-host? (car xs))
+                         (loop (cdr xs)))))))))
+
+(define (targ-partition-host-shards prc-list anchor-weight c-decls c-inits meta-info)
+  (if (or (not targ-host-shards?)
+          (null? prc-list)
+          (targ-meta-info-forces-single-host? meta-info))
+      (vector prc-list)
+      (let ((w0 (+ anchor-weight
+                   (* targ-host-prologue-weight
+                      (+ (length c-decls) (length c-inits)))))
+            (w-pure 0)
+            (pure-rev '()))
+        (let scan ((lst prc-list) (idx 0))
+          (if (pair? lst)
+              (let* ((obj (car lst))
+                     (proc (car obj))
+                     (info (car (cdr obj)))
+                     (val-lbls (vector-ref info 1))
+                     (body-len (vector-ref info 6))
+                     ;; When split per-entry C functions inline the shared
+                     ;; procedure body into every external entry wrapper, each
+                     ;; wrapper forms its own C function pass pipeline and
+                     ;; instantiates an always_inline body copy prior to dead
+                     ;; switch-case pruning.
+                     (nb-clones
+                      (if (targ-split-entries? val-lbls)
+                          (+ (length val-lbls)
+                             (if (targ-fixed-arity proc) 1 0))
+                          1))
+                     (w (+ (* nb-clones targ-host-prologue-weight)
+                           body-len
+                           (if (> nb-clones 1)
+                               (quotient (* (- nb-clones 1) body-len) 4)
+                               0)))
+                     (uses-c? (vector-ref info 7)))
+                (if uses-c?
+                    (set! w0 (+ w0 w))
+                    (begin
+                      (set! w-pure (+ w-pure w))
+                      (set! pure-rev (cons (vector obj idx w) pure-rev))))
+                (scan (cdr lst) (+ idx 1)))))
+        (let* ((b targ-host-shard-weight)
+               (n-pure (length pure-rev))
+               (k-extra
+                (if (or (< (+ w0 w-pure) (* 2 b))
+                        (< w-pure b)
+                        (= n-pure 0))
+                    0
+                    (min n-pure
+                         (- (quotient (+ w-pure (min w0 b)) b) 1))))
+               (k (+ 1 (max 0 k-extra))))
+          (if (<= k 1)
+              (vector prc-list)
+              (let* ((sorted-pure
+                      (sort-list
+                       pure-rev
+                       (lambda (a b)
+                         (let ((wa (vector-ref a 2))
+                               (wb (vector-ref b 2)))
+                           (if (= wa wb)
+                               (< (vector-ref a 1) (vector-ref b 1))
+                               (> wa wb))))))
+                     (loads (make-vector k 0))
+                     (proc-shard (make-vector (length prc-list) 0))
+                     (shards-rev (make-vector k '())))
+                (vector-set! loads 0 w0)
+                (for-each
+                 (lambda (entry)
+                   (let ((orig-idx (vector-ref entry 1))
+                         (w (vector-ref entry 2)))
+                     ;; Populate any empty shard 1..k-1 first, then pick minimum load.
+                     (let find-empty ((s 1))
+                       (if (< s k)
+                           (if (= (vector-ref loads s) 0)
+                               (begin
+                                 (vector-set! proc-shard orig-idx s)
+                                 (vector-set! loads s w))
+                               (find-empty (+ s 1)))
+                           (let find-min ((s 1)
+                                          (best-s 0)
+                                          (best-load (vector-ref loads 0)))
+                             (if (< s k)
+                                 (let ((ld (vector-ref loads s)))
+                                   (if (< ld best-load)
+                                       (find-min (+ s 1) s ld)
+                                       (find-min (+ s 1) best-s best-load)))
+                                 (begin
+                                   (vector-set! proc-shard orig-idx best-s)
+                                   (vector-set! loads best-s (+ best-load w)))))))))
+                 sorted-pure)
+                (let collect ((lst prc-list) (idx 0))
+                  (if (pair? lst)
+                      (let ((s (vector-ref proc-shard idx)))
+                        (vector-set! shards-rev
+                                     s
+                                     (cons (car lst) (vector-ref shards-rev s)))
+                        (collect (cdr lst) (+ idx 1)))))
+                (let finish ((s 0))
+                  (if (< s k)
+                      (begin
+                        (vector-set! shards-rev
+                                     s
+                                     (reverse (vector-ref shards-rev s)))
+                        (finish (+ s 1)))))
+                shards-rev))))))
+
+(define (targ-dump-sym-key-glo-comp sym-list key-list glo-list sharded?)
+
+  (if (and sharded?
+           (or (not (null? sym-list))
+               (not (null? key-list))))
+      (targ-begin-shard-guard 0))
 
   (if (not (null? sym-list))
     (begin
@@ -91,6 +238,11 @@
                   (targ-code* (list "NEED_KEY" (targ-c-id-key name)))))))
         key-list)))
 
+  (if (and sharded?
+           (or (not (null? sym-list))
+               (not (null? key-list))))
+      (targ-end-shard-guard))
+
   (if (not (null? glo-list))
     (begin
       (targ-line)
@@ -99,6 +251,9 @@
           (let ((name (symbol->string (car g))))
             (targ-code* (list "NEED_GLO" (targ-c-id-glo name)))))
         glo-list)))
+
+  (if (and sharded? (not (null? sym-list)))
+      (targ-begin-shard-guard 0))
 
   (targ-dump-section "BEGIN_SYM" "END_SYM" #f sym-list
     (lambda (i s)
@@ -109,6 +264,9 @@
                           (targ-c-id-sym name)
                           (targ-c-string name))))))
 
+  (if (and sharded? (not (null? sym-list)))
+      (targ-end-shard-guard))
+
   (targ-dump-section #f #f #f sym-list
     (lambda (i s)
       (let ((name (symbol->string (car s))))
@@ -116,6 +274,9 @@
                                (list "SYM"
                                      i
                                      (targ-c-id-sym name))))))
+
+  (if (and sharded? (not (null? key-list)))
+      (targ-begin-shard-guard 0))
 
   (targ-dump-section "BEGIN_KEY" "END_KEY" #f key-list
     (lambda (i k)
@@ -125,6 +286,9 @@
                           i
                           (targ-c-id-key name)
                           (targ-c-string name))))))
+
+  (if (and sharded? (not (null? key-list)))
+      (targ-end-shard-guard))
 
   (targ-dump-section #f #f #f key-list
     (lambda (i k)
@@ -138,6 +302,9 @@
          (append (keep targ-glo-supplied? glo-list)
                  (keep targ-glo-not-supplied? glo-list))))
 
+    (if (and sharded? (not (null? glos)))
+        (targ-begin-shard-guard 0))
+
     (targ-dump-section "BEGIN_GLO" "END_GLO" #f glos
       (lambda (i g)
         (targ-cell-set! (cadr g) i)
@@ -145,6 +312,9 @@
           (targ-code* (list "DEF_GLO"
                             i
                             (targ-c-string name))))))
+
+    (if (and sharded? (not (null? glos)))
+        (targ-end-shard-guard))
 
     (targ-dump-section #f #f #f glos
       (lambda (i g)
@@ -459,71 +629,97 @@
             (else        1))))
     (targ-vector-like-object def-name id chunk-name elems convert cycle)))
 
-(define (targ-dump-prc objs c-objs c-decls ofd-count)
+(define (targ-dump-prc objs prc-shards c-objs c-decls ofd-count)
+  (let* ((nb-shards (vector-length prc-shards))
+         (sharded? (> nb-shards 1)))
 
-  (if (pair? objs)
-    (begin
-      (targ-line)
-      (for-each
-       (lambda (obj)
-         (let* ((proc (car obj))
-                (p (cdr obj))
-                (c-name (proc-obj-c-name proc)))
-           (if c-name
-               (targ-macro-definition (cons 'c-lbl- c-name) (caddr p)))))
-       objs)))
+    (if (pair? objs)
+      (begin
+        (targ-line)
+        (for-each
+         (lambda (obj)
+           (let* ((proc (car obj))
+                  (p (cdr obj))
+                  (c-name (proc-obj-c-name proc)))
+             (if c-name
+                 (targ-macro-definition (cons 'c-lbl- c-name) (caddr p)))))
+         objs)))
 
-  (if (pair? c-objs)
-    (begin
-      (targ-line)
-      (let loop ((i 0) (lst c-objs))
-        (if (pair? lst)
-          (let ((x (car lst)))
-            (targ-macro-definition (car x) (cdr x))
-            (loop (+ i 1) (cdr lst)))))))
+    (if (pair? c-objs)
+      (begin
+        (targ-line)
+        (let loop ((i 0) (lst c-objs))
+          (if (pair? lst)
+            (let ((x (car lst)))
+              (targ-macro-definition (car x) (cdr x))
+              (loop (+ i 1) (cdr lst)))))))
 
-  (if (pair? c-decls)
-    (begin
-      (targ-line)
-      (for-each
-        (lambda (x)
-          (targ-code x)
-          (targ-line))
-        c-decls)))
+    (if (pair? c-decls)
+      (begin
+        (if sharded? (targ-begin-shard-guard 0))
+        (targ-line)
+        (for-each
+          (lambda (x)
+            (targ-code x)
+            (targ-line))
+          c-decls)
+        (if sharded? (targ-end-shard-guard))))
 
-  (targ-line)
+    (targ-line)
 
-  ;; A local jump may target a host defined later in this module.
-  (for-each
-   (lambda (obj)
-     (let* ((proc (car obj))
-            (host (targ-c-id-host (targ-unique-name proc))))
-       (targ-code* (list "DECL_P_HOST" host))
-       (if (and targ-c-entries? (targ-fixed-arity proc))
-           (targ-code* (list "DECL_C_FIXED" host)))))
-   objs)
+    ;; A local jump or Shard-0 label descriptor may target a host defined in
+    ;; any shard of this module.
+    (for-each
+     (lambda (obj)
+       (let* ((proc (car obj))
+              (unique-name (targ-unique-name proc))
+              (host (targ-c-id-host unique-name))
+              (val-lbls (vector-ref (car (cdr obj)) 1)))
+         (targ-code* (list "DECL_P_HOST" host))
+         (if targ-c-entries?
+             (begin
+               (if (targ-fixed-arity proc)
+                   (targ-code* (list "DECL_C_FIXED" host)))
+               (if (targ-split-entries? val-lbls)
+                   (for-each
+                    (lambda (lbl)
+                      (targ-code*
+                       (list "DECL_P_HOST"
+                             (targ-make-glbl (targ-lbl-num lbl) unique-name))))
+                    (cdr val-lbls)))))))
+     objs)
 
-  (targ-begin-cod targ-module-rd-res targ-module-wr-res
-                  targ-module-max-stk-cache-vars
-                  "BEGIN_M_COD" #t
-                  "BEGIN_M_HLBL" "DEF_M_HLBL_INTRO" "DEF_M_HLBL" "END_M_HLBL"
-                  objs)
+    (targ-begin-cod targ-module-rd-res targ-module-wr-res
+                    targ-module-max-stk-cache-vars
+                    "BEGIN_M_COD" #t
+                    "BEGIN_M_HLBL" "DEF_M_HLBL_INTRO" "DEF_M_HLBL" "END_M_HLBL"
+                    objs)
 
-  (targ-line)
+    (targ-line)
 
-  (targ-code* '("BEGIN_M_SW"))
+    (targ-code* '("BEGIN_M_SW"))
 
-  (targ-line)
+    (targ-line)
 
-  (for-each targ-dump-cod objs)
+    (if sharded?
+        (let loop-s ((s 0))
+          (if (< s nb-shards)
+              (begin
+                (targ-begin-shard-guard s)
+                (for-each targ-dump-cod (vector-ref prc-shards s))
+                (targ-end-shard-guard)
+                (loop-s (+ s 1)))))
+        (for-each targ-dump-cod objs))
 
-  (targ-code* '("END_M_SW"))
+    (targ-code* '("END_M_SW"))
 
-  (targ-end-cod "END_M_COD")
+    (targ-end-cod "END_M_COD")
 
-  (targ-line)
+    (if sharded? (targ-begin-shard-guard 0))
 
-  (targ-code* '("BEGIN_LBL"))
+    (targ-line)
+
+    (targ-code* '("BEGIN_LBL"))
 
   (let ((i 0))
     (for-each
@@ -634,5 +830,7 @@
               (vector-ref info 1))))
          objs))
       (targ-code* '("END_OFD"))
-      (targ-line))))
+      (targ-line)))
+
+    (if sharded? (targ-end-shard-guard))))
 
