@@ -249,7 +249,15 @@ $(srcdirpfx)$(rootfromhere)/lib/_syntax-xform.scm \
 $(srcdirpfx)$(rootfromhere)/lib/_syntax.scm \
 $(srcdirpfx)$(rootfromhere)/lib/_with-syntax-boot.scm
 
-$(MODULES_O): $(srcdirpfx)$(rootfromhere)/include/gambit.h
+GAMBIT_BUILD_PCH_DEP = $(patsubst @%,,@GAMBIT_BUILD_PCH_DEP@)
+
+$(MODULES_O) $(GAMBIT_GSI_LIB_O) $(LINKFILE_O): $(srcdirpfx)$(rootfromhere)/include/gambit.h $(GAMBIT_BUILD_PCH_DEP)
+
+$(rootfromhere)/include/gambit-build.h.pch: $(srcdirpfx)$(rootfromhere)/include/gambit.h
+	@cd $(rootfromhere)/include && $(MAKE) gambit-build.h.pch
+
+$(rootfromhere)/include/gambit-build-pch.h.gch: $(srcdirpfx)$(rootfromhere)/include/gambit.h
+	@cd $(rootfromhere)/include && $(MAKE) gambit-build-pch.h.gch
 
 bootstrap-pre:
 

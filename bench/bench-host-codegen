@@ -135,11 +135,16 @@ preprocess_for_c2mir() {
 }
 
 extract_cc_flags() {
-  awk -F= '
-    /^FLAGS_OPT =/ { opt=$2 }
-    /^FLAGS_OBJ =/ { obj=$2 }
-    /^DEFS =/ { defs=$2 }
-    END { printf "%s %s %s\n", opt, obj, defs }
+  awk '
+    /^C_COMPILER =/ {
+      line = $0; sub(/^[^=]*=[ \t]*/, "", line)
+      n = split(line, a, " ")
+      for (i = 2; i <= n; i++) std = std " " a[i]
+    }
+    /^FLAGS_OPT =/ { line = $0; sub(/^[^=]*=[ \t]*/, "", line); opt = line }
+    /^FLAGS_OBJ =/ { line = $0; sub(/^[^=]*=[ \t]*/, "", line); obj = line }
+    /^DEFS =/      { line = $0; sub(/^[^=]*=[ \t]*/, "", line); defs = line }
+    END { printf "%s %s %s %s\n", std, opt, obj, defs }
   ' "$ROOT_DIR/lib/makefile"
 }
 
@@ -169,10 +174,13 @@ measure_module_compile() {
   local extra_cflags="$4"
   local obj_file="$OUT_DIR/${tier}_${mod}.o"
   local log_file="$OUT_DIR/${tier}_${mod}.time"
-  local cc_flags stats obj_bytes
+  local cc_flags stats obj_bytes pch_args=()
   cc_flags="$(extract_cc_flags)"
+  if [ -z "$extra_cflags" ] && [ -f "$ROOT_DIR/include/gambit-build.h.pch" ]; then
+    pch_args=(-include-pch "$ROOT_DIR/include/gambit-build.h.pch")
+  fi
   # shellcheck disable=SC2086
-  stats="$(run_timed "$log_file" "$cc_bin" $cc_flags $extra_cflags "${common_module_defs[@]}" -c "$ROOT_DIR/lib/${mod}.c" -o "$obj_file")"
+  stats="$(run_timed "$log_file" "$cc_bin" $cc_flags $extra_cflags "${pch_args[@]}" "${common_module_defs[@]}" -c "$ROOT_DIR/lib/${mod}.c" -o "$obj_file")"
   obj_bytes="$(wc -c < "$obj_file" | tr -d ' ')"
   emit "MODULE_COMPILE	$tier	$mod	$stats	obj_bytes=$obj_bytes"
   rm -f "$obj_file" "$log_file"
@@ -329,7 +337,7 @@ run_tier() {
   else
     ./configure CC="$cc_bin" "${conf_args[@]}" >"$OUT_DIR/configure_${tier}.log" 2>&1
   fi
-  test -f include/gambit.h || make -C include gambit.h >/dev/null
+  make -C include core >/dev/null
 
   if [ "$is_llvm" -eq 1 ]; then
     measure_llvm_ir "$tier" "$cc_bin" "_kernel" "$extra_cflags"

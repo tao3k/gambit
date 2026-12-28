@@ -54,8 +54,6 @@ switch (na) \
 #define ___F_R11 ___R_R11
 #define ___S_R11 ___W_R11
 #else
-#undef ___ANSI_R11
-#define ___ANSI_R11 , ___WORD ___r11
 #undef ___ID_R11
 #define ___ID_R11 , ___r11
 #undef ___KR_R11
@@ -146,8 +144,6 @@ switch (na) \
 #define ___F_R12 ___R_R12
 #define ___S_R12 ___W_R12
 #else
-#undef ___ANSI_R12
-#define ___ANSI_R12 , ___WORD ___r12
 #undef ___ID_R12
 #define ___ID_R12 , ___r12
 #undef ___KR_R12
@@ -240,8 +236,6 @@ switch (na) \
 #define ___F_R13 ___R_R13
 #define ___S_R13 ___W_R13
 #else
-#undef ___ANSI_R13
-#define ___ANSI_R13 , ___WORD ___r13
 #undef ___ID_R13
 #define ___ID_R13 , ___r13
 #undef ___KR_R13
@@ -293,8 +287,6 @@ switch (na) \
 #define ___F_R14 ___R_R14
 #define ___S_R14 ___W_R14
 #else
-#undef ___ANSI_R14
-#define ___ANSI_R14 , ___WORD ___r14
 #undef ___ID_R14
 #define ___ID_R14 , ___r14
 #undef ___KR_R14
@@ -346,8 +338,6 @@ switch (na) \
 #define ___F_R15 ___R_R15
 #define ___S_R15 ___W_R15
 #else
-#undef ___ANSI_R15
-#define ___ANSI_R15 , ___WORD ___r15
 #undef ___ID_R15
 #define ___ID_R15 , ___r15
 #undef ___KR_R15
@@ -399,8 +389,6 @@ switch (na) \
 #define ___F_R16 ___R_R16
 #define ___S_R16 ___W_R16
 #else
-#undef ___ANSI_R16
-#define ___ANSI_R16 , ___WORD ___r16
 #undef ___ID_R16
 #define ___ID_R16 , ___r16
 #undef ___KR_R16
@@ -452,8 +440,6 @@ switch (na) \
 #define ___F_R17 ___R_R17
 #define ___S_R17 ___W_R17
 #else
-#undef ___ANSI_R17
-#define ___ANSI_R17 , ___WORD ___r17
 #undef ___ID_R17
 #define ___ID_R17 , ___r17
 #undef ___KR_R17
@@ -505,8 +491,6 @@ switch (na) \
 #define ___F_R18 ___R_R18
 #define ___S_R18 ___W_R18
 #else
-#undef ___ANSI_R18
-#define ___ANSI_R18 , ___WORD ___r18
 #undef ___ID_R18
 #define ___ID_R18 , ___r18
 #undef ___KR_R18
@@ -558,8 +542,6 @@ switch (na) \
 #define ___F_R19 ___R_R19
 #define ___S_R19 ___W_R19
 #else
-#undef ___ANSI_R19
-#define ___ANSI_R19 , ___WORD ___r19
 #undef ___ID_R19
 #define ___ID_R19 , ___r19
 #undef ___KR_R19
@@ -611,8 +593,6 @@ switch (na) \
 #define ___F_R20 ___R_R20
 #define ___S_R20 ___W_R20
 #else
-#undef ___ANSI_R20
-#define ___ANSI_R20 , ___WORD ___r20
 #undef ___ID_R20
 #define ___ID_R20 , ___r20
 #undef ___KR_R20
@@ -664,8 +644,6 @@ switch (na) \
 #define ___F_R21 ___R_R21
 #define ___S_R21 ___W_R21
 #else
-#undef ___ANSI_R21
-#define ___ANSI_R21 , ___WORD ___r21
 #undef ___ID_R21
 #define ___ID_R21 , ___r21
 #undef ___KR_R21
@@ -717,8 +695,6 @@ switch (na) \
 #define ___F_R22 ___R_R22
 #define ___S_R22 ___W_R22
 #else
-#undef ___ANSI_R22
-#define ___ANSI_R22 , ___WORD ___r22
 #undef ___ID_R22
 #define ___ID_R22 , ___r22
 #undef ___KR_R22
@@ -770,8 +746,6 @@ switch (na) \
 #define ___F_R23 ___R_R23
 #define ___S_R23 ___W_R23
 #else
-#undef ___ANSI_R23
-#define ___ANSI_R23 , ___WORD ___r23
 #undef ___ID_R23
 #define ___ID_R23 , ___r23
 #undef ___KR_R23
@@ -823,8 +797,6 @@ switch (na) \
 #define ___F_R24 ___R_R24
 #define ___S_R24 ___W_R24
 #else
-#undef ___ANSI_R24
-#define ___ANSI_R24 , ___WORD ___r24
 #undef ___ID_R24
 #define ___ID_R24 , ___r24
 #undef ___KR_R24

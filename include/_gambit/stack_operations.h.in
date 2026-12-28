@@ -38,19 +38,6 @@
 #define ___GLOSTRUCT(i,glo)glo
 #endif
 
-/* Separately compiled modules must use the runtime's host ABI.
-   Clang documents preserve_none as an unstable internal convention,
-   so modules must match the compiler family and Clang major version
-   that built the runtime. */
-#if @CONF_PRESERVE_NONE@
-#if !__has_attribute(preserve_none) || !(@CONF_HOST_ABI_GUARD@)
-#error "This Gambit installation requires the C compiler host ABI used to build the runtime"
-#endif
-#define ___HOST_ABI __attribute__((preserve_none))
-#else
-#define ___HOST_ABI
-#endif
-
 #define ___HOST_PROC ___SM(___MH_PROC,___PH_PROC)
 #define ___HOST_LBL0 ___SM(1,___PH_LBL0)
 
@@ -90,113 +77,8 @@
 #define ___F_ALL ___SM(___MF_ALL,___PF_ALL)
 #define ___S_ALL ___SM(___MS_ALL,___PS_ALL)
 
-#define ___HOST_PROC_PARAMS_THRESHOLD_PC   2
-#define ___HOST_PROC_PARAMS_THRESHOLD_FP   3
-#define ___HOST_PROC_PARAMS_THRESHOLD_R0   4
-#define ___HOST_PROC_PARAMS_THRESHOLD_R1   5
-#define ___HOST_PROC_PARAMS_THRESHOLD_HEAP 6
-#define ___HOST_PROC_PARAMS_THRESHOLD_R2   7
-#define ___HOST_PROC_PARAMS_THRESHOLD_R3   8
-#define ___HOST_PROC_PARAMS_THRESHOLD_R4   9
-#define ___HOST_PROC_PARAMS_THRESHOLD_R5   10
-#define ___HOST_PROC_PARAMS_THRESHOLD_R6   11
-#define ___HOST_PROC_PARAMS_THRESHOLD_R7   12
-#define ___HOST_PROC_PARAMS_THRESHOLD_R8   13
-#define ___HOST_PROC_PARAMS_THRESHOLD_R9   14
-#define ___HOST_PROC_PARAMS_THRESHOLD_R10  15
-#define ___HOST_PROC_PARAMS_THRESHOLD_R11  16
-#define ___HOST_PROC_PARAMS_THRESHOLD_R12  17
-#define ___HOST_PROC_PARAMS_THRESHOLD_R13  18
-#define ___HOST_PROC_PARAMS_THRESHOLD_R14  19
-#define ___HOST_PROC_PARAMS_THRESHOLD_R15  20
-#define ___HOST_PROC_PARAMS_THRESHOLD_R16  21
-#define ___HOST_PROC_PARAMS_THRESHOLD_R17  22
-#define ___HOST_PROC_PARAMS_THRESHOLD_R18  23
-#define ___HOST_PROC_PARAMS_THRESHOLD_R19  24
-#define ___HOST_PROC_PARAMS_THRESHOLD_R20  25
-#define ___HOST_PROC_PARAMS_THRESHOLD_R21  26
-#define ___HOST_PROC_PARAMS_THRESHOLD_R22  27
-#define ___HOST_PROC_PARAMS_THRESHOLD_R23  28
-#define ___HOST_PROC_PARAMS_THRESHOLD_R24  29
-
-/* Hot GVM host calling convention parameter set under preserve_none:
-   ps, pc, fp, hp, and R0..R4 (covering ___NB_ARG_REGS = 4 plus ___SELF).
-   Pinning only the active hot set leaves ample scratch registers on both
-   x86-64 and AArch64 and avoids flushing cold R5..R19 across ___W_ALL/___R_ALL. */
-#define ___PRESERVE_NONE_HOT_PARAMS ___HOST_PROC_PARAMS_THRESHOLD_R4
-
-#ifndef ___HOST_PROC_PARAMS_IN_REGS
-
-/* make an educated guess of the number of parameters passed in registers */
-
-#ifdef ___CPU_x86_64
-#ifdef ___OS_WIN32
-#define ___HOST_PROC_PARAMS_IN_REGS 4
-#elif @CONF_PRESERVE_NONE@
-#define ___HOST_PROC_PARAMS_IN_REGS ___PRESERVE_NONE_HOT_PARAMS
-#else
-#define ___HOST_PROC_PARAMS_IN_REGS 6
-#endif
-#endif
-
-#ifdef ___CPU_ppc_32
-#define ___HOST_PROC_PARAMS_IN_REGS 8
-#endif
-
-#ifdef ___CPU_ppc_64
-#define ___HOST_PROC_PARAMS_IN_REGS 8
-#endif
-
-#ifdef ___CPU_sparc
-#define ___HOST_PROC_PARAMS_IN_REGS 6
-#endif
-
-#ifdef ___CPU_alpha
-#define ___HOST_PROC_PARAMS_IN_REGS 6
-#endif
-
-#ifdef ___CPU_mips
-#if defined(_ABIN32) || defined(_ABI64)
-#define ___HOST_PROC_PARAMS_IN_REGS 8
-#else
-#define ___HOST_PROC_PARAMS_IN_REGS 4
-#endif
-#endif
-
-#ifdef ___CPU_arm
-#define ___HOST_PROC_PARAMS_IN_REGS 4
-#endif
-
-#ifdef ___CPU_riscv
-#define ___HOST_PROC_PARAMS_IN_REGS 8
-#endif
-
-#ifdef ___CPU_loongarch
-#define ___HOST_PROC_PARAMS_IN_REGS 8
-#endif
-
-#ifdef ___CPU_ia64
-#define ___HOST_PROC_PARAMS_IN_REGS 8
-#endif
-
-#ifdef ___CPU_aarch64
-#if @CONF_PRESERVE_NONE@
-#define ___HOST_PROC_PARAMS_IN_REGS ___PRESERVE_NONE_HOT_PARAMS
-#else
-#define ___HOST_PROC_PARAMS_IN_REGS 8
-#endif
-#endif
-
-#endif
-
-#if !defined(___HOST_PROC_PARAMS_IN_REGS) || !defined(___PASS_HOT_PS_IN_HOST_PROC_PARAMS) || !defined(___USE_TAIL_CALL_TO_EXIT_HOST)
-#undef ___HOST_PROC_PARAMS_IN_REGS
-#define ___HOST_PROC_PARAMS_IN_REGS 1
-#endif
-
 #if ___HOST_PROC_PARAMS_IN_REGS <= 1
 
-#define ___HOST_PROC_PARAMS_ANSI ___processor_state ___ps
 #define ___HOST_PROC_PARAMS_ID ___ps
 #define ___HOST_PROC_PARAMS_KR ___processor_state ___ps;
 #define ___HOST_PROC_PARAMS_PS ___ps
@@ -209,11 +91,6 @@
 
 #else
 
-#define ___HOST_PROC_PARAMS_ANSI ___processor_state ___ps ___ANSI_PC ___ANSI_FP \
-___ANSI_R0 ___ANSI_R1 ___ANSI_R2 ___ANSI_R3 ___ANSI_R4 ___ANSI_R5 ___ANSI_R6 \
-___ANSI_R7 ___ANSI_R8 ___ANSI_R9 ___ANSI_R10 ___ANSI_R11 ___ANSI_R12 ___ANSI_R13 \
-___ANSI_R14 ___ANSI_R15 ___ANSI_R16 ___ANSI_R17 ___ANSI_R18 ___ANSI_R19 \
-___ANSI_R20 ___ANSI_R21 ___ANSI_R22 ___ANSI_R23 ___ANSI_R24 ___ANSI_HEAP
 #define ___HOST_PROC_PARAMS_ID ___ps ___ID_PC ___ID_FP \
 ___ID_R0 ___ID_R1 ___ID_R2 ___ID_R3 ___ID_R4 ___ID_R5 ___ID_R6 \
 ___ID_R7 ___ID_R8 ___ID_R9 ___ID_R10 ___ID_R11 ___ID_R12 ___ID_R13 \
@@ -279,8 +156,6 @@ ___TAIL_CALL_VOID(___LABEL_HOST_GET(___pc)(___HOST_PROC_PARAMS_ID))
 
 #else
 
-#define ___USE_UNWIND_C_STACK_TO_TRAMPOLINE
-
 #define ___EXIT_HOST() \
 do { \
   ___HOST_PROC_UPDATE_PC_ALL \
@@ -310,8 +185,6 @@ if (___CAST(___U32,id-___ps->c_stack_trip+___C_STACK_TRIP_DIST) >= 2*___C_STACK_
 #endif
 
 #ifdef ___DEBUG_CTRL_FLOW_HISTORY
-
-#define ___CTRL_FLOW_HISTORY_LENGTH 1024
 
 #define ___AM_HERE \
 do { ___processor_state ___ps = ___PSTATE; ___AM_HERE_PS } while (0)
@@ -451,195 +324,167 @@ switch (___CAST(___UWORD,___CAST(___UWORD,___pc)-___CAST(___UWORD,___start-___LA
 
 #define ___REGISTER
 
-#define ___ANSI_HEAP
 #define ___ID_HEAP
 #define ___KR_HEAP
 #define ___PS_HEAP
 #define ___CB_HEAP
 #define ___RL_HEAP
 
-#define ___ANSI_PC
 #define ___ID_PC
 #define ___KR_PC
 #define ___PS_PC
 #define ___CB_PC
 
-#define ___ANSI_FP
 #define ___ID_FP
 #define ___KR_FP
 #define ___PS_FP
 #define ___CB_FP
 #define ___RL_FP
 
-#define ___ANSI_R0
 #define ___ID_R0
 #define ___KR_R0
 #define ___PS_R0
 #define ___CB_R0
 #define ___RL_R0
 
-#define ___ANSI_R1
 #define ___ID_R1
 #define ___KR_R1
 #define ___PS_R1
 #define ___CB_R1
 #define ___RL_R1
 
-#define ___ANSI_R2
 #define ___ID_R2
 #define ___KR_R2
 #define ___PS_R2
 #define ___CB_R2
 #define ___RL_R2
 
-#define ___ANSI_R3
 #define ___ID_R3
 #define ___KR_R3
 #define ___PS_R3
 #define ___CB_R3
 #define ___RL_R3
 
-#define ___ANSI_R4
 #define ___ID_R4
 #define ___KR_R4
 #define ___PS_R4
 #define ___CB_R4
 #define ___RL_R4
 
-#define ___ANSI_R5
 #define ___ID_R5
 #define ___KR_R5
 #define ___PS_R5
 #define ___CB_R5
 #define ___RL_R5
 
-#define ___ANSI_R6
 #define ___ID_R6
 #define ___KR_R6
 #define ___PS_R6
 #define ___CB_R6
 #define ___RL_R6
 
-#define ___ANSI_R7
 #define ___ID_R7
 #define ___KR_R7
 #define ___PS_R7
 #define ___CB_R7
 #define ___RL_R7
 
-#define ___ANSI_R8
 #define ___ID_R8
 #define ___KR_R8
 #define ___PS_R8
 #define ___CB_R8
 #define ___RL_R8
 
-#define ___ANSI_R9
 #define ___ID_R9
 #define ___KR_R9
 #define ___PS_R9
 #define ___CB_R9
 #define ___RL_R9
 
-#define ___ANSI_R10
 #define ___ID_R10
 #define ___KR_R10
 #define ___PS_R10
 #define ___CB_R10
 #define ___RL_R10
 
-#define ___ANSI_R11
 #define ___ID_R11
 #define ___KR_R11
 #define ___PS_R11
 #define ___CB_R11
 #define ___RL_R11
 
-#define ___ANSI_R12
 #define ___ID_R12
 #define ___KR_R12
 #define ___PS_R12
 #define ___CB_R12
 #define ___RL_R12
 
-#define ___ANSI_R13
 #define ___ID_R13
 #define ___KR_R13
 #define ___PS_R13
 #define ___CB_R13
 #define ___RL_R13
 
-#define ___ANSI_R14
 #define ___ID_R14
 #define ___KR_R14
 #define ___PS_R14
 #define ___CB_R14
 #define ___RL_R14
 
-#define ___ANSI_R15
 #define ___ID_R15
 #define ___KR_R15
 #define ___PS_R15
 #define ___CB_R15
 #define ___RL_R15
 
-#define ___ANSI_R16
 #define ___ID_R16
 #define ___KR_R16
 #define ___PS_R16
 #define ___CB_R16
 #define ___RL_R16
 
-#define ___ANSI_R17
 #define ___ID_R17
 #define ___KR_R17
 #define ___PS_R17
 #define ___CB_R17
 #define ___RL_R17
 
-#define ___ANSI_R18
 #define ___ID_R18
 #define ___KR_R18
 #define ___PS_R18
 #define ___CB_R18
 #define ___RL_R18
 
-#define ___ANSI_R19
 #define ___ID_R19
 #define ___KR_R19
 #define ___PS_R19
 #define ___CB_R19
 #define ___RL_R19
 
-#define ___ANSI_R20
 #define ___ID_R20
 #define ___KR_R20
 #define ___PS_R20
 #define ___CB_R20
 #define ___RL_R20
 
-#define ___ANSI_R21
 #define ___ID_R21
 #define ___KR_R21
 #define ___PS_R21
 #define ___CB_R21
 #define ___RL_R21
 
-#define ___ANSI_R22
 #define ___ID_R22
 #define ___KR_R22
 #define ___PS_R22
 #define ___CB_R22
 #define ___RL_R22
 
-#define ___ANSI_R23
 #define ___ID_R23
 #define ___KR_R23
 #define ___PS_R23
 #define ___CB_R23
 #define ___RL_R23
 
-#define ___ANSI_R24
 #define ___ID_R24
 #define ___KR_R24
 #define ___PS_R24
@@ -658,8 +503,6 @@ switch (___CAST(___UWORD,___CAST(___UWORD,___pc)-___CAST(___UWORD,___start-___LA
 #define ___F_HEAP ___R_HEAP
 #define ___S_HEAP ___W_HEAP
 #else
-#undef ___ANSI_HEAP
-#define ___ANSI_HEAP , ___WORD *___hp
 #undef ___ID_HEAP
 #define ___ID_HEAP , ___hp
 #undef ___KR_HEAP
@@ -689,8 +532,6 @@ switch (___CAST(___UWORD,___CAST(___UWORD,___pc)-___CAST(___UWORD,___start-___LA
 #define ___F_PC ___R_PC
 #define ___S_PC ___W_PC
 #else
-#undef ___ANSI_PC
-#define ___ANSI_PC , ___WORD ___pc
 #undef ___ID_PC
 #define ___ID_PC , ___pc
 #undef ___KR_PC
@@ -714,8 +555,6 @@ switch (___CAST(___UWORD,___CAST(___UWORD,___pc)-___CAST(___UWORD,___start-___LA
 #define ___F_FP ___R_FP
 #define ___S_FP ___W_FP
 #else
-#undef ___ANSI_FP
-#define ___ANSI_FP , ___WORD *___fp
 #undef ___ID_FP
 #define ___ID_FP , ___fp
 #undef ___KR_FP

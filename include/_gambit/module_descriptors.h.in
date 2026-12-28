@@ -554,10 +554,10 @@ ___global_state ___gs;) \
 ___END_C_LINKAGE
 
 #ifdef ___LIBRARY
-
 #define ___MAIN_PROC
+#endif
 
-#else
+#ifndef ___MAIN_PROC
 
 #ifdef ___OS_WIN32
 #ifdef _WINDOWS
@@ -683,4 +683,28 @@ ___P((___global_state ___gs),()); ___END_C_LINKAGE
 #define ___DEF_LNK(id){ ___CAST(___mod_or_lnk,id), ___FIX(1) }
 #define ___DEF_LNK_NOPRELOAD(id){ ___CAST(___mod_or_lnk,id), ___FIX(0) }
 #define ___END_LNK , { 0, ___FIX(0) }};
+
+#ifndef ___DEFINES_ONLY
+
+#ifndef ___INCLUDED_FROM_SETUP
+___GSTATEDECL
+#endif
+
+#if ___GENERATIONAL_GC && defined(___SINGLE_THREADED_VMS) && defined(___GC_SCHEDULER)
+static ___GC_COLD_ATTR void ___gc_scheduler_store_slow
+  (___processor_state ps, ___SCMOBJ obj, ___WORD *dest, ___SCMOBJ value)
+{
+  ___GC_STORE_SLOT_DEFAULT (ps, obj, dest, value);
+}
+#endif
+
+#if ___LBLCOUNT > 0
+___LOCAL ___WORD ___lp; /* Module's label table pointer */
+#endif
+
+___GLODECL
+___SYMDECL
+___KEYDECL
+
+#endif
 
