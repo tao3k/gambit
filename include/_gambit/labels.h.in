@@ -12,6 +12,12 @@
 #define ___DEFAULT_C_ENTRY_LIMIT ___FAL
 #endif
 
+#if defined(___MULTIPLE_HOSTS) && @CONF_HOST_SHARD_WEIGHT@ > 0
+#define ___DEFAULT_HOST_SHARD_WEIGHT ___FIX(@CONF_HOST_SHARD_WEIGHT@)
+#else
+#define ___DEFAULT_HOST_SHARD_WEIGHT ___FAL
+#endif
+
 /* Per-entry C functions.  The body is a template for all the external
    entry points of one GVM procedure.  Each caller supplies a constant
    index in the PC register, so the switch disappears after inlining.
@@ -75,7 +81,7 @@ ___HOST_PROC_GET_PC_ALL ___start = ___MLBL(___PH_LBL0);
 /* GCC can lose the body's musttail transfers when it inlines the body
    into a non-tail call. Mark the call in both wrappers as well. */
 #define ___DEF_C_ENTRY(name,n) \
-static void ___GNUC_HOST_FUNCTION_ATTRIBUTES ___HOST_ABI name(___HOST_PROC_PARAMS_ANSI) { \
+___HIDDEN void ___GNUC_HOST_FUNCTION_ATTRIBUTES ___HOST_ABI name(___HOST_PROC_PARAMS_ANSI) { \
   ___pc = n; \
   ___TAIL_CALL_VOID(___C_BODY(___PH_PROC)(___HOST_PROC_PARAMS_ID)); \
 }
@@ -83,14 +89,14 @@ static void ___GNUC_HOST_FUNCTION_ATTRIBUTES ___HOST_ABI name(___HOST_PROC_PARAM
 /* Grouped entries subtract the address of the first procedure label.
    INTRO immediately precedes it and selects the fixed case. */
 #define ___DEF_C_GROUP(name) \
-static void ___GNUC_HOST_FUNCTION_ATTRIBUTES ___HOST_ABI name(___HOST_PROC_PARAMS_ANSI) { \
+___HIDDEN void ___GNUC_HOST_FUNCTION_ATTRIBUTES ___HOST_ABI name(___HOST_PROC_PARAMS_ANSI) { \
   ___WORD first = ___MLBL(___PH_LBL0); \
   ___pc = ___pc == ___FIXED_ENTRY_PC(first) ? (___WORD)-1 \
           : (___pc - first) / (___LABEL_SIZE * ___WS); \
   ___TAIL_CALL_VOID(___C_BODY(___PH_PROC)(___HOST_PROC_PARAMS_ID)); \
 }
 #define ___DEF_C_GROUP_FIXED(name) \
-static void ___HOST_ABI ___C_FIXED(name)(___HOST_PROC_PARAMS_ANSI) { \
+___HIDDEN void ___HOST_ABI ___C_FIXED(name)(___HOST_PROC_PARAMS_ANSI) { \
   ___pc = ___FIXED_ENTRY_PC(___MLBL(___PH_LBL0)); \
   ___TAIL_CALL_VOID(name(___HOST_PROC_PARAMS_ID)); \
 }
@@ -99,7 +105,7 @@ static void ___HOST_ABI ___C_FIXED(name)(___HOST_PROC_PARAMS_ANSI) { \
    convention.  The INTRO record selects the fixed entry. */
 #define ___DEF_C_FIXED(name,arity) \
 ___DEF_C_ENTRY(___C_FIXED(name), (___WORD)-1) \
-static void ___GNUC_HOST_FUNCTION_ATTRIBUTES ___HOST_ABI name(___HOST_PROC_PARAMS_ANSI) { \
+___HIDDEN void ___GNUC_HOST_FUNCTION_ATTRIBUTES ___HOST_ABI name(___HOST_PROC_PARAMS_ANSI) { \
   if (___pc != ___FIXED_ENTRY_PC(___MLBL(___PH_LBL0)) && ___ps->na != arity) { \
     ___ps->temp1 = ___MLBL(___PH_LBL0); \
     ___pc = ___ps->handler_wrong_nargs; \
@@ -123,10 +129,15 @@ static void ___GNUC_HOST_FUNCTION_ATTRIBUTES ___HOST_ABI name(___HOST_PROC_PARAM
 #define ___IF_GOTO(test,lbl)if (test) ___GOTO(lbl)
 #define ___JUMPINT(nargs,prc,lbl)___SM(___GOTO(lbl),{nargs ___JUMP(prc)})
 
+#ifdef ___MULTIPLE_HOSTS
+#define ___DECL_P_HOST(host) ___HIDDEN void ___HOST_ABI host(___HOST_PROC_PARAMS_ANSI);
+#else
+#define ___DECL_P_HOST(host)
+#endif
+
 #if defined(___MULTIPLE_HOSTS) && defined(___USE_PROPER_TAIL_CALL_EXCLUSIVELY_TO_EXIT_HOST)
 
 /* For a known procedure in this module the host is known too. */
-#define ___DECL_P_HOST(host) ___HIDDEN void ___HOST_ABI host(___HOST_PROC_PARAMS_ANSI);
 #define ___JUMPINTHOST(nargs,prc,lbl,host) \
 { nargs ___pc = prc; \
   ___HOST_PROC_UPDATE_PC_ALL \
@@ -134,7 +145,6 @@ static void ___GNUC_HOST_FUNCTION_ATTRIBUTES ___HOST_ABI name(___HOST_PROC_PARAM
 
 #else
 
-#define ___DECL_P_HOST(host)
 #define ___JUMPINTHOST(nargs,prc,lbl,host)___JUMPINT(nargs,prc,lbl)
 
 #endif

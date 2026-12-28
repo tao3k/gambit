@@ -212,6 +212,7 @@ DISTFILES = $(RCFILES) $(GENDISTFILES)
 INSTFILES_LIB_DATA = $(LIBRARIES_SCM) $(GAMBIT_LIBS)
 
 GAMBITDIR_INCLUDE = $(rootfromhere)/include
+GAMBITDIR_BIN = $(rootfromhere)/bin
 GAMBITDIR_LIB = $(rootfromhere)/lib
 GAMBITDIR_LIB_GSI = $(rootfromhere)/gsi
 GAMBITDIR_LIB_GSC = $(rootfromhere)/gsc
@@ -335,10 +336,11 @@ $(srcdirpfx)$(rootfromhere)/lib/_syntax.scm \
 $(srcdirpfx)$(rootfromhere)/lib/_with-syntax-boot.scm
 
 GAMBIT_BUILD_PCH_DEP = $(patsubst @%,,@GAMBIT_BUILD_PCH_DEP@)
+GAMBIT_BUILD_OBJ_DEP = $(patsubst @%,,@GAMBIT_BUILD_OBJ_DEP@)
 
 $(NORMAL_O): $(srcdirpfx)$(rootfromhere)/include/gambit.h
 
-$(MODULES_O) $(GAMBIT_LIB_O): $(srcdirpfx)$(rootfromhere)/include/gambit.h $(GAMBIT_BUILD_PCH_DEP)
+$(MODULES_O) $(GAMBIT_LIB_O): $(srcdirpfx)$(rootfromhere)/include/gambit.h $(GAMBIT_BUILD_PCH_DEP) $(GAMBIT_BUILD_OBJ_DEP)
 
 $(rootfromhere)/include/gambit-build.h.pch: $(srcdirpfx)$(rootfromhere)/include/gambit.h
 	@cd $(rootfromhere)/include && $(MAKE) gambit-build.h.pch
@@ -346,47 +348,50 @@ $(rootfromhere)/include/gambit-build.h.pch: $(srcdirpfx)$(rootfromhere)/include/
 $(rootfromhere)/include/gambit-build-pch.h.gch: $(srcdirpfx)$(rootfromhere)/include/gambit.h
 	@cd $(rootfromhere)/include && $(MAKE) gambit-build-pch.h.gch
 
+$(rootfromhere)/bin/gambuild-C: $(rootfromhere)/bin/gambuild-C.unix
+	@cd $(rootfromhere)/bin && $(MAKE) gambuild-C
+
 _kernel.c: $(KERNEL_SOURCES)
 _kernel@obj@: _kernel.c $(srcdirpfx)$(rootfromhere)/include/stamp.h os.h os_setup.h os_base.h os_time.h os_shell.h os_files.h os_dyn.h os_tty.h os_io.h setup.h mem.h c_intf.h
-	@BUILD_OBJ@ -D___LIBRARY
+	@BUILD_OBJ_MODULE@ -D___LIBRARY
 
 _system.c: gambit/char/char\#.scm gambit/char/CaseFolding.txt gambit/char/PropList.txt gambit/char/SpecialCasing.txt gambit/char/UnicodeData.txt
 
 _system@obj@: _system.c
-	@BUILD_OBJ@ -D___LIBRARY
+	@BUILD_OBJ_MODULE@ -D___LIBRARY
 
 _num.c: gambit/random/random.scm gambit/random/random\#.scm
 
 _num@obj@: _num.c mem.h
-	@BUILD_OBJ@ -D___LIBRARY
+	@BUILD_OBJ_MODULE@ -D___LIBRARY
 
 _std.c: gambit/boolean/boolean.scm gambit/boolean/boolean\#.scm gambit/symkey/symkey.scm gambit/symkey/symkey\#.scm gambit/list/list.scm gambit/list/list\#.scm gambit/vector/vector.scm gambit/vector/vector\#.scm gambit/string/string.scm gambit/string/string\#.scm gambit/procedure/procedure.scm gambit/procedure/procedure\#.scm gambit/promise/promise.scm gambit/promise/promise\#.scm gambit/parameter/parameter.scm gambit/parameter/parameter\#.scm gambit/char/char.scm gambit/char/char\#.scm gambit/char/CaseFolding.txt gambit/char/PropList.txt gambit/char/SpecialCasing.txt gambit/char/UnicodeData.txt
 _std@obj@: _std.c os.h
-	@BUILD_OBJ@ -D___LIBRARY
+	@BUILD_OBJ_MODULE@ -D___LIBRARY
 
 _eval.c: $(EVAL_SOURCES)
 _eval@obj@: _eval.c
-	@BUILD_OBJ@ -D___LIBRARY
+	@BUILD_OBJ_MODULE@ -D___LIBRARY
 
 _module@obj@: _module.c
-	@BUILD_OBJ@ -D___LIBRARY
+	@BUILD_OBJ_MODULE@ -D___LIBRARY
 
 _io@obj@: _io.c
-	@BUILD_OBJ@ -D___LIBRARY
+	@BUILD_OBJ_MODULE@ -D___LIBRARY
 
 _nonstd.c: gambit/env-vars/env-vars.scm gambit/env-vars/env-vars\#.scm gambit/process/process.scm gambit/process/process\#.scm
 _nonstd@obj@: _nonstd.c
-	@BUILD_OBJ@ -D___LIBRARY
+	@BUILD_OBJ_MODULE@ -D___LIBRARY
 
 _thread.c: $(THREAD_SOURCES)
 _thread@obj@: _thread.c
-	@BUILD_OBJ@ -D___LIBRARY
+	@BUILD_OBJ_MODULE@ -D___LIBRARY
 
 _repl@obj@: _repl.c
-	@BUILD_OBJ@ -D___LIBRARY
+	@BUILD_OBJ_MODULE@ -D___LIBRARY
 
 $(GAMBIT_LIB_O): $(GAMBIT_LIB_C)
-	@BUILD_OBJ@ -D___LIBRARY
+	@BUILD_OBJ_MODULE@ -D___LIBRARY
 
 main@obj@: main.c os.h os_setup.h os_base.h os_shell.h setup.h
 	@BUILD_OBJ_RTS@ -D___LIBRARY

@@ -202,7 +202,8 @@
                         (".M"    . Objective-C++)
                         (".mm"   . Objective-C++))
                       '()
-                      '((c-entries) (no-c-entries) (c-entry-limit fixnum))
+                      '((c-entries) (no-c-entries) (c-entry-limit fixnum)
+                        (host-shards) (no-host-shards) (host-shard-weight fixnum))
                       0)))
 
     (define (begin! sem-changing-opts
@@ -218,6 +219,19 @@
               (get-option sem-preserving-opts 'c-entry-limit (or limit 16))))
       (if (< targ-c-entry-limit 0)
           (compiler-error "-c-entry-limit must be nonnegative"))
+
+      (let ((weight (**default-host-shard-weight)))
+        (set! targ-host-shards?
+              (and (not (assq 'no-host-shards sem-preserving-opts))
+                   (or weight
+                       (assq 'host-shards sem-preserving-opts)
+                       (assq 'host-shard-weight sem-preserving-opts))))
+        (set! targ-host-shard-weight
+              (get-option sem-preserving-opts
+                          'host-shard-weight
+                          (or weight targ-default-host-shard-weight))))
+      (if (<= targ-host-shard-weight 0)
+          (compiler-error "-host-shard-weight must be positive"))
 
       (target-dump-set!              targ targ-dump)
       (target-link-info-set!         targ targ-link-info)
@@ -252,6 +266,15 @@
 (define targ-info-port #f)
 (define targ-c-entries? #f)
 (define targ-c-entry-limit 16)
+
+;; Emitted GVM C statement budget per host shard (12,288 statements amortizes
+;; PCH compiler startup while keeping multi-second runtime/compiler modules
+;; split across balanced parallel shards), plus exact 16-directive host
+;; prologue/epilogue cost (6 resource sets, PH_PROC/PH_LBL0, BEGIN/END).
+(define targ-default-host-shard-weight 12288)
+(define targ-host-prologue-weight 16)
+(define targ-host-shards? #f)
+(define targ-host-shard-weight targ-default-host-shard-weight)
 
 ;; Keep a lid on code growth when a large nest of closures, calls and
 ;; internal returns all reach the same local loop. Zero removes the cap.

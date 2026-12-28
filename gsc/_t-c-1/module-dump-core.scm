@@ -522,7 +522,31 @@
           (symbol->string
            (vector-ref supply-modules (- (vector-length supply-modules) 1))))
          (module-meta-info
-          (vector-ref module-descr 2)))
+          (vector-ref module-descr 2))
+         (anchor-weight
+          (+ (length sym-list)
+             (length key-list)
+             (length glo-list)
+             (length cns-list)
+             (targ-sub-list-weight sub-list)
+             targ-lbl-alloc
+             ofd-count))
+         (prc-shards
+          (targ-partition-host-shards
+           prc-list
+           anchor-weight
+           c-decls
+           c-inits
+           module-meta-info))
+         (nb-shards
+          (vector-length prc-shards))
+         (sharded?
+          (> nb-shards 1))
+         (dump-meta-info
+          (if sharded?
+              (append module-meta-info
+                      (list (list 'host-shards (number->string nb-shards))))
+              module-meta-info)))
 
     (targ-start-dump
      filename
@@ -534,7 +558,7 @@
      sym-rsrc
      key-rsrc
      glo-rsrc
-     module-meta-info)
+     dump-meta-info)
 
     (targ-dump-module-info
      module-name
@@ -556,11 +580,15 @@
     (targ-display "#include \"gambit.h\"")
     (targ-line)
 
-    (targ-dump-sym-key-glo-comp sym-list key-list glo-list)
+    (targ-dump-sym-key-glo-comp sym-list key-list glo-list sharded?)
+    (if sharded? (targ-begin-shard-guard 0))
     (targ-dump-cns cns-list)
     (targ-dump-sub sub-list)
-    (targ-dump-prc prc-list c-objs c-decls ofd-count)
+    (if sharded? (targ-end-shard-guard))
+    (targ-dump-prc prc-list prc-shards c-objs c-decls ofd-count)
+    (if sharded? (targ-begin-shard-guard 0))
     (targ-dump-mod prm-list c-inits sym-list key-list)
+    (if sharded? (targ-end-shard-guard))
     (targ-end-dump)))
 
 (define (targ-link-aux

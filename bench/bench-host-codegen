@@ -356,6 +356,22 @@ run_tier() {
     local bstats
     bstats="$(run_timed "$OUT_DIR/build_${tier}.log" make -j"$NCPU" core)"
     emit "FULL_BUILD	$tier	$bstats"
+    if [ "$BENCH_QUICK" -eq 0 ] && [ "$tier" != "gcc-single-host" ]; then
+      cp "$ROOT_DIR/gsc/gsc" "$ROOT_DIR/gsc-boot"
+      rm -f "$ROOT_DIR"/gsc/_*.c "$ROOT_DIR"/gsc/_*.o "$ROOT_DIR/gsc/libgambitgsc.a" "$ROOT_DIR/gsc/gsc"
+      make -j"$NCPU" -C "$ROOT_DIR/gsc" core >/dev/null 2>&1
+      cp "$ROOT_DIR/gsc/gsc" "$ROOT_DIR/gsc-boot"
+      rm -f "$ROOT_DIR"/lib/_*.c "$ROOT_DIR"/lib/_*.o "$ROOT_DIR/lib/libgambit.a" \
+            "$ROOT_DIR"/gsi/_*.c "$ROOT_DIR"/gsi/_*.o "$ROOT_DIR/gsi/libgambitgsi.a" "$ROOT_DIR/gsi/gsi" \
+            "$ROOT_DIR"/gsc/_*.c "$ROOT_DIR"/gsc/_*.o "$ROOT_DIR/gsc/libgambitgsc.a" "$ROOT_DIR/gsc/gsc"
+      make -j"$NCPU" -C "$ROOT_DIR/lib" phase1 >/dev/null 2>&1
+      make -j"$NCPU" -C "$ROOT_DIR/gsi" phase1 phase2 >/dev/null 2>&1
+      make -j"$NCPU" -C "$ROOT_DIR/gsc" phase1 phase2 >/dev/null 2>&1
+      local s2stats
+      s2stats="$(run_timed "$OUT_DIR/build_stage2_c_to_o_${tier}.log" make -j"$NCPU" core)"
+      emit "STAGE2_SHARDED_C_TO_O_BUILD	$tier	$s2stats"
+      make -C "$ROOT_DIR" dummy-gsc-boot >/dev/null 2>&1
+    fi
     measure_runtime "$tier"
   fi
 }
