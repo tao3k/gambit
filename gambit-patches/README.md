@@ -36,6 +36,7 @@ Gambit and the changes we maintain in this fork.
 | [Entries named `~`](#deleting-entries-with-a-tilde) | Don't delete the home directory when `delete-file-or-directory` finds an entry named `~` | [#1086](https://github.com/gambit/gambit/pull/1086) |
 | [End of program](#testing-the-end-of-a-program) | [js, python] Force the output of stdout and stderr when a program ends without calling `exit` | no PR yet |
 | [File timestamps](#file-timestamps) | Preserve subsecond access, modification and change times in POSIX file-info | Gerbil fork only |
+| [Raw descriptor ownership](test-raw-ownership.sh) | Leave the descriptor open for the caller when allocating the Scheme wrapper fails | Gerbil fork only |
 | [#26](https://git.cons.io/mighty-gerbils/gambit/pulls/26) | Add a new top-level macro without copying the environment, which interpreted code kept alive | no PR yet |
 | [`c7336750`](https://git.cons.io/mighty-gerbils/gambit/commit/c73367504afc57f02b5e0347e98cf2db07b03857) | Report the failure of the C compiler on Windows: [`gambuild-C.bat`](#small-faults-on-windows) always exited with 0 | no PR yet |
 | [`73224ae9`](https://git.cons.io/mighty-gerbils/gambit/commit/73224ae96760d0ec941ab564dbc26482b54f1602) | Pass empty arguments, and arguments with a tab, to [processes on Windows](#small-faults-on-windows) | no PR yet |

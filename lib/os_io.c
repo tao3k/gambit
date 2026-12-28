@@ -10861,6 +10861,9 @@ ___HIDDEN ___SCMOBJ ___device_raw_close_virt
       d->base.read_stage = ___STAGE_CLOSED; /* avoid multiple closes */
       d->base.write_stage = ___STAGE_CLOSED;
 
+      if (!(d->base.close_direction & d->base.direction))
+        return ___FIX(___NO_ERR);
+
 #ifdef USE_POSIX
       if (___close_no_EINTR (d->fd) < 0)
         return err_code_from_errno ();
@@ -11036,8 +11039,6 @@ int direction;)
 
   d->fd = fd;
 
-  device_transfer_close_responsibility (___CAST(___device*,d));
-
   *dev = d;
 
   ___device_add_to_group (dgroup, &d->base);
@@ -11090,6 +11091,9 @@ ___SCMOBJ flags;)
       ___device_cleanup (___CAST(___device*,dev)); /* ignore error */
       return e;
     }
+
+  /* The caller owns the descriptor until the Scheme wrapper exists. */
+  device_transfer_close_responsibility (&dev->base);
 
   return ___release_scmobj (result);
 
