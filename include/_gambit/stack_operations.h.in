@@ -91,8 +91,8 @@ do { \
 
 /* Separately compiled modules must use the runtime's host ABI. */
 #if @CONF_PRESERVE_NONE@
-#if !__has_attribute(preserve_none) || defined(__clang__) || ___GNUC_VERSION < 1600000
-#error "This Gambit installation requires GCC with preserve_none support"
+#if !__has_attribute(preserve_none)
+#error "This Gambit installation requires a C compiler with preserve_none support"
 #endif
 #define ___HOST_ABI __attribute__((preserve_none))
 #else
@@ -123,6 +123,13 @@ do { \
 
 #define ___BEGIN_P_SW ___SM(___NOTHING,___BEGIN_SW)
 #define ___END_P_SW ___SM(___NOTHING,___END_SW)
+
+#define ___MV_ALL ___MD_ALL
+#define ___PV_ALL ___PD_ALL
+#define ___MF_ALL
+#define ___PF_ALL
+#define ___MS_ALL
+#define ___PS_ALL
 
 #define ___D_ALL ___SM(___MD_ALL,___PD_ALL)
 #define ___R_ALL ___SM(___MR_ALL,___PR_ALL) ___HOST_PROC_PARAMS_R
@@ -160,6 +167,11 @@ do { \
 #define ___HOST_PROC_PARAMS_THRESHOLD_R23  28
 #define ___HOST_PROC_PARAMS_THRESHOLD_R24  29
 
+/* Number of general-purpose parameter registers available in preserve_none
+   even when the frame pointer and platform registers remain reserved. */
+#define ___PRESERVE_NONE_PARAMS_X86_64  11
+#define ___PRESERVE_NONE_PARAMS_AARCH64 24
+
 #ifndef ___HOST_PROC_PARAMS_IN_REGS
 
 /* make an educated guess of the number of parameters passed in registers */
@@ -167,6 +179,8 @@ do { \
 #ifdef ___CPU_x86_64
 #ifdef ___OS_WIN32
 #define ___HOST_PROC_PARAMS_IN_REGS 4
+#elif @CONF_PRESERVE_NONE@
+#define ___HOST_PROC_PARAMS_IN_REGS ___PRESERVE_NONE_PARAMS_X86_64
 #else
 #define ___HOST_PROC_PARAMS_IN_REGS 6
 #endif
@@ -213,7 +227,11 @@ do { \
 #endif
 
 #ifdef ___CPU_aarch64
+#if @CONF_PRESERVE_NONE@
+#define ___HOST_PROC_PARAMS_IN_REGS ___PRESERVE_NONE_PARAMS_AARCH64
+#else
 #define ___HOST_PROC_PARAMS_IN_REGS 8
+#endif
 #endif
 
 #endif
@@ -432,20 +450,45 @@ ___REGISTER_HOST_ENTRY ___INDIRECT_GOTO_JUMP
 #define ___DEF_HLBL(id)
 #define ___END_HLBL ___HOST_PROC_GET_PC_ALL ___start=___MLBL(___HOST_LBL0);
 
+#if (defined(___INLINE_JUMPS) && defined(___JUMP_WITH_EXIT_HOST)) || (!defined(___USE_TAIL_CALL_TO_EXIT_HOST) && defined(___MULTIPLE_HOSTS))
+#define ___SW_JUMP_LABEL
+#else
+#define ___SW_JUMP_LABEL ___jump:
+#endif
+
 #define ___BEGIN_SW \
 ___REGISTER_HOST_ENTRY \
-___jump: \
-switch((___pc-=___start)/(___LABEL_SIZE*___WS)) \
+___SW_JUMP_LABEL \
+switch (___CAST(___UWORD,___CAST(___UWORD,___pc)-___CAST(___UWORD,___start-___LABEL_SIZE*___WS))/(___LABEL_SIZE*___WS)) \
 {
 
-#define ___DEF_SW(n)case ___PH_LBL0-___HOST_LBL0+n:
+#define ___DEF_SW(n)case ___PH_LBL0-___HOST_LBL0+(n)+1:
 
 #define ___END_SW \
-}___pc+=___start;___jumpext:;
+}___jumpext:;
 
-#define ___JUMP(dest){___pc=dest;goto ___jump;}
 #define ___JUMPEXT(dest){___pc=dest;goto ___jumpext;}
-#define ___JUMPFAST(dest)___JUMP(dest)
+
+#if !defined(___USE_TAIL_CALL_TO_EXIT_HOST) && defined(___MULTIPLE_HOSTS)
+#define ___JUMP(dest)___JUMPEXT(dest)
+#define ___JUMPFAST(dest)___JUMPEXT(dest)
+#else
+#ifdef ___INLINE_JUMPS
+#define ___JUMP(dest)___JUMPFAST(dest)
+#else
+#define ___JUMP(dest){___pc=dest;goto ___jump;}
+#endif
+
+#ifdef ___JUMP_WITH_EXIT_HOST
+#define ___JUMPFAST(dest) \
+{___pc=dest; ___EXIT_HOST();}
+#else
+#define ___JUMPFAST(dest) \
+{___pc=dest; \
+ if (___EXPECT_TRUE(___LABEL_HOST_GET(___pc) == ___HOST_PROC)) goto ___jump; \
+ goto ___jumpext;}
+#endif
+#endif
 
 #endif
 
@@ -674,6 +717,10 @@ switch((___pc-=___start)/(___LABEL_SIZE*___WS)) \
 #define ___CB_HEAP ___W_HEAP
 #undef ___RL_HEAP
 #define ___RL_HEAP ___R_HEAP
+#ifdef ___MODULE_NAME
+#undef ___D_HEAP
+#define ___D_HEAP
+#endif
 #define ___V_HEAP
 #define ___F_HEAP
 #define ___S_HEAP
@@ -726,6 +773,10 @@ switch((___pc-=___start)/(___LABEL_SIZE*___WS)) \
 #define ___CB_FP ___W_FP
 #undef ___RL_FP
 #define ___RL_FP ___R_FP
+#ifdef ___MODULE_NAME
+#undef ___D_FP
+#define ___D_FP
+#endif
 #define ___V_FP
 #define ___F_FP
 #define ___S_FP

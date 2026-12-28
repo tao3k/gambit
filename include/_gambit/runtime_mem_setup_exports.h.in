@@ -402,7 +402,7 @@ ___IMP_FUNC(___SCMOBJ,___run)
    ___P((___SCMOBJ thunk),
         ());
 #ifdef ___USE_UNWIND_C_STACK_TO_TRAMPOLINE
-___IMP_FUNC(void,___unwind_c_stack_to_trampoline)
+___IMP_FUNC(void ___HOST_ABI,___unwind_c_stack_to_trampoline)
    ___P((___HOST_PROC_PARAMS_ANSI),
         ());
 #endif
