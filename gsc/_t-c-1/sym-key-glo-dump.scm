@@ -504,6 +504,7 @@
    objs)
 
   (targ-begin-cod targ-module-rd-res targ-module-wr-res
+                  targ-module-max-stk-cache-vars
                   "BEGIN_M_COD" #t
                   "BEGIN_M_HLBL" "DEF_M_HLBL_INTRO" "DEF_M_HLBL" "END_M_HLBL"
                   objs)

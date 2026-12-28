@@ -31,31 +31,38 @@
 
     ((label)
      (set! targ-proc-entry-frame targ-proc-exit-frame)
-     (targ-start-bb (frame-size targ-proc-exit-frame))
-     (case (label-type gvm-instr)
-       ((simple)
-        (targ-gen-label-simple (label-lbl-num gvm-instr)
-                               sn))
-       ((entry)
-        (targ-gen-label-entry (label-lbl-num gvm-instr)
-                              (label-entry-nb-parms gvm-instr)
-                              (label-entry-opts gvm-instr)
-                              (label-entry-keys gvm-instr)
-                              (label-entry-rest? gvm-instr)
-                              (label-entry-closed? gvm-instr)
-                              sn))
-       ((return)
-        (targ-gen-label-return (label-lbl-num gvm-instr)
-                               sn))
-       ((task-entry)
-        (targ-gen-label-task-entry (label-lbl-num gvm-instr)
+     (if (and targ-superblock-entry?
+              (eq? (label-type gvm-instr) 'simple))
+       (begin
+         (set! targ-superblock-entry? #f)
+         (targ-emit-label-simp (label-lbl-num gvm-instr)))
+       (begin
+         (set! targ-superblock-entry? #f)
+         (targ-start-bb (frame-size targ-proc-exit-frame))
+         (case (label-type gvm-instr)
+           ((simple)
+            (targ-gen-label-simple (label-lbl-num gvm-instr)
                                    sn))
-       ((task-return)
-        (targ-gen-label-task-return (label-lbl-num gvm-instr)
-                                    sn))
-       (else
-        (compiler-internal-error
-          "targ-gen-gvm-instr, unknown label type"))))
+           ((entry)
+            (targ-gen-label-entry (label-lbl-num gvm-instr)
+                                  (label-entry-nb-parms gvm-instr)
+                                  (label-entry-opts gvm-instr)
+                                  (label-entry-keys gvm-instr)
+                                  (label-entry-rest? gvm-instr)
+                                  (label-entry-closed? gvm-instr)
+                                  sn))
+           ((return)
+            (targ-gen-label-return (label-lbl-num gvm-instr)
+                                   sn))
+           ((task-entry)
+            (targ-gen-label-task-entry (label-lbl-num gvm-instr)
+                                       sn))
+           ((task-return)
+            (targ-gen-label-task-return (label-lbl-num gvm-instr)
+                                        sn))
+           (else
+            (compiler-internal-error
+              "targ-gen-gvm-instr, unknown label type"))))))
 
     ((apply)
      (if (not (targ-apply-ifjump-optimization? gvm-instr next-gvm-instr))
@@ -468,6 +475,8 @@
                       (targ-emit
                         (targ-loc loc (list "ALLOC_CLO" (targ-c-unsigned-long (length opnds)))))))
                   parms))))
+
+  (targ-clo-cache-clear!)
 
   (close (reverse parms) sn)
 
