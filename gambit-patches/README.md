@@ -42,6 +42,8 @@ Gambit and the changes we maintain in this fork.
 | [`928c5aa5`](https://git.cons.io/mighty-gerbils/gambit/commit/928c5aa540ef905f447bf2c8287f69adf168501f) | End processes with [`##os-device-process-signal`](#small-faults-on-windows) on Windows | Gerbil fork only |
 | [C UTF-8 results](#c-utf-8-results) | Preserve the suffix after malformed bytes in UTF-8 strings returned from C | Gerbil fork only |
 | [I/O waiters](#io-waiters) | Grow the scheduler's scratch arrays for large wait sets | Gerbil fork only |
+| [Host ABI & switch dispatch](#testing-the-scheme-host-calling-convention) | Unify GCC 16+ and LLVM Clang `preserve_none` 9-register host ABI with zero-`indirectbr` C switch dispatch | Gerbil fork only |
+| [Single-pass C11 dispatch](#single-pass-c11-dispatch) | Emit acyclic centralized-trampoline C11 switch dispatch and `__MIRC__` guards under `--disable-trust-c-tco` | Gerbil fork only |
 
 When you add a fix, commit it with its tests, and then add it to this table. When Gambit merges one,
 write that here too: the next merge of upstream may conflict with our version, and then upstream's
@@ -96,21 +98,42 @@ the configuration and command-line overrides too.
 
 ## Testing the Scheme host calling convention
 
-With `--enable-trust-c-tco`, configure probes GCC 16 and later for
-`preserve_none` on 64-bit x86 and Arm Linux. Check the result with
-`grep '^CONF_PRESERVE_NONE=' config.log`. A value of `1` selects the new
-convention. For a control build, set `gambit_cv_host_preserve_none=no`
-in the environment before configuring.
+With `--enable-trust-c-tco`, configure probes GCC 16+ and LLVM Clang for
+9-parameter `preserve_none` + `musttail` host calls on 64-bit x86 and
+AArch64 (Linux and macOS). Check the result with
+`grep '^CONF_PRESERVE_NONE=' config.log`. A value of `1` selects the
+9-register convention (`___ps`, `___pc`, `___fp`, `___r0`–`___r4`, `___hp`)
+in multi-host mode and defaults Clang and multi-host `preserve_none`
+builds to standard C `switch` dispatch (`___NOT_USE_LABEL_VALUES`),
+avoiding `indirectbr`/`blockaddress` CFG blowup while supporting fixed-arity
+`___FIXED_ENTRY` dispatch across both single-host and multi-host modules.
+For a control build, set `gambit_cv_host_preserve_none=no` in the
+environment before configuring.
 
 Use separate clean builds for the comparison. The runtime, executables
 and dynamically loaded modules must agree on the calling convention.
-After building, run `./gambit-patches/test-host-abi.sh` from the Gambit
-source root to exercise calls between single and multiple hosts.
+After building, run `./gambit-patches/test-host-abi.sh` and
+`./gambit-patches/test-c-entries.sh` from the Gambit source root to
+exercise calls between single, multiple, and split-entry hosts.
 
 The memory tests (`make -C tests test7`) include a forced collection
-inside a `c-lambda` call. The wrapper must reload the heap pointer before
-returning to Scheme. Rebuild the runtime and native modules after updating
-the C interface header.
+inside a `c-lambda` call (`tests/c-lambda-gc.scm`). The wrapper must
+synchronize all hot host-parameter registers and reload the heap pointer
+before returning to Scheme. Rebuild the runtime and native modules after
+updating the C interface header.
+
+## Single-pass C11 dispatch
+
+With `--disable-trust-c-tco` in multiple-host mode, host functions now
+exit forward through `___jumpext:` instead of looping back to
+`goto ___jump;`, eliminating cyclic switch CFGs and GNU-only constructs
+(`__MIRC__` guards for builtins and C11 union bit-casts). Generated C
+contains zero `indirectbr`, `blockaddress`, `preserve_none`, or `musttail`
+annotations, keeping host functions directly eligible for single-pass
+backends (`MIR`/`c2mir`, `TPDE-LLVM`, and LLVM `-direct-codegen`).
+
+From a Gambit build configured with `--disable-trust-c-tco`, run
+`./gambit-patches/test-single-pass-c11.sh`.
 
 ## Testing CPU affinity
 

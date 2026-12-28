@@ -942,6 +942,7 @@ CONF_VOIDPTR_WIDTH
 EGREP
 GREP
 CONF_MAX_CHR
+CONF_HOST_ABI_GUARD
 CONF_PRESERVE_NONE
 CONF_GNUC_HOST_FUNCTION_ATTRIBUTES_OPTIMIZED_MODULE
 CONF_GNUC_HOST_FUNCTION_ATTRIBUTES_UNOPTIMIZED_MODULE
@@ -949,6 +950,7 @@ CONF_OPTIMIZED_MODULE_LIMIT
 CONF_STRUCTURE_TAG
 CONF_C_ENTRY_LIMIT
 CONF_SINGLE_HOST_LIMIT
+CONF_SINGLE_HOST
 CONF_ACTIVITY_LOG
 ENABLE_GUIDE
 QTINCPATH
@@ -5183,9 +5185,11 @@ else
 fi
 
 
+CONF_SINGLE_HOST=0
 CONF_SINGLE_HOST_LIMIT="30000"
 
 if test "$ENABLE_SINGLE_HOST" != no; then
+  CONF_SINGLE_HOST=1
 
 $as_echo "#define ___SINGLE_HOST /**/" >>confdefs.h
 
@@ -5305,6 +5309,7 @@ $as_echo "#define ___DONT_INLINE_JUMPS /**/" >>confdefs.h
 fi
 fi
 
+
 ###############################################################################
 #
 # Check if code should trust that the C compiler does TCO (tail call
@@ -5335,30 +5340,56 @@ fi
 # Choose the host calling convention once for the runtime and all modules.
 # A compiler may ignore an unknown attribute on a function or its pointer.
 CONF_PRESERVE_NONE=0
+CONF_HOST_ABI_GUARD=0
 if test "$ENABLE_CPLUSPLUS" != yes && test "$ENABLE_TRUST_C_TCO" = yes; then
 
-{ $as_echo "$as_me:${as_lineno-$LINENO}: checking for GCC preserve_none on x86-64 or AArch64 Linux hosts" >&5
-$as_echo_n "checking for GCC preserve_none on x86-64 or AArch64 Linux hosts... " >&6; }
+{ $as_echo "$as_me:${as_lineno-$LINENO}: checking for preserve_none and musttail host calling convention on x86-64 or AArch64" >&5
+$as_echo_n "checking for preserve_none and musttail host calling convention on x86-64 or AArch64... " >&6; }
 if ${gambit_cv_host_preserve_none+:} false; then :
   $as_echo_n "(cached) " >&6
 else
 
     save_CFLAGS=$CFLAGS
-    CFLAGS="$CFLAGS -Werror=attributes -Werror=incompatible-pointer-types"
+    CFLAGS="$CFLAGS -Werror=attributes -Werror=ignored-attributes -Werror=incompatible-pointer-types"
     cat confdefs.h - <<_ACEOF >conftest.$ac_ext
 /* end confdefs.h.  */
 
-#if !defined(__GNUC__) || __GNUC__ < 16 || defined(__clang__)
-#error requires GCC 16 or later
+#ifndef __has_attribute
+#define __has_attribute(x) 0
 #endif
-#if !defined(__linux__) || defined(__ILP32__) || !(defined(__x86_64__) || defined(__aarch64__))
-#error unsupported host
+#if !__has_attribute(preserve_none) || !__has_attribute(musttail)
+#error compiler lacks preserve_none or musttail attributes
 #endif
-typedef void (__attribute__((preserve_none)) *host)(long);
-static void __attribute__((preserve_none)) enter(long);
-static void __attribute__((preserve_none)) enter(long n) { (void)n; }
+#if defined(__clang__)
+#if !(defined(__linux__) || defined(__APPLE__)) || defined(__ILP32__) || !(defined(__x86_64__) || defined(__aarch64__))
+#error unsupported Clang host target
+#endif
+#elif defined(__GNUC__) && __GNUC__ >= 16
+#if !(defined(__linux__) || defined(__APPLE__)) || defined(__ILP32__) || !(defined(__x86_64__) || defined(__aarch64__))
+#error unsupported GCC host target
+#endif
+#else
+#error requires LLVM Clang or GCC 16 or later
+#endif
+typedef void (__attribute__((preserve_none)) *host)(
+  void *, long, long *, long, long, long, long, long, long *);
+static void __attribute__((preserve_none))
+enter(void *ps, long pc, long *fp,
+      long r0, long r1, long r2, long r3, long r4, long *hp);
+static void __attribute__((preserve_none))
+enter(void *ps, long pc, long *fp,
+      long r0, long r1, long r2, long r3, long r4, long *hp) {
+  (void)ps; (void)pc; (void)fp;
+  (void)r0; (void)r1; (void)r2; (void)r3; (void)r4; (void)hp;
+}
 host target = enter;
-void __attribute__((preserve_none)) dispatch(host h) { h(1); }
+void __attribute__((preserve_none))
+dispatch(void *ps, long pc, long *fp,
+         long r0, long r1, long r2, long r3, long r4, long *hp) {
+  if (pc)
+    __attribute__((musttail)) return target(ps, pc, fp, r0, r1, r2, r3, r4, hp);
+  __attribute__((musttail)) return enter(ps, pc, fp, r0, r1, r2, r3, r4, hp);
+}
 
 _ACEOF
 if ac_fn_c_try_compile "$LINENO"; then :
@@ -5374,6 +5405,35 @@ fi
 $as_echo "$gambit_cv_host_preserve_none" >&6; }
   if test "$gambit_cv_host_preserve_none" = yes; then
     CONF_PRESERVE_NONE=1
+    cat >conftest.$ac_ext <<_ACEOF
+#ifdef __clang__
+#ifdef __apple_build_version__
+GAMBIT_HOST_ABI_APPLE_CLANG __clang_major__
+#else
+GAMBIT_HOST_ABI_CLANG __clang_major__
+#endif
+#else
+GAMBIT_HOST_ABI_GCC
+#endif
+_ACEOF
+    _gamb_host_abi=`$CC $CFLAGS $CPPFLAGS -E conftest.$ac_ext 2>/dev/null | sed -n 's/^GAMBIT_HOST_ABI_//p' | tail -n 1`
+    rm -f conftest.$ac_ext
+    case "$_gamb_host_abi" in
+      APPLE_CLANG*)
+        _gamb_maj=`printf '%s\n' "$_gamb_host_abi" | tr -cd '0-9'`
+        CONF_HOST_ABI_GUARD="defined(__clang__) && defined(__apple_build_version__) && __clang_major__ == $_gamb_maj"
+        ;;
+      CLANG*)
+        _gamb_maj=`printf '%s\n' "$_gamb_host_abi" | tr -cd '0-9'`
+        CONF_HOST_ABI_GUARD="defined(__clang__) && !defined(__apple_build_version__) && __clang_major__ == $_gamb_maj"
+        ;;
+      GCC*)
+        CONF_HOST_ABI_GUARD="!defined(__clang__) && ___GNUC_VERSION >= 1600000"
+        ;;
+      *)
+        CONF_PRESERVE_NONE=0
+        ;;
+    esac
   fi
 fi
 
@@ -10746,7 +10806,7 @@ if test "$C_COMP_CLANG" = yes; then
 fi
 
 
-  if test "$C_COMP_CLANG_VERSION" -ge 1100000; then
+  if test "$C_COMP_CLANG_VERSION" -ge 1100000 -a "$C_COMP_CLANG_VERSION" -lt 1200000; then
     OMIT_FRAME_POINTER_POSSIBLE_BUG=yes
   fi
 
@@ -12428,6 +12488,50 @@ fi
 $as_echo "$ac_cv_DASH_march" >&6; }
 DASH_march="$ac_cv_DASH_march"
 
+    if test "$DASH_march" = ""; then
+      { $as_echo "$as_me:${as_lineno-$LINENO}: checking whether $C_COMPILER accepts -mcpu=$ENABLE_MARCH" >&5
+$as_echo_n "checking whether $C_COMPILER accepts -mcpu=$ENABLE_MARCH... " >&6; }
+if ${ac_cv_DASH_mcpu+:} false; then :
+  $as_echo_n "(cached) " >&6
+else
+
+rm -f conftest.$ac_ext
+cat >conftest.$ac_ext <<_ACEOF
+#line $LINENO "configure"
+int
+main ()
+{
+  return 0;
+}
+_ACEOF
+ac_test_CFLAGS=${CFLAGS+set}
+ac_test_CXXFLAGS=${CXXFLAGS+set}
+ac_save_CFLAGS=$CFLAGS
+ac_save_CXXFLAGS=$CXXFLAGS
+CFLAGS="-mcpu=$ENABLE_MARCH"
+CXXFLAGS="-mcpu=$ENABLE_MARCH"
+if { (eval echo "$as_me:$LINENO: \"$ac_link\"") >&5
+  (eval $ac_link) 2>&5
+  ac_status=$?
+  echo "$as_me:$LINENO: \$? = $ac_status" >&5
+  (exit $ac_status); }; then
+  ac_cv_DASH_mcpu=" -mcpu=$ENABLE_MARCH"
+else
+  ac_cv_DASH_mcpu=""
+fi
+if test "$ac_test_CFLAGS" = set; then
+  CFLAGS=$ac_save_CFLAGS
+fi
+if test "$ac_test_CXXFLAGS" = set; then
+  CXXFLAGS=$ac_save_CXXFLAGS
+fi
+
+fi
+{ $as_echo "$as_me:${as_lineno-$LINENO}: result: $ac_cv_DASH_mcpu" >&5
+$as_echo "$ac_cv_DASH_mcpu" >&6; }
+DASH_mcpu="$ac_cv_DASH_mcpu"
+      DASH_march="$DASH_mcpu"
+    fi
 
   fi
 

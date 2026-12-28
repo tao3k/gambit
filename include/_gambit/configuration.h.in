@@ -214,7 +214,12 @@
 #endif
 #else
 #ifndef ___NOT_USE_LABEL_VALUES
-#ifdef __GNUC__
+#if defined(__clang__) || defined(__MIRC__) || (@CONF_PRESERVE_NONE@ && !@CONF_SINGLE_HOST@)
+/* Standard C switch dispatch avoids LLVM indirectbr/blockaddress CFG
+   explosion and keeps host functions eligible for single-pass backends
+   (LLVM TPDE / -direct-codegen and GCC-ecosystem MIR / c2mir). */
+#define ___NOT_USE_LABEL_VALUES
+#elif defined(__GNUC__)
 #if __llvm__ && !__clang__ && ___GNUC_VERSION < 405000
 /* Avoid possible LLVM GCC bug with label values */
 #define ___NOT_USE_LABEL_VALUES
@@ -235,8 +240,10 @@
 #endif
 #else
 #ifndef ___DONT_INLINE_JUMPS
-/* Choose to inline jumps by default on clang and gcc, but not when file is large */
-#if (__clang__ || ___GNUC_VERSION) && (___INLINE_JUMPS_LIMIT == 0 || (defined(___LBLCOUNT) && ___LBLCOUNT < ___INLINE_JUMPS_LIMIT))
+/* Choose to inline jumps by default on clang and gcc; under preserve_none
+   multi-host tail calls, host exits perform no ___ps memory writes so
+   module-wide label count does not bloat per-procedure jump sites. */
+#if (__clang__ || ___GNUC_VERSION) && ((@CONF_PRESERVE_NONE@ && defined(___MULTIPLE_HOSTS)) || ___INLINE_JUMPS_LIMIT == 0 || (defined(___LBLCOUNT) && ___LBLCOUNT < ___INLINE_JUMPS_LIMIT))
 #define ___INLINE_JUMPS
 #endif
 #endif
@@ -249,7 +256,7 @@
 #else
 #ifndef ___DONT_TRUST_C_TCO
 /* Choose to inline jumps by default on clang and gcc on certain platforms that should support TCO */
-#if (__clang__ || ___GNUC_VERSION >= 1502000) && (defined(___CPU_x86) || defined(___CPU_aarch64))
+#if !defined(__MIRC__) && (@CONF_PRESERVE_NONE@ || ((__clang__ || ___GNUC_VERSION >= 1502000) && (defined(___CPU_x86) || defined(___CPU_aarch64))))
 #define ___TRUST_C_TCO
 #endif
 #endif
