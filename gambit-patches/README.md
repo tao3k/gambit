@@ -40,6 +40,7 @@ Gambit and the changes we maintain in this fork.
 | [`c7336750`](https://git.cons.io/mighty-gerbils/gambit/commit/c73367504afc57f02b5e0347e98cf2db07b03857) | Report the failure of the C compiler on Windows: [`gambuild-C.bat`](#small-faults-on-windows) always exited with 0 | no PR yet |
 | [`73224ae9`](https://git.cons.io/mighty-gerbils/gambit/commit/73224ae96760d0ec941ab564dbc26482b54f1602) | Pass empty arguments, and arguments with a tab, to [processes on Windows](#small-faults-on-windows) | no PR yet |
 | [`928c5aa5`](https://git.cons.io/mighty-gerbils/gambit/commit/928c5aa540ef905f447bf2c8287f69adf168501f) | End processes with [`##os-device-process-signal`](#small-faults-on-windows) on Windows | Gerbil fork only |
+| [C UTF-8 results](#c-utf-8-results) | Preserve the suffix after malformed bytes in UTF-8 strings returned from C | Gerbil fork only |
 | [I/O waiters](#io-waiters) | Grow the scheduler's scratch arrays for large wait sets | Gerbil fork only |
 
 When you add a fix, commit it with its tests, and then add it to this table. When Gambit merges one,
@@ -135,6 +136,17 @@ runtime for Node, then run `./gambit-patches/test-inline-host-expression.sh`. It
 `-target js`, checks that the host code is emitted and that an unused
 `##fx+` is not, and runs the program with node if it is installed.
 `make ut-js` runs `tests/unit-tests/15-misc/inline_host_expression.scm`.
+
+## C UTF-8 results
+
+When converting a NUL-terminated UTF-8 string from C to Scheme, replace
+each malformed byte with U+FFFD and resume at the next byte. Previously
+a decoding error looked like the end of the string. The length and copy
+passes now use the same decoder, without a shared repair buffer. The
+low-level decoder used by other parts of the runtime is unchanged.
+
+Run test 7 in the C test suite for the foreign result cases in
+`tests/c-lambda-utf8.scm`.
 
 ## File timestamps
 

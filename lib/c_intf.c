@@ -5404,6 +5404,43 @@ int arg_num;)
 }
 
 
+/*
+ * Only a literal NUL ends a C UTF-8 string.  ___UTF_8_get can also
+ * return zero on errors and accepts extended encodings in some builds.
+ * Consume one bad byte at a time so both passes agree on the length
+ * and a valid suffix is never lost.
+ */
+
+___HIDDEN ___UCS_4 utf_8_string_get
+   ___P((___UTF_8STRING *ptr),
+        (ptr)
+___UTF_8STRING *ptr;)
+{
+  ___UTF_8STRING start = *ptr;
+  ___UCS_4 c = ___CAST(unsigned char,*start);
+
+  if (c <= 0x7f)
+    {
+      *ptr = start+1;
+      return c;
+    }
+
+  if (c >= 0xc2 && c <= 0xf4)
+    {
+      c = ___UTF_8_get (ptr);
+
+      if (*ptr != start &&
+          c <= 0x10ffff &&
+          (c < 0xd800 || c > 0xdfff) &&
+          *ptr-start == ___UTF_8_bytes (c))
+        return c;
+    }
+
+  *ptr = start+1;
+  return 0xfffd;
+}
+
+
 /* Convert a nonnull C string to a Scheme string. */
 
 ___EXP_FUNC(___SCMOBJ,___NONNULLSTRING_to_SCMOBJ)
@@ -5464,7 +5501,7 @@ int char_encoding;)
         ___UTF_8STRING p = str;
         ___UCS_4 c;
 
-        while (___UTF_8_get_var (&p, c) != 0) /* advance until end or error */
+        while (utf_8_string_get (&p) != 0)
           n++;
 
         result = ___alloc_scmobj (___ps, ___sSTRING, n<<___LCS);
@@ -5477,9 +5514,8 @@ int char_encoding;)
 
             for (i=0; i<n; i++)
               {
-                ___UTF_8STRING start = p;
-                ___UTF_8_get_var (&p, c);
-                if (p == start || c > ___MAX_CHR)
+                c = utf_8_string_get (&p);
+                if (c > ___MAX_CHR)
                   {
                     ___release_scmobj (result);
                     *obj = ___FAL;
