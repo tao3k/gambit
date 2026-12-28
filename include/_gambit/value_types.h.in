@@ -435,11 +435,3 @@ ___STORE_U32(base,i,val))
 #define ___PADDING_64
 #endif
 
-/* Utility macro to select code for SINGLE/MULTIPLE host. */
-
-#ifdef ___SINGLE_HOST
-#define ___SM(s,m)s
-#else
-#define ___SM(s,m)m
-#endif
-

@@ -3445,9 +3445,63 @@ if test "$C_COMP_VISUALC" = yes; then
 
 else
 
+  GAMBIT_PCH_MODE=""
+  GAMBIT_PCH_TARGETS=""
+  GAMBIT_BUILD_PCH_DEP=""
+  FLAGS_PCH_BUILD=""
+
+  AC_MSG_CHECKING([whether $C_COMPILER supports two-stage precompiled headers])
+  rm -rf conftest_pch_dir
+  mkdir conftest_pch_dir
+  cat >conftest_pch_dir/conftest.h <<_ACEOF
+#ifndef CONFTEST_H
+#ifndef CONFTEST_PCH_BUILD
+#define CONFTEST_H
+#endif
+#ifndef CONFTEST_CORE_LOADED
+typedef long conftest_word;
+#endif
+#ifdef CONFTEST_PCH_BUILD
+#undef CONFTEST_PCH_BUILD
+#define CONFTEST_CORE_LOADED
+#endif
+#endif
+_ACEOF
+  cat >conftest_pch_dir/conftest_pch.h <<_ACEOF
+#define CONFTEST_PCH_BUILD
+#include "conftest.h"
+_ACEOF
+  cat >conftest_pch_dir/conftest.c <<_ACEOF
+#define CONFTEST_MOD_MACRO 1
+#include "conftest.h"
+conftest_word conftest_fn(void) { return CONFTEST_MOD_MACRO; }
+_ACEOF
+  if $C_COMPILER $FLAGS_OPT $FLAGS_OBJ $DEFS -Iconftest_pch_dir -x c-header conftest_pch_dir/conftest_pch.h -o conftest_pch_dir/conftest.h.pch >/dev/null 2>&1 && \
+     $C_COMPILER $FLAGS_OPT $FLAGS_OBJ $DEFS -Iconftest_pch_dir -include-pch conftest_pch_dir/conftest.h.pch -D___LIBRARY -c conftest_pch_dir/conftest.c -o conftest_pch_dir/conftest.o >/dev/null 2>&1; then
+    AC_MSG_RESULT([yes (-include-pch)])
+    GAMBIT_PCH_MODE="include-pch"
+    GAMBIT_PCH_TARGETS="gambit-build.h.pch gambit.h.pch"
+    GAMBIT_BUILD_PCH_DEP="\$(rootfromhere)/include/gambit-build.h.pch"
+    FLAGS_PCH_BUILD="-include-pch \"\${GAMBITDIR_INCLUDE}/gambit-build.h.pch\""
+  elif $C_COMPILER $FLAGS_OPT $FLAGS_OBJ $DEFS -Iconftest_pch_dir -x c-header conftest_pch_dir/conftest_pch.h -o conftest_pch_dir/conftest_pch.h.gch >/dev/null 2>&1 && \
+       $C_COMPILER $FLAGS_OPT $FLAGS_OBJ $DEFS -Iconftest_pch_dir -Werror=invalid-pch -Winvalid-pch -include conftest_pch_dir/conftest_pch.h -D___LIBRARY -c conftest_pch_dir/conftest.c -o conftest_pch_dir/conftest.o >/dev/null 2>&1; then
+    AC_MSG_RESULT([yes (-include .gch)])
+    GAMBIT_PCH_MODE="include-gch"
+    GAMBIT_PCH_TARGETS="gambit-build-pch.h.gch gambit-pch.h.gch"
+    GAMBIT_BUILD_PCH_DEP="\$(rootfromhere)/include/gambit-build-pch.h.gch"
+    FLAGS_PCH_BUILD="-include \"\${GAMBITDIR_INCLUDE}/gambit-build-pch.h\""
+  else
+    AC_MSG_RESULT([no])
+  fi
+  rm -rf conftest_pch_dir
+
   BUILD_OBJ_RTS="\${C_COMPILER} \${FLAGS_OPT_RTS} \${FLAGS_OBJ} \${DEFS_OBJ} -I\"\${GAMBITDIR_INCLUDE}\" -c -o \${BUILD_OBJ_OUTPUT_FILENAME_PARAM} \${BUILD_OBJ_CC_OPTIONS_PARAM} \${BUILD_OBJ_INPUT_FILENAMES_PARAM}"
 
-  BUILD_OBJ="\${C_COMPILER} \${FLAGS_OPT} \${FLAGS_OBJ} \${DEFS_OBJ} -I\"\${GAMBITDIR_INCLUDE}\" -c -o \${BUILD_OBJ_OUTPUT_FILENAME_PARAM} \${BUILD_OBJ_CC_OPTIONS_PARAM} \${BUILD_OBJ_INPUT_FILENAMES_PARAM}"
+  BUILD_OBJ="\${C_COMPILER} \${FLAGS_OPT} \${FLAGS_OBJ} \${DEFS_OBJ} -I\"\${GAMBITDIR_INCLUDE}\" ${FLAGS_PCH_BUILD} -c -o \${BUILD_OBJ_OUTPUT_FILENAME_PARAM} \${BUILD_OBJ_CC_OPTIONS_PARAM} \${BUILD_OBJ_INPUT_FILENAMES_PARAM}"
+
+  BUILD_OBJ_GAMBUILD_RAW="\${C_COMPILER} \${FLAGS_OPT} \${FLAGS_OBJ} \${DEFS_OBJ} -I\"\${GAMBITDIR_INCLUDE}\" -c -o \${BUILD_OBJ_OUTPUT_FILENAME_PARAM} \${BUILD_OBJ_CC_OPTIONS_PARAM} \${BUILD_OBJ_INPUT_FILENAMES_PARAM}"
+
+  BUILD_OBJ_RTS_GAMBUILD_RAW="\${C_COMPILER} \${FLAGS_OPT_RTS} \${FLAGS_OBJ} \${DEFS_OBJ} -I\"\${GAMBITDIR_INCLUDE}\" -c -o \${BUILD_OBJ_OUTPUT_FILENAME_PARAM} \${BUILD_OBJ_CC_OPTIONS_PARAM} \${BUILD_OBJ_INPUT_FILENAMES_PARAM}"
 
   BUILD_DYN="\${C_COMPILER} \${FLAGS_OPT} \${FLAGS_DYN} \${DEFS_DYN} -I\"\${GAMBITDIR_INCLUDE}\" -o \${BUILD_DYN_OUTPUT_FILENAME_PARAM} \${BUILD_DYN_CC_OPTIONS_PARAM} \${BUILD_DYN_LD_OPTIONS_PRELUDE_PARAM} \${BUILD_DYN_INPUT_FILENAMES_PARAM} \${BUILD_DYN_LD_OPTIONS_PARAM}"
 
@@ -3457,8 +3511,17 @@ else
 
 fi
 
-BUILD_OBJ_RTS_GAMBUILD="$BUILD_OBJ_RTS"
-BUILD_OBJ_GAMBUILD="$BUILD_OBJ"
+AC_SUBST(GAMBIT_PCH_MODE)
+AC_SUBST(GAMBIT_PCH_TARGETS)
+AC_SUBST(GAMBIT_BUILD_PCH_DEP)
+
+if test -n "${BUILD_OBJ_GAMBUILD_RAW:-}"; then
+  BUILD_OBJ_RTS_GAMBUILD="$BUILD_OBJ_RTS_GAMBUILD_RAW"
+  BUILD_OBJ_GAMBUILD="$BUILD_OBJ_GAMBUILD_RAW"
+else
+  BUILD_OBJ_RTS_GAMBUILD="$BUILD_OBJ_RTS"
+  BUILD_OBJ_GAMBUILD="$BUILD_OBJ"
+fi
 BUILD_DYN_GAMBUILD="$BUILD_DYN"
 BUILD_LIB_GAMBUILD="$BUILD_LIB"
 BUILD_EXE_GAMBUILD="$BUILD_EXE"
@@ -3761,6 +3824,7 @@ EXE_EXTENSION_SH=`echo "$EXE_EXTENSION" | $ESC_SH`
 BAT_EXTENSION_SH=`echo "$BAT_EXTENSION" | $ESC_SH`
 ALL_BUILD_FEATURES_SH=`echo "$ALL_BUILD_FEATURES" | $ESC_SH`
 BUILD_FEATURE_C_COMP_SH=`echo "$BUILD_FEATURE_C_COMP" | $ESC_SH`
+GAMBIT_PCH_MODE_SH=`echo "$GAMBIT_PCH_MODE" | $ESC_SH`
 
 C_COMPILER_BAT=`echo "$C_COMPILER" | $ESC_BAT`
 C_PREPROC_BAT=`echo "$C_PREPROC" | $ESC_BAT`
@@ -3930,6 +3994,7 @@ AC_SUBST(EXE_EXTENSION_SH)
 AC_SUBST(BAT_EXTENSION_SH)
 AC_SUBST(ALL_BUILD_FEATURES_SH)
 AC_SUBST(BUILD_FEATURE_C_COMP_SH)
+AC_SUBST(GAMBIT_PCH_MODE_SH)
 
 AC_SUBST(BUILD_OBJ_RTS_BAT)
 AC_SUBST(BUILD_OBJ_BAT)

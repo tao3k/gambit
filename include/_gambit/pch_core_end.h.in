@@ -1,0 +1,11 @@
+/*---------------------------------------------------------------------------*/
+
+/* End of Phase 1 (module-invariant C AST core). When precompiling the core
+   header, record that Phase 1 is loaded and skip Phase 2 so per-module
+   macros are evaluated once per translation unit from their single source. */
+
+#define ___GAMBIT_CORE_PCH_LOADED
+
+#endif /* !___GAMBIT_CORE_PCH_LOADED */
+
+#ifndef ___GAMBIT_PCH_BUILD

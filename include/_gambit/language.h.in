@@ -138,21 +138,6 @@
 #define ___USE_PROPER_TAIL_CALL_EXCLUSIVELY_TO_EXIT_HOST
 #endif
 
-#ifdef ___JUMP_WITH_EXIT_HOST
-#ifdef ___DONT_JUMP_WITH_EXIT_HOST
-#error "Define either ___JUMP_WITH_EXIT_HOST or ___DONT_JUMP_WITH_EXIT_HOST"
-#endif
-#else
-#ifndef ___DONT_JUMP_WITH_EXIT_HOST
-/* Calls and returns rarely stay in a per-procedure host. */
-#if defined(___MULTIPLE_HOSTS) && defined(___USE_PROPER_TAIL_CALL_EXCLUSIVELY_TO_EXIT_HOST) && defined(___INLINE_JUMPS)
-#define ___JUMP_WITH_EXIT_HOST
-#else
-#define ___DONT_JUMP_WITH_EXIT_HOST
-#endif
-#endif
-#endif
-
 #ifdef ___PASS_HOT_PS_IN_HOST_PROC_PARAMS
 #ifdef ___DONT_PASS_HOT_PS_IN_HOST_PROC_PARAMS
 #error "Define either ___PASS_HOT_PS_IN_HOST_PROC_PARAMS or ___DONT_PASS_HOT_PS_IN_HOST_PROC_PARAMS"

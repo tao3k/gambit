@@ -31,142 +31,6 @@ ___JUMPEXTPRM(___NOTHING,___ps->handler_get_key_rest)}
 #define ___BOOLEAN(x)(x)?___TRU:___FAL
 #define ___EXPR(x)x;
 
-#ifdef ___SUPPORT_LOWLEVEL_EXEC
-
-#ifdef ___CPU_x86
-
-/* Useful to have constant bit pattern in low 16 bits of pstate */
-#define ___PSTATE_ALIGN_MULTIPLIER (1<<16)
-#define ___PSTATE_ALIGN_MODULUS    0x8888
-
-#ifdef ___CPU_x86_32
-
-#define ___CLO_LOWLEVEL_TRAMPOLINE_SIZE 2
-#define ___CLO_LOWLEVEL_TRAMPOLINE_SETUP(ptr,lbl) \
-do { \
-     /* generate x86-32 instruction: call lbl */ \
-     ___WORD dist = ___CAST_WORD( \
-                      ___CAST_UWORD(lbl) - \
-                      (___CAST_UWORD(ptr) + ___WS + ___tSUBTYPED + 5)); \
-     (ptr)[___LABEL_LOWLEVEL_CODE] = (0xe8L << (8*___tSUBTYPED)) \
-                                     + (dist << (8*(___tSUBTYPED+1))); \
-     (ptr)[___LABEL_LOWLEVEL_CODE+1] = (dist >> (8*(___WS-(___tSUBTYPED+1)))); \
-   } while (0)
-
-#define ___LABEL_LOWLEVEL_TRAMPOLINE_SIZE 1
-#define ___LABEL_LOWLEVEL_TRAMPOLINE_SETUP(ptr) \
-do { \
-     /* generate x86-32 instruction: call *-4(%ecx) */ \
-     (ptr)[___LABEL_LOWLEVEL_CODE] = 0xfc51ff << (8*___tSUBTYPED); \
-   } while (0)
-
-#endif
-
-#ifdef ___CPU_x86_64
-
-#define ___CLO_LOWLEVEL_TRAMPOLINE_SIZE 1
-#define ___CLO_LOWLEVEL_TRAMPOLINE_SETUP(ptr,lbl) \
-do { \
-     /* generate x86-64 instruction: call *-15(%rip) */ \
-     (ptr)[___LABEL_LOWLEVEL_CODE] = 0xfffffff115ffL << (8*___tSUBTYPED); \
-   } while (0)
-
-#define ___LABEL_LOWLEVEL_TRAMPOLINE_SIZE 1
-#define ___LABEL_LOWLEVEL_TRAMPOLINE_SETUP(ptr) \
-do { \
-     /* generate x86-64 instruction: call *-8(%rcx) */ \
-     (ptr)[___LABEL_LOWLEVEL_CODE] = 0xf851ff << (8*___tSUBTYPED); \
-   } while (0)
-
-#endif
-
-#endif
-
-#ifdef ___CPU_arm
-
-#define ___CLO_LOWLEVEL_TRAMPOLINE_SIZE 2
-#define ___CLO_LOWLEVEL_TRAMPOLINE_SETUP(ptr,lbl) \
-do { \
-     /* generate ARM THUMB2 instructions: mov r4,pc ; ldr pc,[r4,#-8] */ \
-     (ptr)[___LABEL_LOWLEVEL_CODE] = 0xf854467cL; \
-     (ptr)[___LABEL_LOWLEVEL_CODE+1] = 0x0000fc08L; \
-   } while (0)
-
-#define ___LABEL_LOWLEVEL_TRAMPOLINE_SIZE 1
-#define ___LABEL_LOWLEVEL_TRAMPOLINE_SETUP(ptr) \
-do { \
-     /* generate ARM THUMB2 instructions: ldr r7,[r5] ; blx r7 */ \
-     (ptr)[___LABEL_LOWLEVEL_CODE] = 0x47b8682fL; \
-   } while (0)
-
-#endif
-
-#ifdef ___CPU_riscv
-
-#if __riscv_xlen == 64
-
-#define ___CLO_LOWLEVEL_TRAMPOLINE_SIZE 2
-#define ___CLO_LOWLEVEL_TRAMPOLINE_SETUP(ptr,lbl) \
-do { \
-     /* XXX generate RISC-V instructions: auipc s6, 0x0; ld s6, -16(s6); jr s6 */ \
-     (ptr)[___LABEL_LOWLEVEL_CODE] = 0xff0b3b0300000b17L; \
-     (ptr)[___LABEL_LOWLEVEL_CODE+1] = 0x000b0067; \
-   } while (0)
-
-#define ___LABEL_LOWLEVEL_TRAMPOLINE_SIZE 1
-#define ___LABEL_LOWLEVEL_TRAMPOLINE_SETUP(ptr) \
-do { \
-     /* generate RISC-V instructions: ld s7, 0(s10); jalr s7 */ \
-     (ptr)[___LABEL_LOWLEVEL_CODE] = 0x000b80e7000d3b83L; \
-   } while (0)
-
-#else
-
-#define ___CLO_LOWLEVEL_TRAMPOLINE_SIZE 3
-#define ___CLO_LOWLEVEL_TRAMPOLINE_SETUP(ptr,lbl) \
-do { \
-     /* generate RISC-V instructions: auipc s6, 0x0; lw s6, -8(s6); jr s6 */ \
-     (ptr)[___LABEL_LOWLEVEL_CODE] = 0x00000b17; \
-     (ptr)[___LABEL_LOWLEVEL_CODE+1] = 0xff8b2b03; \
-     (ptr)[___LABEL_LOWLEVEL_CODE+2] = 0x000b0067; \
-   } while (0)
-
-#define ___LABEL_LOWLEVEL_TRAMPOLINE_SIZE 2
-#define ___LABEL_LOWLEVEL_TRAMPOLINE_SETUP(ptr) \
-do { \
-     /* generate RISC-V instructions: lw s7, 0(s10); jalr s7 */ \
-     (ptr)[___LABEL_LOWLEVEL_CODE] = 0x000d2b83; \
-     (ptr)[___LABEL_LOWLEVEL_CODE+1] = 0x000b80e7; \
-   } while (0)
-
-#endif
-
-#endif
-
-#endif
-
-#ifdef ___CLO_LOWLEVEL_TRAMPOLINE_SIZE
-#ifdef ___SUPPORT_LABEL_VALUES
-#define ___UNALIGNED_LABEL_SIZE (4+___LABEL_LOWLEVEL_TRAMPOLINE_SIZE)
-#else
-#define ___UNALIGNED_LABEL_SIZE (3+___LABEL_LOWLEVEL_TRAMPOLINE_SIZE)
-#endif
-#else
-#define ___UNALIGNED_LABEL_SIZE 4
-#define ___CLO_LOWLEVEL_TRAMPOLINE_SIZE 0
-#define ___CLO_LOWLEVEL_TRAMPOLINE_SETUP(ptr,lbl)
-#endif
-
-#ifdef ___USE_ALIGNED_LABEL_SIZE
-#if ___UNALIGNED_LABEL_SIZE <= 4
-#define ___LABEL_SIZE 4
-#else
-#define ___LABEL_SIZE 8
-#endif
-#else
-#define ___LABEL_SIZE ___UNALIGNED_LABEL_SIZE
-#endif
-
 #define ___CLO_FREEVARS (1+___CLO_LOWLEVEL_TRAMPOLINE_SIZE)
 
 #define ___ALLOC_CLO(n)(___BEGIN_ALLOC_SUBTYPED(___MAKE_HD_WORDS(n+___CLO_FREEVARS,___sPROCEDURE)),___END_ALLOC_SUBTYPED(n+___CLO_FREEVARS),___GET_SUBTYPED(n+___CLO_FREEVARS))
@@ -315,14 +179,6 @@ ___BEGIN_ALLOC_SUBTYPED(___MAKE_HD_WORDS(n,___sBOXVALUES));
 #define ___ADD_VALUES_ELEM(i,val)___ADD_SUBTYPED_ELEM(i,val);
 #define ___END_ALLOC_VALUES(n)___END_ALLOC_SUBTYPED(n);
 #define ___GET_VALUES(n)___GET_SUBTYPED(n)
-
-#define ___NB_INTRS 6
-#define ___INTR_SYNC_OP    0
-#define ___INTR_TERMINATE  1
-#define ___INTR_HEARTBEAT  2
-#define ___INTR_USER       3
-#define ___INTR_GC         4
-#define ___INTR_OTHER      5
 
 #define ___INTERRUPT_FLAGS() (___ps->intr_flag[0]|___ps->intr_flag[1]|___ps->intr_flag[2]|___ps->intr_flag[3]|___ps->intr_flag[4]|___ps->intr_flag[5])
 
@@ -496,12 +352,7 @@ if (___TESTTYPE(___temp=(src),___tSUBTYPED)&&___SUBTYPE(___temp)==___FIX(___sPRO
 
 #ifdef ___THREAD_LOCAL_STORAGE_CLASS
 
-extern ___THREAD_LOCAL_STORAGE_CLASS void *___tls_ptr;
-
 #ifndef ___DYNAMIC_TLS
-
-#undef ___DEFINE_THREAD_LOCAL_STORAGE_GETTER_SETTER
-#define ___DEFINE_THREAD_LOCAL_STORAGE_GETTER_SETTER
 
 #ifdef ___SHARED
 #ifndef ___PRIMAL
@@ -513,9 +364,6 @@ extern ___THREAD_LOCAL_STORAGE_CLASS void *___tls_ptr;
 #endif
 
 #else
-
-#undef ___DEFINE_THREAD_LOCAL_STORAGE_GETTER_SETTER
-#define ___DEFINE_THREAD_LOCAL_STORAGE_GETTER_SETTER
 
 #undef ___USE_THREAD_LOCAL_STORAGE_GETTER_SETTER
 #define ___USE_THREAD_LOCAL_STORAGE_GETTER_SETTER
@@ -555,62 +403,6 @@ do { \
   ___GET_REAL_PSTATE()->pstate_binding = ___old_pstate; \
 } while (0)
 
-#endif
-
-#ifndef ___DEFINE_THREAD_LOCAL_STORAGE_GETTER_SETTER
-
-/*
- * ___GET_PSTATE is probably fast, so it is acceptable to get the processor
- * state pointer at the top of every function that needs to access the
- * processor state.
- */
-
-#define ___PSGET ___processor_state ___ps = ___PSTATE;
-
-#define ___PSDNC
-#define ___PSVNC
-
-#define ___PSD
-#define ___PSV
-#define ___PSDKR
-
-#define ___PSANC(ps)
-#define ___PSA(ps)
-
-#else
-
-/*
- * ___GET_PSTATE is probably slow, so the processor state pointer will be
- * propagated from one function to its callees when possible.
- */
-
-#define ___PSGET
-
-#define ___PSDNC ___processor_state ___ps
-#define ___PSVNC ___ps
-
-#define ___PSD ___PSDNC,
-#define ___PSV ___PSVNC,
-#define ___PSDKR ___PSDNC;
-
-#define ___PSANC(ps) ps
-#define ___PSA(ps) ps,
-
-#endif
-
-#define ___PSPNC ___PSANC(___PSVNC)
-#define ___PSP ___PSA(___PSVNC)
-
-#ifdef ___SINGLE_THREADED_VMS
-#ifdef ___SUPPORT_LOWLEVEL_EXEC
-#define ___VMSTATE_FROM_PSTATE(ps) \
-  ___CAST(___virtual_machine_state,___CAST(___aligned_lowlevel_processor_state_struct*,ps)-1)
-#else
-#define ___VMSTATE_FROM_PSTATE(ps) \
-___CAST(___virtual_machine_state,ps)
-#endif
-#else
-#define ___VMSTATE_FROM_PSTATE(ps) ps->vmstate
 #endif
 
 #define ___PSTATE ___GET_PSTATE()

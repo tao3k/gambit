@@ -1,11 +1,3 @@
-#if ___LBLCOUNT > 0
-___LOCAL ___WORD ___lp; /* Module's label table pointer */
-#endif
-
-___GLODECL
-___SYMDECL
-___KEYDECL
-
 #define ___CHAR_ENCODING(x)                       ((x)&(31<<0))
 #define ___CHAR_ENCODING_MASK(x)                  ((x)&~(31<<0))
 #define ___CHAR_ENCODING_ASCII                    (1<<0)

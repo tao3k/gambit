@@ -1,0 +1,284 @@
+/*---------------------------------------------------------------------------*/
+
+/* Installation-wide Scheme host calling convention and ABI declarations. */
+
+/* Separately compiled modules must use the runtime's host ABI.
+   Clang documents preserve_none as an unstable internal convention,
+   so modules must match the compiler family and Clang major version
+   that built the runtime. */
+#if @CONF_PRESERVE_NONE@
+#if !__has_attribute(preserve_none) || !(@CONF_HOST_ABI_GUARD@)
+#error "This Gambit installation requires the C compiler host ABI used to build the runtime"
+#endif
+#define ___HOST_ABI __attribute__((preserve_none))
+#else
+#define ___HOST_ABI
+#endif
+
+#define ___HOST_PROC_PARAMS_THRESHOLD_PC   2
+#define ___HOST_PROC_PARAMS_THRESHOLD_FP   3
+#define ___HOST_PROC_PARAMS_THRESHOLD_R0   4
+#define ___HOST_PROC_PARAMS_THRESHOLD_R1   5
+#define ___HOST_PROC_PARAMS_THRESHOLD_HEAP 6
+#define ___HOST_PROC_PARAMS_THRESHOLD_R2   7
+#define ___HOST_PROC_PARAMS_THRESHOLD_R3   8
+#define ___HOST_PROC_PARAMS_THRESHOLD_R4   9
+#define ___HOST_PROC_PARAMS_THRESHOLD_R5   10
+#define ___HOST_PROC_PARAMS_THRESHOLD_R6   11
+#define ___HOST_PROC_PARAMS_THRESHOLD_R7   12
+#define ___HOST_PROC_PARAMS_THRESHOLD_R8   13
+#define ___HOST_PROC_PARAMS_THRESHOLD_R9   14
+#define ___HOST_PROC_PARAMS_THRESHOLD_R10  15
+#define ___HOST_PROC_PARAMS_THRESHOLD_R11  16
+#define ___HOST_PROC_PARAMS_THRESHOLD_R12  17
+#define ___HOST_PROC_PARAMS_THRESHOLD_R13  18
+#define ___HOST_PROC_PARAMS_THRESHOLD_R14  19
+#define ___HOST_PROC_PARAMS_THRESHOLD_R15  20
+#define ___HOST_PROC_PARAMS_THRESHOLD_R16  21
+#define ___HOST_PROC_PARAMS_THRESHOLD_R17  22
+#define ___HOST_PROC_PARAMS_THRESHOLD_R18  23
+#define ___HOST_PROC_PARAMS_THRESHOLD_R19  24
+#define ___HOST_PROC_PARAMS_THRESHOLD_R20  25
+#define ___HOST_PROC_PARAMS_THRESHOLD_R21  26
+#define ___HOST_PROC_PARAMS_THRESHOLD_R22  27
+#define ___HOST_PROC_PARAMS_THRESHOLD_R23  28
+#define ___HOST_PROC_PARAMS_THRESHOLD_R24  29
+
+/* Hot GVM host calling convention parameter set under preserve_none:
+   ps, pc, fp, hp, and R0..R4 (covering ___NB_ARG_REGS = 4 plus ___SELF). */
+#define ___PRESERVE_NONE_HOT_PARAMS ___HOST_PROC_PARAMS_THRESHOLD_R4
+
+#ifndef ___HOST_PROC_PARAMS_IN_REGS
+
+/* make an educated guess of the number of parameters passed in registers */
+
+#ifdef ___CPU_x86_64
+#ifdef ___OS_WIN32
+#define ___HOST_PROC_PARAMS_IN_REGS 4
+#elif @CONF_PRESERVE_NONE@
+#define ___HOST_PROC_PARAMS_IN_REGS ___PRESERVE_NONE_HOT_PARAMS
+#else
+#define ___HOST_PROC_PARAMS_IN_REGS 6
+#endif
+#endif
+
+#ifdef ___CPU_ppc_32
+#define ___HOST_PROC_PARAMS_IN_REGS 8
+#endif
+
+#ifdef ___CPU_ppc_64
+#define ___HOST_PROC_PARAMS_IN_REGS 8
+#endif
+
+#ifdef ___CPU_sparc
+#define ___HOST_PROC_PARAMS_IN_REGS 6
+#endif
+
+#ifdef ___CPU_alpha
+#define ___HOST_PROC_PARAMS_IN_REGS 6
+#endif
+
+#ifdef ___CPU_mips
+#if defined(_ABIN32) || defined(_ABI64)
+#define ___HOST_PROC_PARAMS_IN_REGS 8
+#else
+#define ___HOST_PROC_PARAMS_IN_REGS 4
+#endif
+#endif
+
+#ifdef ___CPU_arm
+#define ___HOST_PROC_PARAMS_IN_REGS 4
+#endif
+
+#ifdef ___CPU_riscv
+#define ___HOST_PROC_PARAMS_IN_REGS 8
+#endif
+
+#ifdef ___CPU_loongarch
+#define ___HOST_PROC_PARAMS_IN_REGS 8
+#endif
+
+#ifdef ___CPU_ia64
+#define ___HOST_PROC_PARAMS_IN_REGS 8
+#endif
+
+#ifdef ___CPU_aarch64
+#if @CONF_PRESERVE_NONE@
+#define ___HOST_PROC_PARAMS_IN_REGS ___PRESERVE_NONE_HOT_PARAMS
+#else
+#define ___HOST_PROC_PARAMS_IN_REGS 8
+#endif
+#endif
+
+#endif
+
+#if !defined(___HOST_PROC_PARAMS_IN_REGS) || !defined(___PASS_HOT_PS_IN_HOST_PROC_PARAMS) || !defined(___USE_TAIL_CALL_TO_EXIT_HOST)
+#undef ___HOST_PROC_PARAMS_IN_REGS
+#define ___HOST_PROC_PARAMS_IN_REGS 1
+#endif
+
+#ifndef ___MAX_LOCAL_GVM_REGS
+#define ___MAX_LOCAL_GVM_REGS 25
+#endif
+
+#if ___HOST_PROC_PARAMS_IN_REGS >= ___HOST_PROC_PARAMS_THRESHOLD_PC
+#define ___ANSI_PC , ___WORD ___pc
+#else
+#define ___ANSI_PC
+#endif
+
+#if ___HOST_PROC_PARAMS_IN_REGS >= ___HOST_PROC_PARAMS_THRESHOLD_FP
+#define ___ANSI_FP , ___WORD *___fp
+#else
+#define ___ANSI_FP
+#endif
+
+#if ___HOST_PROC_PARAMS_IN_REGS >= ___HOST_PROC_PARAMS_THRESHOLD_HEAP
+#define ___ANSI_HEAP , ___WORD *___hp
+#else
+#define ___ANSI_HEAP
+#endif
+
+#if ___MAX_LOCAL_GVM_REGS > 0 && ___HOST_PROC_PARAMS_IN_REGS >= ___HOST_PROC_PARAMS_THRESHOLD_R0
+#define ___ANSI_R0 , ___WORD ___r0
+#else
+#define ___ANSI_R0
+#endif
+#if ___MAX_LOCAL_GVM_REGS > 1 && ___HOST_PROC_PARAMS_IN_REGS >= ___HOST_PROC_PARAMS_THRESHOLD_R1
+#define ___ANSI_R1 , ___WORD ___r1
+#else
+#define ___ANSI_R1
+#endif
+#if ___MAX_LOCAL_GVM_REGS > 2 && ___HOST_PROC_PARAMS_IN_REGS >= ___HOST_PROC_PARAMS_THRESHOLD_R2
+#define ___ANSI_R2 , ___WORD ___r2
+#else
+#define ___ANSI_R2
+#endif
+#if ___MAX_LOCAL_GVM_REGS > 3 && ___HOST_PROC_PARAMS_IN_REGS >= ___HOST_PROC_PARAMS_THRESHOLD_R3
+#define ___ANSI_R3 , ___WORD ___r3
+#else
+#define ___ANSI_R3
+#endif
+#if ___MAX_LOCAL_GVM_REGS > 4 && ___HOST_PROC_PARAMS_IN_REGS >= ___HOST_PROC_PARAMS_THRESHOLD_R4
+#define ___ANSI_R4 , ___WORD ___r4
+#else
+#define ___ANSI_R4
+#endif
+#if ___MAX_LOCAL_GVM_REGS > 5 && ___HOST_PROC_PARAMS_IN_REGS >= ___HOST_PROC_PARAMS_THRESHOLD_R5
+#define ___ANSI_R5 , ___WORD ___r5
+#else
+#define ___ANSI_R5
+#endif
+#if ___MAX_LOCAL_GVM_REGS > 6 && ___HOST_PROC_PARAMS_IN_REGS >= ___HOST_PROC_PARAMS_THRESHOLD_R6
+#define ___ANSI_R6 , ___WORD ___r6
+#else
+#define ___ANSI_R6
+#endif
+#if ___MAX_LOCAL_GVM_REGS > 7 && ___HOST_PROC_PARAMS_IN_REGS >= ___HOST_PROC_PARAMS_THRESHOLD_R7
+#define ___ANSI_R7 , ___WORD ___r7
+#else
+#define ___ANSI_R7
+#endif
+#if ___MAX_LOCAL_GVM_REGS > 8 && ___HOST_PROC_PARAMS_IN_REGS >= ___HOST_PROC_PARAMS_THRESHOLD_R8
+#define ___ANSI_R8 , ___WORD ___r8
+#else
+#define ___ANSI_R8
+#endif
+#if ___MAX_LOCAL_GVM_REGS > 9 && ___HOST_PROC_PARAMS_IN_REGS >= ___HOST_PROC_PARAMS_THRESHOLD_R9
+#define ___ANSI_R9 , ___WORD ___r9
+#else
+#define ___ANSI_R9
+#endif
+#if ___MAX_LOCAL_GVM_REGS > 10 && ___HOST_PROC_PARAMS_IN_REGS >= ___HOST_PROC_PARAMS_THRESHOLD_R10
+#define ___ANSI_R10 , ___WORD ___r10
+#else
+#define ___ANSI_R10
+#endif
+#if ___MAX_LOCAL_GVM_REGS > 11 && ___HOST_PROC_PARAMS_IN_REGS >= ___HOST_PROC_PARAMS_THRESHOLD_R11
+#define ___ANSI_R11 , ___WORD ___r11
+#else
+#define ___ANSI_R11
+#endif
+#if ___MAX_LOCAL_GVM_REGS > 12 && ___HOST_PROC_PARAMS_IN_REGS >= ___HOST_PROC_PARAMS_THRESHOLD_R12
+#define ___ANSI_R12 , ___WORD ___r12
+#else
+#define ___ANSI_R12
+#endif
+#if ___MAX_LOCAL_GVM_REGS > 13 && ___HOST_PROC_PARAMS_IN_REGS >= ___HOST_PROC_PARAMS_THRESHOLD_R13
+#define ___ANSI_R13 , ___WORD ___r13
+#else
+#define ___ANSI_R13
+#endif
+#if ___MAX_LOCAL_GVM_REGS > 14 && ___HOST_PROC_PARAMS_IN_REGS >= ___HOST_PROC_PARAMS_THRESHOLD_R14
+#define ___ANSI_R14 , ___WORD ___r14
+#else
+#define ___ANSI_R14
+#endif
+#if ___MAX_LOCAL_GVM_REGS > 15 && ___HOST_PROC_PARAMS_IN_REGS >= ___HOST_PROC_PARAMS_THRESHOLD_R15
+#define ___ANSI_R15 , ___WORD ___r15
+#else
+#define ___ANSI_R15
+#endif
+#if ___MAX_LOCAL_GVM_REGS > 16 && ___HOST_PROC_PARAMS_IN_REGS >= ___HOST_PROC_PARAMS_THRESHOLD_R16
+#define ___ANSI_R16 , ___WORD ___r16
+#else
+#define ___ANSI_R16
+#endif
+#if ___MAX_LOCAL_GVM_REGS > 17 && ___HOST_PROC_PARAMS_IN_REGS >= ___HOST_PROC_PARAMS_THRESHOLD_R17
+#define ___ANSI_R17 , ___WORD ___r17
+#else
+#define ___ANSI_R17
+#endif
+#if ___MAX_LOCAL_GVM_REGS > 18 && ___HOST_PROC_PARAMS_IN_REGS >= ___HOST_PROC_PARAMS_THRESHOLD_R18
+#define ___ANSI_R18 , ___WORD ___r18
+#else
+#define ___ANSI_R18
+#endif
+#if ___MAX_LOCAL_GVM_REGS > 19 && ___HOST_PROC_PARAMS_IN_REGS >= ___HOST_PROC_PARAMS_THRESHOLD_R19
+#define ___ANSI_R19 , ___WORD ___r19
+#else
+#define ___ANSI_R19
+#endif
+#if ___MAX_LOCAL_GVM_REGS > 20 && ___HOST_PROC_PARAMS_IN_REGS >= ___HOST_PROC_PARAMS_THRESHOLD_R20
+#define ___ANSI_R20 , ___WORD ___r20
+#else
+#define ___ANSI_R20
+#endif
+#if ___MAX_LOCAL_GVM_REGS > 21 && ___HOST_PROC_PARAMS_IN_REGS >= ___HOST_PROC_PARAMS_THRESHOLD_R21
+#define ___ANSI_R21 , ___WORD ___r21
+#else
+#define ___ANSI_R21
+#endif
+#if ___MAX_LOCAL_GVM_REGS > 22 && ___HOST_PROC_PARAMS_IN_REGS >= ___HOST_PROC_PARAMS_THRESHOLD_R22
+#define ___ANSI_R22 , ___WORD ___r22
+#else
+#define ___ANSI_R22
+#endif
+#if ___MAX_LOCAL_GVM_REGS > 23 && ___HOST_PROC_PARAMS_IN_REGS >= ___HOST_PROC_PARAMS_THRESHOLD_R23
+#define ___ANSI_R23 , ___WORD ___r23
+#else
+#define ___ANSI_R23
+#endif
+#if ___MAX_LOCAL_GVM_REGS > 24 && ___HOST_PROC_PARAMS_IN_REGS >= ___HOST_PROC_PARAMS_THRESHOLD_R24
+#define ___ANSI_R24 , ___WORD ___r24
+#else
+#define ___ANSI_R24
+#endif
+
+#if ___HOST_PROC_PARAMS_IN_REGS <= 1
+#define ___HOST_PROC_PARAMS_ANSI ___processor_state ___ps
+#else
+#define ___HOST_PROC_PARAMS_ANSI ___processor_state ___ps ___ANSI_PC ___ANSI_FP \
+___ANSI_R0 ___ANSI_R1 ___ANSI_R2 ___ANSI_R3 ___ANSI_R4 ___ANSI_R5 ___ANSI_R6 \
+___ANSI_R7 ___ANSI_R8 ___ANSI_R9 ___ANSI_R10 ___ANSI_R11 ___ANSI_R12 ___ANSI_R13 \
+___ANSI_R14 ___ANSI_R15 ___ANSI_R16 ___ANSI_R17 ___ANSI_R18 ___ANSI_R19 \
+___ANSI_R20 ___ANSI_R21 ___ANSI_R22 ___ANSI_R23 ___ANSI_R24 ___ANSI_HEAP
+#endif
+
+#if defined(___USE_TAIL_CALL_TO_EXIT_HOST) && !defined(___USE_PROPER_TAIL_CALL_EXCLUSIVELY_TO_EXIT_HOST)
+#define ___USE_UNWIND_C_STACK_TO_TRAMPOLINE
+#endif
+
+#ifdef ___DEBUG_CTRL_FLOW_HISTORY
+#define ___CTRL_FLOW_HISTORY_LENGTH 1024
+#endif

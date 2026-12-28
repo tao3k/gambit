@@ -163,10 +163,10 @@ MODULES_O_COMMA = _kernel@obj@,_system@obj@,_num@obj@,_std@obj@,\
 NORMAL_O_IN_COMPILE_ORDER = main@obj@ os_tty@obj@ c_intf@obj@ actlog@obj@ \
 os_io@obj@ setup@obj@ mem@obj@ os_files@obj@ os_setup@obj@ os_base@obj@ \
 os_thread@obj@ os_time@obj@ os_shell@obj@ os_dyn@obj@
-MODULES_O_IN_COMPILE_ORDER = _io@obj@ _num@obj@ _std@obj@ \
+MODULES_O_IN_COMPILE_ORDER = _std@obj@ _io@obj@ _num@obj@ \
 _repl@obj@ _eval@obj@ _nonstd@obj@ _kernel@obj@ _thread@obj@ _system@obj@ \
 _module@obj@
-MODULES_C_IN_COMPILE_ORDER = _io.c _num.c _std.c \
+MODULES_C_IN_COMPILE_ORDER = _std.c _io.c _num.c \
 _repl.c _eval.c _nonstd.c _kernel.c _thread.c _system.c \
 _module.c
 
@@ -179,7 +179,7 @@ LIBRARY_OBJECTS = $(NORMAL_O) $(MODULES_O) $(GAMBIT_LIB_O)
 LIBRARY_OBJECTS_PLUS = $(NORMAL_O_PLUS) $(MODULES_O_PLUS) +$(GAMBIT_LIB_O)
 LIBRARY_OBJECTS_COMMA = $(NORMAL_O_COMMA),$(MODULES_O_COMMA),$(GAMBIT_LIB_O)
 LIBRARY_OBJECTS_IN_COMPILE_ORDER = \
-$(MODULES_O_IN_COMPILE_ORDER) $(NORMAL_O_IN_COMPILE_ORDER) $(GAMBIT_LIB_O)
+$(GAMBIT_LIB_O) $(MODULES_O_IN_COMPILE_ORDER) $(NORMAL_O_IN_COMPILE_ORDER)
 
 LIBRARIES = $(LIBRARY)$(LIB_VERSION_SUFFIX)
 
@@ -236,7 +236,7 @@ core-post:
 
 phase1: $(MODULES_C_IN_COMPILE_ORDER) $(GAMBIT_LIB_C)
 
-phase2:
+phase2: $(NORMAL_O_IN_COMPILE_ORDER)
 
 phase3: core
 
@@ -334,7 +334,17 @@ $(srcdirpfx)$(rootfromhere)/lib/_syntax-xform.scm \
 $(srcdirpfx)$(rootfromhere)/lib/_syntax.scm \
 $(srcdirpfx)$(rootfromhere)/lib/_with-syntax-boot.scm
 
-$(MODULES_O) $(NORMAL_O): $(srcdirpfx)$(rootfromhere)/include/gambit.h
+GAMBIT_BUILD_PCH_DEP = $(patsubst @%,,@GAMBIT_BUILD_PCH_DEP@)
+
+$(NORMAL_O): $(srcdirpfx)$(rootfromhere)/include/gambit.h
+
+$(MODULES_O) $(GAMBIT_LIB_O): $(srcdirpfx)$(rootfromhere)/include/gambit.h $(GAMBIT_BUILD_PCH_DEP)
+
+$(rootfromhere)/include/gambit-build.h.pch: $(srcdirpfx)$(rootfromhere)/include/gambit.h
+	@cd $(rootfromhere)/include && $(MAKE) gambit-build.h.pch
+
+$(rootfromhere)/include/gambit-build-pch.h.gch: $(srcdirpfx)$(rootfromhere)/include/gambit.h
+	@cd $(rootfromhere)/include && $(MAKE) gambit-build-pch.h.gch
 
 _kernel.c: $(KERNEL_SOURCES)
 _kernel@obj@: _kernel.c $(srcdirpfx)$(rootfromhere)/include/stamp.h os.h os_setup.h os_base.h os_time.h os_shell.h os_files.h os_dyn.h os_tty.h os_io.h setup.h mem.h c_intf.h

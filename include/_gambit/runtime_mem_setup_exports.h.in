@@ -75,7 +75,6 @@ ___IMP_FUNC(___SCMOBJ,___gc_hash_table_rehash)
 #endif
 
 #ifndef ___INCLUDED_FROM_SETUP
-___GSTATEDECL
 #ifdef ___USE_C_RTS_CHAR_OPERATIONS
 ___IMP_FUNC(___BOOL,___iswalpha)
    ___P((___UCS_4 x),
