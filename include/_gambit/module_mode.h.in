@@ -30,6 +30,25 @@
 #endif
 #endif
 
+#ifdef ___SINGLE_HOST
+#undef ___GAMBIT_SHARD
+#endif
+
+#ifdef ___GAMBIT_SHARD
+#define ___SHARD_HIDDEN __attribute__((visibility("hidden")))
+#undef ___HIDDEN
+#define ___HIDDEN ___SHARD_HIDDEN
+#define ___SHARD_DEF ___SHARD_HIDDEN
+#if ___GAMBIT_SHARD == 0
+#define ___SHARD_DATA ___SHARD_HIDDEN
+#else
+#define ___SHARD_DATA extern ___SHARD_HIDDEN
+#endif
+#else
+#define ___SHARD_DEF ___LOCAL
+#define ___SHARD_DATA ___LOCAL
+#endif
+
 #ifndef ___GNUC_HOST_FUNCTION_ATTRIBUTES
 #if !__clang__ && ___GNUC_VERSION >= 400000
 /* downgrade optimization level when optimized-module limit is exceeded */

@@ -150,7 +150,7 @@ _t-cpu-backend-x86@obj@,_t-cpu-backend-arm@obj@,_t-cpu-backend-riscv@obj@,\
 _t-cpu@obj@,\
 _t-c-1@obj@,_t-c-2@obj@,_t-c-3@obj@,\
 _gsclib@obj@
-LIBRARY_MODULES_O_IN_COMPILE_ORDER = _prims@obj@ _t-univ-2@obj@ _t-c-2@obj@ \
+LIBRARY_MODULES_O_IN_COMPILE_ORDER = _t-univ-2@obj@ _prims@obj@ _t-c-2@obj@ \
 _t-univ-3@obj@ _t-univ-1@obj@ _t-univ-4@obj@ _front@obj@ \
 _ptree1@obj@ _ptree2@obj@ _gvm@obj@ _t-c-1@obj@ _x86@obj@ \
 _t-cpu-abstract-machine@obj@ _t-cpu-backend-x86@obj@ \
@@ -159,7 +159,7 @@ _source@obj@ _t-cpu-primitives@obj@ _riscv@obj@ _utils@obj@ \
 _asm@obj@ _gsclib@obj@ _parms@obj@ _t-c-3@obj@ _codegen@obj@ \
 _back@obj@ _env@obj@ _host@obj@ _t-cpu-object-desc@obj@ _t-cpu@obj@ \
 _t-cpu-utils@obj@ _assert@obj@
-LIBRARY_MODULES_C_IN_COMPILE_ORDER = _prims.c _t-univ-2.c _t-c-2.c \
+LIBRARY_MODULES_C_IN_COMPILE_ORDER = _t-univ-2.c _prims.c _t-c-2.c \
 _t-univ-3.c _t-univ-1.c _t-univ-4.c _front.c \
 _ptree1.c _ptree2.c _gvm.c _t-c-1.c _x86.c \
 _t-cpu-abstract-machine.c _t-cpu-backend-x86.c \
@@ -242,6 +242,7 @@ DISTFILES = $(RCFILES) $(GENDISTFILES)
 
 INSTFILES_LIB_DATA = $(GAMBIT_GSC_LIB_C) $(LIBRARIES_SCM)
 
+GAMBITDIR_BIN = $(rootfromhere)/bin
 GAMBITDIR_INCLUDE = $(srcdirpfx)$(rootfromhere)/include
 GAMBITDIR_LIB = $(srcdirpfx)$(rootfromhere)/lib
 GAMBITDIR_LIB_GSI = $(srcdirpfx)$(rootfromhere)/gsi
@@ -288,9 +289,9 @@ phase2: $(LINKFILE_C)
 
 phase3:
 	@if test "@ENABLE_SHARED@" = "yes"; then \
-	  $(MAKE) $(LIBRARY_OBJECTS_IN_COMPILE_ORDER); \
+	  $(MAKE) $(LIBRARY_OBJECTS_IN_COMPILE_ORDER) $(EXECUTABLE_OBJECTS_IN_COMPILE_ORDER); \
 	else \
-	  $(MAKE) $(LIBRARY); \
+	  $(MAKE) $(LIBRARY) $(EXECUTABLE_OBJECTS_IN_COMPILE_ORDER); \
 	fi
 
 phase4: core
@@ -312,14 +313,17 @@ $(EXECUTABLE): $(EXECUTABLE_OBJECTS_IN_COMPILE_ORDER) $(LINK_LIBS)
 $(LINKFILE_C): $(EXECUTABLE_MODULES_C) $(GAMBIT_GSC_LIB_C)
 	@SETDLPATHBOOT@ $(rootfromhere)/gsc-boot -:~~bin=$(srcdirpfx)$(rootfromhere)/bin,~~lib=$(srcdirpfx)$(rootfromhere)/lib,~~include=$(srcdirpfx)$(rootfromhere)/include -f @COMPILATION_OPTIONS@ $(PRELUDE_OPT) -warnings -link -l _$(GAMBITGSCLIB) -o $@ -preload $(EXECUTABLE_MODULES_C)
 
+BUILD_OBJ_MODULE_RAW = @BUILD_OBJ_MODULE@
+BUILD_OBJ_MODULE_CMD = $(if $(filter @%,$(BUILD_OBJ_MODULE_RAW)),@BUILD_OBJ@,$(BUILD_OBJ_MODULE_RAW))
+
 $(LINKFILE_O): $(LINKFILE_C)
-	@BUILD_OBJ@
+	$(BUILD_OBJ_MODULE_CMD)
 
 _gsc@obj@: _gsc.c
-	@BUILD_OBJ@
+	$(BUILD_OBJ_MODULE_CMD)
 
 .c@obj@:
-	@BUILD_OBJ@ -D___LIBRARY
+	$(BUILD_OBJ_MODULE_CMD) -D___LIBRARY
 
 .scm.c:
 	@SETDLPATHBOOT@ $(rootfromhere)/gsc-boot -:~~bin=$(srcdirpfx)$(rootfromhere)/bin,~~lib=$(srcdirpfx)$(rootfromhere)/lib,~~include=$(srcdirpfx)$(rootfromhere)/include -f @COMPILATION_OPTIONS@ $(PRELUDE_OPT) -warnings -c $(srcdirpfx)$*.scm
@@ -366,14 +370,18 @@ $(srcdirpfx)fixnum.scm \
 $(srcdirpfx)generic.scm
 
 GAMBIT_BUILD_PCH_DEP = $(patsubst @%,,@GAMBIT_BUILD_PCH_DEP@)
+GAMBIT_BUILD_OBJ_DEP = $(patsubst @%,,@GAMBIT_BUILD_OBJ_DEP@)
 
-$(MODULES_O) $(GAMBIT_GSC_LIB_O) $(LINKFILE_O): $(srcdirpfx)$(rootfromhere)/include/gambit.h $(GAMBIT_BUILD_PCH_DEP)
+$(MODULES_O) $(GAMBIT_GSC_LIB_O) $(LINKFILE_O): $(srcdirpfx)$(rootfromhere)/include/gambit.h $(GAMBIT_BUILD_PCH_DEP) $(GAMBIT_BUILD_OBJ_DEP)
 
 $(rootfromhere)/include/gambit-build.h.pch: $(srcdirpfx)$(rootfromhere)/include/gambit.h
 	@cd $(rootfromhere)/include && $(MAKE) gambit-build.h.pch
 
 $(rootfromhere)/include/gambit-build-pch.h.gch: $(srcdirpfx)$(rootfromhere)/include/gambit.h
 	@cd $(rootfromhere)/include && $(MAKE) gambit-build-pch.h.gch
+
+$(rootfromhere)/bin/gambuild-C: $(rootfromhere)/bin/gambuild-C.unix
+	@cd $(rootfromhere)/bin && $(MAKE) gambuild-C
 
 bootstrap-pre:
 

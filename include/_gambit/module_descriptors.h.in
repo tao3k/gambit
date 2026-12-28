@@ -20,12 +20,12 @@ ___EXP_DATA(___symkey_struct,sym)={(___FAKEWORD)prevsym,(___FAKEWORD)str,0,0,(__
 #endif
 
 #define ___BEGIN_CNS \
-___LOCAL ___WORD ___cnstbl[]={
+___SHARD_DEF ___WORD ___cnstbl[]={
 #define ___DEF_CNS(car,cdr)___MAKE_HD((___PAIR_SIZE<<___LWS),___sPAIR,___PERM),cdr,car
 #define ___END_CNS ___PADDING};
 
 #define ___BEGIN_SUB \
-___LOCAL ___FAKEWORD ___subtbl[]={
+___SHARD_DEF ___FAKEWORD ___subtbl[]={
 #define ___DEF_SUB(id)___CAST_WORDPTR_TO_FAKEWORD(id)
 #define ___END_SUB };
 
@@ -94,9 +94,9 @@ ___LOCAL ___WORD id[]={___MAKE_HD((n<<3),___sF64VECTOR,___PERM)
 
 #ifdef ___BIG_ENDIAN
 
-#define ___P4U8(a,b,c,d)___CAST_WORD((((((___CAST_UWORD(___CAST_U8(a))<<8)+___CAST_UWORD(___CAST_U8(b)))<<8)+___CAST_UWORD(___CAST_U8(c)))<<8)+___CAST_UWORD(___CAST_U8(d)))
+#define ___P4U8(a,b,c,d)((___WORD)((((___UWORD)(a)&0xff)<<24)|(((___UWORD)(b)&0xff)<<16)|(((___UWORD)(c)&0xff)<<8)|((___UWORD)(d)&0xff)))
 
-#define ___P2U16(a,b)___CAST_WORD((___CAST_UWORD(___CAST_U16(a))<<16)+___CAST_UWORD(___CAST_U16(b)))
+#define ___P2U16(a,b)((___WORD)((((___UWORD)(a)&0xffff)<<16)|((___UWORD)(b)&0xffff)))
 
 #define ___P1U32(a)a
 
@@ -104,9 +104,9 @@ ___LOCAL ___WORD id[]={___MAKE_HD((n<<3),___sF64VECTOR,___PERM)
 
 #else
 
-#define ___P4U8(d,c,b,a)___CAST_WORD((((((___CAST_UWORD(___CAST_U8(a))<<8)+___CAST_UWORD(___CAST_U8(b)))<<8)+___CAST_UWORD(___CAST_U8(c)))<<8)+___CAST_UWORD(___CAST_U8(d)))
+#define ___P4U8(d,c,b,a)((___WORD)((((___UWORD)(a)&0xff)<<24)|(((___UWORD)(b)&0xff)<<16)|(((___UWORD)(c)&0xff)<<8)|((___UWORD)(d)&0xff)))
 
-#define ___P2U16(b,a)___CAST_WORD((___CAST_UWORD(___CAST_U16(a))<<16)+___CAST_UWORD(___CAST_U16(b)))
+#define ___P2U16(b,a)((___WORD)((((___UWORD)(a)&0xffff)<<16)|((___UWORD)(b)&0xffff)))
 
 #define ___P1U32(a)a
 
@@ -158,23 +158,23 @@ ___LOCAL ___WORD id[]={___MAKE_HD((n<<3),___sF64VECTOR,___PERM)
 
 #ifdef ___BIG_ENDIAN
 
-#define ___P8U8(a,b,c,d,e,f,g,h)___CAST_WORD((((((((((((((___CAST_UWORD(___CAST_U8(a))<<8)+___CAST_UWORD(___CAST_U8(b)))<<8)+___CAST_UWORD(___CAST_U8(c)))<<8)+___CAST_UWORD(___CAST_U8(d)))<<8)+___CAST_UWORD(___CAST_U8(e)))<<8)+___CAST_UWORD(___CAST_U8(f)))<<8)+___CAST_UWORD(___CAST_U8(g)))<<8)+___CAST_UWORD(___CAST_U8(h)))
+#define ___P8U8(a,b,c,d,e,f,g,h)((___WORD)((((___UWORD)(a)&0xff)<<56)|(((___UWORD)(b)&0xff)<<48)|(((___UWORD)(c)&0xff)<<40)|(((___UWORD)(d)&0xff)<<32)|(((___UWORD)(e)&0xff)<<24)|(((___UWORD)(f)&0xff)<<16)|(((___UWORD)(g)&0xff)<<8)|((___UWORD)(h)&0xff)))
 
-#define ___P4U16(a,b,c,d)___CAST_WORD((((((___CAST_UWORD(___CAST_U16(a))<<16)+___CAST_UWORD(___CAST_U16(b)))<<16)+___CAST_UWORD(___CAST_U16(c)))<<16)+___CAST_UWORD(___CAST_U16(d)))
+#define ___P4U16(a,b,c,d)((___WORD)((((___UWORD)(a)&0xffff)<<48)|(((___UWORD)(b)&0xffff)<<32)|(((___UWORD)(c)&0xffff)<<16)|((___UWORD)(d)&0xffff)))
 
-#define ___P2U32(a,b)___CAST_WORD((___CAST_UWORD(___CAST_U32(a))<<32)+___CAST_UWORD(___CAST_U32(b)))
+#define ___P2U32(a,b)((___WORD)((((___UWORD)(a)&0xffffffff)<<32)|((___UWORD)(b)&0xffffffff)))
 
 #else
 
-#define ___P8U8(h,g,f,e,d,c,b,a)___CAST_WORD((((((((((((((___CAST_UWORD(___CAST_U8(a))<<8)+___CAST_UWORD(___CAST_U8(b)))<<8)+___CAST_UWORD(___CAST_U8(c)))<<8)+___CAST_UWORD(___CAST_U8(d)))<<8)+___CAST_UWORD(___CAST_U8(e)))<<8)+___CAST_UWORD(___CAST_U8(f)))<<8)+___CAST_UWORD(___CAST_U8(g)))<<8)+___CAST_UWORD(___CAST_U8(h)))
+#define ___P8U8(h,g,f,e,d,c,b,a)((___WORD)((((___UWORD)(a)&0xff)<<56)|(((___UWORD)(b)&0xff)<<48)|(((___UWORD)(c)&0xff)<<40)|(((___UWORD)(d)&0xff)<<32)|(((___UWORD)(e)&0xff)<<24)|(((___UWORD)(f)&0xff)<<16)|(((___UWORD)(g)&0xff)<<8)|((___UWORD)(h)&0xff)))
 
-#define ___P4U16(d,c,b,a)___CAST_WORD((((((___CAST_UWORD(___CAST_U16(a))<<16)+___CAST_UWORD(___CAST_U16(b)))<<16)+___CAST_UWORD(___CAST_U16(c)))<<16)+___CAST_UWORD(___CAST_U16(d)))
+#define ___P4U16(d,c,b,a)((___WORD)((((___UWORD)(a)&0xffff)<<48)|(((___UWORD)(b)&0xffff)<<32)|(((___UWORD)(c)&0xffff)<<16)|((___UWORD)(d)&0xffff)))
 
-#define ___P2U32(b,a)___CAST_WORD((___CAST_UWORD(___CAST_U32(a))<<32)+___CAST_UWORD(___CAST_U32(b)))
+#define ___P2U32(b,a)((___WORD)((((___UWORD)(a)&0xffffffff)<<32)|((___UWORD)(b)&0xffffffff)))
 
 #endif
 
-#define ___P1U64(hi,lo)___CAST_WORD((___CAST_UWORD(hi)<<32)+___CAST_UWORD(___CAST_U32(lo)))
+#define ___P1U64(hi,lo)((___WORD)((((___UWORD)(hi))<<32)|((___UWORD)(lo)&0xffffffff)))
 
 #define ___S8VEC0 ___PADDING};
 #define ___S8VEC1(a),___P8U8(a,0,0,0,0,0,0,0) ___PADDING};
@@ -437,7 +437,7 @@ ___MAKE_HD(((nbclosed+1)<<___NBPARMS_WIDTH)+nbparms,___sPROCEDURE,___PERM)
 
 #ifdef ___GLOCOUNT
 #ifdef ___BIND_LATE
-#define ___GLODECL ___LOCAL ___FAKEWORD ___glotbl[___GLOCOUNT];
+#define ___GLODECL ___SHARD_DATA ___FAKEWORD ___glotbl[___GLOCOUNT];
 #define ___GLOTBL ___glotbl,___GLOCOUNT,___SUPCOUNT,___glo_names
 #else
 #define ___GLODECL
@@ -451,7 +451,7 @@ ___MAKE_HD(((nbclosed+1)<<___NBPARMS_WIDTH)+nbparms,___sPROCEDURE,___PERM)
 
 #ifdef ___SYMCOUNT
 #ifdef ___BIND_LATE
-#define ___SYMDECL ___LOCAL ___FAKEWORD ___symtbl[___SYMCOUNT];
+#define ___SYMDECL ___SHARD_DATA ___FAKEWORD ___symtbl[___SYMCOUNT];
 #define ___SYMTBL ___symtbl,___SYMCOUNT,___sym_names
 #else
 #define ___SYMDECL
@@ -465,7 +465,7 @@ ___MAKE_HD(((nbclosed+1)<<___NBPARMS_WIDTH)+nbparms,___sPROCEDURE,___PERM)
 
 #ifdef ___KEYCOUNT
 #ifdef ___BIND_LATE
-#define ___KEYDECL ___LOCAL ___FAKEWORD ___keytbl[___KEYCOUNT];
+#define ___KEYDECL ___SHARD_DATA ___FAKEWORD ___keytbl[___KEYCOUNT];
 #define ___KEYTBL ___keytbl,___KEYCOUNT,___key_names
 #else
 #define ___KEYDECL
@@ -699,12 +699,27 @@ static ___GC_COLD_ATTR void ___gc_scheduler_store_slow
 #endif
 
 #if ___LBLCOUNT > 0
-___LOCAL ___WORD ___lp; /* Module's label table pointer */
+___SHARD_DATA ___WORD ___lp; /* Module's label table pointer */
 #endif
 
 ___GLODECL
 ___SYMDECL
 ___KEYDECL
+
+#if defined(___GAMBIT_SHARD) && ___GAMBIT_SHARD > 0
+#if defined(___SYMCOUNT) && ___SYMCOUNT > 0 && !defined(___BIND_LATE)
+extern ___SHARD_HIDDEN ___FAKEWORD ___symtbl[];
+#endif
+#if defined(___KEYCOUNT) && ___KEYCOUNT > 0 && !defined(___BIND_LATE)
+extern ___SHARD_HIDDEN ___FAKEWORD ___keytbl[];
+#endif
+#if defined(___CNSCOUNT) && ___CNSCOUNT > 0
+extern ___SHARD_HIDDEN ___WORD ___cnstbl[];
+#endif
+#if defined(___SUBCOUNT) && ___SUBCOUNT > 0
+extern ___SHARD_HIDDEN ___FAKEWORD ___subtbl[];
+#endif
+#endif
 
 #endif
 

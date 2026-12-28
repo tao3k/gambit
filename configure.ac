@@ -528,6 +528,24 @@ AC_ARG_ENABLE(c-entries,
               [CONF_C_ENTRY_LIMIT=-1])
 AC_SUBST(CONF_C_ENTRY_LIMIT)
 
+# Choose GVM weight-balanced multi-host C sharding with relocatable single-.o
+# merging. Defaults to auto (12288 statements per shard when multiple hosts and
+# hidden-symbol relocatable linking are supported by the C toolchain).
+ENABLE_HOST_SHARDS_REQ="auto"
+AC_ARG_ENABLE(host-shards,
+              AS_HELP_STRING([--enable-host-shards@<:@=WEIGHT@:>@],
+                             [partition large multi-host modules into balanced C shards of target GVM statement WEIGHT and merge into one object file via ld -r (default is AUTO using 12288)]),
+              [ENABLE_HOST_SHARDS_REQ="$enableval"
+               case "$enableval" in
+                 no)   CONF_HOST_SHARD_WEIGHT=-1 ;;
+                 yes|auto) CONF_HOST_SHARD_WEIGHT=12288 ;;
+                 ""|0|*[[!0-9]]*|0?*|??????????*)
+                   AC_MSG_ERROR([--enable-host-shards expects yes, no, auto, or a positive decimal integer]) ;;
+                 *) CONF_HOST_SHARD_WEIGHT=$enableval ;;
+               esac],
+              [CONF_HOST_SHARD_WEIGHT=12288])
+AC_SUBST(CONF_HOST_SHARD_WEIGHT)
+
 AC_ARG_ENABLE(structure-tag,
               AS_HELP_STRING([--enable-structure-tag],
                              [use the vector tag for structures on compatible 64-bit targets (default is NO)]),
@@ -3511,9 +3529,99 @@ _ACEOF
   fi
   rm -rf conftest_pch_dir
 
+  GAMBIT_SHARD_LD_R=""
+  GAMBIT_SHARD_LOCALIZE=""
+  GAMBIT_BUILD_OBJ_DEP=""
+
+  if test "$ENABLE_SINGLE_HOST" = yes || test "$CONF_HOST_SHARD_WEIGHT" -le 0; then
+    CONF_HOST_SHARD_WEIGHT=-1
+  else
+    AC_CHECK_TOOLS(GAMBIT_OBJCOPY, [objcopy llvm-objcopy], [])
+    AC_MSG_CHECKING([whether $C_COMPILER supports relocatable object merging with hidden symbol localization])
+    GAMBIT_LD_R_ABI_FLAGS=""
+    _gamb_prev_opt=""
+    for _gamb_opt in $FLAGS_OBJ; do
+      if test -n "$_gamb_prev_opt"; then
+        GAMBIT_LD_R_ABI_FLAGS="$GAMBIT_LD_R_ABI_FLAGS $_gamb_prev_opt $_gamb_opt"
+        _gamb_prev_opt=""
+      else
+        case "$_gamb_opt" in
+          -arch|-target|-mcpu|-march)
+            _gamb_prev_opt="$_gamb_opt"
+            ;;
+          -m32|-m64|-mx32|--target=*|-mabi=*)
+            GAMBIT_LD_R_ABI_FLAGS="$GAMBIT_LD_R_ABI_FLAGS $_gamb_opt"
+            ;;
+        esac
+      fi
+    done
+    rm -rf conftest_shard_dir
+    mkdir conftest_shard_dir
+    cat >conftest_shard_dir/a0.c <<_ACEOF
+__attribute__((visibility("hidden"))) long ___lp = 10;
+__attribute__((visibility("hidden"))) long ___H_helper(long x);
+long ___LNK_a(void) { return ___H_helper(1); }
+_ACEOF
+    cat >conftest_shard_dir/a1.c <<_ACEOF
+extern __attribute__((visibility("hidden"))) long ___lp;
+__attribute__((visibility("hidden"))) long ___H_helper(long x) { return ___lp + x; }
+_ACEOF
+    cat >conftest_shard_dir/b0.c <<_ACEOF
+__attribute__((visibility("hidden"))) long ___lp = 20;
+__attribute__((visibility("hidden"))) long ___H_helper(long x);
+long ___LNK_b(void) { return ___H_helper(2); }
+_ACEOF
+    cat >conftest_shard_dir/b1.c <<_ACEOF
+extern __attribute__((visibility("hidden"))) long ___lp;
+__attribute__((visibility("hidden"))) long ___H_helper(long x) { return ___lp + x * 10; }
+_ACEOF
+    cat >conftest_shard_dir/main.c <<_ACEOF
+extern long ___LNK_a(void);
+extern long ___LNK_b(void);
+int main(void) { return (___LNK_a() == 11 && ___LNK_b() == 40) ? 0 : 1; }
+_ACEOF
+    if $C_COMPILER $FLAGS_OPT $FLAGS_OBJ $DEFS -c conftest_shard_dir/a0.c -o conftest_shard_dir/a0.o >/dev/null 2>&1 && \
+       $C_COMPILER $FLAGS_OPT $FLAGS_OBJ $DEFS -c conftest_shard_dir/a1.c -o conftest_shard_dir/a1.o >/dev/null 2>&1 && \
+       $C_COMPILER $FLAGS_OPT $FLAGS_OBJ $DEFS -c conftest_shard_dir/b0.c -o conftest_shard_dir/b0.o >/dev/null 2>&1 && \
+       $C_COMPILER $FLAGS_OPT $FLAGS_OBJ $DEFS -c conftest_shard_dir/b1.c -o conftest_shard_dir/b1.o >/dev/null 2>&1 && \
+       $C_COMPILER $GAMBIT_LD_R_ABI_FLAGS -r -nostdlib -o conftest_shard_dir/a.o conftest_shard_dir/a0.o conftest_shard_dir/a1.o >/dev/null 2>&1 && \
+       $C_COMPILER $GAMBIT_LD_R_ABI_FLAGS -r -nostdlib -o conftest_shard_dir/b.o conftest_shard_dir/b0.o conftest_shard_dir/b1.o >/dev/null 2>&1; then
+      if $C_COMPILER $FLAGS_OPT $FLAGS_OBJ $DEFS conftest_shard_dir/main.c conftest_shard_dir/a.o conftest_shard_dir/b.o -o conftest_shard_dir/app >/dev/null 2>&1; then
+        GAMBIT_SHARD_LD_R="\${{C_COMPILER}}${GAMBIT_LD_R_ABI_FLAGS} -r -nostdlib"
+        GAMBIT_SHARD_LOCALIZE=""
+        AC_MSG_RESULT([yes (native ld -r)])
+      elif test -n "$GAMBIT_OBJCOPY" && \
+           $GAMBIT_OBJCOPY --localize-hidden conftest_shard_dir/a.o >/dev/null 2>&1 && \
+           $GAMBIT_OBJCOPY --localize-hidden conftest_shard_dir/b.o >/dev/null 2>&1 && \
+           $C_COMPILER $FLAGS_OPT $FLAGS_OBJ $DEFS conftest_shard_dir/main.c conftest_shard_dir/a.o conftest_shard_dir/b.o -o conftest_shard_dir/app >/dev/null 2>&1; then
+        GAMBIT_SHARD_LD_R="\${{C_COMPILER}}${GAMBIT_LD_R_ABI_FLAGS} -r -nostdlib"
+        GAMBIT_SHARD_LOCALIZE="$GAMBIT_OBJCOPY --localize-hidden"
+        AC_MSG_RESULT([yes (ld -r + $GAMBIT_OBJCOPY --localize-hidden)])
+      else
+        AC_MSG_RESULT([no])
+      fi
+    else
+      AC_MSG_RESULT([no])
+    fi
+    rm -rf conftest_shard_dir
+    if test -z "$GAMBIT_SHARD_LD_R"; then
+      if test "$ENABLE_HOST_SHARDS_REQ" != "auto"; then
+        AC_MSG_ERROR([--enable-host-shards requested, but toolchain cannot localize hidden symbols across relocatable objects])
+      fi
+      CONF_HOST_SHARD_WEIGHT=-1
+    fi
+  fi
+
   BUILD_OBJ_RTS="\${C_COMPILER} \${FLAGS_OPT_RTS} \${FLAGS_OBJ} \${DEFS_OBJ} -I\"\${GAMBITDIR_INCLUDE}\" -c -o \${BUILD_OBJ_OUTPUT_FILENAME_PARAM} \${BUILD_OBJ_CC_OPTIONS_PARAM} \${BUILD_OBJ_INPUT_FILENAMES_PARAM}"
 
   BUILD_OBJ="\${C_COMPILER} \${FLAGS_OPT} \${FLAGS_OBJ} \${DEFS_OBJ} -I\"\${GAMBITDIR_INCLUDE}\" ${FLAGS_PCH_BUILD} -c -o \${BUILD_OBJ_OUTPUT_FILENAME_PARAM} \${BUILD_OBJ_CC_OPTIONS_PARAM} \${BUILD_OBJ_INPUT_FILENAMES_PARAM}"
+
+  if test -n "$GAMBIT_SHARD_LD_R"; then
+    GAMBIT_BUILD_OBJ_DEP="\$(rootfromhere)/bin/gambuild-C"
+    BUILD_OBJ_MODULE="+GAMBUILD_MAKE=\"\$(MAKE)\" \"\${GAMBITDIR_BIN}/gambuild-C\" make-obj \"\${GAMBITDIR_INCLUDE}\" \${BUILD_OBJ_OUTPUT_FILENAME_PARAM} \${BUILD_OBJ_INPUT_FILENAMES_PARAM} \"\${DEFS_OBJ}\" \${BUILD_OBJ_CC_OPTIONS_PARAM}"
+  else
+    BUILD_OBJ_MODULE="$BUILD_OBJ"
+  fi
 
   BUILD_OBJ_GAMBUILD_RAW="\${C_COMPILER} \${FLAGS_OPT} \${FLAGS_OBJ} \${DEFS_OBJ} -I\"\${GAMBITDIR_INCLUDE}\" -c -o \${BUILD_OBJ_OUTPUT_FILENAME_PARAM} \${BUILD_OBJ_CC_OPTIONS_PARAM} \${BUILD_OBJ_INPUT_FILENAMES_PARAM}"
 
@@ -3530,6 +3638,12 @@ fi
 AC_SUBST(GAMBIT_PCH_MODE)
 AC_SUBST(GAMBIT_PCH_TARGETS)
 AC_SUBST(GAMBIT_BUILD_PCH_DEP)
+AC_SUBST(GAMBIT_BUILD_OBJ_DEP)
+
+if test -z "${BUILD_OBJ_MODULE:-}"; then
+  BUILD_OBJ_MODULE="$BUILD_OBJ"
+fi
+AC_SUBST(BUILD_OBJ_MODULE)
 
 if test -n "${BUILD_OBJ_GAMBUILD_RAW:-}"; then
   BUILD_OBJ_RTS_GAMBUILD="$BUILD_OBJ_RTS_GAMBUILD_RAW"
@@ -3841,6 +3955,8 @@ BAT_EXTENSION_SH=`echo "$BAT_EXTENSION" | $ESC_SH`
 ALL_BUILD_FEATURES_SH=`echo "$ALL_BUILD_FEATURES" | $ESC_SH`
 BUILD_FEATURE_C_COMP_SH=`echo "$BUILD_FEATURE_C_COMP" | $ESC_SH`
 GAMBIT_PCH_MODE_SH=`echo "$GAMBIT_PCH_MODE" | $ESC_SH`
+GAMBIT_SHARD_LD_R_SH=`echo "${GAMBIT_SHARD_LD_R:-}" | $ESC_SH`
+GAMBIT_SHARD_LOCALIZE_SH=`echo "${GAMBIT_SHARD_LOCALIZE:-}" | $ESC_SH`
 
 C_COMPILER_BAT=`echo "$C_COMPILER" | $ESC_BAT`
 C_PREPROC_BAT=`echo "$C_PREPROC" | $ESC_BAT`
@@ -4011,6 +4127,8 @@ AC_SUBST(BAT_EXTENSION_SH)
 AC_SUBST(ALL_BUILD_FEATURES_SH)
 AC_SUBST(BUILD_FEATURE_C_COMP_SH)
 AC_SUBST(GAMBIT_PCH_MODE_SH)
+AC_SUBST(GAMBIT_SHARD_LD_R_SH)
+AC_SUBST(GAMBIT_SHARD_LOCALIZE_SH)
 
 AC_SUBST(BUILD_OBJ_RTS_BAT)
 AC_SUBST(BUILD_OBJ_BAT)
