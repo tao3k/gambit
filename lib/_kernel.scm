@@ -4259,6 +4259,11 @@ end-of-code
             scheme-object   ;; error code (fixnum)
    "___os_device_close"))
 
+(define-prim ##os-device-release-fd!
+  (c-lambda (scheme-object) ;; dev
+            scheme-object   ;; error code (fixnum)
+   "___os_device_release_fd"))
+
 (define-prim ##os-device-stream-seek
   (c-lambda (scheme-object  ;; dev_condvar
              scheme-object  ;; pos

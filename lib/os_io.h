@@ -742,6 +742,10 @@ extern ___SCMOBJ ___os_device_close
          ___SCMOBJ direction),
         ());
 
+extern ___SCMOBJ ___os_device_release_fd
+   ___P((___SCMOBJ dev),
+        ());
+
 /*   -   -   -   -   -   -   -   -   -   -   -   -   -   -   -   -   -   -   */
 
 /* Stream device operations. */

@@ -10666,6 +10666,28 @@ ___SCMOBJ direction;)
 }
 
 
+/*
+ * Give the descriptor of a device that was never handed out back to
+ * the caller, after making the Scheme port for it failed.  The device
+ * stays in its group and its finalizer releases it as usual, but
+ * neither the finalizer nor the cleanup at exit closes the descriptor.
+ */
+
+___SCMOBJ ___os_device_release_fd
+   ___P((___SCMOBJ dev),
+        (dev)
+___SCMOBJ dev;)
+{
+  ___device *d = ___CAST(___device*,___FOREIGN_PTR_FIELD(dev));
+
+  d->close_direction = 0;
+  d->read_stage = ___STAGE_CLOSED;
+  d->write_stage = ___STAGE_CLOSED;
+
+  return ___FIX(___NO_ERR);
+}
+
+
 /*   -   -   -   -   -   -   -   -   -   -   -   -   -   -   -   -   -   -   */
 
 /* Stream device operations. */
