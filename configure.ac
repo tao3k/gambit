@@ -497,9 +497,11 @@ AC_ARG_ENABLE(single-host,
               ENABLE_SINGLE_HOST=$enableval,
               ENABLE_SINGLE_HOST=no)
 
+CONF_SINGLE_HOST=0
 CONF_SINGLE_HOST_LIMIT="30000"
 
 if test "$ENABLE_SINGLE_HOST" != no; then
+  CONF_SINGLE_HOST=1
   AC_DEFINE([___SINGLE_HOST],[],[Enable single host mode])
   DEFS_OBJ_DYN_LIB_EXE="$DEFS_OBJ_DYN_LIB_EXE -D___SINGLE_HOST"
   if test "$ENABLE_SINGLE_HOST" != yes; then
@@ -508,6 +510,7 @@ if test "$ENABLE_SINGLE_HOST" != no; then
   fi
 fi
 
+AC_SUBST(CONF_SINGLE_HOST)
 AC_SUBST(CONF_SINGLE_HOST_LIMIT)
 
 # Choose the default in the compiler.  The C header checks the host ABI,
@@ -622,31 +625,87 @@ fi
 # Choose the host calling convention once for the runtime and all modules.
 # A compiler may ignore an unknown attribute on a function or its pointer.
 CONF_PRESERVE_NONE=0
+CONF_HOST_ABI_GUARD=0
 if test "$ENABLE_CPLUSPLUS" != yes && test "$ENABLE_TRUST_C_TCO" = yes; then
-  AC_CACHE_CHECK([for GCC preserve_none on x86-64 or AArch64 Linux hosts],
+  AC_CACHE_CHECK([for preserve_none and musttail host calling convention on x86-64 or AArch64],
     [gambit_cv_host_preserve_none], [
     save_CFLAGS=$CFLAGS
-    CFLAGS="$CFLAGS -Werror=attributes -Werror=incompatible-pointer-types"
+    CFLAGS="$CFLAGS -Werror=attributes -Werror=ignored-attributes -Werror=incompatible-pointer-types"
     AC_COMPILE_IFELSE([AC_LANG_SOURCE([[
-#if !defined(__GNUC__) || __GNUC__ < 16 || defined(__clang__)
-#error requires GCC 16 or later
+#ifndef __has_attribute
+#define __has_attribute(x) 0
 #endif
-#if !defined(__linux__) || defined(__ILP32__) || !(defined(__x86_64__) || defined(__aarch64__))
-#error unsupported host
+#if !__has_attribute(preserve_none) || !__has_attribute(musttail)
+#error compiler lacks preserve_none or musttail attributes
 #endif
-typedef void (__attribute__((preserve_none)) *host)(long);
-static void __attribute__((preserve_none)) enter(long);
-static void __attribute__((preserve_none)) enter(long n) { (void)n; }
+#if defined(__clang__)
+#if !(defined(__linux__) || defined(__APPLE__)) || defined(__ILP32__) || !(defined(__x86_64__) || defined(__aarch64__))
+#error unsupported Clang host target
+#endif
+#elif defined(__GNUC__) && __GNUC__ >= 16
+#if !(defined(__linux__) || defined(__APPLE__)) || defined(__ILP32__) || !(defined(__x86_64__) || defined(__aarch64__))
+#error unsupported GCC host target
+#endif
+#else
+#error requires LLVM Clang or GCC 16 or later
+#endif
+typedef void (__attribute__((preserve_none)) *host)(
+  void *, long, long *, long, long, long, long, long, long *);
+static void __attribute__((preserve_none))
+enter(void *ps, long pc, long *fp,
+      long r0, long r1, long r2, long r3, long r4, long *hp);
+static void __attribute__((preserve_none))
+enter(void *ps, long pc, long *fp,
+      long r0, long r1, long r2, long r3, long r4, long *hp) {
+  (void)ps; (void)pc; (void)fp;
+  (void)r0; (void)r1; (void)r2; (void)r3; (void)r4; (void)hp;
+}
 host target = enter;
-void __attribute__((preserve_none)) dispatch(host h) { h(1); }
+void __attribute__((preserve_none))
+dispatch(void *ps, long pc, long *fp,
+         long r0, long r1, long r2, long r3, long r4, long *hp) {
+  if (pc)
+    __attribute__((musttail)) return target(ps, pc, fp, r0, r1, r2, r3, r4, hp);
+  __attribute__((musttail)) return enter(ps, pc, fp, r0, r1, r2, r3, r4, hp);
+}
     ]])], [gambit_cv_host_preserve_none=yes], [gambit_cv_host_preserve_none=no])
     CFLAGS=$save_CFLAGS
   ])
   if test "$gambit_cv_host_preserve_none" = yes; then
     CONF_PRESERVE_NONE=1
+    cat >conftest.$ac_ext <<_ACEOF
+#ifdef __clang__
+#ifdef __apple_build_version__
+GAMBIT_HOST_ABI_APPLE_CLANG __clang_major__
+#else
+GAMBIT_HOST_ABI_CLANG __clang_major__
+#endif
+#else
+GAMBIT_HOST_ABI_GCC
+#endif
+_ACEOF
+    _gamb_host_abi=`$CC $CFLAGS $CPPFLAGS -E conftest.$ac_ext 2>/dev/null | sed -n 's/^GAMBIT_HOST_ABI_//p' | tail -n 1`
+    rm -f conftest.$ac_ext
+    case "$_gamb_host_abi" in
+      APPLE_CLANG*)
+        _gamb_maj=`printf '%s\n' "$_gamb_host_abi" | tr -cd '0-9'`
+        CONF_HOST_ABI_GUARD="defined(__clang__) && defined(__apple_build_version__) && __clang_major__ == $_gamb_maj"
+        ;;
+      CLANG*)
+        _gamb_maj=`printf '%s\n' "$_gamb_host_abi" | tr -cd '0-9'`
+        CONF_HOST_ABI_GUARD="defined(__clang__) && !defined(__apple_build_version__) && __clang_major__ == $_gamb_maj"
+        ;;
+      GCC*)
+        CONF_HOST_ABI_GUARD="!defined(__clang__) && ___GNUC_VERSION >= 1600000"
+        ;;
+      *)
+        CONF_PRESERVE_NONE=0
+        ;;
+    esac
   fi
 fi
 AC_SUBST(CONF_PRESERVE_NONE)
+AC_SUBST(CONF_HOST_ABI_GUARD)
 
 ###############################################################################
 #
@@ -2437,7 +2496,11 @@ if test "$C_COMP_CLANG" = yes; then
 
   AC_COMPUTE_INT(C_COMP_CLANG_VERSION,[__clang_major__*100000+__clang_minor__*1000+__clang_patchlevel__])
 
-  if test "$C_COMP_CLANG_VERSION" -ge 1100000; then
+  # Clang 11.0.0 had an x86-64 goto* stack-alignment bug under
+  # -fomit-frame-pointer (Gambit issue #415). Keep the workaround scoped to
+  # Clang 11 so modern Clang (which uses C switch dispatch) omits redundant
+  # frame-pointer prologue/epilogue spills on musttail host transitions.
+  if test "$C_COMP_CLANG_VERSION" -ge 1100000 -a "$C_COMP_CLANG_VERSION" -lt 1200000; then
     OMIT_FRAME_POINTER_POSSIBLE_BUG=yes
   fi
 
@@ -2565,6 +2628,10 @@ if test "$C_COMP_GNUC" = yes; then
   # machine architecture option:
   if test "$ENABLE_MARCH" != "" -a "$ENABLE_MARCH" != "no_enable_march"; then
     AC_CHECK_C_COMPILER_OPT(-march=$ENABLE_MARCH,DASH_march)
+    if test "$DASH_march" = ""; then
+      AC_CHECK_C_COMPILER_OPT(-mcpu=$ENABLE_MARCH,DASH_mcpu)
+      DASH_march="$DASH_mcpu"
+    fi
   fi
 
   FLAGS_OPT_LO="$DASH_O1"

@@ -98,4 +98,14 @@
 #undef ___USE___builtin_readcyclecounter
 #endif
 
+#ifdef __MIRC__
+#undef ___USE_builtin_expect
+#undef ___USE_builtin_op_overflow
+#undef ___USE_builtin_popcount
+#undef ___USE_builtin_ffs
+#undef ___USE_builtin_clrsb
+#undef ___USE___builtin_ia32_rdtscp
+#undef ___USE___builtin_readcyclecounter
+#endif
+
 

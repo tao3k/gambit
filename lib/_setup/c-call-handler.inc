@@ -217,7 +217,7 @@ ___SCMOBJ thunk;)
 #ifdef ___USE_UNWIND_C_STACK_TO_TRAMPOLINE
 
 
-___EXP_FUNC(void,___unwind_c_stack_to_trampoline)
+___EXP_FUNC(void ___HOST_ABI,___unwind_c_stack_to_trampoline)
    ___P((___HOST_PROC_PARAMS_ANSI),
         (___HOST_PROC_PARAMS_ID)
 ___HOST_PROC_PARAMS_KR)

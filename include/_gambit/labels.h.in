@@ -150,6 +150,11 @@ static void ___GNUC_HOST_FUNCTION_ATTRIBUTES ___HOST_ABI name(___HOST_PROC_PARAM
 #define ___JUMPINTFIXED(nargs,prc,lbl,host) \
 ___JUMPINTHOST(___NOTHING,___FIXED_ENTRY_PC(prc),lbl,host)
 
+#elif defined(___SINGLE_HOST) && !defined(___USE_LABEL_VALUES) && defined(___USE_PROPER_TAIL_CALL_EXCLUSIVELY_TO_EXIT_HOST) && ___HOST_PROC_PARAMS_IN_REGS >= ___HOST_PROC_PARAMS_THRESHOLD_PC
+
+#define ___FIXED_ENTRY(lbl) case ___PH_LBL0-___HOST_LBL0: goto lbl;
+#define ___JUMPINTFIXED(nargs,prc,lbl,host)___JUMPINTHOST(nargs,prc,lbl,host)
+
 #else
 
 #define ___FIXED_ENTRY(lbl)
@@ -168,7 +173,7 @@ ___JUMPINTHOST(___NOTHING,___FIXED_ENTRY_PC(prc),lbl,host)
 
 /* Known fixed-arity primitives and explicit ##fast-call globals. */
 #if defined(___USE_PROPER_TAIL_CALL_EXCLUSIVELY_TO_EXIT_HOST) && ___HOST_PROC_PARAMS_IN_REGS >= ___HOST_PROC_PARAMS_THRESHOLD_PC && \
-    defined(___USE_LABEL_VALUES) && !defined(___SAFE_CALLS) && defined(___INLINE_JUMPS)
+    !defined(___SAFE_CALLS) && defined(___INLINE_JUMPS)
 #define ___JUMPPRMFIXED(nargs,val) \
 { ___temp = (val); \
   ___pc = ___FIXED_ENTRY_PC(___temp); \
