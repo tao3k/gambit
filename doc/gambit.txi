@@ -2131,6 +2131,9 @@ installation of hosted modules.
 @item @code{@b{ask-install=}}@var{WHEN}
 Set automatic installation confirmation mode.
 
+@item @code{@b{epoll=yes}} or @code{@b{epoll=no}}
+Choose whether to wait for devices with epoll.
+
 @end table
 
 @opindex -:min-heap=@var{SIZE}
@@ -2420,6 +2423,20 @@ system will ask for installation confirmation when @var{WHEN} is
 thread and @var{WHEN} is @code{repl}.  In the @code{never} mode the
 runtime system will not install the module automatically.  The default
 mode is @code{repl}.
+
+@opindex -:epoll=yes
+@opindex -:epoll=no
+The @code{@b{epoll=yes}} option makes the thread scheduler wait for
+devices with the epoll system calls of Linux instead of @code{select}
+or @code{poll}.  With those each wait costs more the more devices
+threads are waiting for; with epoll only the devices that are ready
+matter.  It is meant for servers with many open connections.  The
+default is @code{@b{epoll=no}}.  The option is ignored on other
+operating systems and when the runtime system is configured with
+@samp{--enable-smp} or @samp{--disable-thread-system}.  A program can make the same choice for itself by
+calling @code{(##io-epoll-set! #t)}, which returns @code{#f} when epoll
+isn't supported.  C code that closes a file descriptor of an open
+port, or replaces it with @code{dup2}, must not be used with epoll.
 
 @opindex -:,
 @cindex GAMBOPT, environment variable

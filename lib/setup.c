@@ -1218,6 +1218,13 @@ int fd2;)
   int newsize;
   int maxfd = (fd2 > fd1) ? fd2 : fd1;
 
+#ifdef USE_epoll
+  /* called when a device is created for these file descriptors */
+  ___epoll_fd_opened (fd1);
+  if (fd2 != fd1)
+    ___epoll_fd_opened (fd2);
+#endif
+
   if (maxfd < ___vms->os.fdset.size)
     return 1;
 

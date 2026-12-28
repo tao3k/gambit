@@ -244,3 +244,27 @@ when the stack arrays fill. The common path still avoids allocation.
 Run `gambit-patches/test-condvar-overflow.sh` from a POSIX Gambit build
 with one processor and epoll disabled. It checks that 10,000 waiters on
 an empty pipe stay asleep until a write wakes them all.
+
+## Waiting for devices with epoll
+
+`-:epoll=yes`, or `(##io-epoll-set! #t)` in a program, on Linux and with the
+scheduler for one processor. It is off by default, and nothing changes then.
+
+With `select` each wait costs more the more threads are waiting for a device:
+the kernel looks at each file descriptor, and the runtime system goes through
+its list of I/O condition variables several times, in C and in Scheme. With more
+of them than its arrays on the stack hold it also allocates memory at each wait.
+
+With epoll the kernel keeps the set of file descriptors, and the condition
+variables of sockets and raw devices are visited only when they are ready.
+Those of other devices (pipes, processes, files, terminals, connections that
+aren't made yet) are visited at each wait, as before. The comment at the
+beginning of the code in `lib/os_io.c` has the design.
+
+A file descriptor of an open port that is closed, or replaced with `dup2`, by
+other code than the runtime system isn't noticed. With `select` a closed one
+was an error.
+
+`tests/unit-tests/11-network/epoll.scm` runs with and without it, and changes
+from one to the other while threads wait. To run all tests with it, set
+`GAMBOPT=epoll=yes`.

@@ -154,7 +154,61 @@ typedef struct ___device_select_state_struct
 #ifdef USE_MACOS
     /*********************/
 #endif
+
+#ifdef USE_epoll
+    ___BOOL epoll;   /* wait with epoll? */
+    int epoll_errno; /* error when adding to the epoll set */
+#endif
   } ___device_select_state;
+
+
+/*
+ * State of the epoll set.  Anything but ___EPOLL_OFF and ___EPOLL_ON
+ * asks the thread scheduler to first forget what is in the set.
+ */
+
+#define ___EPOLL_OFF      0
+#define ___EPOLL_ON       1
+#define ___EPOLL_STARTING 2
+#define ___EPOLL_STOPPING 3
+
+#ifdef USE_epoll
+
+extern void ___epoll_fd_opened
+   ___P((int fd),
+        ());
+
+extern void ___epoll_fd_closing
+   ___P((int fd),
+        ());
+
+#endif
+
+extern ___BOOL ___epoll_enable
+   ___P((___BOOL enable),
+        ());
+
+extern int ___epoll_state ___PVOID;
+
+extern int ___epoll_restart ___PVOID;
+
+extern ___SCMOBJ ___os_condvar_epoll_add
+   ___P((___SCMOBJ condvar,
+         ___SCMOBJ room),
+        ());
+
+extern ___SCMOBJ ___os_condvar_epoll_remove
+   ___P((___SCMOBJ condvar),
+        ());
+
+extern int ___epoll_next_ready ___PVOID;
+
+/*
+ * Flag in the owner field of an I/O condition variable whose device is
+ * in the epoll set.
+ */
+
+#define ___IO_CONDVAR_IN_EPOLL 8
 
 
 #ifdef USE_FDSET_RESIZING

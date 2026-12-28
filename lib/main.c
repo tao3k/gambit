@@ -80,6 +80,7 @@ int debug_settings;)
         "                      never     never ask, i.e. don't install\n"
         "                      always    always ask\n"
         "                      repl      only if a REPL is running (default)\n"
+        "  epoll=yes|no       wait for devices with epoll, on Linux (default: no)\n"
         "  add-arg=ARGUMENT   add ARGUMENT to the command line before other arguments,\n"
         "                     shorthand: +ARGUMENT\n"
         "  io-settings=[IO...]        set general IO settings, shorthand: i[IO...]\n"
@@ -711,6 +712,25 @@ ___mod_or_lnk (*linker)();)
                           module_whitelist_len++;
                         }
 
+                      continue;
+                    }
+                  else if (starts_with (s, "epoll"))
+                    {
+                      if (option_equal (arg, "yes"))
+                        {
+                          arg += 3;
+                          ___epoll_enable (1); /* ignored if not supported */
+                        }
+                      else if (option_equal (arg, "no"))
+                        {
+                          arg += 2;
+                          ___epoll_enable (0);
+                        }
+                      else
+                        {
+                          e = usage_err (debug_settings);
+                          goto after_setup;
+                        }
                       continue;
                     }
                   else if (starts_with (s, "ask-install"))

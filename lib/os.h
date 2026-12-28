@@ -777,6 +777,25 @@
 #endif
 #endif
 
+/*
+ * On Linux the devices waited for can be kept in an epoll set, when
+ * the program asks for it.  There is one set, so not when the runtime
+ * system supports several processors or virtual machines.  It needs the
+ * pipe that aborts a wait, which only a thread system has.
+ */
+
+#ifdef __linux__
+#ifdef USE_select_or_poll
+#ifdef ___SINGLE_VM
+#if ___MAX_PROCESSORS == 1
+#ifdef ___USE_POSIX_THREAD_SYSTEM
+#define USE_epoll
+#endif
+#endif
+#endif
+#endif
+#endif
+
 #ifdef ___OS_WIN32
 #undef USE_ASYNC_DEVICE_SELECT_ABORT
 #define USE_ASYNC_DEVICE_SELECT_ABORT
@@ -1408,6 +1427,15 @@ ___END_C_LINKAGE
 #define INCLUDE_poll_h
 #endif
 
+#ifdef USE_epoll
+#undef INCLUDE_sys_epoll_h
+#define INCLUDE_sys_epoll_h
+#undef INCLUDE_poll_h
+#define INCLUDE_poll_h
+#undef INCLUDE_sys_syscall_h
+#define INCLUDE_sys_syscall_h
+#endif
+
 #ifdef USE_fcntl
 #undef INCLUDE_fcntl_h
 #define INCLUDE_fcntl_h
@@ -1946,6 +1974,11 @@ typedef unsigned int fpu_control_t __attribute__ ((__mode__ (__HI__)));
 #ifdef HAVE_CRT_EXTERNS_H
 #include <crt_externs.h>
 #endif
+#endif
+
+#ifdef INCLUDE_sys_epoll_h
+#include <sys/epoll.h>
+#include <pthread.h>
 #endif
 
 #ifdef INCLUDE_poll_h

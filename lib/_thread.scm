@@ -2585,6 +2585,12 @@
         (loop (##cons processor lst)
               (macro-processor-deq-next processor)))))
 
+;; Waiting for devices with epoll is only supported by the scheduler for
+;; a single processor.
+
+(define-prim (##io-epoll-set! enable?)
+  #f)
+
 ;; The procedure ##thread-poll-devices! checks without blocking if any
 ;; of the devices on which the processor is waiting for an IO
 ;; operation to become possible are now ready to perform the IO
@@ -6211,7 +6217,151 @@
                     (##btq-insert! current-processor leftmost)
                     (loop)))))))))
 
+;; Waiting for devices with epoll (see lib/os_io.c), which is off by
+;; default.  When it is on, the condvars of most devices are kept in the
+;; operating system's set of devices and at the head of the processor's
+;; deque of condvars, and are visited only when their device is ready.
+;; They are found in the vector ##epoll-condvars at the index 2*fd, plus
+;; 1 when waiting for output.
+
+(define ##epoll-condvars '#())
+
+(##define-macro (macro-condvar-in-epoll? condvar)
+  `(##not (##fx= 0 (##fxand 8 (macro-btq-owner ,condvar))))) ;; ___IO_CONDVAR_IN_EPOLL
+
+;; (##io-epoll-set! enable?) chooses whether to use epoll, at any time.
+;; Returns #f when it isn't supported.
+
+(define-prim (##io-epoll-set! enable?)
+  (##os-epoll-enable! (if enable? #t #f)))
+
+(define-prim (##epoll-condvars-ref index)
+
+  (##declare (not interrupts-enabled))
+
+  (and (##fx< index (##vector-length ##epoll-condvars))
+       (##vector-ref ##epoll-condvars index)))
+
+(define-prim (##epoll-condvars-reserve! index)
+
+  (##declare (not interrupts-enabled))
+
+  (let* ((len
+          (##vector-length ##epoll-condvars))
+         (new-condvars
+          (##os-epoll-make-condvars
+           (##fxmax 256 (##fxmax (##fx+ index 1) (##fx* 2 len))))))
+    (and new-condvars
+         (begin
+           (##subvector-move! ##epoll-condvars 0 len new-condvars 0)
+           (set! ##epoll-condvars new-condvars)
+           #t))))
+
+;; Put a condvar in the epoll set, if possible.  Memory is allocated
+;; before anything is changed.  When there isn't enough the condvar is
+;; visited at the next wait, as those that can't be in the set.
+
+(define-prim (##epoll-condvar-add! condvar)
+
+  (##declare (not interrupts-enabled))
+
+  (let ((index
+         (##os-condvar-epoll-add! condvar (##vector-length ##epoll-condvars))))
+    (cond ((##not (##fx< index 0))
+           (##vector-set! ##epoll-condvars index condvar)
+           (macro-btq-deq-remove! condvar)
+           (macro-btq-deq-insert-at-head! (macro-current-processor) condvar))
+          ((and (##fx< index -1)
+                (##epoll-condvars-reserve! (##fx- -2 index)))
+           (##epoll-condvar-add! condvar)))))
+
+(define-prim (##epoll-condvar-remove! condvar)
+
+  (##declare (not interrupts-enabled))
+
+  (let ((index (##os-condvar-epoll-remove! condvar)))
+    (if (and (##not (##fx< index 0))
+             (##eq? condvar (##epoll-condvars-ref index)))
+      (##vector-set! ##epoll-condvars index #f))))
+
+;; Start or stop using epoll, or begin with a new set in a child process.
+
+(define-prim (##epoll-restart!)
+
+  (##declare (not interrupts-enabled))
+
+  (let ((current-processor (macro-current-processor)))
+    (let loop ((condvar (macro-btq-deq-next current-processor)))
+      (if (##not (##eq? condvar current-processor))
+        (begin
+          (macro-btq-owner-set!
+           condvar
+           (##fxand 7 (macro-btq-owner condvar)))
+          (loop (macro-btq-deq-next condvar)))))
+    (set! ##epoll-condvars '#())
+    (##os-epoll-restart!)))
+
 (define-prim (##thread-check-devices! timeout)
+
+  (##declare (not interrupts-enabled))
+
+  (let ((state (##os-epoll-state)))
+    (cond ((##fx= state 0) ;; ___EPOLL_OFF
+           (##thread-check-devices-with-select! timeout))
+          ((##fx= state 1) ;; ___EPOLL_ON
+           (##thread-check-devices-with-epoll! timeout))
+          (else
+           (##epoll-restart!)
+           (##thread-check-devices! timeout)))))
+
+;; The condvars that aren't in the epoll set are at the tail of the
+;; deque: those that threads began to wait on since the last time devices
+;; were checked, and those that have to be checked each time.  Get the
+;; first of them, or the processor if there is none.
+
+(define-prim (##epoll-first-condvar-not-in-set)
+
+  (##declare (not interrupts-enabled))
+
+  (let ((current-processor (macro-current-processor)))
+    (let loop ((condvar current-processor))
+      (let ((prev (macro-btq-deq-prev condvar)))
+        (if (or (##eq? prev current-processor)
+                (macro-condvar-in-epoll? prev))
+          condvar
+          (loop prev))))))
+
+(define-prim (##thread-check-devices-with-epoll! timeout)
+
+  (##declare (not interrupts-enabled))
+
+  (let ((current-processor (macro-current-processor)))
+
+    (let loop ((condvar (##epoll-first-condvar-not-in-set)))
+      (if (##not (##eq? condvar current-processor))
+        (let ((next (macro-btq-deq-next condvar)))
+          (##epoll-condvar-add! condvar)
+          (loop next))))
+
+    (let ((code (##os-condvar-select! current-processor timeout)))
+
+      (let loop ((condvar (##epoll-first-condvar-not-in-set)))
+        (if (##not (##eq? condvar current-processor))
+          (let ((next (macro-btq-deq-next condvar)))
+            (if (##fxodd? (macro-btq-owner condvar))
+              (##device-condvar-broadcast-no-reschedule! condvar))
+            (loop next))))
+
+      (let loop ()
+        (let ((index (##os-epoll-next-ready!)))
+          (if (##fx< index 0)
+            code
+            (let ((condvar (##epoll-condvars-ref index)))
+              (if condvar
+                (##device-condvar-broadcast-no-reschedule! condvar))
+              (loop))))))))
+
+(define-prim (##thread-check-devices-with-select! timeout)
 
   (##declare (not interrupts-enabled))
 
@@ -7272,8 +7422,12 @@
                   (##toq-insert!
                    (macro-current-processor)
                    current-thread)))
-              (macro-btq-deq-remove! condvar)
-              (macro-btq-deq-insert-at-tail! (macro-current-processor) condvar)
+              (if (##not (macro-condvar-in-epoll? condvar))
+                (begin
+                  (macro-btq-deq-remove! condvar)
+                  (macro-btq-deq-insert-at-tail!
+                   (macro-current-processor)
+                   condvar)))
               (##thread-schedule!))
             condvar
             timeout)))
@@ -7289,6 +7443,8 @@
   (##declare (not interrupts-enabled))
   (macro-btq-deq-remove! condvar)
   (macro-btq-deq-init! condvar)
+  (if (macro-condvar-in-epoll? condvar)
+    (##epoll-condvar-remove! condvar))
   (##condvar-signal-no-reschedule! condvar #t))
 
 ;;;----------------------------------------------------------------------------

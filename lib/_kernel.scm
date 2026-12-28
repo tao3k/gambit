@@ -4528,6 +4528,73 @@ end-of-code
    devices
    timeout))
 
+;; Waiting for devices with epoll, see lib/os_io.c.  The state is
+;; ___EPOLL_OFF, ___EPOLL_ON, or greater when the scheduler has to forget
+;; which condvars are in the epoll set and call ##os-epoll-restart!.
+
+(define-prim ##os-epoll-enable!
+  (c-lambda (bool)
+            bool
+   "___epoll_enable"))
+
+(define-prim (##os-epoll-state)
+  (##declare (not interrupts-enabled))
+  (##c-code
+   "___RESULT = ___FIX(___epoll_state ());"))
+
+(define-prim (##os-epoll-restart!)
+  (##declare (not interrupts-enabled))
+  (##c-code
+   "___RESULT = ___FIX(___epoll_restart ());"))
+
+(define-prim (##os-epoll-next-ready!)
+  (##declare (not interrupts-enabled))
+  (##c-code
+   "___RESULT = ___FIX(___epoll_next_ready ());"))
+
+;; Like (##make-vector len #f), but returns #f when there isn't enough
+;; memory: the scheduler, which calls this, can't raise an exception.
+
+(define-prim (##os-epoll-make-condvars len)
+  (##declare (not interrupts-enabled))
+  (let ((result (##c-code #<<end-of-code
+
+___SCMOBJ result;
+___SIZE_TS n;
+
+___SCMOBJ k;
+
+___POP_ARGS1(k);
+
+n = ___INT(k);
+
+___ALLOC_SCMOBJ_INLINE(VECTOR, ___WORD, n, 0);
+
+___INIT_SCMOBJ_INLINE(VECTOR, ___WORD, ___UWORD, n, ___FAL);
+
+___RESULT = result;
+
+___PUSH_ARGS1(k);
+
+end-of-code
+)))
+    (if (##fixnum? result)
+        #f
+        result)))
+
+(define-prim (##os-condvar-epoll-add! condvar room)
+  (##declare (not interrupts-enabled))
+  (##c-code
+   "___RESULT = ___os_condvar_epoll_add (___ARG1, ___ARG2);"
+   condvar
+   room))
+
+(define-prim (##os-condvar-epoll-remove! condvar)
+  (##declare (not interrupts-enabled))
+  (##c-code
+   "___RESULT = ___os_condvar_epoll_remove (___ARG1);"
+   condvar))
+
 (define-prim (##device-select-abort! processor)
   (##declare (not interrupts-enabled))
   (##c-code

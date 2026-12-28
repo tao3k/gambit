@@ -207,6 +207,10 @@ int fd;)
 {
   int result;
 
+#ifdef USE_epoll
+  ___epoll_fd_closing (fd);
+#endif
+
   for (;;)
     {
       result = close (fd);
