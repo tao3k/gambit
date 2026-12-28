@@ -1975,6 +1975,7 @@ targ-lbl-alloc ;; variable
 targ-make-cell
 targ-max-small-allocation
 targ-min-word-size
+targ-module-max-stk-cache-vars
 targ-module-rd-res
 targ-module-wr-res
 targ-msection-fudge
@@ -2002,13 +2003,55 @@ targ-will-space
 ;; defined in "_t-c-2.scm"
 
 (namespace ("c#"
+targ-bb-clo-uses
+targ-bb-continues-into?
+targ-bb-exit-frame
+targ-bb-glo-uses
+targ-bb-stk-uses
+targ-bb-stk-writes
+targ-clo-cache
+targ-clo-cache-clear!
+targ-clo-cache-consume-read!
+targ-clo-cache-eligible?
+targ-clo-cache-enter
+targ-clo-cache-invalidate-base!
+targ-clo-cache-probe
 targ-fixed-arity
+targ-frame-slot-needed?
+targ-glo-cache
+targ-glo-cache-clear!
+targ-glo-cache-consume-read!
+targ-glo-cache-eligible?
+targ-glo-cache-enter
+targ-glo-cache-invalidate
+targ-glo-cache-probe
 targ-lbl-goto?
 targ-lbl-num
 targ-lbl-val?
 targ-make-glbl
+targ-proc-max-stk-cache-vars
 targ-res-op
+targ-scan-bb-stk-uses
 targ-scan-procedure
+targ-stk-cache
+targ-stk-cache-active?
+targ-stk-cache-alloc-var!
+targ-stk-cache-consume-read!
+targ-stk-cache-consume-write!
+targ-stk-cache-disable!
+targ-stk-cache-eligible?
+targ-stk-cache-enabled?
+targ-stk-cache-enter
+targ-stk-cache-flush-all!
+targ-stk-cache-flush-live!
+targ-stk-cache-init!
+targ-stk-cache-invalidate
+targ-stk-cache-probe
+targ-stk-cache-probe-entry
+targ-stk-cache-var
+targ-stk-cache-write-eligible?
+targ-superblock-entry?
+targ-superblock-exit?
 ))
 
 ;;-----------------------------------------------------------------------------

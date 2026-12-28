@@ -19,6 +19,10 @@
 #define ___PSSTK(fpo)___FP_STK(___PSFP,fpo)
 #define ___PSADJFP(fpa)___FP_ADJFP(___PSFP,fpa)
 
+#define ___D_W(var)___WORD var;
+#define ___SET_W(var,val)var=(val);
+#define ___SET_STK_W(fpo,var,val){var=(val);___SET_STK(fpo,var)}
+
 #ifdef ___SINGLE_VM
 #define ___GLOCELL_IN_VM(vm,x)x
 #define ___GLOCELL(x)x

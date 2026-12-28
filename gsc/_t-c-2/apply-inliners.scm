@@ -349,7 +349,13 @@
         (loop (cdr l)
               (cons (targ-opnd* opnd flo?)
                     args)))
-      (cons name (reverse args)))))
+      (begin
+        (cond ((string=? name "CLOSURESET")
+               (targ-clo-cache-clear!))
+              ((or (string=? name "GLOBALVARSET")
+                   (string=? name "GLOBALVARPRIMSET"))
+               (targ-glo-cache-clear!)))
+        (cons name (reverse args))))))
 
 (define (targ-apply-fold-generator flo? name0 name1 name2 name2consty name2constx fixnum32?)
   (lambda (opnds sn)

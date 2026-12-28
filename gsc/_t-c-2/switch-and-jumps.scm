@@ -17,7 +17,15 @@
         (targ-emit
          (targ-loc return-addr-reg (targ-opnd (make-lbl ret))))))
 
-  (targ-update-fr targ-proc-entry-frame)
+  (let ((continue-sb?
+         (and targ-superblock-exit?
+              (not ret)
+              (not nb-args)
+              (lbl? opnd)
+              (not (targ-end-of-block-checks-needed? poll?)))))
+    (set! targ-superblock-entry? continue-sb?)
+    (if (not continue-sb?)
+        (targ-update-fr targ-proc-entry-frame)))
 
   (let ((inlined
          (and (obj? opnd)

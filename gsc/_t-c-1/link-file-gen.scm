@@ -57,7 +57,8 @@
          (info (car p))
          (code (vector-ref info 0))
          (rd-res (vector-ref info 2))
-         (wr-res (vector-ref info 3)))
+         (wr-res (vector-ref info 3))
+         (max-stk-cache-vars (vector-ref info 5)))
 
     (define (def var val)
       (targ-define-prefix (list var))
@@ -69,6 +70,7 @@
     (def "PH_LBL0" (caddr p))
 
     (targ-begin-cod rd-res wr-res
+                    max-stk-cache-vars
                     "BEGIN_P_COD" #f
                     "BEGIN_P_HLBL" "DEF_P_HLBL_INTRO" "DEF_P_HLBL" "END_P_HLBL"
                     (list obj))
@@ -138,7 +140,7 @@
 
     (targ-line)))
 
-(define (targ-begin-cod rd-res wr-res beg mod?
+(define (targ-begin-cod rd-res wr-res max-stk-cache-vars beg mod?
                         beg-hlbl def-hlbl-intro def-hlbl end-hlbl objs)
   (let ((nb-res
          (max (stretchable-vector-length rd-res)
@@ -154,6 +156,12 @@
               (targ-code (targ-res-op i op2))
               (loop (+ i 1)))
             (loop (+ i 1)))))
+      (if (or (eq? op2 'd-) (eq? op2 'v-))
+        (let loop-w ((k 0))
+          (if (< k max-stk-cache-vars)
+            (begin
+              (targ-code (list 'append " " (list "D_W" (targ-stk-cache-var k))))
+              (loop-w (+ k 1))))))
       (set! targ-in-macro-definition? #f)
       (targ-line))
 
