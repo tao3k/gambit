@@ -234,6 +234,11 @@
 
            (##condvar-signal-no-reschedule! end-condvar #t)
 
+           (if (and (macro-vm-gc-intr-pending?)
+                    ##primordial-thread
+                    (##not (##eq? thread ##primordial-thread)))
+               (##thread-intr! ##primordial-thread #t ##gc-interrupt-drain-pending!))
+
            (##void)))))
 
 (define-prim (##btq-abandon-owned! btq owner-thread)
@@ -253,7 +258,10 @@
              ;; order, avoiding self-deadlock and AB/BA inversion.
              (##lock-3-threads! next-thread new-owner owner-thread)
              (if (##eq? (macro-btq-owner btq) owner-thread)
-                 (begin
+                 (let ((was-defer?
+                        (and (##eq? new-owner next-thread)
+                             (##eq? (macro-thread-resume-thunk next-thread)
+                                    ##thread-void-defer-action!))))
                    (macro-btq-deq-remove! btq)
                    (##thread-btq-remove! next-thread)
                    (if new-owner
@@ -261,18 +269,23 @@
                                 (##not (##eq? (macro-thread-cont new-owner) #t)))
                            (begin
                              (macro-btq-link! btq new-owner)
-                             (if (and (##eq? new-owner next-thread)
-                                      (##eq? (macro-thread-resume-thunk next-thread)
-                                             ##thread-void-defer-action!))
+                             (if was-defer?
                                  (macro-thread-intr-defer-set!
                                   next-thread
                                   (##fx+ (macro-thread-intr-defer next-thread) 1))))
                            (macro-btq-unlink! btq (macro-mutex-state-abandoned)))
                        (macro-btq-unlink! btq (macro-mutex-state-not-owned)))
-                   (macro-thread-result-set! next-thread #f)
+                   (macro-thread-result-set!
+                    next-thread
+                    (if (and was-defer?
+                             (##eq? (macro-btq-owner btq) next-thread))
+                        btq
+                        #f))
                    (macro-thread-resume-thunk-set!
                     next-thread
-                    ##thread-abandoned-mutex-action!)
+                    (if was-defer?
+                        ##thread-abandoned-mutex-defer-action!
+                        ##thread-abandoned-mutex-action!))
                    (macro-thread-toq-remove-if-in-toq! next-thread)
                    (macro-add-thread-to-run-queue-of-current-processor-preferably! next-thread)))
              (##unlock-3-threads! next-thread new-owner owner-thread)

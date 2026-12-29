@@ -23,6 +23,23 @@
   (##declare (not interrupts-enabled))
   (macro-raise (macro-make-constant-abandoned-mutex-exception)))
 
+(define-prim (##thread-abandoned-mutex-defer-action!)
+  (##declare (not interrupts-enabled))
+  (let* ((ct (macro-current-thread))
+         (m (if ct (macro-thread-result ct) #f)))
+    (if ct
+        (begin
+          (macro-thread-result-set! ct #f)
+          (if (macro-mutex? m)
+              (##mutex-unlock-defer! m)
+              (let ((d (macro-thread-intr-defer ct)))
+                (if (##fx> d 0)
+                    (let ((nd (##fx- d 1)))
+                      (macro-thread-intr-defer-set! ct nd)
+                      (if (##fx= nd 0)
+                          (##thread-drain-interrupts!))))))))
+    (macro-raise (macro-make-constant-abandoned-mutex-exception))))
+
 (define-prim (##thread-locked-mutex-action!)
   (##declare (not interrupts-enabled))
   #t)
@@ -356,11 +373,43 @@
 
     (##void)))
 
+(define-prim (##gc-interrupt-drain-pending!)
+
+  (##declare (not interrupts-enabled))
+
+  (let ((ct (macro-current-thread)))
+    (if ct
+        (if (macro-thread-safe-for-gc-finalizers? ct)
+            (if (macro-vm-gc-intr-take-pending!)
+                (##handle-gc-interrupt!)))
+        (if (and ##primordial-thread
+                 (macro-vm-gc-intr-take-pending!))
+            (##thread-intr! ##primordial-thread #t ##gc-interrupt-run-or-defer!)))))
+
+(define-prim (##gc-interrupt-run-or-defer!)
+
+  (##declare (not interrupts-enabled))
+
+  (let ((ct (macro-current-thread)))
+    (if ct
+        (if (macro-thread-safe-for-gc-finalizers? ct)
+            (begin
+              (macro-vm-gc-intr-take-pending!)
+              (##handle-gc-interrupt!))
+            ;; Thread holds intr-defer > 0 or owns a mutex: coalesce into the
+            ;; VM-wide pending flag so arbitrary will finalizers never run
+            ;; reentrantly on a lock-holding stack (prevents self-deadlock/ABBA).
+            (macro-vm-gc-intr-mark-pending!))
+        (begin
+          (macro-vm-gc-intr-mark-pending!)
+          (if ##primordial-thread
+              (##thread-intr! ##primordial-thread #t ##gc-interrupt-drain-pending!))))))
+
 (define-prim (##gc-interrupt!)
 
   (##declare (not interrupts-enabled))
 
-  (##interrupt-some-thread-async! ##handle-gc-interrupt!))
+  (##gc-interrupt-run-or-defer!))
 
 (define-prim (##interrupt-some-thread-async! thunk)
 
@@ -522,6 +571,7 @@
     (##void)))
 
 (define-prim (thread-send thread obj)
+  (##declare (not interrupts-enabled))
   (macro-force-vars (thread)
     (macro-check-thread thread 1 (thread-send thread obj)
       (begin

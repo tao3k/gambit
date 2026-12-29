@@ -1,7 +1,7 @@
 (##define-macro (macro-thread-toq-remove-if-in-toq! thread)
   `(let ((thread ,thread))
 
-     (##declare (not interrupts-enabled))
+     (##declare (not interrupts-enabled) (not safe))
 
      ;; Assumes that the thread's low-level lock is acquired.
 
@@ -260,7 +260,7 @@
 (##define-macro (macro-mutex-lock! mutex absrel-timeout new-owner)
   `(let ((mutex ,mutex) (absrel-timeout ,absrel-timeout) (new-owner ,new-owner))
 
-     (##declare (not interrupts-enabled))
+     (##declare (not interrupts-enabled) (not safe))
 
      ;; The call
      ;;
@@ -313,7 +313,7 @@
 (##define-macro (macro-mutex-lock-anonymously! mutex absrel-timeout)
   `(let ((mutex ,mutex) (absrel-timeout ,absrel-timeout))
 
-     (##declare (not interrupts-enabled))
+     (##declare (not interrupts-enabled) (not safe))
 
      ;; The call
      ;;
@@ -359,7 +359,7 @@
 (##define-macro (macro-mutex-unlock-locked-safe! mutex)
   `(let ((mutex ,mutex))
 
-     (##declare (not interrupts-enabled))
+     (##declare (not interrupts-enabled) (not safe))
 
      ;; Caller must have already performed (##check-heap-limit) before acquiring
      ;; any outer spinlock (e.g., condvar) so GC cannot trigger while locked.

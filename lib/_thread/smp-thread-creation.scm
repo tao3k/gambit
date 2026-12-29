@@ -202,14 +202,48 @@
               (if (and (##not (macro-tgroup-shards-acquire tgroup))
                        (##fx> (##current-vm-processor-count) 1))
                   (##tgroup-ensure-shards! tgroup))
-              (macro-lock-thread! thread)
-              (macro-check-not-initialized-thread
-                thread
-                (thread-init! thread thunk n tg)
-                (begin
-                  (macro-thread-init! thread thunk name tgroup)
-                  (macro-unlock-thread! thread)
-                  thread)))))))))
+              ;; Pre-allocate thread state BEFORE acquiring thread->lock so no
+              ;; ___CHECK_HEAP / STW GC safepoint can execute under spinlock.
+              (let* ((p (macro-current-thread))
+                     (floats (macro-make-thread-floats p))
+                     (end-condvar (macro-make-thread-end-condvar p))
+                     (resume-thunk (lambda () (##thread-execute-and-end! thunk)))
+                     (cont (macro-make-thread-cont p))
+                     (denv (macro-make-thread-denv p))
+                     (c1 (macro-make-thread-denv-cache1 p))
+                     (c2 (macro-make-thread-denv-cache2 p))
+                     (c3 (macro-make-thread-denv-cache3 p))
+                     (shards (macro-tgroup-shards-acquire tgroup))
+                     (shard
+                      (if shards
+                          (##vector-ref
+                           shards
+                           (##fxmodulo (##current-processor-id)
+                                       (##vector-length shards)))
+                          tgroup)))
+                (macro-lock-thread! thread)
+                (macro-check-not-initialized-thread
+                  thread
+                  (thread-init! thread thunk n tg)
+                  (begin
+                    (macro-thread-tgroup-set! thread tgroup)
+                    (macro-thread-floats-set! thread floats)
+                    (macro-thread-name-set! thread name)
+                    (macro-thread-end-condvar-set! thread end-condvar)
+                    (macro-thread-resume-thunk-set! thread resume-thunk)
+                    (macro-thread-cont-set! thread cont)
+                    (macro-thread-denv-set! thread denv)
+                    (macro-thread-denv-cache1-set! thread c1)
+                    (macro-thread-denv-cache2-set! thread c2)
+                    (macro-thread-denv-cache3-set! thread c3)
+                    (macro-btq-deq-init! thread)
+                    (macro-thread-tgroup-shard-set! thread shard)
+                    (macro-lock-tgroup! shard)
+                    (macro-tgroup-threads-deq-insert-at-tail! shard thread)
+                    (macro-unlock-tgroup! shard)
+                    (macro-thread-last-processor-set! thread (macro-current-processor))
+                    (macro-unlock-thread! thread)
+                    thread))))))))))
 
 ;;;----------------------------------------------------------------------------
 

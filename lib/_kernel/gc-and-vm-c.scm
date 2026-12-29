@@ -313,13 +313,47 @@ end-of-code
 end-of-code
 ))
 
+(define-prim (##gc-has-executable-wills?)
+  (##declare (not interrupts-enabled))
+  (##c-code #<<end-of-code
+
+#ifndef ___SINGLE_THREADED_VMS
+   ___virtual_machine_state vm = ___VMSTATE_FROM_PSTATE(___ps);
+   int count = vm->processor_count;
+   int k;
+   ___RESULT = ___FAL;
+   for (k = 0; k < count; k++)
+     {
+       ___processor_state p = ___PSTATE_FROM_PROCESSOR_ID(k, vm);
+       if (___UNTAG(p->mem.executable_wills_) != 0)
+         {
+           ___RESULT = ___TRU;
+           break;
+         }
+     }
+#else
+   ___RESULT = ___BOOLEAN(___UNTAG(___ps->mem.executable_wills_) != 0);
+#endif
+
+end-of-code
+))
+
+(define-prim (##vm-gc-intr-mark-pending!)
+  (##declare (not interrupts-enabled))
+  (##c-code
+   "___virtual_machine_state ___vms = ___VMSTATE_FROM_PSTATE(___ps);
+    ___AW_STORE_RELEASE(&___vms->gc_intr_pending_, 1);
+    ___SHARED_MEMORY_BARRIER();
+    ___RESULT = ___VOID;"))
+
 (define-prim (##gc-finalize!)
   (##declare (not interrupts-enabled))
   (let ((self (macro-current-thread)))
     ;; Non-reentrant per-thread finalization: skip nested GC interrupts while
     ;; `self` is already running a will action; pair entry/exit with
     ;; ##dynamic-wind so exceptions, call/cc escapes, and continuation re-entry
-    ;; always leave the finalizing set balanced.
+    ;; always leave the finalizing set balanced and re-arm gc_intr_pending_ if
+    ;; an exception aborted mid-drain while executable wills still remain.
     (if (##not (and self
                     (##gc-finalizing-member? self (##gc-finalizing-threads-load))))
         (let ((first-will (##gc-pop-executable-will!)))
@@ -344,7 +378,9 @@ end-of-code
                    (if entered-thread
                        (let ((cur entered-thread))
                          (set! entered-thread #f)
-                         (##gc-finalizing-leave! cur))))))
+                         (##gc-finalizing-leave! cur)))
+                   (if (##gc-has-executable-wills?)
+                       (##vm-gc-intr-mark-pending!)))))
               (##gc-final-will-registry!))))))
 
 (define-prim (##will-execute! will)

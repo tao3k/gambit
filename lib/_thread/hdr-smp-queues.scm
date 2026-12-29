@@ -151,6 +151,12 @@
 (##define-macro (macro-dynwind-after-set! d x)  `(macro-vector-slot 2 ,d ,x))
 (##define-macro (macro-dynwind-cont d)          `(macro-vector-slot 3 ,d))
 (##define-macro (macro-dynwind-cont-set! d x)   `(macro-vector-slot 3 ,d ,x))
+(##define-macro (macro-dynwind-mutex-guard? d)  `(##eq? (macro-dynwind-after ,d) '##mutex-guard))
+(##define-macro (macro-dynwind-parent d)
+  `(let ((d ,d))
+     (if (macro-dynwind-mutex-guard? d)
+         (macro-dynwind-cont d)
+         (macro-denv-dynwind (macro-continuation-denv (macro-dynwind-cont d))))))
 
 ;;; Parameter descriptors.
 
@@ -451,7 +457,7 @@
 (##define-macro (macro-btq-link! mutex thread)
   `(let ((mutex ,mutex) (thread ,thread))
 
-     (##declare (not interrupts-enabled))
+     (##declare (not interrupts-enabled) (not safe))
 
      ;; Add the mutex to the set of mutexes owned by the thread
      ;; and remember which thread owns the mutex.
@@ -465,7 +471,7 @@
 (##define-macro (macro-btq-unlink! mutex state)
   `(let ((mutex ,mutex) (state ,state))
 
-     (##declare (not interrupts-enabled))
+     (##declare (not interrupts-enabled) (not safe))
 
      ;; Cleanup deq links of the mutex and set the new mutex state.
      ;;
@@ -473,6 +479,46 @@
 
      (macro-btq-deq-init! mutex)
      (macro-btq-owner-set! mutex state)))
+
+;; VM-wide coalesced GC interrupt pending flag + lock-free finalizer safety predicate.
+(##define-macro (macro-vm-gc-intr-mark-pending!)
+  `(macro-case-target
+    ((c C)
+     (##c-code
+      "___virtual_machine_state ___vms = ___VMSTATE_FROM_PSTATE(___ps);
+       ___AW_STORE_RELEASE(&___vms->gc_intr_pending_, 1);
+       ___SHARED_MEMORY_BARRIER();
+       ___RESULT = ___VOID;"))
+    (else (##void))))
+
+(##define-macro (macro-vm-gc-intr-pending?)
+  `(macro-case-target
+    ((c C)
+     (##c-code
+      "___virtual_machine_state ___vms = ___VMSTATE_FROM_PSTATE(___ps);
+       ___RESULT = ___BOOLEAN(___AW_LOAD_RELAXED(&___vms->gc_intr_pending_) != 0);"))
+    (else #f)))
+
+(##define-macro (macro-vm-gc-intr-take-pending!)
+  `(macro-case-target
+    ((c C)
+     (##c-code
+      "___virtual_machine_state ___vms = ___VMSTATE_FROM_PSTATE(___ps);
+       ___SHARED_MEMORY_BARRIER();
+       if (___EXPECT_FALSE(___AW_LOAD_ACQUIRE(&___vms->gc_intr_pending_) != 0))
+         ___RESULT = ___BOOLEAN(___AW_CAS(&___vms->gc_intr_pending_, 1, 0) == 1);
+       else
+         ___RESULT = ___FAL;"))
+    (else #f)))
+
+;; A thread may execute arbitrary user GC finalizers (wills) synchronously only
+;; when it holds zero deferred-interrupt guards, owns zero Gambit mutexes, AND
+;; still has a live dynamic environment (not exiting in ##thread-end!).
+(##define-macro (macro-thread-safe-for-gc-finalizers? ct)
+  `(let ((ct ,ct))
+     (and (##fx= (macro-thread-intr-defer ct) 0)
+          (##eq? (macro-btq-deq-next ct) ct)
+          (macro-thread-denv ct))))
 
 ;;; Representation of timeout queues.
 
@@ -750,7 +796,7 @@
 (##define-macro (macro-thread-btq-remove-if-in-btq! thread)
   `(let ((thread ,thread))
 
-     (##declare (not interrupts-enabled))
+     (##declare (not interrupts-enabled) (not safe))
 
      ;; Assumes that the thread's low-level lock is acquired.
 

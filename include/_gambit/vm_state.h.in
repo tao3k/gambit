@@ -35,6 +35,7 @@ typedef struct ___virtual_machine_state_struct
     ___atomic_word_box solo_lease_owner_;           /* processor id holding solo-mutator lease, or -1 */
     ___atomic_word_box solo_lease_revoke_req_;      /* non-zero when a peer requests solo-lease release */
     ___atomic_u32_box solo_lease_seq_;              /* futex sequence bumped on solo-lease release */
+    ___atomic_word_box gc_intr_pending_;            /* non-zero when deferred GC interrupt/wills await a lock-free drain */
 
 #ifndef ___SINGLE_VM
 

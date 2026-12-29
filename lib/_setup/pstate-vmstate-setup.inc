@@ -404,6 +404,7 @@ ___virtual_machine_state ___vms;)
   ___AW_INIT_SET (&___vms->solo_lease_owner_, -1);
   ___AW_INIT_SET (&___vms->solo_lease_revoke_req_, 0);
   ___AU32_INIT_SET (&___vms->solo_lease_seq_, 0);
+  ___AW_INIT_SET (&___vms->gc_intr_pending_, 0);
 
   /*
    * Setup ticket lock debugging.

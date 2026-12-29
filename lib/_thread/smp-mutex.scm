@@ -25,7 +25,23 @@
 
 (define-prim (##mutex-unlock! mutex)
   (##declare (not interrupts-enabled))
-  (macro-mutex-unlock! mutex))
+  (macro-mutex-unlock! mutex)
+  (if (macro-vm-gc-intr-pending?)
+      (let ((ct (macro-current-thread)))
+        (if (and ct (macro-thread-safe-for-gc-finalizers? ct))
+            (##gc-interrupt-drain-pending!))))
+  (##void))
+
+(define-prim (##mutex-unlock-defer! mutex)
+  (##declare (not interrupts-enabled))
+  (macro-mutex-unlock! mutex)
+  (let ((ct (macro-current-thread)))
+    (if ct
+        (let ((d (##fx- (macro-thread-intr-defer ct) 1)))
+          (macro-thread-intr-defer-set! ct d)
+          (if (##fx= d 0)
+              (##thread-drain-interrupts!)))))
+  (##void))
 
 (define-prim (##mutex-lock-defer! mutex)
   (##declare (not interrupts-enabled))
@@ -50,43 +66,27 @@
         (macro-mutex-lock-anonymously! mutex #f))))
 
 (define-prim (##with-mutex mutex thunk)
-  (let ((held #f))
-    (##dynamic-wind
-     (lambda ()
-       (##declare (not interrupts-enabled))
-       (let* ((ct0 (macro-current-thread))
-              (d0 (if ct0 (macro-thread-intr-defer ct0) 0)))
-         (##with-exception-catcher
-          (lambda (e)
-            ;; Balance ownership and interrupt deferral if acquisition raised
-            ;; (for example abandoned-mutex-exception after ownership transfer).
-            (let ((ct (macro-current-thread)))
-              (if ct
-                  (begin
-                    (if (##eq? (macro-btq-owner mutex) ct)
-                        (macro-mutex-unlock! mutex))
-                    (let ((cur-d (macro-thread-intr-defer ct)))
-                      (if (##fx> cur-d d0)
-                          (let ((d (##fx- cur-d 1)))
-                            (macro-thread-intr-defer-set! ct d)
-                            (if (##fx= d 0)
-                                (##thread-drain-interrupts!))))))))
-            (##raise e))
-          (lambda ()
-            (##mutex-lock-defer! mutex)
-            (set! held #t)))))
-     thunk
-     (lambda ()
-       (##declare (not interrupts-enabled))
-       (if held
-           (let ((ct (macro-current-thread)))
-             (set! held #f)
-             (macro-mutex-unlock! mutex)
-             (if ct
-                 (let ((d (##fx- (macro-thread-intr-defer ct) 1)))
-                   (macro-thread-intr-defer-set! ct d)
-                   (if (##fx= d 0)
-                       (##thread-drain-interrupts!))))))))))
+  (##declare (not interrupts-enabled))
+  (##mutex-lock-defer! mutex)
+  (let ((ct (macro-current-thread)))
+    (if ct
+        (let* ((denv (macro-thread-denv ct))
+               (dynwind (macro-denv-dynwind denv))
+               (new-dynwind
+                (macro-make-dynwind
+                 (##fx+ (macro-dynwind-level dynwind) 1)
+                 mutex
+                 '##mutex-guard
+                 dynwind))
+               (results
+                (##dynamic-env-bind
+                 (macro-denv-set denv dynwind new-dynwind)
+                 thunk)))
+          (##mutex-unlock-defer! mutex)
+          results)
+        (let ((results (thunk)))
+          (macro-mutex-unlock! mutex)
+          results))))
 
 (##threading-ready-set!)
 
@@ -219,7 +219,7 @@
      1
      (mutex-unlock! mutex condvar absrel-timeout)
      (if (##eq? condvar (macro-absent-obj))
-       (macro-mutex-unlock! mutex)
+       (##mutex-unlock! mutex)
        (macro-check-condvar
         condvar
         2
@@ -333,10 +333,15 @@
 
              ;; check if abandoned mutex exception needs
              ;; to be raised (SRFI-18: acquiring an abandoned
-             ;; mutex transfers ownership and raises).
+             ;; mutex transfers ownership and raises; for ##with-mutex's
+             ;; deferred acquisition, roll back ownership and intr-defer
+             ;; before raising so no ##with-exception-catcher is needed).
              (if (or (##eq? owner (macro-mutex-state-abandoned))
                      (##eq? state (macro-mutex-state-abandoned)))
-                 (##thread-abandoned-mutex-action!)
+                 (begin
+                   (if (and defer? (##eq? state current-thread))
+                       (##mutex-unlock-defer! mutex))
+                   (##thread-abandoned-mutex-action!))
                  #t))) ;; signal success
 
           ((##not timeout)
@@ -613,7 +618,9 @@
   ;; Keep all bindings immutable (no set! -> no ___BOX / ___CHECK_HEAP)
   ;; while holding the mutex and thread spinlocks.
 
-  (let ((new-owner (macro-thread-result thread))) ;; fetch saved new owner
+  (let ((new-owner (macro-thread-result thread)) ;; fetch saved new owner
+        (was-defer? (##eq? (macro-thread-resume-thunk thread)
+                           ##thread-void-defer-action!)))
 
     ;; Acquire (thread, new-owner) in canonical ##object-before? order while
     ;; keeping mutex locked so thread cannot be concurrently removed from btq.
@@ -643,9 +650,7 @@
                             ;; new-owner becomes the mutex's owner
                             (macro-btq-link! mutex new-owner)
 
-                            (if (and (##eq? new-owner thread)
-                                     (##eq? (macro-thread-resume-thunk thread)
-                                            ##thread-void-defer-action!))
+                            (if (and (##eq? new-owner thread) was-defer?)
                                 (macro-thread-intr-defer-set!
                                  thread
                                  (##fx+ (macro-thread-intr-defer thread) 1)))
@@ -682,16 +687,26 @@
                  (macro-btq-unlink! mutex (macro-mutex-state-not-owned))
                  abandoned?))))
 
-      ;; release low-level lock of mutex
-      (macro-unlock-mutex! mutex)
+      (let ((handoff-defer-abandoned?
+             (and effective-abandoned?
+                  was-defer?
+                  (##eq? new-owner thread)
+                  (##eq? (macro-btq-owner mutex) thread))))
 
-      (macro-thread-result-set! thread #f)
+        ;; release low-level lock of mutex
+        (macro-unlock-mutex! mutex)
 
-      (macro-thread-resume-thunk-set!
-       thread
-       (if effective-abandoned?
-           ##thread-abandoned-mutex-action!
-           ##thread-locked-mutex-action!))))
+        (macro-thread-result-set!
+         thread
+         (if handoff-defer-abandoned? mutex #f))
+
+        (macro-thread-resume-thunk-set!
+         thread
+         (if effective-abandoned?
+             (if handoff-defer-abandoned?
+                 ##thread-abandoned-mutex-defer-action!
+                 ##thread-abandoned-mutex-action!)
+             ##thread-locked-mutex-action!)))))
 
   ;; if thread was blocked doing a time limited mutex-lock! then
   ;; remove it from the timeout queue

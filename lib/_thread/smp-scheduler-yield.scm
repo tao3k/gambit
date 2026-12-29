@@ -237,9 +237,10 @@
                          (macro-thread->btq thread))
                         (toq
                          (macro-thread->toq thread))
-                        (timeout
-                         (and toq
-                              (macro-timeout (macro-thread-floats thread))))
+                        ;; Capture floats pointer only; box timeout flonum AFTER
+                        ;; unlocking thread so no ___CHECK_HEAP_FLO occurs under spinlock.
+                        (floats
+                         (and toq (macro-thread-floats thread)))
                         (waiting-for
                          (if (and (macro-condvar? btq)
                                   (##io-condvar? btq))
@@ -251,8 +252,8 @@
 
                    (macro-make-thread-state-waiting
                     waiting-for
-                    (and timeout
-                         (macro-make-time timeout #f #f #f))))))))))
+                    (and floats
+                         (macro-make-time (macro-timeout floats) #f #f #f))))))))))
 
 ;;;----------------------------------------------------------------------------
 

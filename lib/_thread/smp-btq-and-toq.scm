@@ -243,29 +243,41 @@
             #f)))))
 
 (define-prim (##waiting-processors);;;;for debugging
-  (macro-lock-current-vm!)
-  (let ((deq-list
-         (let loop ((lst '())
-                    (processor (macro-processor-deq-head (macro-current-vm))))
-           (if (##eq? processor (macro-current-vm))
-               lst
-               (loop (##cons processor lst)
-                     (macro-processor-deq-next processor))))))
-    (macro-unlock-current-vm!)
-    (macro-case-target
-     ((c C)
-      (let ((np (##current-vm-processor-count)))
-        (let loop ((i 0) (acc deq-list))
-          (if (##fx< i np)
-              (let ((p (##processor i)))
-                (if (and (##c-code
-                          "___RESULT = ___BOOLEAN(___AW_LOAD_ACQUIRE(&___PSTATE_FROM_PROCESSOR_ID(___INT(___ARG1), ___VMSTATE_FROM_PSTATE(___ps))->idle_parked_) != 0);"
-                          i)
-                         (##not (##memq p acc)))
-                    (loop (##fx+ i 1) (##cons p acc))
-                    (loop (##fx+ i 1) acc)))
-              acc))))
-     (else deq-list))))
+  (##declare (not interrupts-enabled))
+  ;; Pre-allocate buffer BEFORE acquiring vm->lock so no ___CHECK_HEAP
+  ;; can trigger a STW GC barrier while holding the VM ticketlock.
+  (let* ((np (##current-vm-processor-count))
+         (buf (##make-vector np #f)))
+    (macro-lock-current-vm!)
+    (let ((count
+           (let loop ((i 0)
+                      (processor (macro-processor-deq-head (macro-current-vm))))
+             (if (or (##eq? processor (macro-current-vm))
+                     (##fx>= i np))
+                 i
+                 (begin
+                   (##vector-set! buf i processor)
+                   (loop (##fx+ i 1)
+                         (macro-processor-deq-next processor)))))))
+      (macro-unlock-current-vm!)
+      (let ((deq-list
+             (let build ((i 0) (acc '()))
+               (if (##fx< i count)
+                   (build (##fx+ i 1) (##cons (##vector-ref buf i) acc))
+                   acc))))
+        (macro-case-target
+         ((c C)
+          (let loop ((i 0) (acc deq-list))
+            (if (##fx< i np)
+                (let ((p (##processor i)))
+                  (if (and (##c-code
+                            "___RESULT = ___BOOLEAN(___AW_LOAD_ACQUIRE(&___PSTATE_FROM_PROCESSOR_ID(___INT(___ARG1), ___VMSTATE_FROM_PSTATE(___ps))->idle_parked_) != 0);"
+                            i)
+                           (##not (##memq p acc)))
+                      (loop (##fx+ i 1) (##cons p acc))
+                      (loop (##fx+ i 1) acc)))
+                acc)))
+         (else deq-list))))))
 
 ;; Waiting for devices with epoll is only supported by the scheduler for
 ;; a single processor.
@@ -363,6 +375,9 @@
     (if flush-peer?
         (macro-notify-idle-after-local-enqueue! p))
 
+    (if (macro-vm-gc-intr-pending?)
+        (##gc-interrupt-drain-pending!))
+
     (if (and (##fx< code 0)
              (##not (##fx= code ##err-code-EINTR)))
 
@@ -436,7 +451,11 @@
                           (macro-mutex-specific-set! x (thunk))
                           (macro-mutex-unlock! x)))))
                (loop))
-             (macro-unlock-current-thread!)))))))
+             (macro-unlock-current-thread!))))
+      (if (and ct
+               (macro-vm-gc-intr-pending?)
+               (macro-thread-safe-for-gc-finalizers? ct))
+          (##gc-interrupt-drain-pending!)))))
 
 (define-prim (##thread-resume-execution!)
 

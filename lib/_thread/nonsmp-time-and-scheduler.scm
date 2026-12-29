@@ -827,6 +827,23 @@
   (##declare (not interrupts-enabled))
   (macro-raise (macro-make-constant-abandoned-mutex-exception)))
 
+(define-prim (##thread-abandoned-mutex-defer-action!)
+  (##declare (not interrupts-enabled))
+  (let* ((ct (macro-current-thread))
+         (m (if ct (macro-thread-result ct) #f)))
+    (if ct
+        (begin
+          (macro-thread-result-set! ct #f)
+          (if (macro-mutex? m)
+              (##mutex-unlock-defer! m)
+              (let ((d (macro-thread-intr-defer ct)))
+                (if (##fx> d 0)
+                    (let ((nd (##fx- d 1)))
+                      (macro-thread-intr-defer-set! ct nd)
+                      (if (##fx= nd 0)
+                          (##thread-drain-interrupts!))))))))
+    (macro-raise (macro-make-constant-abandoned-mutex-exception))))
+
 (define-prim (##thread-locked-mutex-action!)
   (##declare (not interrupts-enabled))
   #t)

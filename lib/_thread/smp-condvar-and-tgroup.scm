@@ -321,6 +321,7 @@
 
 ;;TODO:deprecated
 (define-prim (thread-suspend! thread)
+  (##declare (not interrupts-enabled))
   (macro-force-vars (thread)
     (macro-check-thread thread 1 (thread-suspend! thread)
       (begin
@@ -332,6 +333,7 @@
 
 ;;TODO:deprecated
 (define-prim (thread-resume! thread)
+  (##declare (not interrupts-enabled))
   (macro-force-vars (thread)
     (macro-check-thread thread 1 (thread-resume! thread)
       (begin
