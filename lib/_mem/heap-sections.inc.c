@@ -260,15 +260,30 @@ ___WORD *chunk_end;)
 
 #ifndef ___SINGLE_THREADED_VMS
       ___SPINLOCK_UNLOCK(heap_chunks_to_scan_lock);
-      if (___WORD_LOAD_ACQUIRE(&scan_workers_count[traverse_weak_refs]) <
-          ___sync_active_count(___VMSTATE_FROM_PSTATE(___ps)))
-        {
-          ___MUTEX_LOCK(scan_termination_mutex);
-          if (___WORD_LOAD_RELAXED(&scan_workers_count[traverse_weak_refs]) <
-              ___sync_active_count(___VMSTATE_FROM_PSTATE(___ps)))
-            ___CONDVAR_SIGNAL(scan_termination_condvar);
-          ___MUTEX_UNLOCK(scan_termination_mutex);
-        }
+      {
+        ___virtual_machine_state _cvms = ___VMSTATE_FROM_PSTATE(___ps);
+        int _cph = traverse_weak_refs;
+        ___WORD _prev_pub =
+          ___WORD_FETCH_ADD_ACQ_REL(&_cvms->mem.scan_chunks_published_[_cph], 2);
+        if ((_prev_pub & 1) != 0)
+          {
+#ifdef ___SYNC_USE_FUTEX
+            ___CONC_VOLATILE uint32_t *_flk =
+              ___CAST(___CONC_VOLATILE uint32_t*, &_cvms->mem.scan_futex_lock_[_cph]);
+            ___CONC_VOLATILE uint32_t *_fsq =
+              ___CAST(___CONC_VOLATILE uint32_t*, &_cvms->mem.scan_futex_seq_[_cph]);
+            uint32_t _pv;
+            ___conc_futex_mutex_lock (_flk);
+            _pv = ___conc_futex_cond_bump_locked (_fsq);
+            ___conc_futex_mutex_unlock (_flk);
+            ___conc_futex_cond_wake_all_unlocked (_fsq, _pv);
+#else
+            ___MUTEX_LOCK(scan_termination_mutex);
+            ___CONDVAR_BROADCAST(scan_termination_condvar);
+            ___MUTEX_UNLOCK(scan_termination_mutex);
+#endif
+          }
+      }
 #endif
     }
 }
@@ -950,6 +965,8 @@ ___virtual_machine_state ___vms;)
 
   ___WORD_STORE_RELEASE(&scan_workers_count[0], ___sync_active_count(___vms));
   ___WORD_STORE_RELEASE(&scan_workers_count[1], ___sync_active_count(___vms));
+  ___WORD_STORE_RELEASE(&___vms->mem.scan_chunks_published_[0], 0);
+  ___WORD_STORE_RELEASE(&___vms->mem.scan_chunks_published_[1], 0);
 
 #endif
 

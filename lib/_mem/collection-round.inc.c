@@ -185,25 +185,21 @@ ___PSDKR)
   BARRIER();
 #endif
 
-  process_gc_hash_tables (___PSPNC);
-
-#ifndef ___SINGLE_THREADED_VMS
-  if (is_coord)
+  if (___WORD_LOAD_ACQUIRE(&___vms->mem.gc_any_gcht_) != 0)
     {
-      int k;
-      int np = ___vms->processor_count;
-      for (k = 0; k < np; k++)
-        if (!___sync_processor_active(___vms, k))
-          {
-            ___processor_state pps = ___PSTATE_FROM_PROCESSOR_ID(k, ___vms);
-            process_gc_hash_tables (___PSANC(pps));
-          }
-    }
+      process_gc_hash_tables (___PSPNC);
+#ifndef ___SINGLE_THREADED_VMS
+      if (is_coord)
+        {
+          int k;
+          int np = ___vms->processor_count;
+          for (k = 0; k < np; k++)
+            if (!___sync_processor_active(___vms, k))
+              process_gc_hash_tables (___PSANC(___PSTATE_FROM_PROCESSOR_ID(k, ___vms)));
+        }
 #endif
-
-  /* Ensure every processor has finished scanning weak GC hash tables before
-   * any processor mutates still-object marks or frees unmarked young stills. */
-  BARRIER();
+      BARRIER();
+    }
 
   free_unmarked_still_objs (___PSPNC);
 
@@ -359,11 +355,25 @@ ___SIZE_TS requested_words_still;)
   BARRIER();
 
 
-  /* Mark the objects that are reachable weakly */
+  /* Mark the objects that are reachable weakly (fast-bypassed when 0 wills exist) */
 
-  garbage_collect_mark_weak_phase (___PSPNC);
-
-  BARRIER();
+  if (___vms->mem.gc_any_wills_ != 0)
+    {
+      garbage_collect_mark_weak_phase (___PSPNC);
+      BARRIER();
+    }
+  else
+    {
+      move_continuation (___PSPNC);
+      if (is_coord)
+        {
+          int k;
+          int np = ___vms->processor_count;
+          for (k = 0; k < np; k++)
+            if (!___sync_processor_active(___vms, k))
+              move_continuation (___PSANC(___PSTATE_FROM_PROCESSOR_ID(k, ___vms)));
+        }
+    }
 
 
   /* Process gc hash tables and free unreachable still objects */
@@ -377,8 +387,6 @@ ___SIZE_TS requested_words_still;)
 
   if (is_coord)
     {
-      /* Refresh VM occupied_words_still_ immediately after still sweeping so
-       * FULL_COMPACT confirmation and major trigger updates never lag by 1 GC. */
       gc_refresh_occupied_words_still_vmstate (___vms);
 
       if (___vms->mem.gc_tier_ == ___GC_TIER_FLAT_COPY &&
@@ -405,13 +413,15 @@ ___SIZE_TS requested_words_still;)
              &___vms->mem.major_idle_backoff_);
         }
       gc_verify_heap_seal_post (___vms);
+      ___vms->mem.gc_need_major_piggyback_ =
+        major_gc_prepare_piggyback_coord (___vms) ? 1u : 0u;
     }
 
   BARRIER();
 
   /* Piggyback concurrent SATB Initial Mark or 4-barrier STW Remark on Minor GC */
 
-  if (gc_is_minor)
+  if (___vms->mem.gc_need_major_piggyback_ != 0)
     major_gc_piggyback_at_minor_end (___PSPNC);
 
   /* Resize heap and assign fresh young nurseries (Tier 2) or resume Flat-Copy (Tier 1) */
@@ -522,22 +532,19 @@ ___SIZE_TS requested_words_still;)
         ___SIZE_TS pause_us =
           (real_time > 0.0) ? ___CAST(___SIZE_TS, real_time * 1000000.0) : 1;
         ___SIZE_TS live_mov = occupied_words_movable >> 1;
-        if (___vms->mem.gc_pause_budget_us_ > 0)
-          {
-            /* A full collection copies the entire live movable heap,
-             * even when the mature generation shrinks. */
-            ___SIZE_TS copied_w =
-              (___vms->mem.gc_tier_ == ___GC_TIER_FLAT_COPY)
-              ? live_mov
-              : ((gc_is_minor == ___GC_MODE_FULL)
-                 ? ___vms->mem.occupied_words_mature_movable_
-                 : ___vms->mem.minor_promoted_words_);
-            gc_policy_update_pause_telemetry
-              (copied_w,
-               pause_us,
-               &___vms->mem.gc_copy_rate_wpus_ewma_,
-               &___vms->mem.gc_root_overhead_us_ewma_);
-          }
+        {
+          ___SIZE_TS copied_w =
+            (___vms->mem.gc_tier_ == ___GC_TIER_FLAT_COPY)
+            ? live_mov
+            : ((gc_is_minor == ___GC_MODE_FULL)
+               ? ___vms->mem.occupied_words_mature_movable_
+               : ___vms->mem.minor_promoted_words_);
+          gc_policy_update_pause_telemetry
+            (copied_w,
+             pause_us,
+             &___vms->mem.gc_copy_rate_wpus_ewma_,
+             &___vms->mem.gc_root_overhead_us_ewma_);
+        }
         if (___vms->mem.gc_tier_ == ___GC_TIER_FLAT_COPY &&
             ___vms->mem.custom_msection_alloc_ == 0 &&
             gc_policy_tier1_should_escalate (live_mov + gc_occupied_words_still_load (___vms),

@@ -676,6 +676,9 @@ ___MUTEX_DECL(warm_pool_lock_)
 
 /* number of processors currently doing GC scan work (for each phase) */
 ___VOLATILE ___WORD scan_workers_count_[2];
+___VOLATILE ___WORD scan_chunks_published_[2];
+___VOLATILE ___U32 scan_futex_lock_[2];
+___VOLATILE ___U32 scan_futex_seq_[2];
 
 #endif
 

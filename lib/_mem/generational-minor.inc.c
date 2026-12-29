@@ -959,20 +959,17 @@ ___virtual_machine_state ___vms;)
 
       prepare_heap_msection (___ps);
       scan_ptr = alloc_heap_chunk_start;
-
       heap_chunks_to_scan = NULL_CHUNK_LINK;
       heap_chunks_to_scan_head = &heap_chunks_to_scan;
       heap_chunks_to_scan_tail = &heap_chunks_to_scan;
     }
-
 #ifndef ___SINGLE_THREADED_VMS
   ___WORD_STORE_RELEASE(&scan_workers_count[0], ___sync_active_count(___vms));
   ___WORD_STORE_RELEASE(&scan_workers_count[1], ___sync_active_count(___vms));
+  ___WORD_STORE_RELEASE(&___vms->mem.scan_chunks_published_[0], 0);
+  ___WORD_STORE_RELEASE(&___vms->mem.scan_chunks_published_[1], 0);
 #endif
-
 #undef ___VMSTATE_MEM
 #define ___VMSTATE_MEM(var) ___VMSTATE_FROM_PSTATE(___ps)->mem.var
 }
-
-
 /*---------------------------------------------------------------------------*/

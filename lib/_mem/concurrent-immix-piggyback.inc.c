@@ -4,26 +4,18 @@
  * Piggyback concurrent SATB Initial Mark, STW Remark -> NO-STW Concurrent
  * Sweep, or Synchronous Full Non-Moving Immix GC onto Minor GC end.
  */
-___HIDDEN void major_gc_piggyback_at_minor_end
-   ___P((___PSDNC),
-        (___PSVNC)
-___PSDKR)
+___HIDDEN ___BOOL major_gc_prepare_piggyback_coord
+   ___P((___virtual_machine_state ___vms),
+        (___vms)
+___virtual_machine_state ___vms;)
 {
-  ___PSGET
-  ___virtual_machine_state ___vms = ___VMSTATE_FROM_PSTATE(___ps);
-  int is_coord = (___PROCESSOR_ID(___ps, ___vms) == ___sync_coordinator_id(___vms));
-  ___WORD phase;
-
+  ___WORD next_phase;
+  if (!___vms->mem.gc_is_minor_)
+    return 0;
   if (___vms->mem.gc_is_minor_ == ___GC_MODE_FULL_IMMIX)
-    {
-      major_sync_full_immix_collect (___PSPNC);
-      return;
-    }
+    return 1;
 
-  /* Dynamic coordinator alone decides any phase transition BEFORE the entry
-   * BARRIER so every active processor executes identical lockstep BARRIERs. */
-  if (is_coord)
-    {
+  {
       ___WORD cur = ___GC_ATOMIC_LOAD_ACQUIRE(&___vms->mem.major_phase_);
       ___vms->mem.major_sync_immix_pending_ = 0;
       if (cur == ___GC_MAJOR_IDLE)
@@ -289,7 +281,38 @@ ___PSDKR)
         }
     }
 
-  BARRIER();
+  if (___vms->mem.major_sync_immix_pending_ != 0)
+    return 1;
+  next_phase = ___GC_ATOMIC_LOAD_ACQUIRE(&___vms->mem.major_phase_);
+  if (next_phase == ___GC_MAJOR_INITIAL_MARK ||
+      next_phase == ___GC_MAJOR_IM_SYNC1 ||
+      next_phase == ___GC_MAJOR_IM_SYNC2 ||
+      next_phase == ___GC_MAJOR_RM_SYNC2 ||
+      next_phase == ___GC_MAJOR_REMARK ||
+      next_phase == ___GC_MAJOR_SWEEP_FINALIZE)
+    return 1;
+  if (next_phase == ___GC_MAJOR_CONCURRENT_MARK &&
+      ___WORD_LOAD_ACQUIRE(&___vms->mem.major_hs_saw_prev_young_) != 0)
+    return 1;
+  return 0;
+}
+
+
+___HIDDEN void major_gc_piggyback_at_minor_end
+   ___P((___PSDNC),
+        (___PSVNC)
+___PSDKR)
+{
+  ___PSGET
+  ___virtual_machine_state ___vms = ___VMSTATE_FROM_PSTATE(___ps);
+  int is_coord = (___PROCESSOR_ID(___ps, ___vms) == ___sync_coordinator_id(___vms));
+  ___WORD phase;
+
+  if (___vms->mem.gc_is_minor_ == ___GC_MODE_FULL_IMMIX)
+    {
+      major_sync_full_immix_collect (___PSPNC);
+      return;
+    }
 
   if (___vms->mem.major_sync_immix_pending_ != 0)
     {
@@ -463,12 +486,17 @@ ___PSDKR)
     {
       int trig = ___vms->mem.major_trigger_mature_sections_;
       int margin = (trig >> 2) > 8 ? (trig >> 2) : 8;
-      ___BOOL overdue =
-        (trig > 0 && ___vms->mem.nb_msections_mature_ >= trig + margin);
+      ___BOOL hard_overdue =
+        (trig > 0 &&
+         ((___GSTATE->setup_params.max_heap > 0 &&
+           ___vms->mem.nb_msections_mature_ >= trig + margin) ||
+          ___vms->mem.nb_msections_mature_ >= (trig << 1)));
+      unsigned int max_bounces = (___GSTATE->setup_params.max_heap > 0) ? 2u : 4u;
       unsigned int drain_budget =
-        (___vms->processor_count <= 1 || overdue || ___vms->mem.major_remark_bounces_ >= 2)
+        (___vms->processor_count <= 1 || hard_overdue ||
+         ___vms->mem.major_remark_bounces_ >= max_bounces)
         ? 0u
-        : 512u;
+        : 1024u;
 
       major_remark_phase_a_parallel (___PSP drain_budget);
       BARRIER();

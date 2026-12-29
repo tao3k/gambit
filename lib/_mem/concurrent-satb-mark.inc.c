@@ -624,6 +624,11 @@ ___processor_state ___ps; unsigned int budget; ___BOOL is_concurrent;)
           ___ps->mem.major_mark_local_buf_[--___ps->mem.major_mark_local_idx_];
         major_scan_obj (___vms, ___ps, obj, is_concurrent);
         scanned++;
+#ifndef ___SINGLE_THREADED_VMS
+        if (is_concurrent && (scanned & 63u) == 0u &&
+            ___WORD_LOAD_RELAXED(&___ps->intr_flag[___INTR_SYNC_OP]) != ___FIX(0))
+          break;
+#endif
       }
     }
 
