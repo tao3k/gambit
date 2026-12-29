@@ -166,7 +166,7 @@ THREAD_HEADERS_SCM = _thread/hdr-smp-exceptions-and-types.scm \
 KERNEL_SOURCES = _kernel/alloc-c.scm _kernel/alloc-univ.scm _kernel/c-decls.scm \
   _kernel/code-and-closures-c.scm _kernel/continuations-and-symbols-c.scm _kernel/gc-and-vm-c.scm \
   _kernel/handlers.scm _kernel/handlers-trampoline.scm _kernel/interrupts-and-dynamic-env.scm _kernel/os-primitives-c.scm \
-  _kernel/startup-and-modules.scm _kernel/zero-gc-broadcast.scm \
+  _kernel/srfi230-atomics.scm _kernel/startup-and-modules.scm _kernel/zero-gc-broadcast.scm \
   _kernel/zero-gc-poller.scm _kernel/zero-gc-ring.scm _kernel/zero-gc-shm.scm \
   _kernel/zero-gc-slab.scm
 EVAL_SOURCES = _eval/source-and-cte.scm _eval/macros-and-lookup.scm \
