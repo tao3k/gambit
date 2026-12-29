@@ -86,6 +86,13 @@
         (macro-thread-specific-set! thread obj)
         (##void)))))
 
+(define-prim (##thread-control-state thread)
+  (macro-thread-control-state thread))
+
+(define-prim (##thread-control-state-set! thread obj)
+  (macro-thread-control-state-set! thread obj)
+  (##void))
+
 (define-prim (thread-base-priority thread)
   (macro-force-vars (thread)
     (macro-check-thread thread 1 (thread-base-priority thread)

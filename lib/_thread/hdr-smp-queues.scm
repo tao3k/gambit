@@ -643,6 +643,7 @@
   (pinned           init: #f)
   (intr-defer       init: 0)
   (tgroup-shard     init: #f)
+  (control-state    init: #f)
 )
 
 ;;; Access to floating point fields.

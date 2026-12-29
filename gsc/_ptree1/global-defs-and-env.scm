@@ -363,6 +363,7 @@
 (define (pt source env use)
   (cond
    ((macro-expr? source env)            (pt (macro-expand source env) env use))
+   ((var-macro-expr? source env)        (pt (var-macro-expand source env) env use))
    ((self-eval-expr? source env)        (pt-self-eval source env use))
    ((**quote-expr? source env)          (pt-quote source env use))
    ((**quasiquote-expr? source env)     (pt-quasiquote source env use))
@@ -428,6 +429,17 @@
            (expander source)
            (apply expander (cdr (source->expression source))))
        source))))
+
+(define (var-macro-expr? source env)
+  (let ((code (source-code source)))
+    (and (symbol-object? code)
+         (let ((descr (env-lookup-macro env code)))
+           (and descr (eq? (**macro-descr-def-syntax? descr) 'identifier))))))
+
+(define (var-macro-expand source env)
+  (let* ((descr (env-lookup-macro env (source-code source)))
+         (expander (**macro-descr-expander descr)))
+    (sourcify-deep (expander source) source)))
 
 (define (pt-self-eval source env use)
   (let ((val (source->expression source)))
@@ -579,11 +591,16 @@
 (define (pt-set! source env use)
   (let* ((code (source-code source))
          (var (cadr code)))
-    (if (not (var-expr? var env))
-      (pt-syntax-error var "Identifier expected"))
-    (new-set source env
-      (env-lookup-var env (source-code var) var)
-      (pt (caddr code) env 'true))))
+    (if (var-macro-expr? var env)
+      (let* ((descr (env-lookup-macro env (source-code var)))
+             (expander (**macro-descr-expander descr)))
+        (pt (sourcify-deep (expander source) source) env use))
+      (begin
+        (if (not (var-expr? var env))
+          (pt-syntax-error var "Identifier expected"))
+        (new-set source env
+          (env-lookup-var env (source-code var) var)
+          (pt (caddr code) env 'true))))))
 
 (define (pt-lambda source env use)
 
