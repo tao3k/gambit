@@ -543,7 +543,23 @@ ___FIELD(SYMBOL,sym,___SYMBOL_GLOBAL)
 
 #define ___GLOBALVARREF(gv)___GLOCELL(___GLOBALVARSTRUCT(gv)->val)
 #define ___GLOBALVARPRIMREF(gv)___PRMCELL(___GLOBALVARSTRUCT(gv)->prm)
+#if ___GENERATIONAL_GC
+#define ___GLOBALVARSET(gv,x) \
+do { \
+  ___SCMOBJ ___gvs_x = (x); \
+  ___WORD *___gvs_slot = &___GLOCELL(___GLOBALVARSTRUCT(gv)->val); \
+  ___processor_state ___gvs_ps = ___PSTATE; \
+  if (___MEM_ALLOCATED(___gvs_x) && ___gvs_ps->mem.wb_last_glo_slot_ != ___gvs_slot) \
+    { \
+      int ___gvs_vt = ___HD_TYP(___HEADER(___gvs_x)); \
+      if (___EXPECT_FALSE(___gvs_vt == ___MOVABLE0 || ___gvs_vt == ___STILL)) \
+        ___gc_glo_barrier_cold(___gvs_ps, ___gvs_slot, ___gvs_x); \
+    } \
+  *___gvs_slot = ___gvs_x; \
+} while (0);
+#else
 #define ___GLOBALVARSET(gv,x)___GLOCELL(___GLOBALVARSTRUCT(gv)->val) = x;
+#endif
 #define ___GLOBALVARPRIMSET(gv,x)___PRMCELL(___GLOBALVARSTRUCT(gv)->prm) = x;
 
 #define ___MAKESYMBOL(name,hash) \

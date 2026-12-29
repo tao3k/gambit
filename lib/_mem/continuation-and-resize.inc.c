@@ -35,7 +35,8 @@ ___virtual_machine_state ___vms;)
       if (ps->mem.alloc_stack_start_ > ps->mem.alloc_stack_ptr_)
         movable += 2 * ___CAST(___SIZE_TS, ps->mem.alloc_stack_start_ - ps->mem.alloc_stack_ptr_);
 
-      still += ps->mem.words_mature_still_objs_ + ps->mem.words_young_still_objs_;
+      still += ps->mem.words_mature_still_objs_ +
+               ps->mem.words_young_still_objs_;
 
       /*
        * Note that at this point bytes_allocated_minus_occupied is
@@ -77,7 +78,8 @@ ___BOOL force_contract;)
   ___SIZE_TS recent_history;
   int lower_bound_nb_sections;
   int upper_bound_nb_sections;
-  ___SIZE_TS live, demand_still;
+  ___SIZE_TS live;
+  ___SIZE_TS demand_still;
   ___SIZE_TS free_space;
 
   /*
@@ -161,8 +163,10 @@ ___BOOL force_contract;)
        *   requested_words_still will be 0 at second iteration
        */
 
-      /* Size for live + pending request without mutating occupied_words_still */
+      /* Size the heap for confirmed live stills plus pending request without
+       * mutating occupied_words_still or latest_gc_still prior to C-heap alloc. */
       demand_still = occupied_words_still + requested_words_still;
+
       live = occupied_words_movable + occupied_words_still;
 
       /*
@@ -349,6 +353,10 @@ ___BOOL force_contract;)
 
           if (overflow_reserve < (normal_overflow_reserve>>2))
             fatal_heap_overflow ();
+
+          /*
+           * Retry sizing without the pending still request.
+           */
 
           requested_words_still = 0;
           demand_still = occupied_words_still;
@@ -537,6 +545,10 @@ ___BOOL force_contract;)
       if (overflow_reserve < (normal_overflow_reserve>>2))
         fatal_heap_overflow ();
 
+      /*
+       * Drop pending still demand on section-allocation overflow.
+       */
+
       requested_words_still = 0;
       demand_still = occupied_words_still;
     }
@@ -654,69 +666,6 @@ ___PSDKR)
   mark_array (___PSP
               ___BODY0_AS(___VM_SCMOBJ(___vms),___tSTRUCTURE),
               ___VM_SIZE);
-}
-
-
-___HIDDEN void mark_global_variables
-   ___P((___PSDNC),
-        (___PSVNC)
-___PSDKR)
-{
-  ___PSGET
-  ___virtual_machine_state ___vms = ___VMSTATE_FROM_PSTATE(___ps);
-  int id = ___PROCESSOR_ID(___ps,___vms); /* id of this processor */
-  int active_n = ___sync_active_count(___vms);
-  int active_rank = ___sync_active_rank(___vms, id);
-
-  if (active_n <= 0 || active_rank < 0)
-    return;
-
-#ifdef ENABLE_CONSISTENCY_CHECKS
-  reference_location = IN_GLOBAL_VAR;
-#endif
-
-  /*
-   * Mark a portion of the global variables across the dense active roster.
-   */
-
-#ifdef ___SINGLE_VM
-
-  {
-    int lo = (active_rank * ___GLO_SUBLIST_COUNT) / active_n;
-    int hi = ((active_rank + 1) * ___GLO_SUBLIST_COUNT) / active_n;
-
-    while (lo < hi)
-      {
-        ___glo_sublist_struct *sl = &___GSTATE->mem.glo_list.sublist[lo];
-        ___glo_struct *glo = sl->head;
-
-        while (glo != 0)
-          {
-#ifdef ___DEBUG_GARBAGE_COLLECT_globals
-            print_global_var_name (glo);
-            ___printf ("\n");
-#endif
-            mark_array (___PSP &___GLOCELL(glo->val), 1);
-            glo = glo->next;
-          }
-
-        lo++;
-      }
-  }
-
-#else
-
-  {
-    int n = ___vms->mem.gc_glo_count_;
-    int lo = (active_rank * n) / active_n;
-    int hi = ((active_rank + 1) * n) / active_n;
-
-    mark_array (___PSP
-                ___VMSTATE_FROM_PSTATE(___ps)->glos+lo,
-                hi-lo);
-  }
-
-#endif
 }
 
 
@@ -883,7 +832,11 @@ ___BOOL force_contract;)
 
   if (is_coord)
     {
-      int p, np = ___vms->processor_count;
+      int p;
+      int np = ___vms->processor_count;
+
+      /* Flush all per-processor deferred young stills into young still counters
+       * and synchronize occupied_words_still_ before GC mode & cap selection. */
       for (p = 0; p < np; p++)
         {
           ___processor_state ps = ___PSTATE_FROM_PROCESSOR_ID(p, ___vms);
@@ -891,6 +844,7 @@ ___BOOL force_contract;)
           ps->mem.words_still_objs_deferred_ = 0;
         }
       gc_refresh_occupied_words_still_vmstate (___vms);
+
 #ifndef ___SINGLE_THREADED_VMS
       ___vms->mem.gc_is_single_worker_ = (___sync_active_count(___vms) <= 1) ? 1u : 0u;
 #else
@@ -924,6 +878,7 @@ ___BOOL force_contract;)
   BARRIER();
 
   /* Create list of externally referenced still objects to trace */
+
   setup_still_objs_to_scan (___PSPNC);
 
   if (is_coord)
@@ -932,7 +887,10 @@ ___BOOL force_contract;)
       int np = ___vms->processor_count;
       for (k = 0; k < np; k++)
         if (!___sync_processor_active(___vms, k))
-          setup_still_objs_to_scan (___PSANC(___PSTATE_FROM_PROCESSOR_ID(k, ___vms)));
+          {
+            ___processor_state pps = ___PSTATE_FROM_PROCESSOR_ID(k, ___vms);
+            setup_still_objs_to_scan (___PSANC(pps));
+          }
     }
 
 #ifdef ENABLE_GC_ACTLOG_PHASES

@@ -871,6 +871,8 @@ ___virtual_machine_state ___vms;)
       ___ps->mem.still_surv_retained_ = 0;
       ___ps->mem.still_retained_count_ = 0;
       ___ps->mem.still_retained_overflow_ = 0u;
+      ___ps->mem.glo_retained_count_ = 0u;
+      ___ps->mem.glo_retained_overflow_ = 0u;
       ___ps->mem.gc_wm_cut_fp_ = 0;
       ___ps->mem.gc_wm_cut_link_ = 0;
       ___ps->mem.gc_wm_cold_cf_ = ___FIX(0);

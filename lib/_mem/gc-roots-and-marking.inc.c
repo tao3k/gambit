@@ -771,3 +771,121 @@ ___WORD n;)
 }
 
 
+___HIDDEN void mark_global_variables
+   ___P((___PSDNC),
+        (___PSVNC)
+___PSDKR)
+{
+  ___PSGET
+  ___virtual_machine_state ___vms = ___VMSTATE_FROM_PSTATE(___ps);
+  int id = ___PROCESSOR_ID(___ps, ___vms);
+  int active_n = ___sync_active_count(___vms);
+  int active_rank = ___sync_active_rank(___vms, id);
+
+  if (active_n <= 0 || active_rank < 0)
+    return;
+
+#ifdef ENABLE_CONSISTENCY_CHECKS
+  reference_location = IN_GLOBAL_VAR;
+#endif
+
+#ifdef ___SINGLE_VM
+  {
+    int np = ___vms->processor_count;
+    ___BOOL track_surv =
+      (gc_is_minor != ___GC_MODE_FULL) &&
+      (___vms->mem.minor_surv_enabled_ != 0 || ___vms->mem.nb_msections_survivor_ != 0);
+    ___BOOL use_hints =
+      (gc_is_minor == ___GC_MODE_MINOR && ___vms->mem.custom_msection_alloc_ == 0);
+    int p;
+
+    if (use_hints)
+      {
+        for (p = 0; p < np; p++)
+          if (___PSTATE_FROM_PROCESSOR_ID(p, ___vms)->mem.gc_glo_hints_.overflow != 0u)
+            {
+              use_hints = 0;
+              break;
+            }
+      }
+
+    if (use_hints)
+      {
+        ___WORD *seen_slots[16] = {0};
+        for (p = 0; p < np; p++)
+          {
+            ___processor_state pps = ___PSTATE_FROM_PROCESSOR_ID(p, ___vms);
+            unsigned int cnt = pps->mem.gc_glo_hints_.count;
+            unsigned int k;
+            for (k = 0u; k < cnt; k++)
+              {
+                ___WORD *slot = pps->mem.gc_glo_hints_.entries[k];
+                ___UWORD h =
+                  (___CAST(___UWORD, slot) >> ___LWS) ^
+                  (___CAST(___UWORD, slot) >> (___LWS + 7));
+                unsigned int sidx;
+                if ((h % ___CAST(___UWORD, active_n)) != ___CAST(___UWORD, active_rank))
+                  continue;
+                sidx = ___CAST(unsigned int, (h >> 2) & 15u);
+                if (seen_slots[sidx] == slot)
+                  continue;
+                seen_slots[sidx] = slot;
+                mark_array (___PSP slot, 1);
+                if (track_surv)
+                  {
+                    ___SCMOBJ pv = *slot;
+                    if (___MEM_ALLOCATED(pv) &&
+                        ___HD_TYP(___BODY0(pv)[-1]) == ___MOVABLE0)
+                      gc_record_retained_glo_slot (___ps, slot);
+                  }
+              }
+          }
+        return;
+      }
+
+    {
+      int lo = (active_rank * ___GLO_SUBLIST_COUNT) / active_n;
+      int hi = ((active_rank + 1) * ___GLO_SUBLIST_COUNT) / active_n;
+
+      while (lo < hi)
+        {
+          ___glo_sublist_struct *sl = &___GSTATE->mem.glo_list.sublist[lo];
+          ___glo_struct *glo = sl->head;
+
+          while (glo != 0)
+            {
+              ___WORD *slot = &___GLOCELL(glo->val);
+#ifdef ___DEBUG_GARBAGE_COLLECT_globals
+              print_global_var_name (glo);
+              ___printf ("\n");
+#endif
+              mark_array (___PSP slot, 1);
+              if (track_surv)
+                {
+                  ___SCMOBJ pv = *slot;
+                  if (___MEM_ALLOCATED(pv) &&
+                      ___HD_TYP(___BODY0(pv)[-1]) == ___MOVABLE0)
+                    gc_record_retained_glo_slot (___ps, slot);
+                }
+              glo = glo->next;
+            }
+
+          lo++;
+        }
+    }
+  }
+#else
+  {
+    int n = ___vms->mem.gc_glo_count_;
+    int lo = (active_rank * n) / active_n;
+    int hi = ((active_rank + 1) * n) / active_n;
+
+    mark_array (___PSP
+                ___VMSTATE_FROM_PSTATE(___ps)->glos + lo,
+                hi - lo);
+  }
+#endif
+}
+
+
+

@@ -620,4 +620,78 @@ ___virtual_machine_state ___vms;)
   gc_compact_dirty_sec_hints_vmstate (___vms);
 }
 
+
+/*
+ * Record a global-variable slot retaining a Beltway Survivor (___MOVABLE0)
+ * reference during Minor GC so the next Minor GC rescans it in O(retained).
+ * Strictly deduplicates per worker; sets glo_retained_overflow_ on saturation.
+ */
+static inline void gc_record_retained_glo_slot
+   ___P((___processor_state ___ps,
+         ___WORD *slot_ptr),
+        (___ps,
+         slot_ptr)
+___processor_state ___ps;
+___WORD *slot_ptr;)
+{
+  unsigned int n;
+  unsigned int k;
+
+  if (___ps->mem.glo_retained_overflow_ != 0u)
+    return;
+  n = ___ps->mem.glo_retained_count_;
+  for (k = 0u; k < n; k++)
+    if (___ps->mem.glo_retained_[k] == slot_ptr)
+      return;
+  if (n < ___GC_GLO_HINT_CAPACITY)
+    {
+      ___ps->mem.glo_retained_[n] = slot_ptr;
+      ___ps->mem.glo_retained_count_ = n + 1u;
+    }
+  else
+    {
+      ___ps->mem.glo_retained_overflow_ = 1u;
+    }
+}
+
+
+/*
+ * Migrate pending global-variable hints from an outgoing processor during
+ * VM shrink so zero dirty-global edges are lost across processor-count changes.
+ */
+static inline void gc_transfer_glo_hints_on_shrink
+   ___P((___processor_state dst_ps,
+         ___processor_state src_ps),
+        (dst_ps,
+         src_ps)
+___processor_state dst_ps;
+___processor_state src_ps;)
+{
+  if (src_ps->mem.gc_glo_hints_.overflow != 0u)
+    {
+      dst_ps->mem.gc_glo_hints_.overflow = 1u;
+    }
+  else if (src_ps->mem.gc_glo_hints_.count > 0u &&
+           dst_ps->mem.gc_glo_hints_.overflow == 0u)
+    {
+      unsigned int i;
+      for (i = 0u; i < src_ps->mem.gc_glo_hints_.count; i++)
+        {
+          if (dst_ps->mem.gc_glo_hints_.count < ___GC_GLO_HINT_CAPACITY)
+            dst_ps->mem.gc_glo_hints_.entries[dst_ps->mem.gc_glo_hints_.count++] =
+              src_ps->mem.gc_glo_hints_.entries[i];
+          else
+            {
+              dst_ps->mem.gc_glo_hints_.overflow = 1u;
+              break;
+            }
+        }
+    }
+  src_ps->mem.wb_last_glo_slot_ = 0;
+  src_ps->mem.gc_glo_hints_.count = 0u;
+  src_ps->mem.gc_glo_hints_.overflow = 0u;
+  src_ps->mem.glo_retained_count_ = 0u;
+  src_ps->mem.glo_retained_overflow_ = 0u;
+}
+
 /*---------------------------------------------------------------------------*/

@@ -500,3 +500,43 @@ ___IMP_FUNC(void,___enable_interrupts_pstate)
         ());
 #endif
 
+#if ___GENERATIONAL_GC
+/* Out-of-line cold global-variable remembered-set recorder for O(dirty) Minor GC. */
+static ___GC_COLD_ATTR void ___gc_glo_barrier_cold
+   ___P((___processor_state ps,
+         ___WORD *slot_ptr,
+         ___SCMOBJ val),
+        (ps, slot_ptr, val)
+___processor_state ps;
+___WORD *slot_ptr;
+___SCMOBJ val;)
+{
+  ___WORD *vb = ___BODY0(val);
+  int vt = ___HD_TYP(___WORD_LOAD_RELAXED(___CAST(___VOLATILE ___WORD*, &vb[-1])));
+  if (___EXPECT_TRUE(vt != ___MOVABLE0 &&
+                     !(vt == ___STILL &&
+                       (___WORD_LOAD_RELAXED(___CAST(___VOLATILE ___WORD*, &vb[___GC_STILL_MARK_BODY_OFFSET])) & 3)
+                         == ___STILL_YOUNG_CLEAN)))
+    return;
+  if (ps->mem.wb_last_glo_slot_ == slot_ptr)
+    return;
+  ps->mem.wb_last_glo_slot_ = slot_ptr;
+  if (ps->mem.gc_glo_hints_.overflow == 0u)
+    {
+      unsigned int cnt = ps->mem.gc_glo_hints_.count;
+      unsigned int k = (cnt > 4u) ? (cnt - 4u) : 0u;
+      for (; k < cnt; k++)
+        if (ps->mem.gc_glo_hints_.entries[k] == slot_ptr)
+          return;
+      if (cnt < ___GC_GLO_HINT_CAPACITY)
+        {
+          ps->mem.gc_glo_hints_.entries[cnt] = slot_ptr;
+          ps->mem.gc_glo_hints_.count = cnt + 1u;
+        }
+      else
+        {
+          ps->mem.gc_glo_hints_.overflow = 1u;
+        }
+    }
+}
+#endif

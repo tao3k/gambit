@@ -1,63 +1,31 @@
 /*---------------------------------------------------------------------------*/
 /* Deterministic C-level GC Heap & Section Partition Verifier.
- *
- * Activated at runtime via `GAMBIT_GC_VERIFY=1` (fast structural checks) or
- * `GAMBIT_GC_VERIFY=2` (deep radix bijection, hint tables, bit-0 wb_fast_base_
- * synchronization, survivor object headers, and still-list header integrity).
- * Production cost when disabled is a single unlikely flag check per GC round.
- *
- * Verifies:
- *   - Doubly-linked msection list symmetry, acyclicity, exact nb_sections,
- *     array pos backlink, and valid (gc_gen, gc_role) ranges.
- *   - Post-setup stack_msection[0..np-1] non-null, pairwise disjoint, never
- *     overlapping mature (gc_gen == 1) or quarantined full-span Eden
- *     (gc_role == 8 / young_quar_head_..tail).
- *   - Post-seal mature prefix count, Immix hole word bounds, and EVAC_TRACKED
- *     cohort consistency.
- *   - Post-GC generational partition purity (zero mature sections in
- *     young_head_..tail), per-processor heap/stack cursor bounds, and acyclic
- *     still_objs_ list. */
+ * Activated via `GAMBIT_GC_VERIFY=1` (fast structural checks) or `2` (deep
+ * radix bijection, hint tables, wb_fast_base_ sync, survivor & still checks). */
 
 #include <stdio.h>
 
 ___HIDDEN void gc_verify_fail
-   ___P((const char *phase,
-         const char *reason,
-         ___WORD detail1,
-         ___WORD detail2),
+   ___P((const char *phase, const char *reason, ___WORD detail1, ___WORD detail2),
         (phase, reason, detail1, detail2)
-const char *phase;
-const char *reason;
-___WORD detail1;
-___WORD detail2;)
+const char *phase; const char *reason; ___WORD detail1; ___WORD detail2;)
 {
   fprintf (stderr, "[GAMBIT-GC-VERIFY-FAIL] phase=%s reason=%s d1=%lld d2=%lld\n",
-           phase,
-           reason,
-           ___CAST(long long, detail1),
-           ___CAST(long long, detail2));
+           phase, reason, ___CAST(long long, detail1), ___CAST(long long, detail2));
   fflush (stderr);
   abort ();
 }
 
-
 ___HIDDEN void gc_verify_msections_list
-   ___P((___virtual_machine_state ___vms,
-         const char *phase,
-         int *out_mature_cnt,
-         int *out_surv_cnt),
-        ( ___vms, phase, out_mature_cnt, out_surv_cnt)
-___virtual_machine_state ___vms;
-const char *phase;
-int *out_mature_cnt;
-int *out_surv_cnt;)
+   ___P((___virtual_machine_state ___vms, const char *phase,
+         int *out_mature_cnt, int *out_surv_cnt),
+        (___vms, phase, out_mature_cnt, out_surv_cnt)
+___virtual_machine_state ___vms; const char *phase;
+int *out_mature_cnt; int *out_surv_cnt;)
 {
   ___msections *ms = ___vms->mem.the_msections_;
-  ___msection *cur;
-  ___msection *prev = 0;
-  int count = 0;
-  int mature_cnt = 0;
-  int surv_cnt = 0;
+  ___msection *cur, *prev = 0;
+  int count = 0, mature_cnt = 0, surv_cnt = 0;
 
   if (ms == 0)
     {
@@ -65,28 +33,20 @@ int *out_surv_cnt;)
       if (out_surv_cnt != 0) *out_surv_cnt = 0;
       return;
     }
-
   if (ms->nb_sections < 0 || ms->nb_sections > ms->max_nb_sections)
-    gc_verify_fail (phase, "nb_sections_out_of_range",
-                    ms->nb_sections, ms->max_nb_sections);
-
+    gc_verify_fail (phase, "nb_sections_out_of_range", ms->nb_sections, ms->max_nb_sections);
   if (ms->nb_sections == 0)
     {
       if (ms->head != 0 || ms->tail != 0)
-        gc_verify_fail (phase, "empty_list_nonnull_ends",
-                        ms->head != 0, ms->tail != 0);
+        gc_verify_fail (phase, "empty_list_nonnull_ends", ms->head != 0, ms->tail != 0);
       if (out_mature_cnt != 0) *out_mature_cnt = 0;
       if (out_surv_cnt != 0) *out_surv_cnt = 0;
       return;
     }
-
   if (ms->head == 0 || ms->tail == 0)
-    gc_verify_fail (phase, "nonempty_list_null_ends",
-                    ms->head != 0, ms->tail != 0);
-
+    gc_verify_fail (phase, "nonempty_list_null_ends", ms->head != 0, ms->tail != 0);
   if (ms->head->prev != 0)
     gc_verify_fail (phase, "head_prev_nonnull", ms->head->index, 0);
-
   if (ms->tail->next != 0)
     gc_verify_fail (phase, "tail_next_nonnull", ms->tail->index, 0);
 
@@ -212,6 +172,56 @@ ___virtual_machine_state ___vms;)
       if (hm != 0 && hm != sm && (hm->gc_role == 8 || hm->gc_role == 9))
         gc_verify_fail ("setup_post", "promo_dest_clobbers_full_eden", i, hm->gc_role);
     }
+
+#ifdef ___SINGLE_VM
+  if (___vms->mem.gc_verify_heap_ >= 2 &&
+      ___vms->mem.gc_is_minor_ == ___GC_MODE_MINOR)
+    {
+      ___BOOL any_ovf = 0;
+      for (i = 0; i < np; i++)
+        if (___PSTATE_FROM_PROCESSOR_ID(i, ___vms)->mem.gc_glo_hints_.overflow != 0u)
+          any_ovf = 1;
+      if (!any_ovf)
+        {
+          int gi;
+          for (gi = 0; gi < ___GLO_SUBLIST_COUNT; gi++)
+            {
+              ___glo_struct *glo = ___GSTATE->mem.glo_list.sublist[gi].head;
+              while (glo != 0)
+                {
+                  ___WORD *gslot = &___GLOCELL(glo->val);
+                  ___SCMOBJ gv = *gslot;
+                  if (___MEM_ALLOCATED(gv))
+                    {
+                      ___WORD *gbody = ___BODY0(gv);
+                      int gvt = ___HD_TYP(gbody[-1]);
+                      if (gvt == ___MOVABLE0 ||
+                          (gvt == ___STILL &&
+                           (gbody[___GC_STILL_MARK_BODY_OFFSET] & 3) == ___STILL_YOUNG_CLEAN))
+                        {
+                          ___BOOL found_g = 0;
+                          int gp;
+                          for (gp = 0; gp < np && !found_g; gp++)
+                            {
+                              ___processor_state gps = ___PSTATE_FROM_PROCESSOR_ID(gp, ___vms);
+                              unsigned int gk;
+                              for (gk = 0u; gk < gps->mem.gc_glo_hints_.count; gk++)
+                                if (gps->mem.gc_glo_hints_.entries[gk] == gslot)
+                                  {
+                                    found_g = 1;
+                                    break;
+                                  }
+                            }
+                          if (!found_g)
+                            gc_verify_fail ("setup_post_deep", "dirty_glo_hint_missing", gi, gvt);
+                        }
+                    }
+                  glo = glo->next;
+                }
+            }
+        }
+    }
+#endif
 }
 
 
@@ -877,23 +887,86 @@ ___virtual_machine_state ___vms;)
                 }
             }
           {
-            ___SIZE_TS sum_s = 0;
+            ___SIZE_TS sum_still = 0;
             for (i = 0; i < np; i++)
               {
                 ___processor_state sps = ___PSTATE_FROM_PROCESSOR_ID(i, ___vms);
                 ___WORD *sb = ___CAST(___WORD*, sps->mem.still_objs_);
-                ___SIZE_TS mw = 0;
-                if (sps->mem.young_still_objs_ != 0 || sps->mem.words_young_still_objs_ != 0 ||
+                ___SIZE_TS mat_w = 0;
+                if (sps->mem.young_still_objs_ != 0 ||
+                    sps->mem.words_young_still_objs_ != 0 ||
                     sps->mem.words_still_objs_deferred_ != 0)
-                  gc_verify_fail ("post_gc_deep", "young_still_not_drained", i, sps->mem.words_young_still_objs_);
-                for (; sb != 0; sb = ___CAST(___WORD*, sb[___STILL_LINK])) mw += sb[___STILL_LENGTH];
-                if (mw != sps->mem.words_mature_still_objs_)
-                  gc_verify_fail ("post_gc_deep", "mature_still_mismatch", mw, sps->mem.words_mature_still_objs_);
-                sum_s += mw;
+                  gc_verify_fail ("post_gc_deep", "young_still_ledger_not_drained",
+                                  i, sps->mem.words_young_still_objs_);
+                while (sb != 0)
+                  {
+                    mat_w += sb[___STILL_LENGTH];
+                    sb = ___CAST(___WORD*, sb[___STILL_LINK]);
+                  }
+                if (mat_w != sps->mem.words_mature_still_objs_)
+                  gc_verify_fail ("post_gc_deep", "mature_still_words_mismatch",
+                                  mat_w, sps->mem.words_mature_still_objs_);
+                sum_still += mat_w;
               }
-            if (sum_s != ___vms->mem.occupied_words_still_)
-              gc_verify_fail ("post_gc_deep", "occupied_still_mismatch", sum_s, ___vms->mem.occupied_words_still_);
+            if (sum_still != ___vms->mem.occupied_words_still_)
+              gc_verify_fail ("post_gc_deep", "occupied_words_still_mismatch",
+                              sum_still, ___vms->mem.occupied_words_still_);
           }
+#ifdef ___SINGLE_VM
+          if (___vms->mem.nb_msections_mature_ > 0 ||
+              ___vms->mem.nb_msections_survivor_ > 0)
+            {
+              ___BOOL any_ovf = 0;
+              int gi;
+              for (i = 0; i < np; i++)
+                if (___PSTATE_FROM_PROCESSOR_ID(i, ___vms)->mem.gc_glo_hints_.overflow != 0u)
+                  any_ovf = 1;
+              for (gi = 0; gi < ___GLO_SUBLIST_COUNT; gi++)
+                {
+                  ___glo_struct *glo = ___GSTATE->mem.glo_list.sublist[gi].head;
+                  while (glo != 0)
+                    {
+                      ___WORD *gslot = &___GLOCELL(glo->val);
+                      ___SCMOBJ gv = *gslot;
+                      if (___MEM_ALLOCATED(gv))
+                        {
+                          ___WORD *gbody = ___BODY0(gv);
+                          ___WORD ghdr = gbody[-1];
+                          int gvt;
+                          if (___TESTTYPE(ghdr, ___FORW))
+                            gc_verify_fail ("post_gc_deep", "glo_dangling_forw", gi, 0);
+                          gvt = ___HD_TYP(ghdr);
+                          if (gvt == ___MOVABLE0)
+                            {
+                              ___msection *gdst = gc_radix_lookup_msection (___vms, gbody - 1);
+                              if (gdst == 0 || gdst->gc_gen != 2)
+                                gc_verify_fail ("post_gc_deep", "glo_dangling_eden_ptr",
+                                                gi, gdst != 0 ? gdst->gc_gen : -1);
+                              if (!any_ovf)
+                                {
+                                  ___BOOL found_g = 0;
+                                  int gp;
+                                  for (gp = 0; gp < np && !found_g; gp++)
+                                    {
+                                      ___processor_state gps = ___PSTATE_FROM_PROCESSOR_ID(gp, ___vms);
+                                      unsigned int gk;
+                                      for (gk = 0u; gk < gps->mem.gc_glo_hints_.count; gk++)
+                                        if (gps->mem.gc_glo_hints_.entries[gk] == gslot)
+                                          {
+                                            found_g = 1;
+                                            break;
+                                          }
+                                    }
+                                  if (!found_g)
+                                    gc_verify_fail ("post_gc_deep", "glo_survivor_hint_missing", gi, 0);
+                                }
+                            }
+                        }
+                      glo = glo->next;
+                    }
+                }
+            }
+#endif
         }
     }
 }

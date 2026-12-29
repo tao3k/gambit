@@ -26,6 +26,7 @@
 #define ___GC_MAX_INPLACE_RECYCLED_DEAD_SECS 4
 #define ___GC_CARD_HINT_CAPACITY     64
 #define ___GC_STILL_HINT_CAPACITY    32
+#define ___GC_GLO_HINT_CAPACITY      ___GC_CARD_HINT_CAPACITY
 #define ___GC_LOCAL_MARK_BUF_SIZE    512
 #define ___GC_LOCAL_MARK_SPILL_COUNT 256
 #define ___GC_MARK_SEG_CAP           256
@@ -183,6 +184,13 @@ typedef struct ___gc_still_hint_log_struct
     unsigned int overflow;
     ___WORD *entries[___GC_STILL_HINT_CAPACITY];
   } ___gc_still_hint_log;
+
+typedef struct ___gc_glo_hint_log_struct
+  {
+    unsigned int count;
+    unsigned int overflow;
+    ___WORD *entries[___GC_GLO_HINT_CAPACITY];
+  } ___gc_glo_hint_log;
 
 typedef struct
   {
@@ -419,9 +427,14 @@ ___WORD gc_wm_cold_cf_;
 ___UWORD wb_young_lo_;
 ___UWORD wb_young_span_;
 
-/* bounded per-processor dirty mature card & still hint logs (O(dirty) Minor GC) */
+/* bounded per-processor dirty mature card, still & global hint logs (O(dirty) Minor GC) */
+___WORD *wb_last_glo_slot_;
 ___gc_card_hint_log gc_card_hints_;
 ___gc_still_hint_log gc_still_hints_;
+___gc_glo_hint_log gc_glo_hints_;
+unsigned int glo_retained_count_;
+unsigned char glo_retained_overflow_;
+___WORD *glo_retained_[___GC_GLO_HINT_CAPACITY];
 
 /* Local major mark work buffer (used during synchronous STW Full Immix) */
 ___SCMOBJ major_mark_local_buf_[___GC_LOCAL_MARK_BUF_SIZE];

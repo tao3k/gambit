@@ -231,6 +231,7 @@ ___processor_state ___ps;)
   alloc_stack_ptr = 0;
 
   heap_msection = 0;
+  ___ps->mem.wb_tier_silent_ = 0;
   ___GC_SET_ALLOC_MSECTION_BASE (___ps, 0);
   surv_msection = 0;
   surv_heap_start = 0;
@@ -242,6 +243,8 @@ ___processor_state ___ps;)
   ___ps->mem.still_surv_retained_ = 0;
   ___ps->mem.still_retained_count_ = 0;
   ___ps->mem.still_retained_overflow_ = 0u;
+  ___ps->mem.glo_retained_count_ = 0u;
+  ___ps->mem.glo_retained_overflow_ = 0u;
   ___ps->mem.gc_m0_cache_epoch_ = 0;
   alloc_heap_start = 0;
   alloc_heap_ptr = 0;
@@ -809,6 +812,7 @@ ___processor_state src_ps;)
         }
     }
 
+  gc_transfer_glo_hints_on_shrink (dst_ps, src_ps);
   ___GC_SYNC_WB_FLAGS (src_ps);
   gc_reset_wb_caches (src_ps);
 }

@@ -166,6 +166,24 @@ ___HIDDEN void gc_reset_wb_caches
         (___ps)
 ___processor_state ___ps;)
 {
+  ___ps->mem.wb_last_glo_slot_ = 0;
+  if (___ps->mem.glo_retained_overflow_ != 0u)
+    {
+      ___ps->mem.gc_glo_hints_.count = 0u;
+      ___ps->mem.gc_glo_hints_.overflow = 1u;
+    }
+  else
+    {
+      unsigned int gk;
+      unsigned int gn = ___ps->mem.glo_retained_count_;
+      for (gk = 0u; gk < gn; gk++)
+        ___ps->mem.gc_glo_hints_.entries[gk] = ___ps->mem.glo_retained_[gk];
+      ___ps->mem.gc_glo_hints_.count = gn;
+      ___ps->mem.gc_glo_hints_.overflow = 0u;
+    }
+  ___ps->mem.glo_retained_count_ = 0u;
+  ___ps->mem.glo_retained_overflow_ = 0u;
+
   if (___ps->mem.wb_tier_silent_ != 0)
     return;
   memset (___ps->mem.wb_young_sec_cache_, 0, sizeof (___ps->mem.wb_young_sec_cache_));
