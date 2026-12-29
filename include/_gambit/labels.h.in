@@ -160,6 +160,29 @@ ___HIDDEN void ___HOST_ABI ___C_FIXED(name)(___HOST_PROC_PARAMS_ANSI) { \
 
 #endif
 
+#if defined(___SUPPORT_LABEL_VALUES) && !defined(___USE_LABEL_VALUES)
+#define ___LABEL_FIXED_HOST_GET(lbl) \
+(*___CAST(___FAKEHOST*,___SUBTYPED_TO(lbl,___LABEL_HOST_LABEL)))
+#define ___LABEL_FIXED_PLACEHOLDER(fh) \
+___LABEL_PLACEHOLDER1(___CAST_VOIDPTR_TO_FAKEVOIDPTR(___CAST_HOST_TO_FAKEHOST(fh)))
+#else
+#define ___LABEL_FIXED_HOST_GET(lbl) ___LABEL_HOST_GET(lbl)
+#define ___LABEL_FIXED_PLACEHOLDER(fh) ___LABEL_PLACEHOLDER1(0)
+#endif
+
+#ifdef ___C_ENTRIES
+#define ___DEF_LBL_PROC_FIXED(id,fid,nbp,nbc) \
+{ ___LABEL_FIXED_PLACEHOLDER(fid) \
+  ___CAST_HOST_TO_FAKEHOST(id), \
+  ___PRD(nbp,nbc), \
+  0 \
+  ___LABEL_PLACEHOLDER2(0) \
+  ___LABEL_ZERO_FILL \
+}
+#else
+#define ___DEF_LBL_PROC_FIXED(id,fid,nbp,nbc) ___DEF_LBL_PROC(id,nbp,nbc)
+#endif
+
 /* Labels and switches */
 
 #define ___NOT(x)!x
@@ -235,19 +258,57 @@ ___JUMPINTHOST(___NOTHING,___FIXED_ENTRY_PC(prc),lbl,host)
   ___TAIL_CALL_VOID(___C_FIXED(host)(___HOST_PROC_PARAMS_ID)); }
 #endif
 
-/* Known fixed-arity primitives and explicit ##fast-call globals. */
+/* Known fixed-arity primitives and explicit ##fast-call globals.
+   Under non-label-values hosts, entry-0 DEF_LBL_PROC_FIXED stores the
+   unchecked fixed-arity host directly in host_label for 1-hop dispatch;
+   statically verified runtime primitives bypass global/label loads entirely
+   via module-qualified ___DEF_GFIXED direct tail calls. */
+#if @CONF_PRESERVE_NONE@ && !defined(___BIND_LATE)
+#define ___DECL_GFIXED(gfn) \
+___IMP_FUNC(void ___HOST_ABI,gfn)(___HOST_PROC_PARAMS_ANSI);
+#else
+#define ___DECL_GFIXED(gfn)
+#endif
+
+#if @CONF_PRESERVE_NONE@ && !defined(___DYNAMIC)
+#ifdef ___C_ENTRIES
+#define ___DEF_GFIXED(gfn,host,lbl0) \
+___EXP_FUNC(void ___HOST_ABI,gfn)(___HOST_PROC_PARAMS_ANSI); \
+___EXP_FUNC(void ___HOST_ABI,gfn)(___HOST_PROC_PARAMS_ANSI) { \
+  ___TAIL_CALL_VOID(___C_FIXED(host)(___HOST_PROC_PARAMS_ID)); \
+}
+#else
+#define ___DEF_GFIXED(gfn,host,lbl0) \
+___EXP_FUNC(void ___HOST_ABI,gfn)(___HOST_PROC_PARAMS_ANSI); \
+___EXP_FUNC(void ___HOST_ABI,gfn)(___HOST_PROC_PARAMS_ANSI) { \
+  ___pc = ___FIXED_ENTRY_PC(___MLBL(lbl0)); \
+  ___TAIL_CALL_VOID(___SM(___MH_PROC,host)(___HOST_PROC_PARAMS_ID)); \
+}
+#endif
+#else
+#define ___DEF_GFIXED(gfn,host,lbl0)
+#endif
+
 #if defined(___USE_PROPER_TAIL_CALL_EXCLUSIVELY_TO_EXIT_HOST) && ___HOST_PROC_PARAMS_IN_REGS >= ___HOST_PROC_PARAMS_THRESHOLD_PC && \
     !defined(___SAFE_CALLS) && defined(___INLINE_JUMPS)
 #define ___JUMPPRMFIXED(nargs,val) \
 { ___temp = (val); \
   ___pc = ___FIXED_ENTRY_PC(___temp); \
   ___HOST_PROC_UPDATE_PC_ALL \
-  ___TAIL_CALL_VOID(___LABEL_HOST_GET(___temp)(___HOST_PROC_PARAMS_ID)); }
+  ___TAIL_CALL_VOID(___LABEL_FIXED_HOST_GET(___temp)(___HOST_PROC_PARAMS_ID)); }
+#if @CONF_PRESERVE_NONE@ && !defined(___BIND_LATE)
+#define ___JUMPPRMFIXED_DIRECT(nargs,val,gfn) \
+{ ___HOST_PROC_UPDATE_PC_ALL \
+  ___TAIL_CALL_VOID(gfn(___HOST_PROC_PARAMS_ID)); }
+#else
+#define ___JUMPPRMFIXED_DIRECT(nargs,val,gfn) ___JUMPPRMFIXED(nargs,val)
+#endif
 #define ___JUMPGLOFIXED(nargs,i,glo) \
 { ___SELF=___GLO(i,glo); \
   ___JUMPPRMFIXED(nargs,___LABEL_ENTRY_GET(___SELF)) }
 #else
 #define ___JUMPPRMFIXED(nargs,val)___JUMPPRM(nargs,val)
+#define ___JUMPPRMFIXED_DIRECT(nargs,val,gfn)___JUMPPRM(nargs,val)
 #define ___JUMPGLOFIXED(nargs,i,glo)___JUMPGLOSAFE(nargs,i,glo)
 #endif
 

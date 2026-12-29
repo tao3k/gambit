@@ -1957,7 +1957,16 @@ cpu-make-target
 targ-box-space
 targ-c-id-glo
 targ-c-id-glo2
+targ-c-id-gfixed
 targ-c-id-host
+targ-cached-rt-direct-fixed-key
+targ-cached-rt-direct-fixed-tbl
+targ-current-module-name
+targ-demand-direct-fixed-prim
+targ-demanded-gfixed
+targ-demanded-gfixed-list
+targ-proc-direct-fixed-export?
+targ-runtime-direct-fixed-table
 targ-c-unsigned-long
 targ-cell-set!
 targ-cell-val
