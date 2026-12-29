@@ -531,4 +531,16 @@
         (* 2 ; space for fs and link
            (targ-ceiling-log2 targ-min-word-size-in-bits)))))
 
+(define (targ-mir-fixnum-literal n tb-fixnum)
+  (let* ((min-fx (- (expt 2 (- 63 tb-fixnum))))
+         (max-fx (- (- min-fx) 1)))
+    (and (integer? n)
+         (exact? n)
+         (>= n min-fx)
+         (<= n max-fx)
+         (let ((scaled (* n (expt 2 tb-fixnum))))
+           (if (= scaled -9223372036854775808)
+               "0x8000000000000000"
+               (number->string scaled))))))
+
 ;;;----------------------------------------------------------------------------

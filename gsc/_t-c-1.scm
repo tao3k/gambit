@@ -18,6 +18,13 @@
 )
 
 (##include "_t-c-1/target-params.scm")
+(##include "_t-c-1/mir/abi-layout.scm")
+(##include "_t-c-1/mir/helpers.scm")
+(##include "_t-c-1/mir/eligibility.scm")
+(##include "_t-c-1/mir/emit-ctx.scm")
+(##include "_t-c-1/mir/emit-f64-cond.scm")
+(##include "_t-c-1/mir/emit-expr.scm")
+(##include "_t-c-1/mir/emit-module.scm")
 (##include "_t-c-1/module-dump-core.scm")
 (##include "_t-c-1/sym-key-glo-dump.scm")
 (##include "_t-c-1/link-file-gen.scm")

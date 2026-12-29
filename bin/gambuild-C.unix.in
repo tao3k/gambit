@@ -821,18 +821,31 @@ case "$1" in
 
     if test "${GAMBUILD_CAN_SHARD}" = "yes"; then
       compile_sharded_c_file "${BUILD_OBJ_INPUT_FILENAMES_PARAM}" "${BUILD_OBJ_OUTPUT_FILENAME_PARAM}" "${GAMBITDIR_INCLUDE}" "${DEFS_OBJ}" "${GAMBUILD_CC_OPTIONS}" "${GAMBUILD_RAW_CC_OPTIONS}" "${GAMBUILD_HOST_SHARDS}"
-    elif test "${BUILD_OBJ}" = "${GAMBUILD_DEFAULT_BUILD_OBJ}" && test -z "${GAMBUILD_VERBOSE}"; then
-      _gamb_in_q=""
-      for _gamb_in in ${BUILD_OBJ_INPUT_FILENAMES_PARAM}; do
-        _gamb_in_q="${_gamb_in_q} $(shell_string_encode "${_gamb_in}")"
-      done
-      eval "${C_COMPILER} ${FLAGS_OPT} ${FLAGS_OBJ} ${DEFS_OBJ} -I\"\${GAMBITDIR_INCLUDE}\" -c -o \"\${BUILD_OBJ_OUTPUT_FILENAME_PARAM}\" ${BUILD_OBJ_CC_OPTIONS_PARAM}${_gamb_in_q}"
     else
-      BUILD_OBJ_CMD="$(substitute_obj "$BUILD_OBJ")"
-      if test ! -z "${GAMBUILD_VERBOSE}"; then
-        printf "%s\n" "${BUILD_OBJ_CMD}"
+      case "${C_COMPILER}" in
+        c2m|*/c2m)
+          for _gamb_in in ${BUILD_OBJ_INPUT_FILENAMES_PARAM}; do
+            _gamb_mir="${_gamb_in%.c}.mir"
+            if test "${_gamb_mir}" != "${_gamb_in}" && test -f "${_gamb_mir}"; then
+              BUILD_OBJ_CC_OPTIONS_PARAM="-D___GAMBIT_DIRECT_MIR ${BUILD_OBJ_CC_OPTIONS_PARAM}"
+              eval "${C_COMPILER} ${FLAGS_OPT} -c -o \"\${BUILD_OBJ_OUTPUT_FILENAME_PARAM}.mir.bmir\" $(shell_string_encode "${_gamb_mir}")" || exit $?
+            fi
+          done
+          ;;
+      esac
+      if test "${BUILD_OBJ}" = "${GAMBUILD_DEFAULT_BUILD_OBJ}" && test -z "${GAMBUILD_VERBOSE}"; then
+        _gamb_in_q=""
+        for _gamb_in in ${BUILD_OBJ_INPUT_FILENAMES_PARAM}; do
+          _gamb_in_q="${_gamb_in_q} $(shell_string_encode "${_gamb_in}")"
+        done
+        eval "${C_COMPILER} ${FLAGS_OPT} ${FLAGS_OBJ} ${DEFS_OBJ} -I\"\${GAMBITDIR_INCLUDE}\" -c -o \"\${BUILD_OBJ_OUTPUT_FILENAME_PARAM}\" ${BUILD_OBJ_CC_OPTIONS_PARAM}${_gamb_in_q}"
+      else
+        BUILD_OBJ_CMD="$(substitute_obj "$BUILD_OBJ")"
+        if test ! -z "${GAMBUILD_VERBOSE}"; then
+          printf "%s\n" "${BUILD_OBJ_CMD}"
+        fi
+        eval "${BUILD_OBJ_CMD}"
       fi
-      eval "${BUILD_OBJ_CMD}"
     fi
     ;;
 
@@ -955,6 +968,26 @@ case "$1" in
     BUILD_EXE_CC_OPTIONS_PARAM="${GAMBUILD_CC_OPTIONS}"
     BUILD_EXE_LD_OPTIONS_PRELUDE_PARAM="${GAMBUILD_LD_OPTIONS_PRELUDE}"
     BUILD_EXE_LD_OPTIONS_PARAM="${GAMBUILD_LD_OPTIONS}"
+
+    case "${C_COMPILER}" in
+      c2m|*/c2m)
+        _gamb_exe_inputs=""
+        _gamb_has_mir="no"
+        for _gamb_in in ${BUILD_EXE_INPUT_FILENAMES_PARAM}; do
+          _gamb_exe_inputs="${_gamb_exe_inputs}${_gamb_exe_inputs:+ }${_gamb_in}"
+          if test -f "${_gamb_in}.mir.bmir"; then
+            _gamb_exe_inputs="${_gamb_exe_inputs} ${_gamb_in}.mir.bmir"
+          elif test "${_gamb_in%.c}" != "${_gamb_in}" && test -f "${_gamb_in%.c}.mir"; then
+            _gamb_exe_inputs="${_gamb_exe_inputs} ${_gamb_in%.c}.mir"
+            _gamb_has_mir="yes"
+          fi
+        done
+        BUILD_EXE_INPUT_FILENAMES_PARAM="${_gamb_exe_inputs}"
+        if test "${_gamb_has_mir}" = "yes"; then
+          BUILD_EXE_CC_OPTIONS_PARAM="-D___GAMBIT_DIRECT_MIR ${BUILD_EXE_CC_OPTIONS_PARAM}"
+        fi
+        ;;
+    esac
 
     BUILD_EXE_CMD="$(substitute_exe "$BUILD_EXE")"
 

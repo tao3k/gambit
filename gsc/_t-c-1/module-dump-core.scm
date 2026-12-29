@@ -670,13 +670,29 @@
              (targ-sub-list-weight sub-list)
              targ-lbl-alloc
              ofd-count))
+         (mir-layout
+          (targ-direct-mir-layout module-meta-info))
+         (mir-eligible
+          (if mir-layout
+              (keep (lambda (obj) (targ-proc-mir-eligible? obj mir-layout))
+                    prc-list)
+              '()))
+         (mir-active?
+          (pair? mir-eligible))
+         (mir-eligible-tbl
+          (and mir-active?
+               (let ((tbl (make-table 'test: eq?)))
+                 (for-each (lambda (obj) (table-set! tbl obj #t)) mir-eligible)
+                 tbl)))
          (prc-shards
-          (targ-partition-host-shards
-           prc-list
-           anchor-weight
-           c-decls
-           c-inits
-           module-meta-info))
+          (if mir-active?
+              (vector prc-list)
+              (targ-partition-host-shards
+               prc-list
+               anchor-weight
+               c-decls
+               c-inits
+               module-meta-info)))
          (nb-shards
           (vector-length prc-shards))
          (sharded?
@@ -698,11 +714,20 @@
               (append module-meta-info
                       (list (list 'host-shards (number->string nb-shards))))
               module-meta-info))
-         (dump-meta-info
+         (meta-with-dfixed
           (if (pair? direct-fixed-specs)
               (append meta-with-shards
                       (list (cons 'direct-fixed-procs direct-fixed-specs)))
-              meta-with-shards)))
+              meta-with-shards))
+         (dump-meta-info
+          (if mir-active?
+              (append meta-with-dfixed
+                      (list (list 'direct-mir
+                                  (string-append
+                                   (number->string (length mir-eligible))
+                                   "/"
+                                   (number->string (length prc-list))))))
+              meta-with-dfixed)))
 
     (targ-start-dump
      filename
@@ -742,11 +767,50 @@
          (reverse targ-demanded-gfixed-list)))
 
     (targ-dump-sym-key-glo-comp sym-list key-list glo-list sharded?)
+    (if mir-active?
+        (targ-dump-mir-module
+         (string-append (path-strip-extension filename) ".mir")
+         linker-name
+         mir-eligible
+         mir-layout))
     (if sharded? (targ-begin-shard-guard 0))
     (targ-dump-cns cns-list)
     (targ-dump-sub sub-list)
     (if sharded? (targ-end-shard-guard))
-    (targ-dump-prc prc-list prc-shards c-objs c-decls ofd-count)
+    (targ-dump-prc prc-list prc-shards c-objs c-decls ofd-count linker-name mir-eligible-tbl)
+    (if mir-active?
+        (begin
+          (targ-line)
+          (targ-display "#ifdef ")
+          (targ-display-no-line-info c-id-prefix)
+          (targ-display-no-line-info "GAMBIT_DIRECT_MIR")
+          (targ-line)
+          (targ-display "void *")
+          (targ-display-no-line-info (targ-mir-anchor-id linker-name))
+          (targ-display-no-line-info "[5] = { (void *)&")
+          (targ-display-no-line-info c-id-prefix)
+          (targ-display-no-line-info "lp, ")
+          (targ-display-no-line-info
+           (if (pair? cns-list)
+               (string-append "(void *)" c-id-prefix "cnstbl, ")
+               "0, "))
+          (targ-display-no-line-info
+           (if (pair? sub-list)
+               (string-append "(void *)" c-id-prefix "subtbl, ")
+               "0, "))
+          (targ-display-no-line-info
+           (if (pair? sym-list)
+               (string-append "(void *)" c-id-prefix "symtbl, ")
+               "0, "))
+          (targ-display-no-line-info
+           (if (pair? key-list)
+               (string-append "(void *)" c-id-prefix "keytbl };")
+               "0 };"))
+          (targ-line)
+          (targ-display "#endif /* ")
+          (targ-display-no-line-info c-id-prefix)
+          (targ-display-no-line-info "GAMBIT_DIRECT_MIR */")
+          (targ-line)))
     (if sharded? (targ-begin-shard-guard 0))
     (targ-dump-mod prm-list c-inits sym-list key-list)
     (if sharded? (targ-end-shard-guard))
