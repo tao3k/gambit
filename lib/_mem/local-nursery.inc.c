@@ -520,7 +520,33 @@ ___processor_state ___ps;)
   ___SIZE_TS reclaimed_words;
 
   if (!___ps->mem.gc_local_eligible_)
-    return 0;
+    {
+      /* When multi-mutator L2 nursery budgeting triggers Minor GC directly from
+       * ___heap_limit before its post-refill slice, advance one cooperative
+       * off-STW handshake / concurrent mark or sweep slice here with registers
+       * already flushed and zero sibling processors paused. */
+      if (___vms->processor_count > 1 &&
+          gc_bool_load_relaxed (&gc_triggered_by_limit) != 0)
+        {
+          ___WORD mphase;
+          ___gc_poll_async_major_handshake (___ps, 1);
+          mphase = ___GC_ATOMIC_LOAD_ACQUIRE(&___vms->mem.major_phase_);
+          if (mphase == ___GC_MAJOR_CONCURRENT_MARK)
+            {
+              major_mark_step (___ps, major_mutator_mark_budget (___vms));
+              if (___WORD_LOAD_ACQUIRE(&___vms->mem.major_mark_quiescence_) == 0)
+                (void)major_async_try_initiate_rm (___ps, 1);
+            }
+          else if (mphase == ___GC_MAJOR_CONCURRENT_SWEEP)
+            {
+              major_sweep_step (___ps, 4);
+              if (___GC_ATOMIC_LOAD_ACQUIRE(&___vms->mem.major_phase_) == ___GC_MAJOR_CONCURRENT_SWEEP &&
+                  major_sweep_is_complete (___vms))
+                (void)major_async_try_finalize_sweep (___ps);
+            }
+        }
+      return 0;
+    }
 
   ___ps->mem.gc_local_eligible_ = 0;
 

@@ -253,6 +253,7 @@ ___virtual_machine_state ___vms;)
               ___GC_CLEAR_WB_HOT_CARDS (ps);
               ___GC_SYNC_WB_FLAGS (ps);
               ps->mem.satb_seen_epoch_ = 0;
+              ___WORD_STORE_RELEASE(&ps->mem.snap_still_head_, 0);
               ps->mem.major_hs_need_regs_ = 0;
             }
           ___WORD_STORE_RELEASE(&___vms->mem.major_hs_lock_, 0);

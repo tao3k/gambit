@@ -353,6 +353,9 @@ ___BOOL allow_single_local;)
   for (p = 0; p < np; p++)
     {
       ___processor_state ps = ___PSTATE_FROM_PROCESSOR_ID(p, ___vms);
+      ___WORD_STORE_RELEASE(
+        &ps->mem.snap_still_head_,
+        ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, &ps->mem.still_objs_)));
       if (ps->mem.still_major_bits_clean_ == 0)
         {
           ___WORD *base = ___CAST(___WORD*, ps->mem.still_objs_);
@@ -830,6 +833,7 @@ int regs_flushed;)
           ___GC_CLEAR_WB_HOT_CARDS (___ps);
           ___GC_SYNC_WB_FLAGS (___ps);
           ___ps->mem.satb_seen_epoch_ = 0;
+          ___WORD_STORE_RELEASE(&___ps->mem.snap_still_head_, 0);
           ___SHARED_MEMORY_BARRIER();
           ___WORD_STORE_RELEASE(&___ps->mem.major_hs_ack_, target);
         }

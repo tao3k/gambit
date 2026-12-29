@@ -341,14 +341,40 @@ ___processor_state ___ps;)
         ___WORD_LOAD_ACQUIRE(&___vms->mem.major_sweep_live_words_));
       queued_reclaim = ___CAST(___SIZE_TS,
         ___WORD_LOAD_ACQUIRE(&___vms->mem.major_sweep_queued_reclaim_));
+      if (___GC_ATOMIC_LOAD_ACQUIRE(&___vms->mem.evac_tracked_state_) == 1)
+        {
+          int tk;
+          int ready_cnt = 0;
+          for (tk = 0; tk < ___vms->mem.evac_tracked_count_; tk++)
+            {
+              ___msection *ts = ___vms->mem.evac_tracked_secs_[tk];
+              if (ts != 0 && ts->gc_gen == 1 && ___U8_LOAD_ACQUIRE(&ts->gc_role) == 2 &&
+                  ___U8_LOAD_ACQUIRE(&ts->evac_tracked) != 0)
+                ready_cnt++;
+            }
+          ___GC_ATOMIC_STORE_RELEASE(&___vms->mem.evac_tracked_state_,
+                                     (ready_cnt > 0) ? 2 : 0);
+        }
       min_reclaim =
         (___GSTATE->setup_params.max_heap != 0)
         ? 1u
         : (total_live_mature >> 3);
       if (min_reclaim > max_min_reclaim)
         min_reclaim = max_min_reclaim;
-      ___vms->mem.major_evac_pending_ =
-        (queued_reclaim > 0 && queued_reclaim >= min_reclaim) ? 1 : 0;
+      {
+        ___BOOL tracked_ready =
+          (___GC_ATOMIC_LOAD_ACQUIRE(&___vms->mem.evac_tracked_state_) == 2);
+        ___BOOL defer_for_tracking =
+          (!tracked_ready &&
+           ___GSTATE->setup_params.max_heap == 0 &&
+           ___vms->mem.custom_msection_alloc_ == 0 &&
+           ___WORD_LOAD_ACQUIRE(&___vms->mem.evac_cand_hint_overflow_) == 0 &&
+           total_live_mature * 16u >=
+             ___CAST(___SIZE_TS, ___vms->mem.nb_msections_mature_) * ___MSECTION_SIZE);
+        ___vms->mem.major_evac_pending_ =
+          (tracked_ready ||
+           (!defer_for_tracking && queued_reclaim > 0 && queued_reclaim >= min_reclaim)) ? 1 : 0;
+      }
     }
 
   ___vms->mem.nb_gcs_ = ___vms->mem.nb_gcs_ + 1.0;
@@ -858,6 +884,7 @@ ___virtual_machine_state ___vms;)
       ___WORD_STORE_RELEASE(&ps->mem.satb_idx_, 0);
       ___WORD_STORE_RELEASE(&ps->mem.satb_overflow_, 0);
       ps->mem.satb_seen_epoch_ = 0;
+      ___WORD_STORE_RELEASE(&ps->mem.snap_still_head_, 0);
       ps->mem.major_mark_local_idx_ = 0;
       ___WORD_STORE_RELEASE(&ps->mem.major_hs_ack_, 0);
       ps->mem.major_hs_need_regs_ = 0;
