@@ -92,6 +92,7 @@ compile -c-entries -c-entry-limit 16 -c right.scm
 grep -q '^___DEF_C_GROUP(' right.c
 grep -q '^___DEF_C_ENTRY(' right.c
 if test "${1-}" = off; then
+    compile -c-entries -c-entry-limit 0 -c right.scm
     mv right.c explicit.c
     compile -c-entries -c right.scm
     cmp explicit.c right.c

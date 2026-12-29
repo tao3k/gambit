@@ -1804,8 +1804,9 @@ Optional Features:
                           to use single host mode and the special case N=0
                           avoids a limit)
   --enable-c-entries[=N]  default to split C entries for procedures with at
-                          most N value labels on supported hosts (default is
-                          NO, yes uses 16, 0 is unlimited)
+                          most N hot entry labels and at most 2*N promoted
+                          segments on supported hosts (default is NO, yes
+                          uses 32, 0 is unlimited)
   --enable-host-shards[=WEIGHT]
                           partition large multi-host modules into balanced C
                           shards of target GVM statement WEIGHT and merge into
@@ -5225,7 +5226,7 @@ fi
 if test "${enable_c_entries+set}" = set; then :
   enableval=$enable_c_entries; case "$enableval" in
                  no)  CONF_C_ENTRY_LIMIT=-1 ;;
-                 yes) CONF_C_ENTRY_LIMIT=16 ;;
+                 yes) CONF_C_ENTRY_LIMIT=32 ;;
                  ""|*[!0-9]*|0?*|??????????*)
                    as_fn_error $? "--enable-c-entries expects yes, no or a nonnegative decimal integer" "$LINENO" 5 ;;
                  *) CONF_C_ENTRY_LIMIT=$enableval ;;

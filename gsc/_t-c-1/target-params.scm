@@ -216,7 +216,7 @@
               (and (not (assq 'no-c-entries sem-preserving-opts))
                    (or limit (assq 'c-entries sem-preserving-opts))))
         (set! targ-c-entry-limit
-              (get-option sem-preserving-opts 'c-entry-limit (or limit 16))))
+              (get-option sem-preserving-opts 'c-entry-limit (or limit 32))))
       (if (< targ-c-entry-limit 0)
           (compiler-error "-c-entry-limit must be nonnegative"))
 
@@ -265,7 +265,7 @@
 
 (define targ-info-port #f)
 (define targ-c-entries? #f)
-(define targ-c-entry-limit 16)
+(define targ-c-entry-limit 32)
 
 ;; Emitted GVM C statement budget per host shard (12,288 statements amortizes
 ;; PCH compiler startup while keeping multi-second runtime/compiler modules
@@ -276,12 +276,30 @@
 (define targ-host-shards? #f)
 (define targ-host-shard-weight targ-default-host-shard-weight)
 
-;; Keep a lid on code growth when a large nest of closures, calls and
-;; internal returns all reach the same local loop. Zero removes the cap.
+;; Zero-clone segment lowering is O(E) with zero body duplication, but
+;; shattering giant state-machine procedures into hundreds of tiny static
+;; C functions blows up interprocedural register allocation (e.g. GCC -fipa-ra).
+;; Default limit is 32 hot non-internal entry labels (and at most 2*limit
+;; promoted segments in targ-proc-segments); 0 explicitly removes the cap.
+(define (targ-count-hot-entry-labels labels)
+  (let loop ((lst labels) (n 0))
+    (if (pair? lst)
+        (let* ((lbl (car lst))
+               (lclass (vector-ref lbl 2))
+               (linfo (vector-ref lbl 3)))
+          (loop (cdr lst)
+                (if (and (eq? lclass 'return)
+                         (vector? linfo)
+                         (eq? (vector-ref linfo 0) 'internal))
+                    n
+                    (+ n 1))))
+        n)))
+
 (define (targ-split-entries? labels)
   (and targ-c-entries?
        (or (zero? targ-c-entry-limit)
-           (<= (length labels) targ-c-entry-limit))))
+           (<= (targ-count-hot-entry-labels labels)
+               targ-c-entry-limit))))
 
 ;;;----------------------------------------------------------------------------
 

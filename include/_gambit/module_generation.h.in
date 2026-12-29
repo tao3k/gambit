@@ -1,6 +1,10 @@
 /*---------------------------------------------------------------------------*/
 
+#ifdef ___C_ENTRIES
+#define ___PRC(i)___MLBL(i)
+#else
 #define ___PRC(i)___start+((i-___HOST_LBL0)*___LABEL_SIZE*___WS)
+#endif
 
 #define ___SET_NARGS(n)___ps->na=n;
 
@@ -259,8 +263,14 @@ ___JUMPEXTPRM(___NOTHING,___ps->handler_heap_limit) \
 #endif
 
 #define ___FORCE1(n,src) \
-if (___TESTTYPE(___temp=(src),___tSUBTYPED)&&___SUBTYPE(___temp)==___FIX(___sPROMISE)){___ps->temp2=___temp;___pc=___PROMISE_STATE_FIELD(___temp);___temp=___VECTORELEM(___pc,0); if (___temp==___pc){___ps->temp1=___LBL(n);___JUMPEXTPRM(___NOTHING,___ps->handler_force);
-#define ___FORCE2 ___temp=___ps->temp2;}}
+___ps->temp2=(src); \
+if (___TESTTYPE(___temp=___ps->temp2,___tSUBTYPED)&&___SUBTYPE(___temp)==___FIX(___sPROMISE)){ \
+  ___pc=___PROMISE_STATE_FIELD(___temp); \
+  ___temp=___VECTORELEM(___pc,0); \
+  if (___temp==___pc){___ps->temp1=___LBL(n);___JUMPEXTPRM(___NOTHING,___ps->handler_force)} \
+  ___ps->temp2=___temp; \
+}
+#define ___FORCE2 ___temp=___ps->temp2;
 #define ___FORCE3 ___temp
 
 #define ___MODULE_KIND 0

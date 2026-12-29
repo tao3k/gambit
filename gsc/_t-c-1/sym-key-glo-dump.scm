@@ -294,21 +294,43 @@
                      (info (car (cdr obj)))
                      (val-lbls (vector-ref info 1))
                      (body-len (vector-ref info 6))
-                     ;; When split per-entry C functions inline the shared
-                     ;; procedure body into every external entry wrapper, each
-                     ;; wrapper forms its own C function pass pipeline and
-                     ;; instantiates an always_inline body copy prior to dead
-                     ;; switch-case pruning.
-                     (nb-clones
-                      (if (targ-split-entries? val-lbls)
-                          (+ (length val-lbls)
-                             (if (targ-fixed-arity proc) 1 0))
-                          1))
-                     (w (+ (* nb-clones targ-host-prologue-weight)
-                           body-len
-                           (if (> nb-clones 1)
-                               (quotient (* (- nb-clones 1) body-len) 4)
-                               0)))
+                     ;; Sum exact emitted statement weights across hot direct
+                     ;; segment functions and any cold-reachable recovery blocks.
+                     (seg-plan (and targ-c-entries? (targ-proc-segments obj)))
+                     (w (if seg-plan
+                            (let* ((blocks (vector-ref seg-plan 0))
+                                   (segs (vector-ref seg-plan 1))
+                                   (has-cold? (vector-ref seg-plan 5))
+                                   (cold-reach (vector-ref seg-plan 7))
+                                   (nb-blocks (vector-length blocks))
+                                   (nb-fns (+ (length segs)
+                                              (if has-cold? 1 0)))
+                                   (hot-len
+                                    (let sloop ((sl segs) (acc 0))
+                                      (if (pair? sl)
+                                          (sloop (cdr sl)
+                                                 (let mloop ((ml (vector-ref (car sl) 1))
+                                                             (a acc))
+                                                   (if (pair? ml)
+                                                       (let ((b (vector-ref blocks (car ml))))
+                                                         (mloop (cdr ml)
+                                                                (+ a 1 (length (vector-ref b 5)))))
+                                                       a)))
+                                          acc)))
+                                   (cold-len
+                                    (if has-cold?
+                                        (let cloop ((bi 0) (acc 0))
+                                          (if (< bi nb-blocks)
+                                              (cloop (+ bi 1)
+                                                     (if (vector-ref cold-reach bi)
+                                                         (+ acc 1 (length (vector-ref (vector-ref blocks bi) 5)))
+                                                         acc))
+                                              acc))
+                                        0)))
+                              (+ (* nb-fns targ-host-prologue-weight)
+                                 hot-len
+                                 cold-len))
+                            (+ targ-host-prologue-weight body-len)))
                      (uses-c? (vector-ref info 7))
                      (pin-s0? (or (proc-obj-c-name proc)
                                   (not (bbs? (proc-obj-code proc)))
@@ -876,13 +898,24 @@
              (begin
                (if (targ-fixed-arity proc)
                    (targ-code* (list "DECL_C_FIXED" host)))
-               (if (targ-split-entries? val-lbls)
-                   (for-each
-                    (lambda (lbl)
-                      (targ-code*
-                       (list "DECL_P_HOST"
-                             (targ-make-glbl (targ-lbl-num lbl) unique-name))))
-                    (cdr val-lbls)))))))
+               (let ((seg-plan (targ-proc-segments obj)))
+                 (if seg-plan
+                     (let ((has-cold? (vector-ref seg-plan 5))
+                           (hot-val-vec (vector-ref seg-plan 6)))
+                       (if has-cold?
+                           (targ-code* (list "DECL_C_COLD" host)))
+                       (for-each
+                        (lambda (lbl)
+                          (let ((n (targ-cell-val (targ-lbl-num lbl))))
+                            (if (vector-ref hot-val-vec n)
+                                (targ-code*
+                                 (list "DECL_P_HOST"
+                                       (targ-make-glbl (targ-lbl-num lbl) unique-name))))))
+                        (cdr val-lbls))
+                       (for-each
+                        (lambda (fn)
+                          (targ-code* (list "DECL_C_SEG" fn)))
+                        (vector-ref seg-plan 2)))))))))
      objs)
 
     (targ-begin-cod targ-module-rd-res targ-module-wr-res
@@ -928,7 +961,9 @@
               (p (cdr obj))
               (info (car p))
               (val-lbls (vector-ref info 1))
-              (split? (targ-split-entries? val-lbls))
+              (seg-plan (and targ-c-entries? (targ-proc-segments obj)))
+              (split? (not (not seg-plan)))
+              (hot-val-vec (and seg-plan (vector-ref seg-plan 6)))
               (proc-info (vector-ref info 4)))
          (if (= i 0)
            (targ-display " ")
@@ -944,11 +979,17 @@
                            (if c-name c-name 0)))
          (for-each
           (lambda (lbl)
-            (let ((class (vector-ref lbl 2))
-                  (info (vector-ref lbl 3))
-                  (host (if (and split? (not (eq? lbl (car val-lbls))))
-                            (targ-make-glbl (targ-lbl-num lbl) unique-name)
-                            host)))
+            (let* ((class (vector-ref lbl 2))
+                   (info (vector-ref lbl 3))
+                   (n (targ-cell-val (targ-lbl-num lbl)))
+                   (lbl-host
+                    (cond ((or (not split?) (eq? lbl (car val-lbls)))
+                           host)
+                          ((or (not hot-val-vec)
+                               (vector-ref hot-val-vec n))
+                           (targ-make-glbl (targ-lbl-num lbl) unique-name))
+                          (else
+                           (list "C_COLD" host)))))
               (targ-display ",")
               (targ-code*
                (case class
@@ -956,7 +997,7 @@
                   (let ((nb-params (vector-ref info 0))
                         (nb-closed (vector-ref info 1)))
                     (list "DEF_LBL_PROC"
-                          host
+                          lbl-host
                           nb-params
                           nb-closed)))
                  ((return)
@@ -966,7 +1007,7 @@
                         (gc-map (vector-ref info 3)))
                     (list
                      "DEF_LBL_RET"
-                     host
+                     lbl-host
                      (list
                       (if (targ-out-of-line-frame? kind fs) "OFD" "IFD")
                       (case kind
