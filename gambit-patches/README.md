@@ -43,6 +43,8 @@ Gambit and the changes we maintain in this fork.
 | [`73224ae9`](https://git.cons.io/mighty-gerbils/gambit/commit/73224ae96760d0ec941ab564dbc26482b54f1602) | Pass empty arguments, and arguments with a tab, to [processes on Windows](#small-faults-on-windows) | no PR yet |
 | [`928c5aa5`](https://git.cons.io/mighty-gerbils/gambit/commit/928c5aa540ef905f447bf2c8287f69adf168501f) | End processes with [`##os-device-process-signal`](#small-faults-on-windows) on Windows | Gerbil fork only |
 | [Characters above U+FFFF](#characters-above-uffff) | Don't damage them in the arguments of a program, and on Windows in the environment and the names of files | no PR yet |
+| [Split UTF-16 characters](#characters-above-uffff-in-utf-16) | Wait for the second half of a UTF-16 surrogate pair | no PR yet |
+| [Windows console](#characters-above-uffff-in-utf-16) | Write and read all characters on a Windows console | no PR yet |
 | [C UTF-8 results](#c-utf-8-results) | Preserve the suffix after malformed bytes in UTF-8 strings returned from C | Gerbil fork only |
 | [I/O waiters](#io-waiters) | Grow the scheduler's scratch arrays for large wait sets | Gerbil fork only |
 
@@ -262,6 +264,27 @@ can exist too, and a program would then change the wrong file.
 
 `make ut` runs `tests/unit-tests/12-os/unicode_above_bmp.scm`. It can't make
 a name with a surrogate alone. A C program did that for the test of the lists.
+
+## Characters above U+FFFF in UTF-16
+
+UTF-16 has two units for a character above U+FFFF, such as an emoji. When a
+port got the first unit alone, reading raised an error instead of waiting
+for the second. This is for all systems, and `make ut` runs
+`tests/unit-tests/09-io/split_char.scm` for it. An input that ends after the
+first unit is still an error.
+
+On a Windows console:
+
+- Output was UCS-2, so writing such a character raised an error, "Can't
+  convert to C char-string". It is UTF-16 now, as the wide functions of
+  Windows have it.
+- Input dropped each character that isn't on the keyboard, such as `→`.
+  Windows sends it with the release of the Alt key, and releases were
+  ignored.
+
+There is no unit test for the console, as Gambit can't start a program with
+a console of its own on Windows. To see it, type or paste such a character
+in `gsi`.
 
 ## I/O waiters
 

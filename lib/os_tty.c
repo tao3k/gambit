@@ -1296,7 +1296,17 @@ ___stream_index *len_done;)
             char *seq;
             TTY_CHAR c;
 
-            if (!(d->ir.Event.KeyEvent.bKeyDown &&
+            /*
+             * A character that isn't on the keyboard comes with the
+             * release of the Alt key: one composed on the numeric
+             * keypad, or one that a pseudoconsole gets from a terminal.
+             */
+
+            if (!((d->ir.Event.KeyEvent.bKeyDown ||
+                   (d->ir.Event.KeyEvent.wVirtualKeyCode == VK_MENU &&
+                    TTY_CHAR_SELECT(d->ir.Event.KeyEvent.uChar.AsciiChar,
+                                    d->ir.Event.KeyEvent.uChar.UnicodeChar)
+                    != 0)) &&
                   d->ir.Event.KeyEvent.wRepeatCount > 0))
               {
                 d->ir.EventType = MOUSE_EVENT; /* anything but KEY_EVENT */
@@ -8061,10 +8071,13 @@ ___device_stream *self;)
 
 #ifdef USE_WIN32
 
-  /* force character and EOL encoding when using Win32 console */
+  /*
+   * Force character and EOL encoding when using Win32 console.  The
+   * wide functions use UTF-16: a character above U+FFFF is two units.
+   */
 
   char_encoding =
-    TTY_CHAR_SELECT(___CHAR_ENCODING_ASCII,___CHAR_ENCODING_UCS_2LE);
+    TTY_CHAR_SELECT(___CHAR_ENCODING_ASCII,___CHAR_ENCODING_UTF_16LE);
 
   eol_encoding = ___EOL_ENCODING_CRLF;
 

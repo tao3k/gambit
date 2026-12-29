@@ -955,10 +955,10 @@ int *decoding_state;)
                       }
                     else
                       {
-                        if (blo-2*bytes_per_UTF_16 == byte_buf)
-                          result = ___ILLEGAL_CHAR;
-                        else
-                          blo = blo-2*bytes_per_UTF_16;
+                        /* the second unit of a surrogate pair is missing */
+                        blo = blo-2*bytes_per_UTF_16;
+                        if (blo == byte_buf)
+                          result = ___INCOMPLETE_CHAR;
                       }
                   }
               }
@@ -1041,10 +1041,10 @@ int *decoding_state;)
                       }
                     else
                       {
-                        if (blo-2*bytes_per_UTF_16 == byte_buf)
-                          result = ___ILLEGAL_CHAR;
-                        else
-                          blo = blo-2*bytes_per_UTF_16;
+                        /* the second unit of a surrogate pair is missing */
+                        blo = blo-2*bytes_per_UTF_16;
+                        if (blo == byte_buf)
+                          result = ___INCOMPLETE_CHAR;
                       }
                   }
               }
