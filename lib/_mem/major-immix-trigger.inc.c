@@ -6,25 +6,19 @@
  * synchronously when ___GC_MODE_FULL_IMMIX was selected or mature occupancy
  * reaches the adaptive major pacing trigger.
  */
-___HIDDEN void major_gc_piggyback_at_minor_end
-   ___P((___PSDNC),
-        (___PSVNC)
-___PSDKR)
+___HIDDEN ___BOOL major_gc_prepare_piggyback_coord
+   ___P((___virtual_machine_state ___vms),
+        (___vms)
+___virtual_machine_state ___vms;)
 {
-  ___PSGET
-  ___virtual_machine_state ___vms = ___VMSTATE_FROM_PSTATE(___ps);
-  int is_coord = (___PROCESSOR_ID(___ps, ___vms) == ___sync_coordinator_id(___vms));
-
+  if (!___vms->mem.gc_is_minor_)
+    return 0;
   if (___vms->mem.gc_is_minor_ == ___GC_MODE_FULL_IMMIX)
-    {
-      major_sync_full_immix_collect (___PSPNC);
-      return;
-    }
+    return 1;
 
-  if (is_coord)
-    {
-      ___BOOL start_major = 0;
-      ___vms->mem.major_sync_immix_pending_ = 0;
+  {
+    ___BOOL start_major = 0;
+    ___vms->mem.major_sync_immix_pending_ = 0;
 
       if (___vms->mem.nb_msections_mature_ > 0 && ___vms->mem.the_msections_ != 0)
         {
@@ -211,8 +205,25 @@ ___PSDKR)
               ___vms->mem.major_deferred_compact_pending_ = 1;
           }
         }
+    return (___vms->mem.major_sync_immix_pending_ != 0);
+  }
+}
+
+
+___HIDDEN void major_gc_piggyback_at_minor_end
+   ___P((___PSDNC),
+        (___PSVNC)
+___PSDKR)
+{
+  ___PSGET
+  ___virtual_machine_state ___vms = ___VMSTATE_FROM_PSTATE(___ps);
+  int is_coord = (___PROCESSOR_ID(___ps, ___vms) == ___sync_coordinator_id(___vms));
+
+  if (___vms->mem.gc_is_minor_ == ___GC_MODE_FULL_IMMIX)
+    {
+      major_sync_full_immix_collect (___PSPNC);
+      return;
     }
-  BARRIER();
 
   if (___vms->mem.major_sync_immix_pending_ != 0)
     {

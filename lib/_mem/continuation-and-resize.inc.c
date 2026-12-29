@@ -851,6 +851,20 @@ ___BOOL force_contract;)
       ___vms->mem.gc_is_single_worker_ = 1u;
 #endif
       ___vms->mem.full_compact_radix_dirty_ = 0u;
+      ___vms->mem.gc_any_gcht_ = 0;
+      ___vms->mem.gc_need_major_piggyback_ = 0u;
+      {
+        int wp;
+        int wnp = ___vms->processor_count;
+        unsigned char any_w = 0u;
+        for (wp = 0; wp < wnp; wp++)
+          if (___UNTAG(___PSTATE_FROM_PROCESSOR_ID(wp, ___vms)->mem.nonexecutable_wills_) != 0)
+            {
+              any_w = 1u;
+              break;
+            }
+        ___vms->mem.gc_any_wills_ = any_w;
+      }
       ___vms->mem.gc_is_minor_ =
         gc_select_minor_or_full (___vms, requested_words_still, force_contract);
 

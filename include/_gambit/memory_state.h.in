@@ -580,7 +580,13 @@ ___MUTEX_DECL(scan_termination_mutex_)
 ___CONDVAR_DECL(scan_termination_condvar_)
 ___MUTEX_DECL(warm_pool_lock_)
 ___VOLATILE ___WORD scan_workers_count_[2];
+___VOLATILE ___WORD scan_chunks_published_[2];
+___VOLATILE ___U32 scan_futex_lock_[2];
+___VOLATILE ___U32 scan_futex_seq_[2];
 #endif
+___VOLATILE ___WORD gc_any_gcht_;
+unsigned char gc_any_wills_;
+unsigned char gc_need_major_piggyback_;
 
 /* Per-VM hot/cold warm msection reuse pool */
 ___msection *warm_hot_head_;

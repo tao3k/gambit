@@ -433,12 +433,17 @@ ___WORD *body;)
   ___WORD head = reached_gc_hash_tables;
 #ifndef ___SINGLE_THREADED_VMS
   if (___WORD_CAS_ACQUIRE(next_slot, ___FIX(0), head))
-    reached_gc_hash_tables = ___CAST(___WORD, body);
+    {
+      reached_gc_hash_tables = ___CAST(___WORD, body);
+      if (___WORD_LOAD_RELAXED(&___VMSTATE_FROM_PSTATE(___ps)->mem.gc_any_gcht_) == 0)
+        ___WORD_STORE_RELEASE(&___VMSTATE_FROM_PSTATE(___ps)->mem.gc_any_gcht_, 1);
+    }
 #else
   if (*next_slot == ___FIX(0))
     {
       *next_slot = head;
       reached_gc_hash_tables = ___CAST(___WORD, body);
+      ___VMSTATE_FROM_PSTATE(___ps)->mem.gc_any_gcht_ = 1;
     }
 #endif
 }

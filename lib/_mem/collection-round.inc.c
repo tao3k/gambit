@@ -185,25 +185,21 @@ ___PSDKR)
   BARRIER();
 #endif
 
-  process_gc_hash_tables (___PSPNC);
-
-#ifndef ___SINGLE_THREADED_VMS
-  if (is_coord)
+  if (___vms->mem.gc_any_gcht_ != 0)
     {
-      int k;
-      int np = ___vms->processor_count;
-      for (k = 0; k < np; k++)
-        if (!___sync_processor_active(___vms, k))
-          {
-            ___processor_state pps = ___PSTATE_FROM_PROCESSOR_ID(k, ___vms);
-            process_gc_hash_tables (___PSANC(pps));
-          }
-    }
+      process_gc_hash_tables (___PSPNC);
+#ifndef ___SINGLE_THREADED_VMS
+      if (is_coord)
+        {
+          int k;
+          int np = ___vms->processor_count;
+          for (k = 0; k < np; k++)
+            if (!___sync_processor_active(___vms, k))
+              process_gc_hash_tables (___PSANC(___PSTATE_FROM_PROCESSOR_ID(k, ___vms)));
+        }
 #endif
-
-  /* Ensure every processor has finished scanning weak GC hash tables before
-   * any processor mutates still-object marks or frees unmarked young stills. */
-  BARRIER();
+      BARRIER();
+    }
 
   free_unmarked_still_objs (___PSPNC);
 
@@ -359,11 +355,25 @@ ___SIZE_TS requested_words_still;)
   BARRIER();
 
 
-  /* Mark the objects that are reachable weakly */
+  /* Mark the objects that are reachable weakly (fast-bypassed when 0 wills exist) */
 
-  garbage_collect_mark_weak_phase (___PSPNC);
-
-  BARRIER();
+  if (___vms->mem.gc_any_wills_ != 0)
+    {
+      garbage_collect_mark_weak_phase (___PSPNC);
+      BARRIER();
+    }
+  else
+    {
+      move_continuation (___PSPNC);
+      if (is_coord)
+        {
+          int k;
+          int np = ___vms->processor_count;
+          for (k = 0; k < np; k++)
+            if (!___sync_processor_active(___vms, k))
+              move_continuation (___PSANC(___PSTATE_FROM_PROCESSOR_ID(k, ___vms)));
+        }
+    }
 
 
   /* Process gc hash tables and free unreachable still objects */
@@ -405,13 +415,15 @@ ___SIZE_TS requested_words_still;)
              &___vms->mem.major_idle_backoff_);
         }
       gc_verify_heap_seal_post (___vms);
+      ___vms->mem.gc_need_major_piggyback_ =
+        major_gc_prepare_piggyback_coord (___vms) ? 1u : 0u;
     }
 
   BARRIER();
 
   /* Piggyback concurrent SATB Initial Mark or 4-barrier STW Remark on Minor GC */
 
-  if (gc_is_minor)
+  if (___vms->mem.gc_need_major_piggyback_ != 0)
     major_gc_piggyback_at_minor_end (___PSPNC);
 
   /* Resize heap and assign fresh young nurseries (Tier 2) or resume Flat-Copy (Tier 1) */
