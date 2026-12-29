@@ -18,24 +18,24 @@
 #define ___SCMOBJ_SLOT_LOAD(p) (*(p))
 #elif defined(__SANITIZE_THREAD__)
 #define ___TSAN_ACTIVE 1
-#define ___SCMOBJ_SLOT_LOAD(p) ___WORD_LOAD_ACQUIRE(p)
+#define ___SCMOBJ_SLOT_LOAD(p) ___SCMOBJ_SLOT_LOAD_ACQUIRE(p)
 #elif defined(__has_feature)
 #if __has_feature(thread_sanitizer)
 #define ___TSAN_ACTIVE 1
-#define ___SCMOBJ_SLOT_LOAD(p) ___WORD_LOAD_ACQUIRE(p)
+#define ___SCMOBJ_SLOT_LOAD(p) ___SCMOBJ_SLOT_LOAD_ACQUIRE(p)
 #elif defined(__x86_64__) || defined(_M_X64)
 #define ___TSAN_ACTIVE 0
-#define ___SCMOBJ_SLOT_LOAD(p) ___WORD_LOAD_ACQUIRE(p)
+#define ___SCMOBJ_SLOT_LOAD(p) ___SCMOBJ_SLOT_LOAD_ACQUIRE(p)
 #else
 #define ___TSAN_ACTIVE 0
-#define ___SCMOBJ_SLOT_LOAD(p) ___WORD_LOAD_RELAXED(p)
+#define ___SCMOBJ_SLOT_LOAD(p) ___SCMOBJ_SLOT_LOAD_RELAXED(p)
 #endif
 #elif defined(__x86_64__) || defined(_M_X64)
 #define ___TSAN_ACTIVE 0
-#define ___SCMOBJ_SLOT_LOAD(p) ___WORD_LOAD_ACQUIRE(p)
+#define ___SCMOBJ_SLOT_LOAD(p) ___SCMOBJ_SLOT_LOAD_ACQUIRE(p)
 #else
 #define ___TSAN_ACTIVE 0
-#define ___SCMOBJ_SLOT_LOAD(p) ___WORD_LOAD_RELAXED(p)
+#define ___SCMOBJ_SLOT_LOAD(p) ___SCMOBJ_SLOT_LOAD_RELAXED(p)
 #endif
 
 #ifndef ___SINGLE_THREADED_VMS

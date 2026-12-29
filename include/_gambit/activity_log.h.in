@@ -415,6 +415,39 @@ static inline ___WORD ___word_fetch_and_release_fallback
 
 #endif
 
+/*
+ * Scheme object slot loads (___FETCH_WORD / ___FETCH_WORD_FX).
+ * GCC >= 7 lowers __atomic_load_n to __atomic_load_{4,8} and checks it under
+ * -Wstringop-overflow. In unreachable continuations after non-returning error
+ * calls where a GVM register holds an immediate (such as ___VOID), GCC emits a
+ * false "writing N bytes into a region of size 0" diagnostic on a read. Scope
+ * the diagnostic guard strictly to Scheme object slot loads so real overflow
+ * warnings everywhere else remain enabled.
+ */
+#if defined(__GNUC__) && !defined(__clang__) && (__GNUC__ >= 7)
+static __inline__ ___WORD ___scmobj_slot_load_relaxed(___VOLATILE ___WORD *___p)
+{
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wstringop-overflow"
+  return ___WORD_LOAD_RELAXED(___p);
+#pragma GCC diagnostic pop
+}
+
+static __inline__ ___WORD ___scmobj_slot_load_acquire(___VOLATILE ___WORD *___p)
+{
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wstringop-overflow"
+  return ___WORD_LOAD_ACQUIRE(___p);
+#pragma GCC diagnostic pop
+}
+
+#define ___SCMOBJ_SLOT_LOAD_RELAXED(p) ___scmobj_slot_load_relaxed((p))
+#define ___SCMOBJ_SLOT_LOAD_ACQUIRE(p) ___scmobj_slot_load_acquire((p))
+#else
+#define ___SCMOBJ_SLOT_LOAD_RELAXED(p) ___WORD_LOAD_RELAXED((p))
+#define ___SCMOBJ_SLOT_LOAD_ACQUIRE(p) ___WORD_LOAD_ACQUIRE((p))
+#endif
+
 
 /*
  * Lock-free async-signal-safe atomic operations for signal handlers.
