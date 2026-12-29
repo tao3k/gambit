@@ -434,6 +434,12 @@ ___GLODECL
 ___SYMDECL
 ___KEYDECL
 
+#if defined(___LOCAL_GSTATE) && !defined(___INCLUDED_FROM_SETUP)
+#if !defined(___GAMBIT_SHARD) || ___GAMBIT_SHARD == 0
+___GSTATE_DEF_DECL
+#endif
+#endif
+
 #if defined(___GAMBIT_SHARD) && ___GAMBIT_SHARD > 0
 #if ___SYMCOUNT > 0 && !defined(___BIND_LATE)
 extern ___SHARD_HIDDEN ___FAKEWORD ___symtbl[];

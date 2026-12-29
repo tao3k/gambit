@@ -29,6 +29,14 @@
 #define ___SHARD_DATA ___LOCAL
 #endif
 
+#if defined(__GNUC__) || defined(__clang__)
+#define ___GSTATE_EXT_DECL extern __attribute__((visibility("hidden"))) ___global_state ___local_gstate;
+#define ___GSTATE_DEF_DECL __attribute__((visibility("hidden"))) ___global_state ___local_gstate;
+#else
+#define ___GSTATE_EXT_DECL static ___global_state ___local_gstate;
+#define ___GSTATE_DEF_DECL
+#endif
+
 #ifdef _MSC_VER
 #define ___USE_DECLSPEC
 #endif
