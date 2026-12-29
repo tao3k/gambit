@@ -16,3 +16,5 @@
 (##include "_gvm/liveness-and-refs.scm")
 (##include "_gvm/dependency-graph.scm")
 (##include "_gvm/debug-info.scm")
+(##include "_gvm/zero-gc-check.scm")
+(##include "_gvm/zero-gc-unboxed.scm")

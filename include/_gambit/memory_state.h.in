@@ -282,7 +282,8 @@ typedef struct ___pstate_os_struct {
   do { \
     ___processor_state ___gsw_p = (ps); \
     ___GC_SYNC_SKIP_TYPES (___gsw_p); \
-    if (___gsw_p->mem.satb_active_ != 0 || \
+    if (___gsw_p->zero_gc_region_active_ != 0 || \
+        ___gsw_p->mem.satb_active_ != 0 || \
         ___GC_ATOMIC_LOAD_RELAXED(&___VMSTATE_FROM_PSTATE(___gsw_p)->mem.evac_tracked_state_) != 0) \
       { \
         ___gsw_p->mem.wb_fast_base_ = ___CAST(___UWORD, 0u); \
@@ -306,7 +307,8 @@ typedef struct ___pstate_os_struct {
     ___processor_state ___gsb_p = (ps); \
     ___UWORD ___gsb_b = (base); \
     ___gsb_p->mem.alloc_msection_base_ = ___gsb_b; \
-    if (___gsb_p->mem.satb_active_ != 0 || \
+    if (___gsb_p->zero_gc_region_active_ != 0 || \
+        ___gsb_p->mem.satb_active_ != 0 || \
         ___GC_ATOMIC_LOAD_RELAXED(&___VMSTATE_FROM_PSTATE(___gsb_p)->mem.evac_tracked_state_) != 0) \
       { \
         ___gsb_p->mem.wb_fast_base_ = ___CAST(___UWORD, 0u); \

@@ -500,6 +500,12 @@
 (define-namable-boolean-decl run-time-bindings-sym)
 
 (define-boolean-decl safe-sym)
+(define-boolean-decl zero-gc-sym)
+(define-boolean-decl zero-gc-bare-sym)
+(define-boolean-decl zero-gc-bare-f32-sym)
+(define-boolean-decl zero-gc-bare-reentrant-sym)
+(define-namable-boolean-decl zero-gc-extern-sym)
+(define-namable-boolean-decl zero-gc-export-sym)
 
 (define-boolean-decl warnings-sym)
 
@@ -575,6 +581,8 @@
 
 (define (add-not-safe env)
   (env-declare env (list safe-sym #f)))
+
+;; Zero-GC declaration parsers and queries live in `_ptree1/zero-gc-decls.scm`.
 
 (define (warnings? env) ; true iff warnings are not suppressed
   (declaration-value warnings-sym #f #t env))

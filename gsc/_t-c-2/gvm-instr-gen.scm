@@ -147,7 +147,7 @@
 
 (define (targ-gen-label-simple lbl sn)
   (targ-emit-label-simp lbl)
-  (targ-begin-fr)
+  (targ-begin-fr-simple lbl)
 ;;  (targ-repr-begin-block! 'simple lbl)
 )
 
@@ -405,8 +405,28 @@
 
 (define (targ-gen-copy opnd loc sn)
   (if opnd
-    (targ-emit
-     (targ-loc loc (targ-opnd opnd))))
+    (cond ((and targ-proc-cur-bb-zero-gc?
+                targ-fp-cache-enabled?
+                (or (reg? loc) (stk? loc))
+                (or (reg? opnd) (stk? opnd))
+                (targ-fp-cache-probe opnd))
+           (if (not (eqv? opnd loc))
+               (targ-emit
+                (targ-loc-flo loc (targ-opnd* opnd #t) sn))))
+          ((and targ-proc-cur-bb-zero-gc?
+                targ-fp-cache-enabled?
+                (or (reg? loc) (stk? loc))
+                (zero-gc-const-f64-opnd? opnd)
+                targ-proc-cur-bb-lbl
+                (zero-gc-f64-carried-loc?
+                  targ-proc-zgc-f64-analysis
+                  targ-proc-cur-bb-lbl
+                  loc))
+           (targ-emit
+            (targ-loc-flo loc (obj-val opnd) sn)))
+          (else
+           (targ-emit
+            (targ-loc loc (targ-opnd opnd))))))
   (if opnd
       (if (or (reg? loc) (stk? loc))
           (if (targ-fresh-young-loc? opnd)
@@ -584,27 +604,28 @@
         "targ-gen-ifjump, unknown 'test'" test))))
 
 (define (targ-end-of-block-checks-needed? poll?)
-  (or poll?
+  (or (and poll? (not targ-proc-cur-bb-zero-gc?))
       (> targ-proc-heap-reserved 0)
       (> targ-proc-ssb-reserved 0)))
 
 (define (targ-end-of-block-checks poll? sn)
-  (if targ-combine-checks? ;;TODO: remove when transition to combined checks
+  (let ((eff-poll? (and poll? (not targ-proc-cur-bb-zero-gc?))))
+    (if targ-combine-checks? ;;TODO: remove when transition to combined checks
 
-      (targ-check-conditions
-       (and (> targ-proc-heap-reserved 0) 0);;;;;;TODO: 0?
-       #f
-       (and (> targ-proc-ssb-reserved 0) 0);;;;;;TODO: 0?
-       poll?
-       sn)
+        (targ-check-conditions
+         (and (> targ-proc-heap-reserved 0) 0);;;;;;TODO: 0?
+         #f
+         (and (> targ-proc-ssb-reserved 0) 0);;;;;;TODO: 0?
+         eff-poll?
+         sn)
 
-      (begin
-        (if (> targ-proc-heap-reserved 0)
-            (targ-check-conditions 0 (and (= targ-proc-heap-reserved targ-proc-flo-reserved) 0) #f #f sn))
-        (if (> targ-proc-ssb-reserved 0)
-            (targ-check-conditions #f #f 0 #f sn))
-        (if poll?
-            (targ-check-conditions #f #f #f #t sn)))))
+        (begin
+          (if (> targ-proc-heap-reserved 0)
+              (targ-check-conditions 0 (and (= targ-proc-heap-reserved targ-proc-flo-reserved) 0) #f #f sn))
+          (if (> targ-proc-ssb-reserved 0)
+              (targ-check-conditions #f #f 0 #f sn))
+          (if eff-poll?
+              (targ-check-conditions #f #f #f #t sn))))))
 
 ;;; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 

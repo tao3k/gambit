@@ -200,6 +200,9 @@ ___HIDDEN void setup_dynamic_linking ___PVOID
 #ifndef ___DEFINE_POW
   ___GSTATE->pow   = pow;
 #endif
+#ifdef ___HAVE_GOOD_HYPOT
+  ___GSTATE->hypot = hypot;
+#endif
   ___GSTATE->sqrt  = sqrt;
 
 #endif

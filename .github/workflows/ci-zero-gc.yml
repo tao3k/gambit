@@ -1,0 +1,99 @@
+name: CI Zero-GC
+
+on:
+  push:
+    branches: [ zero-gc ]
+  pull_request:
+    branches: [ generational-gc, zero-gc ]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux-gcc-up:
+    name: Linux GCC UP (Zero-GC Full Suite + 10kHz p99)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure and build UP
+        run: |
+          touch configure
+          ./configure --enable-single-host --enable-c-opt=-O1 --enable-c-opt-rts=-O1
+          make -j$(nproc) core
+      - name: Run all Zero-GC unit-tests/15-misc/*zero_gc*.scm tests (interpreted & compiled)
+        run: |
+          cd tests
+          GAMBOPT=h262144 ../gsi/gsi -:=.. run-unit-tests.scm -stress unit-tests/15-misc/*zero_gc*.scm
+          GAMBOPT=h262144 ../gsi/gsi -:=.. run-unit-tests.scm -gsc -stress unit-tests/15-misc/*zero_gc*.scm
+
+  linux-clang-asan-ubsan:
+    name: Linux Clang ASan+UBSan UP (Zero-GC)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Clang
+        run: sudo apt-get update && sudo apt-get install -y clang
+      - name: Configure and build with ASan+UBSan
+        run: |
+          touch configure
+          ./configure CC=clang \
+            CFLAGS="-g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=undefined" \
+            LDFLAGS="-fsanitize=address,undefined" \
+            --enable-c-opt=-O0 --enable-c-opt-rts=-O1
+          make -j$(nproc) core
+      - name: Run all Zero-GC unit-tests/15-misc/*zero_gc*.scm tests under ASan+UBSan
+        env:
+          ASAN_OPTIONS: detect_leaks=0:halt_on_error=1
+          UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
+        run: |
+          cd tests
+          GAMBOPT=h262144 ../gsi/gsi -:=.. run-unit-tests.scm -gsc -stress unit-tests/15-misc/*zero_gc*.scm
+
+  linux-gxx-cpp11:
+    name: Linux G++ C++11 UP (Zero-GC)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure and build under G++ C++11 with bounded compile memory
+        run: |
+          touch configure
+          ./configure CC="g++ -std=c++11" --enable-cplusplus --enable-c-opt=-O1 --enable-c-opt-rts=-O1
+          make -j2 core
+      - name: Run all Zero-GC unit-tests/15-misc/*zero_gc*.scm tests under C++11
+        run: |
+          cd tests
+          GAMBOPT=h131072 ../gsi/gsi -:=.. run-unit-tests.scm -stress unit-tests/15-misc/*zero_gc*.scm
+
+  windows-mingw64:
+    name: Windows MINGW64 GCC UP (Zero-GC)
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          update: false
+          install: >-
+            mingw-w64-x86_64-gcc
+            make
+            git
+      - name: Configure and build UP on Windows MINGW64
+        run: |
+          touch configure
+          ./configure --enable-single-host --enable-c-opt=-O1 --enable-c-opt-rts=-O1
+          make -j4 core
+      - name: Run all Zero-GC unit-tests/15-misc/*zero_gc*.scm tests on Windows
+        run: |
+          cd tests
+          GAMBOPT=h131072 ../gsi/gsi.exe -:=.. run-unit-tests.scm -stress unit-tests/15-misc/*zero_gc*.scm
