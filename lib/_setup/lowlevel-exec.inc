@@ -694,12 +694,16 @@ ___SCMOBJ fixup_objs;)
             case 3:
               val = ___VECTORREF(fixup_objs, ___FIX(arg));
               val = ___make_global_var (val);
+              if (___FIXNUMP(val))
+                return val;
               val = ___CAST(___WORD, &___GLOBALVARREF(val));
               break;
 
             case 4:
               val = ___VECTORREF(fixup_objs, ___FIX(arg));
               val = ___make_global_var (val);
+              if (___FIXNUMP(val))
+                return val;
               val = ___CAST(___WORD, &___GLOBALVARPRIMREF(val));
               break;
 

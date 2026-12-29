@@ -21,7 +21,6 @@ ___virtual_machine_state ___vms;)
 #define ___VMSTATE_MEM(var) ___VMSTATE_FROM_PSTATE(___ps)->mem.var
 }
 
-
 ___HIDDEN void add_to_target_heap_space_history
     ___P((___virtual_machine_state ___vms,
           ___SIZE_TS target_heap_space),
@@ -32,20 +31,16 @@ ___SIZE_TS target_heap_space;)
 {
 #undef ___VMSTATE_MEM
 #define ___VMSTATE_MEM(var) ___vms->mem.var
-
 #if ___TARGET_HEAP_SPACE_HIST_LENGTH > 0
-
   target_heap_space_hist_last =
     (target_heap_space_hist_last+1) % ___TARGET_HEAP_SPACE_HIST_LENGTH;
 
   target_heap_space_hist[target_heap_space_hist_last] = target_heap_space;
 
 #endif
-
 #undef ___VMSTATE_MEM
 #define ___VMSTATE_MEM(var) ___VMSTATE_FROM_PSTATE(___ps)->mem.var
 }
-
 
 ___HIDDEN void decay_target_heap_space_history
     ___P((___virtual_machine_state ___vms,
@@ -60,9 +55,7 @@ ___BOOL force_contract;)
 {
 #undef ___VMSTATE_MEM
 #define ___VMSTATE_MEM(var) ___vms->mem.var
-
 #if ___TARGET_HEAP_SPACE_HIST_LENGTH > 0
-
   int i;
 
   for (i = 0; i < ___TARGET_HEAP_SPACE_HIST_LENGTH; i++)
@@ -72,11 +65,9 @@ ___BOOL force_contract;)
                               force_contract);
 
 #endif
-
 #undef ___VMSTATE_MEM
 #define ___VMSTATE_MEM(var) ___VMSTATE_FROM_PSTATE(___ps)->mem.var
 }
-
 
 ___HIDDEN ___SIZE_TS adjust_heap
    ___P((___SIZE_TS live),
@@ -106,7 +97,6 @@ ___SIZE_TS live;)
 
   return target_heap_space;
 }
-
 
 ___HIDDEN void prepare_mem_pstate
    ___P((___processor_state ___ps),
@@ -138,7 +128,6 @@ ___processor_state ___ps;)
       }
   }
 #endif
-
   stack_avail = avail/2;
   stack_left_before_fudge = (alloc_stack_ptr - alloc_stack_limit)
                             - ___MSECTION_FUDGE;
@@ -196,7 +185,6 @@ ___processor_state ___ps;)
 #endif
 }
 
-
 ___SCMOBJ ___setup_mem_pstate
    ___P((___processor_state ___ps),
         (___ps)
@@ -213,7 +201,6 @@ ___processor_state ___ps;)
 #ifndef ___SINGLE_THREADED_VMS
   ___SPINLOCK_INIT(heap_chunks_to_scan_lock);
 #endif
-
   msection_free_list = 0;
   words_prev_msections = 0;
 
@@ -331,27 +318,22 @@ ___processor_state ___ps;)
       ___ps->ctrl_flow_history[i].line = 0;
   }
 #endif
-
 #ifdef ___DEBUG_STACK_LIMIT
   ___ps->poll_location.line = 0;
   ___ps->stack_limit_location.line = 0;
 #endif
-
 #ifdef ___DEBUG_HEAP_LIMIT
   ___ps->check_heap_location.line = 0;
   ___ps->heap_limit_location.line = 0;
 #endif
-
 #ifdef ___HEARTBEAT_USING_POLL_COUNTDOWN
   ___ps->heartbeat_interval = ___HEARTBEAT_USING_POLL_COUNTDOWN;
   ___ps->heartbeat_countdown = ___ps->heartbeat_interval;
 #endif
-
   prepare_mem_pstate (___ps);
 
   return err;
 }
-
 
 ___SCMOBJ ___setup_mem_vmstate
    ___P((___virtual_machine_state ___vms),
@@ -360,7 +342,6 @@ ___virtual_machine_state ___vms;)
 {
 #undef ___VMSTATE_MEM
 #define ___VMSTATE_MEM(var) ___vms->mem.var
-
   ___SIZE_TS init_heap_size;
   int init_nb_sections;
 
@@ -378,24 +359,10 @@ ___virtual_machine_state ___vms;)
   ___vms->mem.warm_cold_count_ = 0;
 
 #ifndef ___SINGLE_VM
-  { int n = 20000;
-    ___vms->glos = ___CAST(___SCMOBJ*,___ALLOC_MEM(n * sizeof (___SCMOBJ)));
-    if (___vms->glos == 0)
-      {
-#ifndef ___SINGLE_THREADED_VMS
-        ___MUTEX_DESTROY(___vms->mem.warm_pool_lock_);
-        ___CONDVAR_DESTROY(scan_termination_condvar);
-        ___MUTEX_DESTROY(scan_termination_mutex);
-        ___SPINLOCK_DESTROY(___vms->mem.major_mark_lock_);
-        ___SPINLOCK_DESTROY(alloc_mem_lock);
-        ___SPINLOCK_DESTROY(misc_mem_lock);
+  ___vms->glos = 0;
+  ___vms->mem.glo_vm_prev_ = 0;
+  ___vms->mem.glo_vm_next_ = 0;
 #endif
-        return ___FIX(___HEAP_OVERFLOW_ERR);
-      }
-    while (--n>=0) { ___vms->glos[n] = ___UNB1; }
-  }
-#endif
-
   the_msections = 0;
 
   ___PSTATE_FROM_PROCESSOR_ID(0,___vms)->mem.tospace_offset_ = 0;
@@ -607,15 +574,58 @@ ___virtual_machine_state ___vms;)
     target_heap_space_hist_last = 0;
   }
 #endif
-
   heap_size = compute_heap_size();
 
+#ifndef ___SINGLE_VM
+  {
+    ___SCMOBJ glo_err = ___FIX(___NO_ERR);
+    ___SIZE_T count;
+    ___SIZE_T segments;
+    ___SIZE_T seg_i;
+
+    GLOBAL_MEM_LOCK();
+    count = ___GSTATE->mem.glo_list.count;
+    segments = (count >> ___GLO_SEGMENT_SHIFT) +
+               ((count & ___GLO_SEGMENT_MASK) != 0);
+    for (seg_i = 0; seg_i < segments; seg_i++)
+      {
+        glo_err = ensure_glo_segment_locked (___vms, seg_i << ___GLO_SEGMENT_SHIFT);
+        if (glo_err != ___FIX(___NO_ERR))
+          break;
+      }
+    if (glo_err == ___FIX(___NO_ERR))
+      {
+        ___virtual_machine_state old_head = ___GSTATE->mem.glo_vm_head;
+        ___vms->mem.glo_vm_prev_ = 0;
+        ___vms->mem.glo_vm_next_ = old_head;
+        if (old_head != 0)
+          old_head->mem.glo_vm_prev_ = ___vms;
+        ___GSTATE->mem.glo_vm_head = ___vms;
+      }
+    GLOBAL_MEM_UNLOCK();
+
+    if (glo_err != ___FIX(___NO_ERR))
+      {
+        free_glo_tables (___vms);
+        gc_radix_cleanup (___vms);
+        free_msections (___vms, &the_msections);
+#ifndef ___SINGLE_THREADED_VMS
+        ___MUTEX_DESTROY(___vms->mem.warm_pool_lock_);
+        ___CONDVAR_DESTROY(scan_termination_condvar);
+        ___MUTEX_DESTROY(scan_termination_mutex);
+        ___SPINLOCK_DESTROY(___vms->mem.major_mark_lock_);
+        ___SPINLOCK_DESTROY(alloc_mem_lock);
+        ___SPINLOCK_DESTROY(misc_mem_lock);
+#endif
+        return glo_err;
+      }
+  }
+#endif
   return ___FIX(___NO_ERR);
 
 #undef ___VMSTATE_MEM
 #define ___VMSTATE_MEM(var) ___VMSTATE_FROM_PSTATE(___ps)->mem.var
 }
-
 
 ___SCMOBJ ___setup_mem ___PVOID
 {
@@ -641,7 +651,6 @@ ___SCMOBJ ___setup_mem ___PVOID
 #if !defined(___SINGLE_THREADED_VMS) || !defined(___SINGLE_VM)
   ___MUTEX_INIT(___GSTATE->mem.global_mem_lock);
 #endif
-
   ___GSTATE->mem.psections = 0;
   ___GSTATE->mem.palloc_ptr = 0;
 
@@ -670,7 +679,6 @@ ___SCMOBJ ___setup_mem ___PVOID
 
   return ___FIX(___NO_ERR);
 }
-
 
 /*
  * Transfer all per-processor heap ownership lists and accounting from a
@@ -895,7 +903,6 @@ ___processor_state src_ps;)
   gc_reset_wb_caches (src_ps);
 }
 
-
 void ___cleanup_mem_pstate
    ___P((___processor_state ___ps),
         (___ps)
@@ -905,7 +912,6 @@ ___processor_state ___ps;)
   cleanup_rc (___ps);
 }
 
-
 void ___cleanup_mem_vmstate
    ___P((___virtual_machine_state ___vms),
         (___vms)
@@ -913,7 +919,6 @@ ___virtual_machine_state ___vms;)
 {
 #undef ___VMSTATE_MEM
 #define ___VMSTATE_MEM(var) ___vms->mem.var
-
 #ifndef ___SINGLE_THREADED_VMS
   ___SPINLOCK_DESTROY(misc_mem_lock);
   ___SPINLOCK_DESTROY(alloc_mem_lock);
@@ -921,7 +926,6 @@ ___virtual_machine_state ___vms;)
   ___CONDVAR_DESTROY(scan_termination_condvar);
   ___MUTEX_DESTROY(scan_termination_mutex);
 #endif
-
   {
     int i;
 
@@ -958,19 +962,26 @@ ___virtual_machine_state ___vms;)
 #ifndef ___SINGLE_THREADED_VMS
   ___MUTEX_DESTROY(___vms->mem.warm_pool_lock_);
 #endif
-
 #ifndef ___SINGLE_VM
-  if (___vms->glos != 0)
-    {
-      ___FREE_MEM(___vms->glos);
-      ___vms->glos = 0;
-    }
+  GLOBAL_MEM_LOCK();
+  {
+    ___virtual_machine_state prev = ___vms->mem.glo_vm_prev_;
+    ___virtual_machine_state next = ___vms->mem.glo_vm_next_;
+    if (prev != 0)
+      prev->mem.glo_vm_next_ = next;
+    else if (___GSTATE->mem.glo_vm_head == ___vms)
+      ___GSTATE->mem.glo_vm_head = next;
+    if (next != 0)
+      next->mem.glo_vm_prev_ = prev;
+    ___vms->mem.glo_vm_prev_ = 0;
+    ___vms->mem.glo_vm_next_ = 0;
+  }
+  GLOBAL_MEM_UNLOCK();
+  free_glo_tables (___vms);
 #endif
-
 #undef ___VMSTATE_MEM
 #define ___VMSTATE_MEM(var) ___VMSTATE_FROM_PSTATE(___ps)->mem.var
 }
-
 
 void ___cleanup_mem ___PVOID
 {

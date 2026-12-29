@@ -245,7 +245,7 @@ extern ___SCMOBJ ___find_global_var_bound_to
 
 extern void ___glo_list_setup ___PVOID;
 
-extern void ___glo_list_add
+extern ___SCMOBJ ___glo_list_add
    ___P((___glo_struct *glo),
         ());
 

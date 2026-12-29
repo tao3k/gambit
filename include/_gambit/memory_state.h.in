@@ -660,7 +660,10 @@ ___VOLATILE int target_processor_count_;
 
 #ifndef ___SINGLE_VM
 /* Snapshot of global variable count taken on processor 0 at GC entry */
-int gc_glo_count_;
+___SIZE_T gc_glo_count_;
+/* Intrusive list of VMs owning segmented global tables, guarded by global_mem_lock */
+struct ___virtual_machine_state_struct *glo_vm_prev_;
+struct ___virtual_machine_state_struct *glo_vm_next_;
 #endif
 
 #ifndef ___SINGLE_THREADED_VMS
@@ -893,6 +896,11 @@ typedef struct ___gstate_mem_struct {
    */
 
   ___glo_list_struct glo_list;
+
+#ifndef ___SINGLE_VM
+  /* Active VMs owning segmented global tables, guarded by global_mem_lock. */
+  struct ___virtual_machine_state_struct *glo_vm_head;
+#endif
 
   /*
    * Monotonic odd/even seqlocks guarding concurrent symbol/keyword table

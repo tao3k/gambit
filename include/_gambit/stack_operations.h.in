@@ -23,7 +23,7 @@
 #define ___GLOCELL_IN_VM(vm,x)x
 #define ___GLOCELL(x)x
 #else
-#define ___GLOCELL_IN_VM(vm,x)vm->glos[x]
+#define ___GLOCELL_IN_VM(vm,x)(*___glo_cell_in_vm((vm),(x)))
 #define ___GLOCELL(x)___GLOCELL_IN_VM(___VMSTATE_FROM_PSTATE(___ps),x)
 #endif
 

@@ -791,12 +791,32 @@ ___PSDKR)
           lo++;
         }
 #else
-      int n = ___vms->mem.gc_glo_count_;
-      int lo = (active_rank * n) / active_n;
-      int hi = ((active_rank + 1) * n) / active_n;
-      int g;
-      for (g = lo; g < hi; g++)
-        major_mark_obj (___vms, ___ps, ___vms->glos[g]);
+      ___SIZE_T n = ___vms->mem.gc_glo_count_;
+      ___SIZE_T lo = (___CAST(___SIZE_T, active_rank) * n) / ___CAST(___SIZE_T, active_n);
+      ___SIZE_T hi = (___CAST(___SIZE_T, active_rank + 1) * n) / ___CAST(___SIZE_T, active_n);
+#if defined(__ATOMIC_ACQUIRE)
+      ___glo_table *table = __atomic_load_n (&___vms->glos, __ATOMIC_ACQUIRE);
+#else
+      ___glo_table *table = ___vms->glos;
+#endif
+      while (lo < hi && table != 0)
+        {
+          ___SIZE_T offset = lo & ___GLO_SEGMENT_MASK;
+          ___SIZE_T length = ___GLO_SEGMENT_SIZE - offset;
+#if defined(__ATOMIC_ACQUIRE)
+          ___SCMOBJ *segment =
+            __atomic_load_n (&table->segments[lo >> ___GLO_SEGMENT_SHIFT],
+                             __ATOMIC_ACQUIRE);
+#else
+          ___SCMOBJ *segment = table->segments[lo >> ___GLO_SEGMENT_SHIFT];
+#endif
+          ___SIZE_T k;
+          if (length > hi - lo)
+            length = hi - lo;
+          for (k = 0; k < length; k++)
+            major_mark_obj (___vms, ___ps, segment[offset + k]);
+          lo += length;
+        }
 #endif
     }
 

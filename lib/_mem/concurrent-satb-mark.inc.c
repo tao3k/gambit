@@ -152,7 +152,6 @@ ___SCMOBJ obj;)
     }
 }
 
-
 /*
  * Flush processor-local SATB buffer by marking each captured snapshotted
  * object's own mark bit via major_mark_obj before pushing grey pointer-bearing
@@ -175,7 +174,6 @@ ___processor_state ___ps;)
     major_mark_obj (___vms, ___ps, ___ps->mem.satb_buf_[i]);
   major_flush_local_mark_buf (___ps);
 }
-
 
 /*
  * Safe slot reader for concurrent scanning: validates non-msection pointers
@@ -261,7 +259,6 @@ ___BOOL src_evac_still;)
   return 1;
 }
 
-
 /* Read-only STW walk of a captured raw-stack continuation chain (`cf` fixnum). */
 static void major_scan_captured_stack_chain_stw
    ___P((___virtual_machine_state ___vms,
@@ -341,7 +338,6 @@ ___WORD cf;)
   if (___MEM_ALLOCATED(cf))
     major_mark_obj (___vms, ___ps, cf);
 }
-
 
 /* Scan one marked mature object's strong pointer slots. */
 ___HIDDEN void major_scan_obj
@@ -570,7 +566,6 @@ ___BOOL is_concurrent;)
   }
 }
 
-
 /* Cooperative / STW mark slice. Pass is_concurrent=0 during STW Full Immix
  * collection to bypass concurrent shrink validation. */
 ___HIDDEN unsigned int major_mark_step_ex
@@ -647,7 +642,6 @@ ___processor_state ___ps; unsigned int budget; ___BOOL is_concurrent;)
   return scanned;
 }
 
-
 ___HIDDEN unsigned int major_mark_step
    ___P((___processor_state ___ps,
          unsigned int budget),
@@ -658,7 +652,6 @@ unsigned int budget;)
 {
   return major_mark_step_ex (___ps, budget, 1);
 }
-
 
 /* Read-only stack root seeding for Initial Mark and STW Remark. */
 ___HIDDEN void major_seed_continuation
@@ -727,7 +720,6 @@ ___processor_state src_ps;)
   }
 }
 
-
 static void major_seed_pstate_roots
    ___P((___virtual_machine_state ___vms,
          ___processor_state dst_ps,
@@ -786,7 +778,6 @@ ___processor_state src_ps;)
   }
 }
 
-
 /* Seed all processor-local and partitioned global roots into the major mark set. */
 ___HIDDEN void major_initial_mark_seed_static_dirty_parallel
    ___P((___PSDNC),
@@ -828,12 +819,32 @@ ___PSDKR)
           lo++;
         }
 #else
-      int n = ___vms->mem.gc_glo_count_;
-      int lo = (active_rank * n) / active_n;
-      int hi = ((active_rank + 1) * n) / active_n;
-      int g;
-      for (g = lo; g < hi; g++)
-        major_mark_obj (___vms, ___ps, ___vms->glos[g]);
+      ___SIZE_T n = ___vms->mem.gc_glo_count_;
+      ___SIZE_T lo = (___CAST(___SIZE_T, active_rank) * n) / ___CAST(___SIZE_T, active_n);
+      ___SIZE_T hi = (___CAST(___SIZE_T, active_rank + 1) * n) / ___CAST(___SIZE_T, active_n);
+#if defined(__ATOMIC_ACQUIRE)
+      ___glo_table *table = __atomic_load_n (&___vms->glos, __ATOMIC_ACQUIRE);
+#else
+      ___glo_table *table = ___vms->glos;
+#endif
+      while (lo < hi && table != 0)
+        {
+          ___SIZE_T offset = lo & ___GLO_SEGMENT_MASK;
+          ___SIZE_T length = ___GLO_SEGMENT_SIZE - offset;
+#if defined(__ATOMIC_ACQUIRE)
+          ___SCMOBJ *segment =
+            __atomic_load_n (&table->segments[lo >> ___GLO_SEGMENT_SHIFT],
+                             __ATOMIC_ACQUIRE);
+#else
+          ___SCMOBJ *segment = table->segments[lo >> ___GLO_SEGMENT_SHIFT];
+#endif
+          ___SIZE_T k;
+          if (length > hi - lo)
+            length = hi - lo;
+          for (k = 0; k < length; k++)
+            major_mark_obj (___vms, ___ps, segment[offset + k]);
+          lo += length;
+        }
 #endif
     }
 
@@ -848,7 +859,6 @@ ___PSDKR)
 
   major_flush_local_mark_buf (___ps);
 }
-
 
 /* STW Initial Mark coordinator: establish SATB snapshot boundary, Dual Bloom
  * pre-filters (mature-block + mature-still), and arm SATB. */
@@ -985,6 +995,4 @@ ___virtual_machine_state ___vms;)
     }
   ___GC_ATOMIC_STORE_RELEASE(&___vms->mem.major_still_bloom_ready_, 1);
 }
-
-
 

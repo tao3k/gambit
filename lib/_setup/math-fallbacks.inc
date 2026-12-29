@@ -130,7 +130,7 @@ ___mod_or_lnk mol;)
 }
 
 
-___HIDDEN void init_symkey_glo2
+___HIDDEN ___SCMOBJ init_symkey_glo2
    ___P((___mod_or_lnk mol),
         (mol)
 ___mod_or_lnk mol;)
@@ -143,7 +143,9 @@ ___mod_or_lnk mol;)
 
       while (p1->mol != 0)
         {
-          init_symkey_glo2 (p1->mol);
+          ___SCMOBJ err = init_symkey_glo2 (p1->mol);
+          if (err != ___FIX(___NO_ERR))
+            return err;
           p1++;
         }
 
@@ -160,13 +162,11 @@ ___mod_or_lnk mol;)
           str = align_subtyped (___CAST(___SCMOBJ*,sym_ptr[___SUBTYPED_BODY+___SYMKEY_NAME]));
           glo = ___CAST(___glo_struct*,sym_ptr[___SUBTYPED_BODY+___SYMBOL_GLOBAL]);
 
-#ifndef ___SINGLE_VM
-
-          glo->val = ___GSTATE->mem.glo_list.count;
-
-#endif
-
-          ___glo_list_add (glo);
+          {
+            ___SCMOBJ err = ___glo_list_add (glo);
+            if (err != ___FIX(___NO_ERR))
+              return err;
+          }
 
           sym_ptr[0] = ___MAKE_HD((___SYMBOL_SIZE<<___LWS),___sSYMBOL,___PERM);
 
@@ -198,6 +198,8 @@ ___mod_or_lnk mol;)
           ___intern_symkey (key);
         }
     }
+
+  return ___FIX(___NO_ERR);
 }
 
 

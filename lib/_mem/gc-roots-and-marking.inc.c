@@ -879,13 +879,31 @@ ___PSDKR)
   }
 #else
   {
-    int n = ___vms->mem.gc_glo_count_;
-    int lo = (active_rank * n) / active_n;
-    int hi = ((active_rank + 1) * n) / active_n;
+    ___SIZE_T n = ___vms->mem.gc_glo_count_;
+    ___SIZE_T lo = (___CAST(___SIZE_T, active_rank) * n) / ___CAST(___SIZE_T, active_n);
+    ___SIZE_T hi = (___CAST(___SIZE_T, active_rank + 1) * n) / ___CAST(___SIZE_T, active_n);
+#if defined(__ATOMIC_ACQUIRE)
+    ___glo_table *table = __atomic_load_n (&___vms->glos, __ATOMIC_ACQUIRE);
+#else
+    ___glo_table *table = ___vms->glos;
+#endif
 
-    mark_array (___PSP
-                ___VMSTATE_FROM_PSTATE(___ps)->glos + lo,
-                hi - lo);
+    while (lo < hi && table != 0)
+      {
+        ___SIZE_T offset = lo & ___GLO_SEGMENT_MASK;
+        ___SIZE_T length = ___GLO_SEGMENT_SIZE - offset;
+#if defined(__ATOMIC_ACQUIRE)
+        ___SCMOBJ *segment =
+          __atomic_load_n (&table->segments[lo >> ___GLO_SEGMENT_SHIFT],
+                           __ATOMIC_ACQUIRE);
+#else
+        ___SCMOBJ *segment = table->segments[lo >> ___GLO_SEGMENT_SHIFT];
+#endif
+        if (length > hi - lo)
+          length = hi - lo;
+        mark_array (___PSP segment + offset, length);
+        lo += length;
+      }
   }
 #endif
 }

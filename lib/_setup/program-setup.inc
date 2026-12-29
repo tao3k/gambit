@@ -114,7 +114,8 @@ ___setup_params_struct *setup_params;)
    */
 
   init_symkey_glo1 (mol);
-  init_symkey_glo2 (mol);
+  if ((err = init_symkey_glo2 (mol)) != ___FIX(___NO_ERR))
+    return err;
 
   do
     {

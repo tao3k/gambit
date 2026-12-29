@@ -42,11 +42,32 @@ typedef struct ___virtual_machine_state_struct
     ___VOLATILE ___virtual_machine_state prev; /* circular list links */
     ___VOLATILE ___virtual_machine_state next;
 
-    ___SCMOBJ *glos; /* Scheme global variables */
+    ___glo_table *glos; /* stable segments of Scheme global variables */
 
 #endif
 
   } ___virtual_machine_state_struct;
+
+#ifndef ___SINGLE_VM
+static inline ___SCMOBJ *___glo_cell_in_vm
+   ___P((___virtual_machine_state vm,
+         ___SIZE_T index),
+        (vm, index)
+___virtual_machine_state vm;
+___SIZE_T index;)
+{
+#if defined(__ATOMIC_ACQUIRE)
+  ___glo_table *table = __atomic_load_n (&vm->glos, __ATOMIC_ACQUIRE);
+  ___SCMOBJ *segment =
+    __atomic_load_n (&table->segments[index >> ___GLO_SEGMENT_SHIFT],
+                     __ATOMIC_ACQUIRE);
+#else
+  ___glo_table *table = vm->glos;
+  ___SCMOBJ *segment = table->segments[index >> ___GLO_SEGMENT_SHIFT];
+#endif
+  return &segment[index & ___GLO_SEGMENT_MASK];
+}
+#endif
 
 #define ___PROCESSOR_ID(ps,vms) \
 (___CAST(___aligned_processor_state_struct*,ps) - \

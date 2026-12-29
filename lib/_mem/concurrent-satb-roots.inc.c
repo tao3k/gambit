@@ -559,11 +559,33 @@ ___processor_state ___ps;)
   }
 #else
   {
-    int n = ___vms->mem.gc_glo_count_;
-    int g;
-    for (g = 0; g < n; g++)
-      major_hs_visit_obj (&ctx,
-                          ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, &___vms->glos[g])));
+    ___SIZE_T n = ___vms->mem.gc_glo_count_;
+    ___SIZE_T g = 0;
+#if defined(__ATOMIC_ACQUIRE)
+    ___glo_table *table = __atomic_load_n (&___vms->glos, __ATOMIC_ACQUIRE);
+#else
+    ___glo_table *table = ___vms->glos;
+#endif
+    while (g < n && table != 0)
+      {
+        ___SIZE_T offset = g & ___GLO_SEGMENT_MASK;
+        ___SIZE_T length = ___GLO_SEGMENT_SIZE - offset;
+#if defined(__ATOMIC_ACQUIRE)
+        ___SCMOBJ *segment =
+          __atomic_load_n (&table->segments[g >> ___GLO_SEGMENT_SHIFT],
+                           __ATOMIC_ACQUIRE);
+#else
+        ___SCMOBJ *segment = table->segments[g >> ___GLO_SEGMENT_SHIFT];
+#endif
+        ___SIZE_T k;
+        if (length > n - g)
+          length = n - g;
+        for (k = 0; k < length; k++)
+          major_hs_visit_obj (&ctx,
+                              ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*,
+                                                           &segment[offset + k])));
+        g += length;
+      }
   }
 #endif
 
