@@ -12,6 +12,7 @@ on:
       - c-entries-zero-clone
       - toolchain-pipe-lto
       - gvm-cross-module-direct
+      - gvm-direct-mir
   pull_request:
     branches:
       - gerbil-patches
@@ -23,6 +24,7 @@ on:
       - c-entries-zero-clone
       - toolchain-pipe-lto
       - gvm-cross-module-direct
+      - gvm-direct-mir
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -175,22 +177,31 @@ jobs:
             -D___CONFIGURE_COMMAND="\"ci\"" -D___OBJ_EXTENSION="\".o\"" \
             -D___EXE_EXTENSION="\"\"" -D___BAT_EXTENSION="\"\"" \
             -D___PRIMAL -D___LIBRARY -c lib/_num.c -o /tmp/_num.bmir
-          clang -shared lib/*.o -lm -ldl -lpthread -lutil -o /tmp/libgambit.so
+          clang -shared lib/*.o -lm -ldl -lpthread -lutil -o lib/libgambit.so
           ./gsc/gsc -:=. -c -o /tmp/c2m_wl.c bench/host-abi-workload.scm
           ./gsc/gsc -:=. -link -o /tmp/c2m_wl_.c /tmp/c2m_wl.c
-          LD_LIBRARY_PATH=/tmp GAMBIT_BENCH_QUICK=1 /tmp/mir/c2m -w -O2 -Iinclude \
+          LD_LIBRARY_PATH="$PWD/lib" GAMBIT_BENCH_QUICK=1 /tmp/mir/c2m -w -O2 -Iinclude \
             -DHAVE_CONFIG_H -D__GCC_HAVE_SYNC_COMPARE_AND_SWAP_8=1 \
-            /tmp/c2m_wl.c /tmp/c2m_wl_.c -L/tmp -lgambit -eg /tmp/c2m_wl
-          rm -rf /tmp/mir /tmp/_num.bmir /tmp/libgambit.so /tmp/c2m_wl*
+            /tmp/c2m_wl.c /tmp/c2m_wl_.c -L"$PWD/lib" -lgambit -eg /tmp/c2m_wl
+          GAMBIT_DIRECT_MIR=1 ./gsc/gsc -:=. -f -no-c-entries -no-host-shards -c -o /tmp/c2m_dmir_wl.c bench/host-abi-workload.scm
+          ./gsc/gsc -:=. -f -link -o /tmp/c2m_dmir_wl_.c /tmp/c2m_dmir_wl.c
+          /tmp/mir/c2m -c /tmp/c2m_dmir_wl.mir -o /tmp/c2m_dmir_wl.mir.bmir
+          LD_LIBRARY_PATH="$PWD/lib" GAMBIT_BENCH_QUICK=1 /tmp/mir/c2m -w -O2 -Iinclude \
+            -DHAVE_CONFIG_H -D___GAMBIT_DIRECT_MIR -D__GCC_HAVE_SYNC_COMPARE_AND_SWAP_8=1 \
+            /tmp/c2m_dmir_wl.c /tmp/c2m_dmir_wl.mir /tmp/c2m_dmir_wl_.c -L"$PWD/lib" -lgambit -eg /tmp/c2m_dmir_wl
+          rm -rf /tmp/_num.bmir /tmp/c2m_wl* /tmp/c2m_dmir_wl*
       - name: Run regression, benchmark, and unit test gates under heap cap
         env:
           GAMBOPT: "h262144"
+          C2M_CC: "/tmp/mir/c2m"
+          LD_LIBRARY_PATH: "${{ github.workspace }}/lib"
         run: |
           make -C tests core test2 test3 test7 test8 test9
           make -C bench bench-host-abi-quick
           cd tests
           ../gsi/gsi -:=.. run-unit-tests.scm unit-tests/00-test unit-tests/01-fixnum unit-tests/04-list unit-tests/05-char unit-tests/06-thread unit-tests/08-symkey unit-tests/10-tables unit-tests/15-misc
           ../gsi/gsi -:=.. run-unit-tests.scm -gsc unit-tests/15-misc
+          rm -rf /tmp/mir ../lib/libgambit.so
 
   llvm-x86_64-tpde-single-pass:
     name: LLVM x86-64 TPDE-LLVM Single-Pass Backend Gate (--disable-trust-c-tco + tpde-llc)
