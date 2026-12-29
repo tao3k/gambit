@@ -4163,6 +4163,16 @@ def @os_port_encode_chars@(port_scm):
     (println "unimplemented ##os-port-encode-chars! called")
     -5555)))
 
+;; Waiting for devices with epoll is only in the runtime of C (see
+;; lib/os_io.c), so it stays off here and the scheduler uses
+;; ##os-condvar-select!.
+
+(define-prim (##os-epoll-enable! enable?)
+  #f)
+
+(define-prim (##os-epoll-state)
+  0) ;; ___EPOLL_OFF
+
 (define-prim (##os-condvar-select! devices timeout)
   (##declare (not interrupts-enabled))
   (##first-argument #f ##feature-port-fields)

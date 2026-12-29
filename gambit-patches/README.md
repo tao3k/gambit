@@ -53,6 +53,7 @@ build of Gambit and all native modules, including dynamically loaded code.
 | [Replacing an open file](#replacing-an-open-file-on-windows) | Let `rename-file` replace a file on Windows while a process has it open | no PR yet |
 | [C UTF-8 results](#c-utf-8-results) | Preserve the suffix after malformed bytes in UTF-8 strings returned from C | Gerbil fork only |
 | [I/O waiters](#io-waiters) | Grow the scheduler's scratch arrays for large wait sets | Gerbil fork only |
+| [epoll in js](#waiting-for-devices-with-epoll) | [js] Keep epoll off on the universal targets: since it came, a program in js stopped at its start | Gerbil fork only |
 
 When you add a fix, commit it with its tests, and then add it to this table. When Gambit merges one,
 write that here too: the next merge of upstream may conflict with our version, and then upstream's
@@ -343,6 +344,11 @@ beginning of the code in `lib/os_io.c` has the design.
 A file descriptor of an open port that is closed, or replaced with `dup2`, by
 other code than the runtime system isn't noticed. With `select` a closed one
 was an error.
+
+The other targets have no epoll: in js, `##os-epoll-state` is always 0 and
+`##io-epoll-set!` returns `#f`. Without these each program in js stopped at
+its start, in the first wait for devices; `test-js-end-of-program.sh` shows
+it.
 
 `tests/unit-tests/11-network/epoll.scm` runs with and without it, and changes
 from one to the other while threads wait. To run all tests with it, set
