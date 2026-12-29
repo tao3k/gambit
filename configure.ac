@@ -2626,6 +2626,7 @@ if test "$C_COMP_GNUC" = yes; then
   AC_CHECK_C_COMPILER_OPT(-fwrapv,DASH_fwrapv)
   AC_CHECK_C_COMPILER_OPT(-ftrapv,DASH_ftrapv)
   AC_CHECK_C_COMPILER_OPT(-fomit-frame-pointer,DASH_fomit_frame_pointer)
+  AC_CHECK_C_COMPILER_OPT(-pipe,DASH_pipe)
 
   # machine architecture option:
   if test "$ENABLE_MARCH" != "" -a "$ENABLE_MARCH" != "no_enable_march"; then
@@ -2827,6 +2828,7 @@ if test "$C_COMP_GNUC" = yes; then
   fi
 
   FLAGS_OBJ_DYN="$FLAGS_OBJ_DYN$DASH_march"
+  FLAGS_OBJ_DYN="$FLAGS_OBJ_DYN$DASH_pipe"
 
   if test "$ENABLE_FEEDBACK1" = yes -o "$ENABLE_COVERAGE" = yes; then
     AC_DEFINE([___DONT_UNLOAD_DYN_CODE],[],[Disable unloading of dynamically loaded code])
@@ -3143,11 +3145,136 @@ else
 fi
 fi
 
+AC_PROG_RANLIB
+
+AN_MAKEVAR([AR], [AC_PROG_AR])
+AN_PROGRAM([ar], [AC_PROG_AR])
+AC_DEFUN([AC_PROG_AR], [AC_CHECK_TOOL([AR], [ar], [ar])])
+AC_PROG_AR
+
+GAMBIT_LTO_CFLAGS=""
+_gamb_detected_lto=""
+_gamb_has_fat_opt="no"
+if test "$ENABLE_CPLUSPLUS" = yes; then
+  _gamb_user_cc_flags="$CXXFLAGS"
+else
+  _gamb_user_cc_flags="$CFLAGS"
+fi
+for _gamb_fl in $_gamb_user_cc_flags $FLAGS_OPT $FLAGS_OPT_RTS $LDFLAGS; do
+  case "$_gamb_fl" in
+    -flto|-flto=*)
+      _gamb_detected_lto="$_gamb_fl"
+      ;;
+    -fno-lto|-fno-lto=*)
+      _gamb_detected_lto=""
+      ;;
+    -ffat-lto-objects|-fno-fat-lto-objects)
+      _gamb_has_fat_opt="yes"
+      ;;
+  esac
+done
+
+if test -n "$_gamb_detected_lto"; then
+  AC_MSG_CHECKING([for LTO archive and link toolchain ($_gamb_detected_lto)])
+  rm -rf conftest_lto_dir
+  mkdir conftest_lto_dir
+  cat >conftest_lto_dir/a.c <<_ACEOF
+int gamb_lto_add(int x, int y) { return x + y; }
+_ACEOF
+  cat >conftest_lto_dir/m.c <<_ACEOF
+extern int gamb_lto_add(int, int);
+int main(void) { return gamb_lto_add(20, 22) == 42 ? 0 : 1; }
+_ACEOF
+
+  _gamb_cc_cmd=`set -- $C_COMPILER; echo "$1"`
+  _gamb_cc_base=`basename "$_gamb_cc_cmd"`
+  _gamb_ar_pairs="${AR}:${RANLIB}"
+  if test "${ac_cv_env_AR_set:-}" != "set"; then
+    case "$_gamb_cc_base" in
+      *gcc-*|*cc-*)
+        _gamb_sfx="${_gamb_cc_base#*-}"
+        _gamb_ar_pairs="${_gamb_ar_pairs} gcc-ar-${_gamb_sfx}:gcc-ranlib-${_gamb_sfx} gcc-ar:gcc-ranlib llvm-ar:llvm-ranlib"
+        ;;
+      *)
+        _gamb_ar_pairs="${_gamb_ar_pairs} llvm-ar:llvm-ranlib gcc-ar:gcc-ranlib"
+        ;;
+    esac
+  fi
+
+  # Prefer -fno-fat-lto-objects when supported by the linker plugin so .c -> .o
+  # skips redundant pre-link machine assembly generation.
+  if test "$_gamb_detected_lto" = "-flto=thin" || test "$_gamb_has_fat_opt" = "yes"; then
+    _gamb_try_list="plain"
+  else
+    _gamb_try_list="nofat plain"
+  fi
+
+  _gamb_extra_lto_flags=""
+  _gamb_lto_cache_flag=""
+  for _gamb_try in $_gamb_try_list; do
+    if test -n "$GAMBIT_LTO_CFLAGS"; then
+      break
+    fi
+    if test "$_gamb_try" = "nofat"; then
+      _gamb_probe_extra="-fno-fat-lto-objects"
+    else
+      _gamb_probe_extra=""
+    fi
+    for _gamb_pair in $_gamb_ar_pairs; do
+      _gamb_try_ar="${_gamb_pair%%:*}"
+      _gamb_try_rl="${_gamb_pair#*:}"
+      command -v "$_gamb_try_ar" >/dev/null 2>&1 || continue
+      command -v "$_gamb_try_rl" >/dev/null 2>&1 || continue
+      rm -f conftest_lto_dir/*.o conftest_lto_dir/*.a conftest_lto_dir/app
+      if $C_COMPILER $_gamb_user_cc_flags $FLAGS_OPT $FLAGS_OBJ_DYN $_gamb_detected_lto $_gamb_probe_extra -c conftest_lto_dir/a.c -o conftest_lto_dir/a.o >/dev/null 2>&1 && \
+         $C_COMPILER $_gamb_user_cc_flags $FLAGS_OPT $FLAGS_OBJ_DYN $_gamb_detected_lto $_gamb_probe_extra -c conftest_lto_dir/m.c -o conftest_lto_dir/m.o >/dev/null 2>&1 && \
+         "$_gamb_try_ar" rc conftest_lto_dir/liba.a conftest_lto_dir/a.o >/dev/null 2>&1 && \
+         "$_gamb_try_rl" conftest_lto_dir/liba.a >/dev/null 2>&1 && \
+         $C_COMPILER $LDFLAGS $_gamb_user_cc_flags $FLAGS_OPT $FLAGS_OBJ_DYN $_gamb_detected_lto $_gamb_probe_extra conftest_lto_dir/m.o conftest_lto_dir/liba.a -o conftest_lto_dir/app >/dev/null 2>&1; then
+        GAMBIT_LTO_CFLAGS="$_gamb_detected_lto"
+        _gamb_extra_lto_flags="$_gamb_probe_extra"
+        AR="$_gamb_try_ar"
+        RANLIB="$_gamb_try_rl"
+        case "$_gamb_detected_lto" in
+          -flto=thin*)
+            _gamb_tmp_base="${TMPDIR:-/tmp}"
+            _gamb_tmp_base="${_gamb_tmp_base%/}"
+            _gamb_cache_dir="${_gamb_tmp_base}/gambit-thinlto-cache-$(id -u 2>/dev/null || echo 0)"
+            for _gamb_cf in "-Wl,-cache_path_lto,${_gamb_cache_dir}" "-Wl,--thinlto-cache-dir=${_gamb_cache_dir}"; do
+              if $C_COMPILER $LDFLAGS $_gamb_user_cc_flags $FLAGS_OPT $FLAGS_OBJ_DYN $_gamb_detected_lto $_gamb_probe_extra "$_gamb_cf" conftest_lto_dir/m.o conftest_lto_dir/liba.a -o conftest_lto_dir/app_cache >/dev/null 2>&1; then
+                _gamb_lto_cache_flag="$_gamb_cf"
+                break
+              fi
+            done
+            ;;
+        esac
+        break
+      fi
+    done
+  done
+  rm -rf conftest_lto_dir
+
+  if test -n "$GAMBIT_LTO_CFLAGS"; then
+    AC_MSG_RESULT([yes ($GAMBIT_LTO_CFLAGS${_gamb_extra_lto_flags:+ $_gamb_extra_lto_flags}${_gamb_lto_cache_flag:+ $_gamb_lto_cache_flag}, AR=$AR)])
+    if test -n "$_gamb_extra_lto_flags"; then
+      FLAGS_OBJ_DYN_LIB_EXE="$FLAGS_OBJ_DYN_LIB_EXE $_gamb_extra_lto_flags"
+    fi
+    case " $_gamb_user_cc_flags " in
+      *" $_gamb_detected_lto "*) ;;
+      *) FLAGS_OBJ_DYN_LIB_EXE="$FLAGS_OBJ_DYN_LIB_EXE $_gamb_detected_lto" ;;
+    esac
+    FLAGS_EXE="$FLAGS_OPT${_gamb_lto_cache_flag:+ $_gamb_lto_cache_flag} $FLAGS_EXE"
+    FLAGS_DYN_LIB="$FLAGS_OPT${_gamb_lto_cache_flag:+ $_gamb_lto_cache_flag} $FLAGS_DYN_LIB"
+  else
+    AC_MSG_RESULT([no])
+    AC_MSG_ERROR([LTO flag '$_gamb_detected_lto' requested, but toolchain failed LTO compile/archive/link check])
+  fi
+fi
+
 FLAGS_OBJ="$FLAGS_OBJ $FLAGS_OBJ_DYN $FLAGS_OBJ_DYN_LIB_EXE"
 FLAGS_DYN="$FLAGS_DYN $FLAGS_OBJ_DYN $FLAGS_OBJ_DYN_LIB_EXE $FLAGS_DYN_LIB"
 FLAGS_LIB="$FLAGS_LIB $FLAGS_OBJ_DYN_LIB_EXE $FLAGS_DYN_LIB"
 #FLAGS_EXE="$FLAGS_EXE $FLAGS_OBJ_DYN_LIB_EXE"
-FLAGS_EXE="$FLAGS_OBJ $FLAGS_EXE"
 
 DEFS_OBJ="$DEFS_OBJ_DYN_LIB_EXE $DEFS_OBJ"
 DEFS_DYN="$DEFS_OBJ_DYN_LIB_EXE $DEFS_DYN"
@@ -3303,12 +3430,6 @@ AC_PATH_XTRA
 #AC_SYS_POSIX_TERMIOS
 
 AC_PROG_LN_S
-AC_PROG_RANLIB
-
-AN_MAKEVAR([AR], [AC_PROG_AR])
-AN_PROGRAM([ar], [AC_PROG_AR])
-AC_DEFUN([AC_PROG_AR], [AC_CHECK_TOOL([AR], [ar], [ar])])
-AC_PROG_AR
 
 RC="git"
 GIT="git"
@@ -3517,7 +3638,7 @@ _ACEOF
   GAMBIT_SHARD_LOCALIZE=""
   GAMBIT_BUILD_OBJ_DEP=""
 
-  if test "$ENABLE_SINGLE_HOST" = yes || test "$CONF_HOST_SHARD_WEIGHT" -le 0; then
+  if test "$ENABLE_SINGLE_HOST" = yes || test "$CONF_HOST_SHARD_WEIGHT" -le 0 || test -n "$GAMBIT_LTO_CFLAGS"; then
     CONF_HOST_SHARD_WEIGHT=-1
   else
     AC_CHECK_TOOLS(GAMBIT_OBJCOPY, [objcopy llvm-objcopy], [])
