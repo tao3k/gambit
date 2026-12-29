@@ -302,7 +302,13 @@ ___virtual_machine_state ___vms;)
         ___processor_state ps = ___PSTATE_FROM_PROCESSOR_ID(i, ___vms);
         ___BOOL has_thread =
           (___PROCESSOR_CURRENT_THREAD_FIELD(___PROCESSOR_SCMOBJ(ps)) != ___FAL);
-        ___BOOL is_idle_proc = (tight_idle_share && !has_thread);
+#ifndef ___SINGLE_THREADED_VMS
+        ___BOOL is_parked_idle =
+          (np > 1 && !has_thread && ___AW_LOAD_RELAXED(&ps->idle_parked_) != 0);
+#else
+        ___BOOL is_parked_idle = 0;
+#endif
+        ___BOOL is_idle_proc = is_parked_idle || (tight_idle_share && !has_thread);
 
         if (alloc != 0 && !is_idle_proc)
           {

@@ -511,6 +511,8 @@ ___BOOL mark_local_escaped;)
           ___msection *sec = gc_radix_lookup_msection (___vms, slot_ptr);
           if (sec != 0 && sec->gc_gen == 0)
             {
+              if (mark_local_escaped && sec != ___ps->mem.heap_msection_)
+                ___WORD_STORE_RELAXED(&___ps->mem.local_young_escaped_, 1);
               ___ps->mem.wb_young_lo_ = ___CAST(___UWORD, sec->base);
               ___ps->mem.wb_young_span_ = ___CAST(___UWORD, ___MSECTION_SIZE) * ___WS;
             }

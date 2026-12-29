@@ -98,13 +98,18 @@ int my_id;)
 
 
 /* Evaluate whether an asynchronous Major GC cycle should start (SMP only). */
-___HIDDEN ___BOOL major_async_should_start_im
-   ___P((___virtual_machine_state ___vms),
-        (___vms)
-___virtual_machine_state ___vms;)
+___HIDDEN ___BOOL major_async_should_start_im_ex
+   ___P((___virtual_machine_state ___vms,
+         ___BOOL allow_single_local),
+        (___vms,
+         allow_single_local)
+___virtual_machine_state ___vms;
+___BOOL allow_single_local;)
 {
-  if (!gc_policy_allow_concurrent_satb (___vms->processor_count,
-                                        ___sync_active_mutator_count (___vms)))
+  if (allow_single_local
+      ? (___vms->processor_count <= 1)
+      : !gc_policy_allow_concurrent_satb (___vms->processor_count,
+                                          ___sync_active_mutator_count (___vms)))
     return 0;
   if (___GC_ATOMIC_LOAD_ACQUIRE(&___vms->mem.major_phase_) != ___GC_MAJOR_IDLE)
     return 0;
@@ -213,13 +218,25 @@ ___virtual_machine_state ___vms;)
 
 
 /* Non-blocking initiation of asynchronous Initial Mark (IDLE -> IM_SYNC1). */
-___HIDDEN ___BOOL major_async_try_initiate_im
+___HIDDEN ___BOOL major_async_should_start_im
+   ___P((___virtual_machine_state ___vms),
+        (___vms)
+___virtual_machine_state ___vms;)
+{
+  return major_async_should_start_im_ex (___vms, 0);
+}
+
+
+___HIDDEN ___BOOL major_async_try_initiate_im_ex
    ___P((___processor_state ___ps,
-         int regs_flushed),
+         int regs_flushed,
+         ___BOOL allow_single_local),
         (___ps,
-         regs_flushed)
+         regs_flushed,
+         allow_single_local)
 ___processor_state ___ps;
-int regs_flushed;)
+int regs_flushed;
+___BOOL allow_single_local;)
 {
   ___virtual_machine_state ___vms = ___VMSTATE_FROM_PSTATE(___ps);
   int np;
@@ -230,7 +247,7 @@ int regs_flushed;)
   ___UWORD mature_hi = 0;
   ___WORD tok;
 
-  if (!major_async_should_start_im (___vms))
+  if (!major_async_should_start_im_ex (___vms, allow_single_local))
     return 0;
 
   ___vm_revoke_solo_lease_self (___ps);
@@ -238,7 +255,7 @@ int regs_flushed;)
   if (!major_hs_try_lock (___vms))
     return 0;
 
-  if (!major_async_should_start_im (___vms))
+  if (!major_async_should_start_im_ex (___vms, allow_single_local))
     {
       major_hs_unlock (___vms);
       return 0;
@@ -362,6 +379,18 @@ int regs_flushed;)
   major_hs_trip_siblings (___vms, ___PROCESSOR_ID(___ps, ___vms));
   ___gc_poll_async_major_handshake (___ps, regs_flushed);
   return 1;
+}
+
+
+___HIDDEN ___BOOL major_async_try_initiate_im
+   ___P((___processor_state ___ps,
+         int regs_flushed),
+        (___ps,
+         regs_flushed)
+___processor_state ___ps;
+int regs_flushed;)
+{
+  return major_async_try_initiate_im_ex (___ps, regs_flushed, 0);
 }
 
 

@@ -358,16 +358,45 @@ ___processor_state ___ps;)
   if (phase == ___GC_MAJOR_IDLE && ___vms->mem.major_deferred_compact_pending_ != 0)
     return 1;
 
-  if (phase == ___GC_MAJOR_IDLE && major_async_should_start_im (___vms))
+  /* Periodically flush local zero-STW reclaimed words into minor_young_words_since_major_
+   * BEFORE checking major_async_should_start_im_ex so multi-threaded local runs start
+   * off-STW Concurrent SATB while workers are active instead of deferring a synchronous
+   * Major pause onto the last unparked thread, and single-active unescaped local runs on
+   * SMP advance incremental non-STW SATB slices without multi-millisecond FULL_COMPACT. */
+  if (phase == ___GC_MAJOR_IDLE &&
+      ___vms->mem.nb_msections_mature_ > 0 &&
+      ___ps->mem.local_young_reclaimed_words_ >= ___CAST(___SIZE_TS, ___MSECTION_SIZE))
     {
-      (void)major_async_try_initiate_im (___ps, 1);
+      ___SIZE_TS flush_w = ___ps->mem.local_young_reclaimed_words_;
+      ___ps->mem.local_young_reclaimed_words_ = 0;
+#ifndef ___SINGLE_THREADED_VMS
+      ___WORD_FETCH_ADD_RELEASE(&___vms->mem.minor_young_words_since_major_,
+                                ___CAST(___WORD, flush_w));
+#else
+      ___vms->mem.minor_young_words_since_major_ += ___CAST(___WORD, flush_w);
+#endif
+    }
+
+  if (phase == ___GC_MAJOR_IDLE &&
+      major_async_should_start_im_ex (___vms, ___vms->processor_count > 1))
+    {
+      if (___ps->mem.local_young_reclaimed_words_ > 0)
+        {
+          ___SIZE_TS flush_w = ___ps->mem.local_young_reclaimed_words_;
+          ___ps->mem.local_young_reclaimed_words_ = 0;
+#ifndef ___SINGLE_THREADED_VMS
+          ___WORD_FETCH_ADD_RELEASE(&___vms->mem.minor_young_words_since_major_,
+                                    ___CAST(___WORD, flush_w));
+#else
+          ___vms->mem.minor_young_words_since_major_ += ___CAST(___WORD, flush_w);
+#endif
+        }
+      (void)major_async_try_initiate_im_ex (___ps, 1, ___vms->processor_count > 1);
       return 0;
     }
 
-  /* Single-active SMP anti-starvation: when A1 withholds concurrent SATB
-   * (active_mutators == 1 on -pN), zero-STW local nursery recycling must still
-   * honor the 4x mature allocation pacing budget by yielding once to trigger
-   * deferred FULL_COMPACT so dropped mature bursts are reclaimed automatically. */
+  /* Single-active fallback pacing (respecting immortal-heap backoff and unified
+   * non-moving Immix / compaction selection in major_gc_piggyback_at_minor_end). */
   {
     int l2_secs = (___vms->mem.l2_sections_ > 0) ? ___vms->mem.l2_sections_ : 1;
     int satb_floor = gc_policy_satb_min_mature_sections (l2_secs);
@@ -383,22 +412,46 @@ ___processor_state ___ps;)
            ___vms->mem.occupied_words_mature_movable_ > 0);
         if (has_mature_pacing)
           {
+            ___SIZE_TS still_w = gc_occupied_words_still_load (___vms);
             ___SIZE_TS total_mature =
-              ___vms->mem.occupied_words_mature_movable_ +
-              gc_occupied_words_still_load (___vms);
-            ___SIZE_TS pacing_thresh = total_mature << 2;
-            ___SIZE_TS min_pacing = gc_policy_major_min_pacing_words (l2_secs, 0);
-            ___SIZE_TS total_churn =
-              ___CAST(___SIZE_TS, ___WORD_LOAD_ACQUIRE(&___vms->mem.minor_young_words_since_major_)) +
-              ___ps->mem.local_young_reclaimed_words_;
-            if (pacing_thresh < min_pacing)
-              pacing_thresh = min_pacing;
-            if (total_churn >= pacing_thresh)
-              {
-                ___ps->mem.local_young_reclaimed_words_ = 0;
-                ___vms->mem.major_deferred_compact_pending_ = 1;
-                return 1;
-              }
+              ___vms->mem.occupied_words_mature_movable_ + still_w;
+            ___BOOL has_wills = 0;
+            int wp;
+            for (wp = 0; wp < ___vms->processor_count; wp++)
+              if (___UNTAG(___PSTATE_FROM_PROCESSOR_ID(wp, ___vms)->mem.nonexecutable_wills_) != 0)
+                {
+                  has_wills = 1;
+                  break;
+                }
+            {
+              unsigned int idle_bk = gc_policy_effective_major_backoff
+                (___vms->mem.occupied_words_mature_movable_,
+                 still_w,
+                 ___vms->mem.major_confirmed_live_words_,
+                 ___vms->mem.major_confirmed_still_words_,
+                 ___vms->mem.major_idle_backoff_,
+                 has_wills);
+              ___SIZE_TS pacing_thresh = (total_mature << 2) << idle_bk;
+              ___SIZE_TS min_pacing =
+                gc_policy_major_min_pacing_words (l2_secs, 0) << idle_bk;
+              ___SIZE_TS total_churn =
+                ___CAST(___SIZE_TS, ___WORD_LOAD_ACQUIRE(&___vms->mem.minor_young_words_since_major_)) +
+                ___ps->mem.local_young_reclaimed_words_;
+              if (pacing_thresh < min_pacing)
+                pacing_thresh = min_pacing;
+              if (total_churn >= pacing_thresh)
+                {
+                  ___SIZE_TS flush_w = ___ps->mem.local_young_reclaimed_words_;
+                  ___ps->mem.local_young_reclaimed_words_ = 0;
+#ifndef ___SINGLE_THREADED_VMS
+                  ___WORD_FETCH_ADD_RELEASE(&___vms->mem.minor_young_words_since_major_,
+                                            ___CAST(___WORD, flush_w));
+#else
+                  ___vms->mem.minor_young_words_since_major_ += ___CAST(___WORD, flush_w);
+#endif
+                  return 1;
+                }
+            }
           }
       }
 

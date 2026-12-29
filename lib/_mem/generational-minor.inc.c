@@ -174,30 +174,52 @@ ___BOOL force_contract;)
         }
     }
 
-  if (force_contract ||
-      requested_words_still > 0 ||
-      ___vms->mem.target_processor_count_ != np)
-    {
-      if (requested_words_still == 0 &&
-          ___vms->mem.target_processor_count_ == np &&
-          gc_policy_should_use_full_compact (___sync_active_mutator_count (___vms),
-                                             mature_sec,
-                                             ___vms->mem.nb_msections_survivor_,
-                                             ___vms->mem.major_trigger_mature_sections_,
-                                             0,
-                                             ___vms->mem.high_survival_streak_,
-                                             bounded_fc_safe,
-                                             ___vms->mem.custom_msection_alloc_ != 0,
-                                             force_contract,
-                                             0))
-        return gc_admit_full_compact (___vms, np, total_sec, mature_sec, young_sec, used_full_eden, cap_sec, bounded_fc_safe);
-      return gc_admit_full_immix (___vms, np, total_sec, mature_sec, young_sec, used_full_eden, cap_sec, bounded_fc_safe);
-    }
+  {
+    ___BOOL still_needs_full = 0;
+    if (requested_words_still > 0)
+      {
+        ___SIZE_TS mat_still_w = 0;
+        for (p = 0; p < np; p++)
+          mat_still_w += __atomic_load_n(
+            &___PSTATE_FROM_PROCESSOR_ID(p, ___vms)->mem.words_mature_still_objs_,
+            __ATOMIC_RELAXED);
+        if (mat_still_w >= (___MSECTION_SIZE >> 2) &&
+            (___vms->mem.major_idle_backoff_ == 0u ||
+             mat_still_w > ___vms->mem.major_confirmed_still_words_ +
+                           (___vms->mem.major_confirmed_still_words_ >> 2)))
+          still_needs_full = 1;
+        else if (___GSTATE->setup_params.max_heap > 0)
+          {
+            int still_cap_sec = gc_policy_heap_cap_sections (
+              ___GSTATE->setup_params.max_heap,
+              gc_occupied_words_still_load (___vms) + requested_words_still);
+            int min_still_young =
+              (np << 1) + compute_nb_msections_needed (___vms->mem.normal_overflow_reserve_);
+            if (mature_sec + ___vms->mem.nb_msections_survivor_ + min_still_young > still_cap_sec)
+              still_needs_full = 1;
+          }
+      }
+    if (force_contract || still_needs_full || ___vms->mem.target_processor_count_ != np)
+      {
+        if (!still_needs_full &&
+            requested_words_still == 0 &&
+            ___vms->mem.target_processor_count_ == np &&
+            gc_policy_should_use_full_compact (___sync_active_mutator_count (___vms),
+                                               mature_sec,
+                                               ___vms->mem.nb_msections_survivor_,
+                                               ___vms->mem.major_trigger_mature_sections_,
+                                               0,
+                                               ___vms->mem.high_survival_streak_,
+                                               bounded_fc_safe,
+                                               ___vms->mem.custom_msection_alloc_ != 0,
+                                               force_contract,
+                                               0))
+          return gc_admit_full_compact (___vms, np, total_sec, mature_sec, young_sec, used_full_eden, cap_sec, bounded_fc_safe);
+        return gc_admit_full_immix (___vms, np, total_sec, mature_sec, young_sec, used_full_eden, cap_sec, bounded_fc_safe);
+      }
+  }
 
-  /* Under max_heap, proactively reclaim only when mature+survivor sections
-   * physically crowd the cap (leaving < 2*np + reserve_secs young sections) or
-   * when live mature words genuinely exceed half the cap — avoiding repeated
-   * FULL_IMMIX storms while swept mature Immix holes still have free space. */
+  /* Under max_heap, proactively reclaim only when mature+survivor sections crowd the cap. */
   {
     int active_p = ___sync_active_mutator_count (___vms);
     int eff_young_p = (active_p > 0 && active_p < np) ? active_p : np;
@@ -222,10 +244,7 @@ ___BOOL force_contract;)
       }
   }
 
-  /* Word-budgeted incremental evacuation: bound copied live words per STW Minor
-   * GC proportionally to per-core L2 capacity (L2/2 non-sparse, L2 severe-sparse,
-   * always >= 1 section) so dense mature heaps keep sub-ms pauses while sparse
-   * heaps collapse rapidly. */
+  /* Word-budgeted incremental evacuation scaled by per-core L2 capacity. */
   {
     int l2_secs = (___vms->mem.l2_sections_ > 0) ? ___vms->mem.l2_sections_ : 1;
     int satb_floor = gc_policy_satb_min_mature_sections (l2_secs);
@@ -348,9 +367,7 @@ ___BOOL force_contract;)
           }
       }
 
-    /* Defer MINOR_EVAC while abundant clean Immix holes remain open under a
-     * tight bounded heap so incoming promotions fill zero-copy holes first
-     * without locking out hole claiming or consuming extra physical virgin sections. */
+    /* Defer MINOR_EVAC while abundant clean Immix holes remain open under max_heap. */
     if (evac_count > 0 && !severe_sparse &&
         ___GSTATE->setup_params.max_heap > 0 &&
         gc_immix_available_hole_words_vmstate (___vms) >=
@@ -382,9 +399,7 @@ ___BOOL force_contract;)
         (evac_count > 0 && evac_count >= total_cand_count))
       ___vms->mem.major_evac_pending_ = 0;
 
-    /* Single-active-mutator Major/Crossover trigger or multi-active 2x mature
-     * backstop: route through the unified GC policy controller (`bounded_fc_safe`
-     * enforces smooth continuity under `max_heap > 0`). */
+    /* Single-active crossover trigger or multi-active 2x mature backstop. */
     {
       int active_muts = ___sync_active_mutator_count (___vms);
       int eff_mature_sec = gc_immix_effective_mature_sections_vmstate (___vms);
@@ -886,12 +901,7 @@ ___virtual_machine_state ___vms;)
   nb_msections_assigned = nb_msections_mature + nb_msections_survivor + np;
   nb_msections_stacks   = np;
 
-  /* Assign initial promotion destinations: claim mature Immix holes first,
-   * falling back to virgin-empty full-1MiB promotion sections after stacks.
-   * Under max_heap > 0, idle processors without an active Scheme thread leave
-   * heap_msection = 0 and acquire one lazily in next_promo_heap_msection only
-   * if they steal a chunk or promote an object, eliminating (np - 1) MiB of
-   * empty-section waste per GC. */
+  /* Assign initial promotion destinations from mature Immix holes or young tail. */
   for (i = 0; i < np; i++)
     {
       ___processor_state ___ps = ___PSTATE_FROM_PROCESSOR_ID(i, ___vms);

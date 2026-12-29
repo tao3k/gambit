@@ -141,7 +141,12 @@ ___PSDKR)
                * bounded heaps, tiny wills-paced heaps, and large dense mature graphs
                * (mperm / post-spike earley probe) run in-place FULL_IMMIX synchronously. */
               if (!gc_policy_allow_concurrent_satb (___vms->processor_count,
-                                                    ___sync_active_mutator_count (___vms)))
+                                                    ___sync_active_mutator_count (___vms)) &&
+                  !(___vms->processor_count > 1 &&
+                    ___vms->mem.dirty_sec_scan_count_ == 0 &&
+                    ___vms->mem.dirty_sec_scan_overflow_ == 0 &&
+                    ___vms->mem.nb_msections_mature_ >=
+                      gc_policy_satb_min_mature_sections (___vms->mem.l2_sections_)))
                 {
                   /* Never return early on is_coord before the lockstep entry BARRIER:
                    * publish major_sync_immix_pending_ so all enlisted STW workers
