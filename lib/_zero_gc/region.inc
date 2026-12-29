@@ -523,19 +523,20 @@ ___BOOL allow_leaf_export;)
     ((scratch_words > 0) ? (scratch_words + ___ZERO_GC_TRAP_FUDGE_WORDS) : 0);
 
   /* Arm write-barrier trap on external pointer stores (zero cost on normal mutators). */
-  hot_ps->zero_gc_region_active_ = 1;
-  hot_ps->zero_gc_violation_ = ___ZERO_GC_VIOLATION_NONE;
-#if ___GENERATIONAL_GC
+  hot_ps->mem.satb_active_ = 1;
+  hot_ps->mem.smp_active_ = 0;
   hot_ps->mem.wb_tier_silent_ = 0;
   ___GC_SET_ALLOC_MSECTION_BASE (hot_ps, 0);
   ___GC_SYNC_WB_FLAGS (hot_ps);
-#endif
+
+  hot_ps->zero_gc_region_active_ = 1;
+  hot_ps->zero_gc_violation_ = ___ZERO_GC_VIOLATION_NONE;
 #ifdef ___HEARTBEAT_USING_POLL_COUNTDOWN
   hot_ps->heartbeat_interval = 0x7fffffff;
   hot_ps->heartbeat_countdown = 0x7fffffff;
 #endif
-  ___WORD_STORE_RELEASE(&hot_ps->intr_enabled, 0);
-  ___WORD_STORE_RELEASE(&hot_ps->intr_mask, ~___CAST(___WORD, 0));
+  ___AW_STORE_RELEASE(&hot_ps->intr_enabled, 0);
+  ___AW_STORE_RELEASE(&hot_ps->intr_mask, ~___CAST(___WORD, 0));
 
   for (i = 0; i < ___NB_GVM_REGS; i++)
     hot_ps->r[i] = ___FIX(0);

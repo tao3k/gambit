@@ -29,6 +29,8 @@ typedef char ___STATIC_ASSERT_JOIN(___static_assert_line_,__LINE__)[(cond) ? 1 :
 
 /*---------------------------------------------------------------------------*/
 
+/* TODO: where to put this? */
+
 /* Memory management */
 
 /*
@@ -41,143 +43,12 @@ typedef char ___STATIC_ASSERT_JOIN(___static_assert_line_,__LINE__)[(cond) ? 1 :
  */
 
 /*
- * Self-contained memory-ordering shims for Generational Immix GC.
- * Under UP (___SINGLE_THREADED_VMS), every operation compiles to plain C.
- * Under SMP (when smp-runtime's conc_primitives.h is not included), uses
- * standard compiler atomics so generational-gc builds cleanly standalone
- * and merges cleanly with smp-runtime.
+ * Compile-time type-safe opaque wrappers for concurrent cross-thread GC state.
+ * Wrapping shared fields in single-member structs turns accidental plain C
+ * reads/writes (a primary source of TSan data races) into hard compile errors
+ * across GCC, Clang, G++ C++11, and MSVC. Access solely via ___GC_ATOMIC_*
+ * helpers below; direct `.raw_` escapes outside this header are forbidden.
  */
-#ifndef ___WORD_LOAD_RELAXED
-#ifdef ___SINGLE_THREADED_VMS
-#define ___WORD_LOAD_RELAXED(p)           (*(p))
-#define ___WORD_LOAD_ACQUIRE(p)           (*(p))
-#define ___WORD_STORE_RELAXED(p,v)        do { *(p) = (v); } while (0)
-#define ___WORD_STORE_RELEASE(p,v)        do { *(p) = (v); } while (0)
-#define ___U8_LOAD_RELAXED(p)             (*(p))
-#define ___U8_LOAD_ACQUIRE(p)             (*(p))
-#define ___U8_STORE_RELEASE(p,v)          do { *(p) = (v); } while (0)
-static inline ___WORD ___gc_up_fetch_add_word(___VOLATILE ___WORD *p, ___WORD v) { ___WORD o = *p; *p = o + v; return o; }
-static inline ___WORD ___gc_up_fetch_sub_word(___VOLATILE ___WORD *p, ___WORD v) { ___WORD o = *p; *p = o - v; return o; }
-static inline ___WORD ___gc_up_fetch_or_word(___VOLATILE ___WORD *p, ___WORD v)  { ___WORD o = *p; *p = o | v; return o; }
-#define ___WORD_FETCH_ADD_RELEASE(p,v)    ___gc_up_fetch_add_word((p), (v))
-#define ___WORD_FETCH_ADD_ACQ_REL(p,v)    ___gc_up_fetch_add_word((p), (v))
-#define ___WORD_FETCH_SUB_ACQ_REL(p,v)    ___gc_up_fetch_sub_word((p), (v))
-#define ___WORD_FETCH_OR_RELEASE(p,v)     ___gc_up_fetch_or_word((p), (v))
-#define ___WORD_CAS_ACQUIRE(p,o,n)        ((*(p) == (o)) ? (*(p) = (n), 1) : 0)
-#define ___WORD_CAS_ACQ_REL(p,o,n)        ((*(p) == (o)) ? (*(p) = (n), 1) : 0)
-#ifndef ___CPU_RELAX
-#define ___CPU_RELAX()                    do { } while (0)
-#endif
-#elif defined(__ATOMIC_RELAXED)
-#define ___WORD_LOAD_RELAXED(p)           __atomic_load_n((p), __ATOMIC_RELAXED)
-#define ___WORD_LOAD_ACQUIRE(p)           __atomic_load_n((p), __ATOMIC_ACQUIRE)
-#define ___WORD_STORE_RELAXED(p,v)        __atomic_store_n((p), (v), __ATOMIC_RELAXED)
-#define ___WORD_STORE_RELEASE(p,v)        __atomic_store_n((p), (v), __ATOMIC_RELEASE)
-#define ___U8_LOAD_RELAXED(p)             __atomic_load_n((p), __ATOMIC_RELAXED)
-#define ___U8_LOAD_ACQUIRE(p)             __atomic_load_n((p), __ATOMIC_ACQUIRE)
-#define ___U8_STORE_RELEASE(p,v)          __atomic_store_n((p), (v), __ATOMIC_RELEASE)
-#define ___WORD_FETCH_ADD_RELEASE(p,v)    __atomic_fetch_add((p), (v), __ATOMIC_RELEASE)
-#define ___WORD_FETCH_ADD_ACQ_REL(p,v)    __atomic_fetch_add((p), (v), __ATOMIC_ACQ_REL)
-#define ___WORD_FETCH_SUB_ACQ_REL(p,v)    __atomic_fetch_sub((p), (v), __ATOMIC_ACQ_REL)
-#define ___WORD_FETCH_OR_RELEASE(p,v)     __atomic_fetch_or((p), (v), __ATOMIC_RELEASE)
-#define ___WORD_CAS_ACQUIRE(p,o,n) \
-  ({ ___WORD ___cas_exp = (o); \
-     __atomic_compare_exchange_n((p), &___cas_exp, (n), 0, __ATOMIC_ACQUIRE, __ATOMIC_RELAXED); })
-#define ___WORD_CAS_ACQ_REL(p,o,n) \
-  ({ ___WORD ___cas_exp = (o); \
-     __atomic_compare_exchange_n((p), &___cas_exp, (n), 0, __ATOMIC_ACQ_REL, __ATOMIC_RELAXED); })
-#ifndef ___CPU_RELAX
-#define ___CPU_RELAX()                    do { } while (0)
-#endif
-#else
-#define ___WORD_LOAD_RELAXED(p)           (*(p))
-#define ___WORD_LOAD_ACQUIRE(p)           (*(p))
-#define ___WORD_STORE_RELAXED(p,v)        do { *(p) = (v); } while (0)
-#define ___WORD_STORE_RELEASE(p,v)        do { *(p) = (v); } while (0)
-#define ___U8_LOAD_RELAXED(p)             (*(p))
-#define ___U8_LOAD_ACQUIRE(p)             (*(p))
-#define ___U8_STORE_RELEASE(p,v)          do { *(p) = (v); } while (0)
-#define ___WORD_FETCH_ADD_RELEASE(p,v)    ___FETCH_AND_ADD_WORD((p), (v))
-#define ___WORD_FETCH_ADD_ACQ_REL(p,v)    ___FETCH_AND_ADD_WORD((p), (v))
-#define ___WORD_FETCH_SUB_ACQ_REL(p,v)    ___FETCH_AND_ADD_WORD((p), -(v))
-#define ___WORD_FETCH_OR_RELEASE(p,v)     ((*(p) |= (v)))
-#define ___WORD_CAS_ACQUIRE(p,o,n)        (___COMPARE_AND_SWAP_WORD((p), (o), (n)) == (o))
-#define ___WORD_CAS_ACQ_REL(p,o,n)        (___COMPARE_AND_SWAP_WORD((p), (o), (n)) == (o))
-#ifndef ___CPU_RELAX
-#define ___CPU_RELAX()                    do { } while (0)
-#endif
-#endif
-#endif
-
-#ifndef ___PTR_LOAD_ACQUIRE
-#ifdef ___SINGLE_THREADED_VMS
-#define ___PTR_LOAD_ACQUIRE(p)            (*(p))
-#define ___PTR_STORE_RELEASE(p,v)         do { *(p) = (v); } while (0)
-#elif defined(__ATOMIC_ACQUIRE)
-#define ___PTR_LOAD_ACQUIRE(p)            __atomic_load_n((p), __ATOMIC_ACQUIRE)
-#define ___PTR_STORE_RELEASE(p,v)         __atomic_store_n((p), (v), __ATOMIC_RELEASE)
-#else
-#define ___PTR_LOAD_ACQUIRE(p)            (*(p))
-#define ___PTR_STORE_RELEASE(p,v)         do { *(p) = (v); } while (0)
-#endif
-#endif
-
-#ifndef ___U8_LOAD_ACQUIRE
-#ifdef ___SINGLE_THREADED_VMS
-#define ___U8_LOAD_RELAXED(p)             (*(p))
-#define ___U8_LOAD_ACQUIRE(p)             (*(p))
-#define ___U8_STORE_RELAXED(p,v)          do { *(p) = (v); } while (0)
-#define ___U8_STORE_RELEASE(p,v)          do { *(p) = (v); } while (0)
-#elif defined(__ATOMIC_ACQUIRE)
-#define ___U8_LOAD_RELAXED(p)             __atomic_load_n((p), __ATOMIC_RELAXED)
-#define ___U8_LOAD_ACQUIRE(p)             __atomic_load_n((p), __ATOMIC_ACQUIRE)
-#define ___U8_STORE_RELAXED(p,v)          __atomic_store_n((p), (v), __ATOMIC_RELAXED)
-#define ___U8_STORE_RELEASE(p,v)          __atomic_store_n((p), (v), __ATOMIC_RELEASE)
-#else
-#define ___U8_LOAD_RELAXED(p)             (*(p))
-#define ___U8_LOAD_ACQUIRE(p)             (*(p))
-#define ___U8_STORE_RELAXED(p,v)          do { *(p) = (v); } while (0)
-#define ___U8_STORE_RELEASE(p,v)          do { *(p) = (v); } while (0)
-#endif
-#endif
-
-#ifndef ___CONC_BLOOM_WORDS
-#define ___CONC_BLOOM_WORDS        64u
-#define ___CONC_MATURE_BLOOM_SHIFT 18u
-
-static inline ___U64 ___conc_still_bloom_hash(___U64 addr)
-{
-  return (addr >> 3) * ___CAST(___U64, 0x9E3779B97F4A7C15ULL);
-}
-
-static inline ___U64 ___conc_mature_bloom_block(___U64 addr)
-{
-  return addr >> ___CONC_MATURE_BLOOM_SHIFT;
-}
-
-static inline ___U64 ___conc_mature_bloom_hash(___U64 block)
-{
-  return block * ___CAST(___U64, 0x9E3779B97F4A7C15ULL);
-}
-
-static inline unsigned int ___conc_bloom_word_idx(___U64 h)
-{
-  return ___CAST(unsigned int, (h >> 58) & ___CAST(___U64, 63));
-}
-
-static inline ___U64 ___conc_bloom_mask(___U64 h)
-{
-  unsigned int b1 = ___CAST(unsigned int, (h >> 52) & ___CAST(___U64, 63));
-  unsigned int b2 = ___CAST(unsigned int, (h >> 46) & ___CAST(___U64, 63));
-  return (___CAST(___U64, 1) << b1) | (___CAST(___U64, 1) << b2);
-}
-
-static inline int ___conc_bloom_may_contain(___U64 word, ___U64 mask)
-{
-  return ((word & mask) == mask) ? 1 : 0;
-}
-#endif
-
 typedef struct ___gc_atomic_word_struct {
   ___VOLATILE ___WORD raw_;
 } ___gc_atomic_word_t;
@@ -191,6 +62,128 @@ typedef struct ___gc_atomic_u64_struct {
 #define ___GC_ATOMIC_STORE_RELAXED(p,v)     ___WORD_STORE_RELAXED(&(p)->raw_, (v))
 #define ___GC_ATOMIC_STORE_RELEASE(p,v)     ___WORD_STORE_RELEASE(&(p)->raw_, (v))
 #define ___GC_ATOMIC_FETCH_ADD_ACQ_REL(p,v) ___WORD_FETCH_ADD_ACQ_REL(&(p)->raw_, (v))
+
+#ifndef ___U8_STORE_RELAXED
+#if !defined(___SINGLE_THREADED_VMS) && defined(__ATOMIC_RELAXED)
+#define ___U8_STORE_RELAXED(p,v)            __atomic_store_n((p), (v), __ATOMIC_RELAXED)
+#else
+#define ___U8_STORE_RELAXED(p,v)            do { *(p) = (v); } while (0)
+#endif
+#endif
+
+static inline unsigned short ___gc_u16_load_relaxed
+   ___P((unsigned short *p),
+        (p)
+unsigned short *p;)
+{
+#if !defined(___SINGLE_THREADED_VMS) && defined(__ATOMIC_RELAXED)
+  return __atomic_load_n (p, __ATOMIC_RELAXED);
+#else
+  return *p;
+#endif
+}
+
+static inline void ___gc_u16_store_relaxed
+   ___P((unsigned short *p,
+         unsigned short v),
+        (p,
+         v)
+unsigned short *p;
+unsigned short v;)
+{
+#if !defined(___SINGLE_THREADED_VMS) && defined(__ATOMIC_RELAXED)
+  __atomic_store_n (p, v, __ATOMIC_RELAXED);
+#else
+  *p = v;
+#endif
+}
+
+static inline void ___gc_u8_cas_min_relaxed
+   ___P((___U8 *p,
+         ___U8 v),
+        (p,
+         v)
+___U8 *p;
+___U8 v;)
+{
+#if !defined(___SINGLE_THREADED_VMS) && defined(__ATOMIC_RELAXED)
+  ___U8 cur = __atomic_load_n (p, __ATOMIC_RELAXED);
+  while (v < cur &&
+         !__atomic_compare_exchange_n (p, &cur, v, 1, __ATOMIC_RELAXED, __ATOMIC_RELAXED))
+    {
+    }
+#else
+  if (v < *p)
+    *p = v;
+#endif
+}
+
+static inline void ___gc_u16_cas_min_relaxed
+   ___P((unsigned short *p,
+         unsigned short v),
+        (p,
+         v)
+unsigned short *p;
+unsigned short v;)
+{
+#if !defined(___SINGLE_THREADED_VMS) && defined(__ATOMIC_RELAXED)
+  unsigned short cur = __atomic_load_n (p, __ATOMIC_RELAXED);
+  while (v < cur &&
+         !__atomic_compare_exchange_n (p, &cur, v, 1, __ATOMIC_RELAXED, __ATOMIC_RELAXED))
+    {
+    }
+#else
+  if (v < *p)
+    *p = v;
+#endif
+}
+
+static inline void ___gc_u16_cas_max_relaxed
+   ___P((unsigned short *p,
+         unsigned short v),
+        (p,
+         v)
+unsigned short *p;
+unsigned short v;)
+{
+#if !defined(___SINGLE_THREADED_VMS) && defined(__ATOMIC_RELAXED)
+  unsigned short cur = __atomic_load_n (p, __ATOMIC_RELAXED);
+  while (v > cur &&
+         !__atomic_compare_exchange_n (p, &cur, v, 1, __ATOMIC_RELAXED, __ATOMIC_RELAXED))
+    {
+    }
+#else
+  if (v > *p)
+    *p = v;
+#endif
+}
+
+static inline unsigned int ___gc_u32_load_acquire
+   ___P((unsigned int *p),
+        (p)
+unsigned int *p;)
+{
+#if !defined(___SINGLE_THREADED_VMS) && defined(__ATOMIC_ACQUIRE)
+  return __atomic_load_n (p, __ATOMIC_ACQUIRE);
+#else
+  return *p;
+#endif
+}
+
+static inline void ___gc_u32_store_release
+   ___P((unsigned int *p,
+         unsigned int v),
+        (p,
+         v)
+unsigned int *p;
+unsigned int v;)
+{
+#if !defined(___SINGLE_THREADED_VMS) && defined(__ATOMIC_RELEASE)
+  __atomic_store_n (p, v, __ATOMIC_RELEASE);
+#else
+  *p = v;
+#endif
+}
 
 static inline ___U64 ___gc_atomic_u64_load_relaxed
    ___P((___gc_atomic_u64_t *p),
@@ -326,5 +319,14 @@ ___SIZE_TS count;)
 {
   ___SIZE_TS i;
   for (i = 0; i < count; i++)
-    arr[i].raw_ = 0;
+    {
+#if !defined(___SINGLE_THREADED_VMS) && ___WS == 8
+      ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*, &arr[i].raw_), 0);
+#elif !defined(___SINGLE_THREADED_VMS) && defined(__ATOMIC_RELAXED)
+      __atomic_store_n(&arr[i].raw_, 0, __ATOMIC_RELAXED);
+#else
+      arr[i].raw_ = 0;
+#endif
+    }
 }
+

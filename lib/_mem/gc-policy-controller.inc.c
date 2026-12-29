@@ -638,9 +638,12 @@ ___BOOL mature_backstop;)
 
 /*
  * Large Dense Mature Graph Non-Moving Major Immix Law (mperm regime):
- * Routes unforced Major collections on large (>= max(soft_cap_secs, 4 * satb_floor)),
- * >= 75% dense mature heaps directly to in-place Major Immix mark-sweep instead
- * of copying the entire live graph.
+ * When an unforced Major collection fires on a large mature heap at or above
+ * `max(soft_cap_secs, 4 * satb_floor)` whose average occupancy is >= 75% of
+ * section capacity, copying the entire dense graph wastes O(Live) copy bandwidth
+ * and 2x To-Space reservation for < 25% compaction yield. Route directly to
+ * in-place Major Immix mark-sweep (keeping dense sections untouched in place
+ * while queuing any < 25% sparse sections for word-budgeted MINOR_EVAC).
  */
 static inline ___BOOL gc_policy_should_prefer_inplace_immix_major
    ___P((int mature_secs,
@@ -677,8 +680,14 @@ ___BOOL force_contract;)
 
 /*
  * Post-Spike Quiet Minor Liveness Probe Law (earley vs mperm separation):
- * Runs one O(Live) in-place Major Immix pass after K = 4 consecutive quiet
- * Minor GCs on an unconfirmed large mature spike (`major_idle_backoff == 0`).
+ * After a large unconfirmed mature spike (`major_idle_backoff == 0`,
+ * `mature_secs >= max(soft_cap_secs, 4 * satb_floor)`), if the mutator runs
+ * `___GC_HYSTERESIS_COOLDOWN_K` (4) consecutive low-survival Minor GCs, run
+ * one O(Live) in-place Major Immix pass:
+ *   - If the spike died (earley), O(Live) mark sweeps dead sections immediately
+ *     so contraction hysteresis releases physical memory back to the OS.
+ *   - If the graph is genuinely immortal (mperm), Major confirmation increments
+ *     `major_idle_backoff` (0 -> 1), disarming further post-spike probes.
  */
 #define ___GC_HYSTERESIS_COOLDOWN_K 4u
 

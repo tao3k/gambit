@@ -13,7 +13,36 @@
 #define ___CAST_WORDPTR(val)___CAST(___WORD*,val)
 #define ___CAST_VOIDPTR(val)___CAST(void*,val)
 
+#if defined(___SINGLE_THREADED_VMS)
+#define ___TSAN_ACTIVE 0
+#define ___SCMOBJ_SLOT_LOAD(p) (*(p))
+#elif defined(__SANITIZE_THREAD__)
+#define ___TSAN_ACTIVE 1
+#define ___SCMOBJ_SLOT_LOAD(p) ___WORD_LOAD_ACQUIRE(p)
+#elif defined(__has_feature)
+#if __has_feature(thread_sanitizer)
+#define ___TSAN_ACTIVE 1
+#define ___SCMOBJ_SLOT_LOAD(p) ___WORD_LOAD_ACQUIRE(p)
+#elif defined(__x86_64__) || defined(_M_X64)
+#define ___TSAN_ACTIVE 0
+#define ___SCMOBJ_SLOT_LOAD(p) ___WORD_LOAD_ACQUIRE(p)
+#else
+#define ___TSAN_ACTIVE 0
+#define ___SCMOBJ_SLOT_LOAD(p) ___WORD_LOAD_RELAXED(p)
+#endif
+#elif defined(__x86_64__) || defined(_M_X64)
+#define ___TSAN_ACTIVE 0
+#define ___SCMOBJ_SLOT_LOAD(p) ___WORD_LOAD_ACQUIRE(p)
+#else
+#define ___TSAN_ACTIVE 0
+#define ___SCMOBJ_SLOT_LOAD(p) ___WORD_LOAD_RELAXED(p)
+#endif
+
+#ifndef ___SINGLE_THREADED_VMS
+#define ___FETCH_WORD(base,i)___SCMOBJ_SLOT_LOAD(___CAST(___VOLATILE ___WORD*,___CAST_WORDPTR(base)+(i)))
+#else
 #define ___FETCH_WORD(base,i)*(___CAST_WORDPTR(base)+(i))
+#endif
 #define ___STORE_WORD(base,i,val)*(___CAST_WORDPTR(base)+(i)) = (val)
 
 /*
@@ -209,7 +238,7 @@ ___CAST_U64((val)<<(((i)&7)<<3))
 #define ___ROTL32(n,shift) ((shift)==0 ? (n) : ((___CAST(___U32,n)<<(shift)) | (___CAST(___U32,n)>>(32-(shift)))))
 #define ___ROTR32(n,shift) ((shift)==0 ? (n) : ((___CAST(___U32,n)>>(shift)) | (___CAST(___U32,n)<<(32-(shift)))))
 #define ___ROTL64(n,shift) ((shift)==0 ? (n) : ((___CAST(___U64,n)<<(shift)) | (___CAST(___U64,n)>>(64-(shift)))))
-#define ___ROTR64(n,shift) ((shift)==0 ? (n) : ((___CAST(___U64,n)>>(shift)) | (___CAST(___U64,n)<<(64-(shift)))))
+#define ___ROTR64(n,shift) ((shift)==0 ? ___CAST(___U64,n) : ((___CAST(___U64,n)>>(shift)) | (___CAST(___U64,n)<<(64-(shift)))))
 
 typedef union ___F32_U32_union { ___F32 f32; ___U32 u32; } ___F32_U32;
 typedef union ___U32_F32_union { ___U32 u32; ___F32 f32; } ___U32_F32;

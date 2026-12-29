@@ -45,17 +45,26 @@ int direction;)
 {
   ___device_tcp_server *d = ___CAST(___device_tcp_server*,self);
 
-  if (d->base.read_stage == ___STAGE_CLOSED)
-    return ___FIX(___NO_ERR);
-
   if (direction & ___DIRECTION_RD)
     {
-      d->base.read_stage = ___STAGE_CLOSED; /* avoid multiple closes */
+#ifndef ___SINGLE_THREADED_VMS
+      if (___AW_CAS (&d->base.read_stage,
+                     ___STAGE_OPEN,
+                     ___STAGE_CLOSED) != ___STAGE_OPEN)
+        return ___FIX(___NO_ERR);
+#else
+      if (DEVICE_STAGE_LOAD (&d->base.read_stage) == ___STAGE_CLOSED)
+        return ___FIX(___NO_ERR);
+      DEVICE_STAGE_STORE (&d->base.read_stage, ___STAGE_CLOSED); /* avoid multiple closes */
+#endif
 
 #ifdef USE_WIN32
 
+#ifndef ___SINGLE_THREADED_VMS
+      ___SHARED_MEMORY_BARRIER ();
+#endif
       if (d->io_event != NULL)
-        CloseHandle (d->io_event); /* ignore error */
+        SetEvent (d->io_event); /* wake select waiters; CloseHandle in release */
 
 #endif
 
@@ -88,9 +97,10 @@ int pass;
 ___device_select_state *state;)
 {
   ___device_tcp_server *d = ___CAST(___device_tcp_server*,self);
-  int stage = (for_op == FOR_READING
-               ? d->base.read_stage
-               : d->base.write_stage);
+  int stage = ___CAST(int,
+                      (for_op == FOR_READING
+                       ? DEVICE_STAGE_LOAD (&d->base.read_stage)
+                       : DEVICE_STAGE_LOAD (&d->base.write_stage)));
 
   if (pass == ___SELECT_PASS_1)
     {
@@ -105,12 +115,19 @@ ___device_select_state *state;)
 #ifdef USE_WIN32
 
           HANDLE wait_obj = d->io_event;
+          int wsa_err;
 
           ResetEvent (wait_obj); /* ignore error */
 
-          WSAEventSelect (d->s, wait_obj, FD_ACCEPT);
+          wsa_err = WSAEventSelect (d->s, wait_obj, FD_ACCEPT);
 
-          ___device_select_add_wait_obj (state, i, wait_obj);
+#ifndef ___SINGLE_THREADED_VMS
+          ___SHARED_MEMORY_BARRIER ();
+#endif
+          if (wsa_err != 0 || DEVICE_STAGE_LOAD (&d->base.read_stage) != ___STAGE_OPEN)
+            state->timeout = ___time_mod.time_neg_infinity;
+          else
+            ___device_select_add_wait_obj (state, i, wait_obj);
 
 #endif
         }
@@ -126,7 +143,7 @@ ___device_select_state *state;)
     {
 #ifdef USE_POSIX
 
-      if (___FD_ISSET(d->s, state->readfds))
+      if (___SELECT_FD_ISSET(state, d->s, state->readfds))
         state->devs[i] = NULL;
 
 #endif
@@ -147,6 +164,14 @@ ___HIDDEN ___SCMOBJ ___device_tcp_server_release_virt
         (self)
 ___device *self;)
 {
+#ifdef USE_WIN32
+  ___device_tcp_server *d = ___CAST(___device_tcp_server*,self);
+  if (d->io_event != NULL)
+    {
+      CloseHandle (d->io_event); /* ignore error */
+      d->io_event = NULL;
+    }
+#endif
   return ___FIX(___NO_ERR);
 }
 
@@ -234,8 +259,8 @@ ___tls_context *tls_context;)
   d->base.refcount = 1;
   d->base.direction = ___DIRECTION_RD;
   d->base.close_direction = 0; /* prevent closing on errors */
-  d->base.read_stage = ___STAGE_OPEN;
-  d->base.write_stage = ___STAGE_CLOSED;
+  DEVICE_STAGE_STORE (&d->base.read_stage, ___STAGE_OPEN);
+  DEVICE_STAGE_STORE (&d->base.write_stage, ___STAGE_CLOSED);
 
 #ifdef USE_WIN32
 
@@ -289,7 +314,7 @@ ___device_tcp_client **client;)
   SOCKET_LEN_TYPE addrlen;
   SOCKET_TYPE s;
 
-  if (dev->base.read_stage != ___STAGE_OPEN)
+  if (DEVICE_STAGE_LOAD (&dev->base.read_stage) != ___STAGE_OPEN)
     return ___FIX(___CLOSED_DEVICE_ERR);
 
   addrlen = sizeof (addr);
@@ -387,10 +412,10 @@ ___HIDDEN ___SCMOBJ ___device_udp_close_virt
   ___device_udp *d = ___CAST(___device_udp*,self);
   int is_not_closed = 0;
 
-  if (d->base.read_stage != ___STAGE_CLOSED)
+  if (DEVICE_STAGE_LOAD (&d->base.read_stage) != ___STAGE_CLOSED)
     is_not_closed |= ___DIRECTION_RD;
 
-  if (d->base.write_stage != ___STAGE_CLOSED)
+  if (DEVICE_STAGE_LOAD (&d->base.write_stage) != ___STAGE_CLOSED)
     is_not_closed |= ___DIRECTION_WR;
 
   if (is_not_closed == 0)
@@ -400,13 +425,16 @@ ___HIDDEN ___SCMOBJ ___device_udp_close_virt
     {
       /* Close socket when both sides are closed. */
 
-      d->base.read_stage = ___STAGE_CLOSED; /* avoid multiple closes */
-      d->base.write_stage = ___STAGE_CLOSED;
+      DEVICE_STAGE_STORE (&d->base.read_stage, ___STAGE_CLOSED); /* avoid multiple closes */
+      DEVICE_STAGE_STORE (&d->base.write_stage, ___STAGE_CLOSED);
 
 #ifdef USE_WIN32
 
+#ifndef ___SINGLE_THREADED_VMS
+      ___SHARED_MEMORY_BARRIER ();
+#endif
       if (d->io_event != NULL)
-        CloseHandle (d->io_event); /* ignore error */
+        SetEvent (d->io_event); /* wake select waiters; CloseHandle in release */
 
 #endif
 
@@ -418,9 +446,9 @@ ___HIDDEN ___SCMOBJ ___device_udp_close_virt
         }
     }
   else if (is_not_closed & direction & ___DIRECTION_RD)
-    d->base.read_stage = ___STAGE_CLOSED;
+    DEVICE_STAGE_STORE (&d->base.read_stage, ___STAGE_CLOSED);
   else if (is_not_closed & direction & ___DIRECTION_WR)
-    d->base.write_stage = ___STAGE_CLOSED;
+    DEVICE_STAGE_STORE (&d->base.write_stage, ___STAGE_CLOSED);
 
   return ___FIX(___NO_ERR);
 }
@@ -444,8 +472,8 @@ ___device_select_state *state;)
 {
   ___device_udp *d = ___CAST(___device_udp*,self);
   int stage = (for_op == FOR_READING
-               ? d->base.read_stage
-               : d->base.write_stage);
+               ? DEVICE_STAGE_LOAD (&d->base.read_stage)
+               : DEVICE_STAGE_LOAD (&d->base.write_stage));
 
   if (pass == ___SELECT_PASS_1)
     {
@@ -488,12 +516,22 @@ ___device_select_state *state;)
   else if (pass == ___SELECT_PASS_3)
     {
       HANDLE wait_obj = d->io_event;
+      int wsa_err;
 
       ResetEvent (wait_obj); /* ignore error */
 
-      WSAEventSelect (d->s, wait_obj, d->io_events);
+      wsa_err = WSAEventSelect (d->s, wait_obj, d->io_events);
 
-      ___device_select_add_wait_obj (state, i, wait_obj);
+#ifndef ___SINGLE_THREADED_VMS
+      ___SHARED_MEMORY_BARRIER ();
+#endif
+      if (wsa_err != 0 ||
+          (for_op == FOR_READING
+           ? DEVICE_STAGE_LOAD (&d->base.read_stage)
+           : DEVICE_STAGE_LOAD (&d->base.write_stage)) != ___STAGE_OPEN)
+        state->timeout = ___time_mod.time_neg_infinity;
+      else
+        ___device_select_add_wait_obj (state, i, wait_obj);
 
       return ___FIX(___SELECT_SETUP_DONE);
     }
@@ -509,8 +547,8 @@ ___device_select_state *state;)
 #ifdef USE_POSIX
 
       if (for_op == FOR_READING
-          ? ___FD_ISSET(d->s, state->readfds)
-          : ___FD_ISSET(d->s, state->writefds))
+          ? ___SELECT_FD_ISSET(state, d->s, state->readfds)
+          : ___SELECT_FD_ISSET(state, d->s, state->writefds))
         state->devs[i] = NULL;
 
 #endif
@@ -531,6 +569,14 @@ ___HIDDEN ___SCMOBJ ___device_udp_release_virt
         (self)
 ___device *self;)
 {
+#ifdef USE_WIN32
+  ___device_udp *d = ___CAST(___device_udp*,self);
+  if (d->io_event != NULL)
+    {
+      CloseHandle (d->io_event); /* ignore error */
+      d->io_event = NULL;
+    }
+#endif
   return ___FIX(___NO_ERR);
 }
 
@@ -609,14 +655,14 @@ int direction;)
   d->base.close_direction = 0; /* prevent closing on errors */
 
   if (direction & ___DIRECTION_RD)
-    d->base.read_stage = ___STAGE_OPEN;
+    DEVICE_STAGE_STORE (&d->base.read_stage, ___STAGE_OPEN);
   else
-    d->base.read_stage = ___STAGE_CLOSED;
+    DEVICE_STAGE_STORE (&d->base.read_stage, ___STAGE_CLOSED);
 
   if (direction & ___DIRECTION_WR)
-    d->base.write_stage = ___STAGE_OPEN;
+    DEVICE_STAGE_STORE (&d->base.write_stage, ___STAGE_OPEN);
   else
-    d->base.write_stage = ___STAGE_CLOSED;
+    DEVICE_STAGE_STORE (&d->base.write_stage, ___STAGE_CLOSED);
 
   d->s = s;
   d->dest_salen = 0; /* no destination yet set */
@@ -721,7 +767,7 @@ ___SSIZE_T *len_done;)
   struct sockaddr sa;
   SOCKET_LEN_TYPE salen = sizeof (sa);
 
-  if (self->base.read_stage != ___STAGE_OPEN)
+  if (DEVICE_STAGE_LOAD (&self->base.read_stage) != ___STAGE_OPEN)
     return ___FIX(___CLOSED_DEVICE_ERR);
 
   n = recvfrom (self->s, buf, len, 0, &sa, &salen);
@@ -767,7 +813,7 @@ ___SSIZE_T *len_done;)
 
   ___SSIZE_T n;
 
-  if (self->base.write_stage != ___STAGE_OPEN)
+  if (DEVICE_STAGE_LOAD (&self->base.write_stage) != ___STAGE_OPEN)
     return ___FIX(___CLOSED_DEVICE_ERR);
 
   n = sendto (self->s, buf, len, 0, &self->dest_sa, self->dest_salen);

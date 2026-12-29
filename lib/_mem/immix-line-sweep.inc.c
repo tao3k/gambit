@@ -37,6 +37,12 @@ ___SIZE_TS end_off;)
 }
 
 
+/*
+ * Coalesce a contiguous dead word run `[run_start, run_end)` into valid leaf
+ * fillers, splitting on 64-word line boundaries whenever an aligned span of
+ * `>= ___GC_IMMIX_MIN_HOLE_LINES` (`1` line = `64` words) is present and
+ * recording those aligned lines directly into `sec->immix_line_bits[]`.
+ */
 ___HIDDEN void gc_immix_flush_dead_run
    ___P((___msection *sec,
          ___WORD *half_base,
@@ -87,6 +93,17 @@ ___BOOL record_avail;)
 }
 
 
+/*
+ * Sweep a mature section non-movingly using its line occupancy & word mark bitmaps:
+ *   - Case 1 (`marked_words == 0`): O(1) instant return `0` (zero payload reads).
+ *   - Case 2 (`marked_words == mature_obj_words && !immix_has_shrunk`): O(1)
+ *     Zero-Touch Immortal Section fast path (skips reading all 128,000 heap words,
+ *     keeps `card_starts[]` untouched, clears `major_mark_bits`, re-exposes holes).
+ *   - Case 3 (`0 < marked_words < mature_obj_words`): O(live_lines) Line-Bitmap
+ *     Jump Sweep skipping contiguous `0`-bit dead line runs in O(1) via pre-sweep
+ *     `starts[cidx_base + M0]` (`1`-Bit Run Entry Firewall Theorem), rebuilding
+ *     `card_starts[]` lazily and recording all `>= 1`-line holes in `immix_line_bits[]`.
+ */
 ___HIDDEN ___SIZE_TS gc_immix_coalesce_and_find_hole
    ___P((___msection *sec),
         (sec)
@@ -117,23 +134,25 @@ ___msection *sec;)
   sec->major_hole_start = 0;
   sec->major_hole_end = 0;
   sec->immix_promoted_acc = 0;
-  sec->immix_hole_lines = 0;
+  ___gc_u16_store_relaxed (&sec->immix_hole_lines, 0);
   sec->immix_line_cursor = ___CAST(unsigned short, cap_lines);
   ___GC_ATOMIC_STORE_RELAXED(&sec->major_marked_words, 0);
 
+  /* Case 1: O(1) 100%-dead mature section skip. */
   if (limit == 0 || marked_words == 0 || any_line == 0)
     {
       if (any_line != 0)
         gc_major_mark_bits_clear_from_lines (sec, mark_lines);
       sec->major_mark_bits_clean = 1;
       sec->mature_obj_words = 0;
-      sec->immix_has_shrunk = 0;
+      ___U8_STORE_RELAXED(&sec->immix_has_shrunk, 0);
       sec->immix_swept_valid = 2;
       return 0;
     }
 
+  /* Case 2: O(1) Zero-Touch Immortal Section Sweep. */
   if (sec->immix_swept_valid != 0 &&
-      sec->immix_has_shrunk == 0 &&
+      ___U8_LOAD_RELAXED(&sec->immix_has_shrunk) == 0 &&
       marked_words == sec->mature_obj_words)
     {
       ___SIZE_TS aligned_limit =
@@ -226,6 +245,7 @@ ___msection *sec;)
         }
     }
 
+  /* Case 3: Line-Bitmap Jump Sweep with lazy `cleared_line_hi` card_starts rebuild. */
   {
     ___U8 *starts = section_card_starts (sec);
     unsigned int cidx_base = ___CAST(unsigned int,
@@ -382,6 +402,7 @@ ___msection *sec;)
       }
   }
 
+  /* Align `sec->mature_words` to a 64-word line boundary and expose unused tail. */
   if (live_words > 0)
     {
       ___SIZE_TS aligned_limit =
@@ -409,12 +430,18 @@ ___msection *sec;)
   gc_major_mark_bits_clear_from_lines (sec, mark_lines);
   sec->major_mark_bits_clean = 1;
   sec->mature_obj_words = live_words;
-  sec->immix_has_shrunk = 0;
+  ___U8_STORE_RELAXED(&sec->immix_has_shrunk, 0);
   sec->immix_swept_valid = 2;
   return live_words;
 }
 
 
+/*
+ * Bounded zero-STW in-place hole recycling for 100%-dead mature sections during
+ * CONCURRENT_SWEEP (when unbounded & active_offset == 0): converts `sec` into a
+ * single clean full-capacity Immix line bitmap so CONCURRENT_SWEEP -> IDLE
+ * finalizes with 0 ms STW Phase D while keeping excess dead sections as gc_role==4.
+ */
 ___HIDDEN ___BOOL gc_immix_try_recycle_dead_inplace
    ___P((___virtual_machine_state ___vms,
          ___msection *sec,
@@ -447,18 +474,19 @@ ___SIZE_TS sec_cap;)
 
   sec->mature_words = 0;
   sec->mature_obj_words = 0;
-  sec->immix_has_shrunk = 0;
+  ___U8_STORE_RELAXED(&sec->immix_has_shrunk, 0);
   sec->immix_swept_valid = 2;
   sec->gc_flags &= ~(___GC_SEC_HAS_WEAK | ___GC_SEC_HAS_PTRS);
   gc_section_reset_cards (sec);
   gc_section_reset_card_starts (sec);
   gc_immix_reset_section_holes (sec);
   gc_immix_line_mark_avail_range (sec, sec->base, 0u, cap_lines);
-  sec->gc_role = 1;
+  ___U8_STORE_RELEASE(&sec->gc_role, 1);
   return 1;
 }
 
 
+/* Non-moving Immix sweep of a single snapshotted mature section. */
 ___HIDDEN void major_sweep_nm
    ___P((___virtual_machine_state ___vms,
          ___msection *sec,
@@ -473,15 +501,16 @@ ___BOOL allow_inplace_recycle;)
   ___SIZE_TS live_words = gc_immix_coalesce_and_find_hole (sec);
   ___SIZE_TS sec_cap = gc_section_cap_words (sec);
   ___SIZE_TS hole_words =
-    ___CAST(___SIZE_TS, sec->immix_hole_lines) << ___GC_CARD_SHIFT_WORDS;
+    ___CAST(___SIZE_TS, ___gc_u16_load_relaxed (&sec->immix_hole_lines)) << ___GC_CARD_SHIFT_WORDS;
 
-  sec->major_snapshot_words = live_words;
+  ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*, &sec->major_snapshot_words),
+                        ___CAST(___WORD, live_words));
 
   if (live_words == 0)
     {
       if (!allow_inplace_recycle ||
           !gc_immix_try_recycle_dead_inplace (___vms, sec, sec_cap))
-        sec->gc_role = 4;
+        ___U8_STORE_RELEASE(&sec->gc_role, 4); /* 100% dead: unlink in Phase D */
     }
   else if (gc_policy_immix_should_evacuate_section (
              sec_cap,
@@ -491,18 +520,19 @@ ___BOOL allow_inplace_recycle;)
              ___vms->mem.nb_msections_mature_ + ___vms->mem.nb_msections_survivor_,
              ___vms->mem.major_trigger_mature_sections_,
              gc_policy_heap_cap_sections (___GSTATE->setup_params.max_heap,
-                                          ___vms->mem.occupied_words_still_),
+                                          gc_occupied_words_still_load (___vms)),
              ___vms->processor_count))
     {
-      sec->gc_role = 2;
+      /* Stranded sub-line fragmentation or sparse contraction target: queue STW evacuation. */
+      ___U8_STORE_RELEASE(&sec->gc_role, 2);
       gc_immix_reset_section_holes (sec);
     }
   else
     {
-      sec->gc_role = 1;
+      ___U8_STORE_RELEASE(&sec->gc_role, 1);
     }
 
-  if (sec->gc_role == 1 && sec->immix_hole_lines > 0)
+  if (___U8_LOAD_ACQUIRE(&sec->gc_role) == 1 && ___gc_u16_load_relaxed (&sec->immix_hole_lines) > 0)
     gc_record_hole_sec_vmstate (___vms, sec);
   ___U8_STORE_RELEASE(&sec->major_sweep_state, 2);
 }

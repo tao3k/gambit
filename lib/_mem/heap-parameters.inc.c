@@ -70,7 +70,8 @@ static inline ___SIZE_TS gc_occupied_words_still_load
         (___vms)
 ___virtual_machine_state ___vms;)
 {
-#if !defined(___SINGLE_THREADED_VMS) && (defined(__GNUC__) || defined(__clang__))
+#if !defined(___SINGLE_THREADED_VMS) && !defined(___USE_sequential_sync) && \
+    !defined(___USE_emulated_sync) && defined(__ATOMIC_RELAXED)
   return __atomic_load_n(&___vms->mem.occupied_words_still_, __ATOMIC_RELAXED);
 #else
   return ___vms->mem.occupied_words_still_;
@@ -85,7 +86,8 @@ static inline void gc_occupied_words_still_store
 ___virtual_machine_state ___vms;
 ___SIZE_TS val;)
 {
-#if !defined(___SINGLE_THREADED_VMS) && (defined(__GNUC__) || defined(__clang__))
+#if !defined(___SINGLE_THREADED_VMS) && !defined(___USE_sequential_sync) && \
+    !defined(___USE_emulated_sync) && defined(__ATOMIC_RELAXED)
   __atomic_store_n(&___vms->mem.occupied_words_still_, val, __ATOMIC_RELAXED);
 #else
   ___vms->mem.occupied_words_still_ = val;
@@ -104,8 +106,13 @@ ___virtual_machine_state ___vms;)
   for (p = 0; p < np; p++)
     {
       ___processor_state ps = ___PSTATE_FROM_PROCESSOR_ID(p, ___vms);
-      still += ps->mem.words_mature_still_objs_ +
-               ps->mem.words_young_still_objs_;
+#if !defined(___SINGLE_THREADED_VMS) && !defined(___USE_sequential_sync) && \
+    !defined(___USE_emulated_sync) && defined(__ATOMIC_ACQUIRE)
+      ___SIZE_TS mat = __atomic_load_n(&ps->mem.words_mature_still_objs_, __ATOMIC_ACQUIRE);
+#else
+      ___SIZE_TS mat = ps->mem.words_mature_still_objs_;
+#endif
+      still += mat + ps->mem.words_young_still_objs_;
     }
 
   gc_occupied_words_still_store (___vms, still);
@@ -339,6 +346,24 @@ static inline void gc_int_store_relaxed (___VOLATILE int *p, int v)
 #endif
 }
 
+static inline ___BOOL gc_bool_load_relaxed (___VOLATILE ___BOOL *p)
+{
+#if defined(__GNUC__) || defined(__clang__)
+  return __atomic_load_n (p, __ATOMIC_RELAXED);
+#else
+  return *p;
+#endif
+}
+
+static inline void gc_bool_store_relaxed (___VOLATILE ___BOOL *p, ___BOOL v)
+{
+#if defined(__GNUC__) || defined(__clang__)
+  __atomic_store_n (p, v, __ATOMIC_RELAXED);
+#else
+  *p = v;
+#endif
+}
+
 #define compute_free_msection_pool_words() \
 (compute_msection_size(the_msections->nb_sections - gc_int_load_relaxed(&nb_msections_assigned)) \
  - overflow_reserve - compute_parallel_gc_reserve() \
@@ -346,7 +371,7 @@ static inline void gc_int_store_relaxed (___VOLATILE int *p, int v)
 
 #define compute_free_heap_space_approximately() \
 (heap_size - compute_msection_size(gc_int_load_relaxed(&nb_msections_assigned)) \
- - occupied_words_still - overflow_reserve - compute_parallel_gc_reserve() \
+ - gc_occupied_words_still_load(___VMSTATE_FROM_PSTATE(___ps)) - overflow_reserve - compute_parallel_gc_reserve() \
  - compute_full_eden_copy_reserve())
 
 /* Sealing charges a whole section for each retained half-space and stack,

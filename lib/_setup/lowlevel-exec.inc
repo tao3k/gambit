@@ -1,3 +1,9 @@
+/*---------------------------------------------------------------------------*/
+
+/*
+ * Low-level assembly execution trampolines.
+ */
+
 #ifdef ___SUPPORT_LOWLEVEL_EXEC
 
 
@@ -640,7 +646,7 @@ ___SCMOBJ fixup_objs;)
 {
 #ifdef ___SUPPORT_LOWLEVEL_EXEC
 
-  ___WORD code = ___CAST_WORD(mcb);
+  ___WORD code = ___CAST(___WORD,mcb);
   ___U8 *ptr = ___CAST(___U8*,___BODY_AS(fixup_locs,___tSUBTYPED));
   ___WORD pos = 0;
   ___U8 loc;
@@ -664,7 +670,7 @@ ___SCMOBJ fixup_objs;)
               break;
 
             case 1:
-              x = *___CAST_WORDPTR(code+fixup_pos);
+              x = *___CAST(___WORD*,code+fixup_pos);
               break;
             }
 
@@ -688,20 +694,20 @@ ___SCMOBJ fixup_objs;)
             case 3:
               val = ___VECTORREF(fixup_objs, ___FIX(arg));
               val = ___make_global_var (val);
-              val = ___CAST_WORD(&___GLOBALVARREF(val));
+              val = ___CAST(___WORD, &___GLOBALVARREF(val));
               break;
 
             case 4:
               val = ___VECTORREF(fixup_objs, ___FIX(arg));
               val = ___make_global_var (val);
-              val = ___CAST_WORD(&___GLOBALVARPRIMREF(val));
+              val = ___CAST(___WORD, &___GLOBALVARPRIMREF(val));
               break;
 
             case 5:
               switch (arg)
                 {
                 case 0:
-                  val = ___CAST_WORD(___lowlevel_exec);
+                  val = ___CAST(___WORD, ___lowlevel_exec);
                   break;
                 }
               break;
@@ -767,7 +773,7 @@ ___SCMOBJ fixup_objs;)
               switch (op >> 4)
                 {
                 case 0:
-                  *___CAST_WORDPTR(code+fixup_pos) = val;
+                  *___CAST(___WORD*,code+fixup_pos) = val;
                   pos = fixup_pos + sizeof(___WORD);
                   break;
 

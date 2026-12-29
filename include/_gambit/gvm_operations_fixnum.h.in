@@ -341,7 +341,11 @@ ___FXINDX_SH0(base,___CAST_UWORD(i)>>(___TB_FIXNUM-shift),type)
 #define ___FXINDX_WORD(base,i) ___FXINDX_SHR(base,i,___WORD,___LWS)
 #endif
 
+#ifndef ___SINGLE_THREADED_VMS
+#define ___FETCH_WORD_FX(base,i) ___SCMOBJ_SLOT_LOAD(___CAST(___VOLATILE ___WORD*,___FXINDX_WORD(base,i)))
+#else
 #define ___FETCH_WORD_FX(base,i) *___FXINDX_WORD(base,i)
+#endif
 #define ___STORE_WORD_FX(base,i,val) *___FXINDX_WORD(base,i) = val
 
 /* Macros to index ___S64 and ___U64 arrays using a fixnum index. */

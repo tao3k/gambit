@@ -78,7 +78,7 @@ ___msection **out_quar_head;)
           ___msection *nxt = cur->next;
           cur->prev = 0;
           cur->next = 0;
-          if (cur->gc_role == 8)
+          if (___U8_LOAD_ACQUIRE(&cur->gc_role) == 8)
             {
               if (quar_tail != 0) { quar_tail->next = cur; cur->prev = quar_tail; }
               else quar_head = cur;

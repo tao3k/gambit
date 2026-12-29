@@ -829,9 +829,14 @@ ___virtual_machine_state ___vms;)
   ___UWORD still_lo = ~___CAST(___UWORD, 0);
   ___UWORD still_hi = 0;
 
-  ___vms->mem.major_epoch_++;
-  if (___vms->mem.major_epoch_ == 0)
-    ___vms->mem.major_epoch_ = 1;
+  {
+    ___UWORD next_ep = ___CAST(___UWORD,
+      ___WORD_LOAD_RELAXED(___CAST(___VOLATILE ___WORD*, &___vms->mem.major_epoch_))) + 1u;
+    if (next_ep == 0)
+      next_ep = 1u;
+    ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*, &___vms->mem.major_epoch_),
+                          ___CAST(___WORD, next_ep));
+  }
 
   ___GC_ATOMIC_STORE_RELEASE(&___vms->mem.major_phase_, ___GC_MAJOR_INITIAL_MARK);
   major_mark_stack_reset (___vms);
@@ -859,11 +864,13 @@ ___virtual_machine_state ___vms;)
       rem = ___vms->mem.nb_msections_mature_;
       while (rem > 0 && s != 0)
         {
-          s->major_snapshot_words = s->mature_words;
-          s->major_mark_epoch = ___vms->mem.major_epoch_;
-          s->gc_role = 1;
+          ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*, &s->major_snapshot_words),
+                                ___CAST(___WORD, s->mature_words));
+          ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*, &s->major_mark_epoch),
+                                ___WORD_LOAD_RELAXED(___CAST(___VOLATILE ___WORD*, &___vms->mem.major_epoch_)));
+          ___U8_STORE_RELEASE(&s->gc_role, 1);
           gc_immix_reset_section_holes (s);
-          s->major_sweep_state = 0;
+          ___U8_STORE_RELAXED(&s->major_sweep_state, 0);
           ___U8_STORE_RELEASE(&s->hole_hinted, 0);
           ___U8_STORE_RELEASE(&s->evac_hinted, 0);
           if (s->major_snapshot_words > 0)

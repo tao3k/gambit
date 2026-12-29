@@ -35,8 +35,7 @@ ___virtual_machine_state ___vms;)
       if (ps->mem.alloc_stack_start_ > ps->mem.alloc_stack_ptr_)
         movable += 2 * ___CAST(___SIZE_TS, ps->mem.alloc_stack_start_ - ps->mem.alloc_stack_ptr_);
 
-      still += ps->mem.words_mature_still_objs_ +
-               ps->mem.words_young_still_objs_;
+      still += ps->mem.words_mature_still_objs_ + ps->mem.words_young_still_objs_;
 
       /*
        * Note that at this point bytes_allocated_minus_occupied is
@@ -78,8 +77,7 @@ ___BOOL force_contract;)
   ___SIZE_TS recent_history;
   int lower_bound_nb_sections;
   int upper_bound_nb_sections;
-  ___SIZE_TS live;
-  ___SIZE_TS demand_still;
+  ___SIZE_TS live, demand_still;
   ___SIZE_TS free_space;
 
   /*
@@ -163,10 +161,8 @@ ___BOOL force_contract;)
        *   requested_words_still will be 0 at second iteration
        */
 
-      /* Size the heap for confirmed live stills plus pending request without
-       * mutating occupied_words_still or latest_gc_still prior to C-heap alloc. */
+      /* Size for live + pending request without mutating occupied_words_still */
       demand_still = occupied_words_still + requested_words_still;
-
       live = occupied_words_movable + occupied_words_still;
 
       /*
@@ -353,10 +349,6 @@ ___BOOL force_contract;)
 
           if (overflow_reserve < (normal_overflow_reserve>>2))
             fatal_heap_overflow ();
-
-          /*
-           * Retry sizing without the pending still request.
-           */
 
           requested_words_still = 0;
           demand_still = occupied_words_still;
@@ -545,10 +537,6 @@ ___BOOL force_contract;)
       if (overflow_reserve < (normal_overflow_reserve>>2))
         fatal_heap_overflow ();
 
-      /*
-       * Drop pending still demand on section-allocation overflow.
-       */
-
       requested_words_still = 0;
       demand_still = occupied_words_still;
     }
@@ -669,21 +657,6 @@ ___PSDKR)
 }
 
 
-___HIDDEN void mark_symkey_tables
-   ___P((___PSDNC),
-        (___PSVNC)
-___PSDKR)
-{
-  ___PSGET
-
-#ifdef ENABLE_CONSISTENCY_CHECKS
-  reference_location = IN_SYMKEY_TABLE;
-#endif
-
-  mark_array (___PSP &___GSTATE->symbol_table, 1);
-  mark_array (___PSP &___GSTATE->keyword_table, 1);
-}
-
 
 ___HIDDEN void mark_reachable_from_marked
    ___P((___PSDNC),
@@ -766,12 +739,7 @@ ___PSDKR)
           {
             /* Scan has terminated */
 
-#ifdef ___CONDVAR_BROADCAST
             ___CONDVAR_BROADCAST(scan_termination_condvar);
-#else
-            for (i=np-1; i>=0; i--)
-              ___CONDVAR_SIGNAL(scan_termination_condvar);
-#endif
 
             ___MUTEX_UNLOCK(scan_termination_mutex);
 
@@ -832,11 +800,7 @@ ___BOOL force_contract;)
 
   if (is_coord)
     {
-      int p;
-      int np = ___vms->processor_count;
-
-      /* Flush all per-processor deferred young stills into young still counters
-       * and synchronize occupied_words_still_ before GC mode & cap selection. */
+      int p, np = ___vms->processor_count;
       for (p = 0; p < np; p++)
         {
           ___processor_state ps = ___PSTATE_FROM_PROCESSOR_ID(p, ___vms);
@@ -844,14 +808,13 @@ ___BOOL force_contract;)
           ps->mem.words_still_objs_deferred_ = 0;
         }
       gc_refresh_occupied_words_still_vmstate (___vms);
-
 #ifndef ___SINGLE_THREADED_VMS
       ___vms->mem.gc_is_single_worker_ = (___sync_active_count(___vms) <= 1) ? 1u : 0u;
 #else
       ___vms->mem.gc_is_single_worker_ = 1u;
 #endif
       ___vms->mem.full_compact_radix_dirty_ = 0u;
-      ___vms->mem.gc_any_gcht_ = 0;
+      ___WORD_STORE_RELAXED(&___vms->mem.gc_any_gcht_, 0);
       ___vms->mem.gc_need_major_piggyback_ = 0u;
       {
         int wp;
@@ -865,6 +828,7 @@ ___BOOL force_contract;)
             }
         ___vms->mem.gc_any_wills_ = any_w;
       }
+      gc_commit_plab_sections_stw (___vms);
       ___vms->mem.gc_is_minor_ =
         gc_select_minor_or_full (___vms, requested_words_still, force_contract);
 
@@ -892,7 +856,6 @@ ___BOOL force_contract;)
   BARRIER();
 
   /* Create list of externally referenced still objects to trace */
-
   setup_still_objs_to_scan (___PSPNC);
 
   if (is_coord)
@@ -901,10 +864,7 @@ ___BOOL force_contract;)
       int np = ___vms->processor_count;
       for (k = 0; k < np; k++)
         if (!___sync_processor_active(___vms, k))
-          {
-            ___processor_state pps = ___PSTATE_FROM_PROCESSOR_ID(k, ___vms);
-            setup_still_objs_to_scan (___PSANC(pps));
-          }
+          setup_still_objs_to_scan (___PSANC(___PSTATE_FROM_PROCESSOR_ID(k, ___vms)));
     }
 
 #ifdef ENABLE_GC_ACTLOG_PHASES

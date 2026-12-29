@@ -13,7 +13,7 @@ typedef struct ___processor_state_struct
     ___WORD * ___VOLATILE stack_trip; /* place first for fast access */
     ___WORD *stack_limit;
     ___WORD *fp;
-    ___WORD *stack_start;
+    ___WORD * ___VOLATILE stack_start;
     ___WORD *stack_break;
 
     ___WORD *heap_limit;
@@ -56,8 +56,8 @@ typedef struct ___processor_state_struct
     ___F64 f64_temp1;
     ___F64 f64_temp2;
 
-    ___WORD intr_enabled; /* global interrupt enable */
-    ___WORD intr_mask; /* 1 bit means interrupt disabled */
+    ___atomic_word_box intr_enabled; /* global interrupt enable */
+    ___atomic_word_box intr_mask; /* 1 bit means interrupt disabled */
     ___VOLATILE ___WORD intr_flag[___NB_INTRS];
 
     /* queue of procedural interrupts */

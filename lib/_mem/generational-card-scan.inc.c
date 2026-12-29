@@ -40,7 +40,7 @@ ___msection *sec;)
   unsigned int re_dirty_until_cidx = 0;
 
   if (sec == 0 ||
-      !(sec->gc_gen == 1 || (sec->gc_gen == 2 && sec->gc_role == 7)) ||
+      !(sec->gc_gen == 1 || (sec->gc_gen == 2 && ___U8_LOAD_ACQUIRE(&sec->gc_role) == 7)) ||
       sec->minor_scan_dirty == 0)
     return;
 
@@ -61,19 +61,28 @@ ___msection *sec;)
 
   for (cidx = cidx_base; cidx < cidx_end; )
     {
-      /* SWAR 8-byte fast skip over cards without pre-GC dirty bits. */
+      /* Atomic 8-card fast skip over cards without pre-GC dirty bits (flies over
+       * concurrently promo-dirtied interior Immix hole cards with uniform 1-byte
+       * C11 relaxed loads so TSan never witnesses mixed/non-atomic memcpy races). */
       if ((cidx & 7u) == 0u && cidx + 8u <= cidx_end)
         {
-          uint64_t chunk;
-          memcpy (&chunk, cbytes + cidx, sizeof (chunk));
-          if ((chunk & pre_mask64) == 0)
+          ___U8 chunk8 = ___CAST(___U8,
+            ___U8_LOAD_RELAXED(&cbytes[cidx + 0u]) |
+            ___U8_LOAD_RELAXED(&cbytes[cidx + 1u]) |
+            ___U8_LOAD_RELAXED(&cbytes[cidx + 2u]) |
+            ___U8_LOAD_RELAXED(&cbytes[cidx + 3u]) |
+            ___U8_LOAD_RELAXED(&cbytes[cidx + 4u]) |
+            ___U8_LOAD_RELAXED(&cbytes[cidx + 5u]) |
+            ___U8_LOAD_RELAXED(&cbytes[cidx + 6u]) |
+            ___U8_LOAD_RELAXED(&cbytes[cidx + 7u]));
+          if ((chunk8 & pre_mask) == 0)
             {
               cidx += 8u;
               continue;
             }
         }
 
-      if ((cbytes[cidx] & pre_mask) == 0)
+      if ((___U8_LOAD_RELAXED(&cbytes[cidx]) & pre_mask) == 0)
         {
           cidx++;
           continue;
@@ -245,7 +254,7 @@ ___msection *sec;)
     return;
   if (sec->gc_gen == 1)
     {
-      if (sec->gc_role != 1 && sec->gc_role != 2 && sec->gc_role != 3)
+      if (___U8_LOAD_ACQUIRE(&sec->gc_role) != 1 && ___U8_LOAD_ACQUIRE(&sec->gc_role) != 2 && ___U8_LOAD_ACQUIRE(&sec->gc_role) != 3)
         return;
       /* O(1) leaf-section skip: mature sections proven pointer-free at sweep
        * (and never hole-reopened since) cannot point into evacuated blocks. */
@@ -256,7 +265,7 @@ ___msection *sec;)
     {
       /* In-place Beltway Survivor cohorts survive MINOR_EVAC in place and must
        * also rewrite any pointers targeting evacuated mature sections. */
-      if (sec->gc_role != 7)
+      if (___U8_LOAD_ACQUIRE(&sec->gc_role) != 7)
         return;
     }
   else
@@ -351,7 +360,7 @@ ___PSDKR)
           ___msection *ss = ___vms->mem.survivor_head_;
           int sidx;
           for (sidx = 0; sidx < ___vms->mem.nb_msections_survivor_ && ss != 0; sidx++, ss = ss->next)
-            if ((sidx % active_n) == active_rank && ss->gc_gen == 2 && ss->gc_role == 7)
+            if ((sidx % active_n) == active_rank && ss->gc_gen == 2 && ___U8_LOAD_ACQUIRE(&ss->gc_role) == 7)
               scan_one_evac_mature_section (___PSP ___vms, ss);
         }
       return;
@@ -379,10 +388,117 @@ ___PSDKR)
 }
 
 
+static inline ___BOOL gc_still_try_claim_dirty_mark
+   ___P((___WORD *base,
+         ___WORD *out_mark),
+        (base,
+         out_mark)
+___WORD *base;
+___WORD *out_mark;)
+{
+#ifndef ___SINGLE_THREADED_VMS
+  ___VOLATILE ___WORD *mp = ___CAST(___VOLATILE ___WORD*, &base[___STILL_MARK]);
+  for (;;)
+    {
+      ___WORD cur = ___WORD_LOAD_ACQUIRE(mp);
+      ___WORD next;
+      if ((cur & 3) != ___STILL_MATURE_DIRTY)
+        return 0;
+      next = (cur & ___STILL_MAJOR_MARK_BIT) | ___STILL_MATURE_CLEAN;
+      if (___WORD_CAS_ACQ_REL(mp, cur, next))
+        {
+          *out_mark = cur;
+          return 1;
+        }
+    }
+#else
+  ___WORD cur = base[___STILL_MARK];
+  if ((cur & 3) != ___STILL_MATURE_DIRTY)
+    return 0;
+  base[___STILL_MARK] = (cur & ___STILL_MAJOR_MARK_BIT) | ___STILL_MATURE_CLEAN;
+  *out_mark = cur;
+  return 1;
+#endif
+}
+
+
+static inline ___WORD gc_still_claim_for_evac
+   ___P((___WORD *base),
+        (base)
+___WORD *base;)
+{
+#ifndef ___SINGLE_THREADED_VMS
+  ___VOLATILE ___WORD *mp = ___CAST(___VOLATILE ___WORD*, &base[___STILL_MARK]);
+  for (;;)
+    {
+      ___WORD cur = ___WORD_LOAD_ACQUIRE(mp);
+      ___WORD next = (cur & ___STILL_MAJOR_MARK_BIT) | ___STILL_MATURE_CLEAN;
+      if (cur == next || ___WORD_CAS_ACQ_REL(mp, cur, next))
+        return cur;
+    }
+#else
+  ___WORD cur = base[___STILL_MARK];
+  base[___STILL_MARK] = (cur & ___STILL_MAJOR_MARK_BIT) | ___STILL_MATURE_CLEAN;
+  return cur;
+#endif
+}
+
+
+static inline void gc_still_mark_mature_dirty_flags_atomic
+   ___P((___WORD *base,
+         ___WORD dirty_flags),
+        (base,
+         dirty_flags)
+___WORD *base;
+___WORD dirty_flags;)
+{
+#ifndef ___SINGLE_THREADED_VMS
+  ___VOLATILE ___WORD *mp = ___CAST(___VOLATILE ___WORD*, &base[___STILL_MARK]);
+  for (;;)
+    {
+      ___WORD cur = ___WORD_LOAD_RELAXED(mp);
+      ___WORD next = (cur & ___STILL_MAJOR_MARK_BIT) | dirty_flags;
+      if (cur == next || ___WORD_CAS_ACQ_REL(mp, cur, next))
+        return;
+    }
+#else
+  base[___STILL_MARK] = (base[___STILL_MARK] & ___STILL_MAJOR_MARK_BIT) | dirty_flags;
+#endif
+}
+
+
+static inline ___BOOL gc_still_try_mark_mature_dirty_from_clean
+   ___P((___WORD *base),
+        (base)
+___WORD *base;)
+{
+#ifndef ___SINGLE_THREADED_VMS
+  ___VOLATILE ___WORD *mp = ___CAST(___VOLATILE ___WORD*, &base[___STILL_MARK]);
+  for (;;)
+    {
+      ___WORD cur = ___WORD_LOAD_ACQUIRE(mp);
+      ___WORD next;
+      if ((cur & 3) != ___STILL_MATURE_CLEAN)
+        return 0;
+      next = (cur & ___STILL_MAJOR_MARK_BIT) | ___STILL_MATURE_DIRTY;
+      if (___WORD_CAS_ACQ_REL(mp, cur, next))
+        return 1;
+    }
+#else
+  ___WORD cur = base[___STILL_MARK];
+  if ((cur & 3) != ___STILL_MATURE_CLEAN)
+    return 0;
+  base[___STILL_MARK] = (cur & ___STILL_MAJOR_MARK_BIT) | ___STILL_MATURE_DIRTY;
+  return 1;
+#endif
+}
+
+
 /*
  * Scan each dirty 64-word card recorded in a large still vector's tail bitmap,
  * clipping both ends to the current header length (safe across ##vector-shrink!)
- * and retaining only cards that still point into Beltway survivor space.
+ * and returning the exact number of cards that still point into Beltway survivor
+ * space so retained cards count accurately toward the 1/8 dense threshold.
  */
 ___HIDDEN ___SIZE_TS gc_scan_still_vector_cards
    ___P((___PSD
@@ -442,6 +558,17 @@ ___WORD *base;)
 }
 
 
+/*
+ * Card-granularity Minor GC Phase-1 scan for large ___STILL ___sWEAK GC hash
+ * tables (`words >= ___GC_STILL_BITMAP_MIN_WORDS`).
+ *   - Strong tables (`!weak_k && !weak_v`): marks strong key/val slots on dirty
+ *     cards in a single pass, updates `KEY_MOVED`, updates survivor-retaining
+ *     card bits in place, and skips `reached_gc_hash_tables` completely!
+ *   - Weak tables (`weak_k || weak_v`): marks strong slots on dirty cards,
+ *     leaves the dirty card bitmap intact for Phase-2 weak-entry sweep in
+ *     `process_gc_hash_tables`, tags `base[___STILL_MARK]` with
+ *     `MATURE_CLEAN | ___STILL_DIRTY_CARDS`, and returns `*deferred_weak_out = 1`.
+ */
 ___HIDDEN ___SIZE_TS gc_scan_still_gcht_cards
    ___P((___PSD
          ___WORD *base,
@@ -534,8 +661,8 @@ int *deferred_weak_out;)
 
   if (weak_k || weak_v)
     {
-      base[___STILL_MARK] = (base[___STILL_MARK] & ___STILL_MAJOR_MARK_BIT) |
-                            ___STILL_MATURE_CLEAN | ___STILL_DIRTY_CARDS;
+      gc_still_mark_mature_dirty_flags_atomic
+        (base, ___STILL_MATURE_CLEAN | ___STILL_DIRTY_CARDS);
       enqueue_reached_gc_hash_table (___PSP body);
       *deferred_weak_out = 1;
       return 0;
@@ -578,7 +705,7 @@ ___SIZE_TS retained_cards;)
                     ___STILL_DIRTY_CARDS |
                     (retained_cards * ___GC_STILL_CARD_COUNT_UNIT);
     }
-  base[___STILL_MARK] = (base[___STILL_MARK] & ___STILL_MAJOR_MARK_BIT) | dirty_flags;
+  gc_still_mark_mature_dirty_flags_atomic (base, dirty_flags);
   gc_record_retained_still_hint (___ps, base);
 }
 
@@ -598,15 +725,21 @@ int evacuating;)
   ___virtual_machine_state ___vms = ___VMSTATE_FROM_PSTATE(___ps);
   ___BOOL track_surv =
     (___vms->mem.minor_surv_enabled_ != 0 || ___vms->mem.nb_msections_survivor_ != 0);
-  ___WORD mark = base[___STILL_MARK];
+  ___WORD mark = 0;
   ___WORD head;
   int subtype;
   ___SIZE_TS words;
 
-  if (!evacuating && (mark & 3) != ___STILL_MATURE_DIRTY)
-    return;
+  if (!evacuating)
+    {
+      if (!gc_still_try_claim_dirty_mark (base, &mark))
+        return;
+    }
+  else
+    {
+      mark = gc_still_claim_for_evac (base);
+    }
 
-  base[___STILL_MARK] = (mark & ___STILL_MAJOR_MARK_BIT) | ___STILL_MATURE_CLEAN;
   head = base[___STILL_HEADER];
   subtype = ___HD_SUBTYPE(head);
   words = ___HD_WORDS(head);
@@ -635,13 +768,15 @@ int evacuating;)
       return;
     }
 
+  /* Whole-object scan or MINOR_EVAC repair: re-zero any pre-existing tail
+   * bitmap words so subsequent CLEAN -> DIRTY_CARDS transitions stay O(1). */
   if ((mark & 3) == ___STILL_MATURE_DIRTY)
     gc_still_clear_tail_bitmap (base);
   ___ps->mem.gc_saw_surv_ = 0;
   scan (___PSP base + ___STILL_BODY, head, 0);
   if (track_surv && ___ps->mem.gc_saw_surv_ != 0)
     {
-      base[___STILL_MARK] = (base[___STILL_MARK] & ___STILL_MAJOR_MARK_BIT) | ___STILL_MATURE_DIRTY;
+      gc_still_mark_mature_dirty_flags_atomic (base, ___STILL_MATURE_DIRTY);
       gc_record_retained_still_hint (___ps, base);
     }
 }
@@ -694,7 +829,8 @@ ___PSDKR)
 
   for (p = 0; p < np; p++)
     {
-      if (___PSTATE_FROM_PROCESSOR_ID(p, ___vms)->mem.gc_still_hints_.overflow != 0)
+      if (___gc_u32_load_acquire (
+            &___PSTATE_FROM_PROCESSOR_ID(p, ___vms)->mem.gc_still_hints_.overflow) != 0)
         {
           any_overflow = 1;
           break;

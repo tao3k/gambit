@@ -17,25 +17,69 @@ ___device *self;)
 {
 #ifdef USE_PUMPS
   InterlockedIncrement (&self->refcount);
-#else
+#elif defined(___SINGLE_THREADED_VMS)
   self->refcount++;
+#else
+  ___FETCH_AND_ADD_WORD (&self->refcount, 1);
 #endif
 }
 
-___SCMOBJ ___device_release
-   ___P((___device *self),
-        (self)
-___device *self;)
+/*
+ * Atomically borrow a reference to the ___device* stored in a Scheme foreign
+ * object, synchronized with ___release_foreign via striped foreign_ptr_mut.
+ * Callers MUST balance every non-NULL return with ___device_release(d).
+ */
+___device *___device_borrow_from_foreign
+   ___P((___SCMOBJ dev),
+        (dev)
+___SCMOBJ dev;)
+{
+  ___device *d;
+  ___SCMOBJ ___temp;
+  if (!___TESTSUBTYPE(dev, ___sFOREIGN))
+    return NULL;
+#ifndef ___SINGLE_THREADED_VMS
+  ___MUTEX_LOCK(___GSTATE->foreign_ptr_mut[___FOREIGN_PTR_MUT_STRIPE(dev)]);
+#endif
+  d = ___CAST(___device*,___FOREIGN_PTR_FIELD(dev));
+  if (d != NULL)
+    device_add_ref (d);
+#ifndef ___SINGLE_THREADED_VMS
+  ___MUTEX_UNLOCK(___GSTATE->foreign_ptr_mut[___FOREIGN_PTR_MUT_STRIPE(dev)]);
+#endif
+  return d;
+}
+
+___HIDDEN ___device *device_borrow_from_foreign
+   ___P((___SCMOBJ dev),
+        (dev)
+___SCMOBJ dev;)
+{
+  return ___device_borrow_from_foreign (dev);
+}
+
+___HIDDEN ___SCMOBJ device_release_with_borrow_flag
+   ___P((___device *self,
+         ___BOOL *had_borrowers_out),
+        (self,
+         had_borrowers_out)
+___device *self;
+___BOOL *had_borrowers_out;)
 {
   ___SCMOBJ e = ___FIX(___NO_ERR);
-
-  if (
+  ___BOOL last_ref =
 #ifdef USE_PUMPS
-      InterlockedDecrement (&self->refcount) == 0
+    (InterlockedDecrement (&self->refcount) == 0);
+#elif defined(___SINGLE_THREADED_VMS)
+    (--self->refcount == 0);
 #else
-      --self->refcount == 0
+    (___FETCH_AND_ADD_WORD (&self->refcount, -1) == 1);
 #endif
-      )
+
+  if (had_borrowers_out != NULL)
+    *had_borrowers_out = !last_ref;
+
+  if (last_ref)
     {
       e = ___device_release_virt (self);
       ___FREE_MEM(self);
@@ -44,18 +88,35 @@ ___device *self;)
   return e;
 }
 
+___SCMOBJ ___device_release
+   ___P((___device *self),
+        (self)
+___device *self;)
+{
+  return device_release_with_borrow_flag (self, NULL);
+}
+
 ___SCMOBJ ___device_cleanup
    ___P((___device *self),
         (self)
 ___device *self;)
 {
   ___SCMOBJ e;
+  ___SCMOBJ first_err = ___FIX(___NO_ERR);
+  ___SCMOBJ rel_err;
+  ___BOOL had_borrowers = 0;
   ___device *devs[1];
 
-  if (self->group == NULL)
+  if (!device_remove_from_group_once (self))
     return ___FIX(___UNKNOWN_ERR);
 
-  ___device_remove_from_group (self);
+  /*
+   * Once removed from the device group, this cleanup call owns the device's
+   * final close and ___device_release.  Even if closing one direction fails
+   * with a non-EAGAIN error, still attempt to close the other direction and
+   * unconditionally release the device so neither descriptors nor the
+   * ___device allocation are leaked.
+   */
 
   for (;;)
     {
@@ -63,12 +124,20 @@ ___device *self;)
       if (e == ___FIX(___NO_ERR))
         break;
       if (e != ___ERR_CODE_EAGAIN)
-        return e;
+        {
+          if (first_err == ___FIX(___NO_ERR))
+            first_err = e;
+          break;
+        }
 
       devs[0] = self;
       e = ___device_select (devs, 1, 0, 0, ___time_mod.time_pos_infinity);
       if (e != ___FIX(___NO_ERR))
-        return e;
+        {
+          if (first_err == ___FIX(___NO_ERR))
+            first_err = e;
+          break;
+        }
     }
 
   for (;;)
@@ -77,15 +146,49 @@ ___device *self;)
       if (e == ___FIX(___NO_ERR))
         break;
       if (e != ___ERR_CODE_EAGAIN)
-        return e;
+        {
+          if (first_err == ___FIX(___NO_ERR))
+            first_err = e;
+          break;
+        }
 
       devs[0] = self;
       e = ___device_select (devs, 0, 1, 0, ___time_mod.time_pos_infinity);
       if (e != ___FIX(___NO_ERR))
-        return e;
+        {
+          if (first_err == ___FIX(___NO_ERR))
+            first_err = e;
+          break;
+        }
     }
 
-  return ___device_release (self);
+  rel_err = device_release_with_borrow_flag (self, &had_borrowers);
+#ifndef ___SINGLE_THREADED_VMS
+  if (had_borrowers)
+    {
+      /*
+       * A sibling processor currently holds an active device borrow (e.g. inside
+       * ___os_condvar_select -> epoll_wait/poll/select/kqueue). On Linux,
+       * closing a descriptor from another thread does not wake a concurrent
+       * epoll_wait/poll/select call, so signal sibling reactors via their
+       * level-latched abort pipe/eventfd so they re-poll and observe NULL.
+       */
+      ___processor_state my_ps = ___PSTATE;
+      if (my_ps != NULL && my_ps->vmstate != NULL)
+        {
+          ___virtual_machine_state ___vms = my_ps->vmstate;
+          int np = ___vms->processor_count;
+          int k;
+          for (k = 0; k < np; k++)
+            {
+              ___processor_state pps = ___PSTATE_FROM_PROCESSOR_ID(k, ___vms);
+              if (pps != my_ps)
+                ___device_select_abort (pps);
+            }
+        }
+    }
+#endif
+  return (first_err != ___FIX(___NO_ERR)) ? first_err : rel_err;
 }
 
 
@@ -218,8 +321,8 @@ ___device_group *dgroup;)
   d->base.refcount = 1;
   d->base.direction = ___DIRECTION_RD | ___DIRECTION_WR;
   d->base.close_direction = 0; /* prevent closing on errors */
-  d->base.read_stage = ___STAGE_OPEN;
-  d->base.write_stage = ___STAGE_OPEN;
+  DEVICE_STAGE_STORE (&d->base.read_stage, ___STAGE_OPEN);
+  DEVICE_STAGE_STORE (&d->base.write_stage, ___STAGE_OPEN);
 
   d->expiry = ___time_mod.time_pos_infinity;
 
@@ -379,8 +482,8 @@ ___device_select_state *state;)
 #ifdef USE_PUMPS
 
   int stage = (for_op == FOR_READING
-               ? d->base.read_stage
-               : d->base.write_stage);
+               ? DEVICE_STAGE_LOAD (&d->base.read_stage)
+               : DEVICE_STAGE_LOAD (&d->base.write_stage));
   ___device_stream_pump *p = (for_op == FOR_READING
                               ? d->read_pump
                               : d->write_pump);

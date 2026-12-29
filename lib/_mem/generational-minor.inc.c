@@ -1,6 +1,6 @@
 /*---------------------------------------------------------------------------*/
 /* Generational Minor vs Full GC selection (`gc_admit_full_*` live in
- * `generational-minor-order.inc`), section setup/sealing, and O(dirty) setup. */
+ * `generational-minor-order.inc`), section setup/sealing, and O(dirty) scan. */
 
 ___HIDDEN int gc_select_minor_or_full
    ___P((___virtual_machine_state ___vms,
@@ -174,48 +174,25 @@ ___BOOL force_contract;)
         }
     }
 
-  {
-    ___BOOL still_needs_full = 0;
-    if (requested_words_still > 0)
-      {
-        ___SIZE_TS mat_still_w = 0;
-        for (p = 0; p < np; p++)
-          mat_still_w += ___PSTATE_FROM_PROCESSOR_ID(p, ___vms)->mem.words_mature_still_objs_;
-        if (mat_still_w >= (___MSECTION_SIZE >> 2) &&
-            (___vms->mem.major_idle_backoff_ == 0u ||
-             mat_still_w > ___vms->mem.major_confirmed_still_words_ +
-                           (___vms->mem.major_confirmed_still_words_ >> 2)))
-          still_needs_full = 1;
-        else if (___GSTATE->setup_params.max_heap > 0)
-          {
-            int still_cap_sec = gc_policy_heap_cap_sections (
-              ___GSTATE->setup_params.max_heap,
-              ___vms->mem.occupied_words_still_ + requested_words_still);
-            int min_still_young =
-              (np << 1) + compute_nb_msections_needed (___vms->mem.normal_overflow_reserve_);
-            if (mature_sec + ___vms->mem.nb_msections_survivor_ + min_still_young > still_cap_sec)
-              still_needs_full = 1;
-          }
-      }
-    if (force_contract || still_needs_full || ___vms->mem.target_processor_count_ != np)
-      {
-        if (!still_needs_full &&
-            requested_words_still == 0 &&
-            ___vms->mem.target_processor_count_ == np &&
-            gc_policy_should_use_full_compact (___sync_active_mutator_count (___vms),
-                                               mature_sec,
-                                               ___vms->mem.nb_msections_survivor_,
-                                               ___vms->mem.major_trigger_mature_sections_,
-                                               0,
-                                               ___vms->mem.high_survival_streak_,
-                                               bounded_fc_safe,
-                                               ___vms->mem.custom_msection_alloc_ != 0,
-                                               force_contract,
-                                               0))
-          return gc_admit_full_compact (___vms, np, total_sec, mature_sec, young_sec, used_full_eden, cap_sec, bounded_fc_safe);
-        return gc_admit_full_immix (___vms, np, total_sec, mature_sec, young_sec, used_full_eden, cap_sec, bounded_fc_safe);
-      }
-  }
+  if (force_contract ||
+      requested_words_still > 0 ||
+      ___vms->mem.target_processor_count_ != np)
+    {
+      if (requested_words_still == 0 &&
+          ___vms->mem.target_processor_count_ == np &&
+          gc_policy_should_use_full_compact (___sync_active_mutator_count (___vms),
+                                             mature_sec,
+                                             ___vms->mem.nb_msections_survivor_,
+                                             ___vms->mem.major_trigger_mature_sections_,
+                                             0,
+                                             ___vms->mem.high_survival_streak_,
+                                             bounded_fc_safe,
+                                             ___vms->mem.custom_msection_alloc_ != 0,
+                                             force_contract,
+                                             0))
+        return gc_admit_full_compact (___vms, np, total_sec, mature_sec, young_sec, used_full_eden, cap_sec, bounded_fc_safe);
+      return gc_admit_full_immix (___vms, np, total_sec, mature_sec, young_sec, used_full_eden, cap_sec, bounded_fc_safe);
+    }
 
   /* Under max_heap, proactively reclaim only when mature+survivor sections
    * physically crowd the cap (leaving < 2*np + reserve_secs young sections) or
@@ -327,7 +304,7 @@ ___BOOL force_contract;)
             for (tk = 0; tk < ___vms->mem.evac_tracked_count_; tk++)
               {
                 ___msection *s = ___vms->mem.evac_tracked_secs_[tk];
-                if (s != 0 && s->gc_gen == 1 && s->gc_role == 2 &&
+                if (s != 0 && s->gc_gen == 1 && ___U8_LOAD_ACQUIRE(&s->gc_role) == 2 &&
                     ___U8_LOAD_ACQUIRE(&s->evac_tracked) != 0)
                   {
                     ___SIZE_TS w = (s->major_snapshot_words > 0)
@@ -614,7 +591,7 @@ ___BOOL force_contract;)
           {
             int ek;
             for (ek = 0; ek < evac_count; ek++)
-              ___vms->mem.evac_active_batch_[ek]->gc_role = 5;
+              ___U8_STORE_RELEASE(&___vms->mem.evac_active_batch_[ek]->gc_role, 5);
           }
         else
           {
@@ -623,12 +600,12 @@ ___BOOL force_contract;)
             int activated = 0;
             while (rem > 0 && s != 0 && activated < evac_count)
               {
-                ___BOOL cand = (s->gc_role == 2) ||
-                  (severe_sparse && s->gc_role == 1 &&
+                ___BOOL cand = (___U8_LOAD_ACQUIRE(&s->gc_role) == 2) ||
+                  (severe_sparse && ___U8_LOAD_ACQUIRE(&s->gc_role) == 1 &&
                    s->mature_words < (___MSECTION_SIZE >> 3));
                 if (cand)
                   {
-                    s->gc_role = 5;
+                    ___U8_STORE_RELEASE(&s->gc_role, 5);
                     activated++;
                   }
                 s = s->next;
@@ -689,15 +666,15 @@ ___virtual_machine_state ___vms;)
         {
           if (ss->surv_age >= promote_age || ss->surv_age == 0)
             {
-              ss->gc_role = 6;
+              ___U8_STORE_RELEASE(&ss->gc_role, 6);
               ss->minor_scan_dirty = 0;
-              ss->card_bytes_clean = 0;
+              ___U8_STORE_RELAXED(&ss->card_bytes_clean, 0);
               ___WORD_STORE_RELEASE(&ss->card_dirty_any, 0);
               collect_w += ss->mature_words;
             }
           else
             {
-              ss->gc_role = 7;
+              ___U8_STORE_RELEASE(&ss->gc_role, 7);
               ss->surv_age++;
               inplace_w += ss->mature_words;
             }
@@ -741,12 +718,12 @@ ___virtual_machine_state ___vms;)
                 ___WORD_LOAD_ACQUIRE(
                   ___CAST(___VOLATILE ___WORD*, &___vms->mem.dirty_sec_hints_[k])));
               if (s != 0 &&
-                  (s->gc_gen == 1 || (s->gc_gen == 2 && s->gc_role == 7)) &&
+                  (s->gc_gen == 1 || (s->gc_gen == 2 && ___U8_LOAD_ACQUIRE(&s->gc_role) == 7)) &&
                   s->minor_scan_dirty == 0)
                 {
                   s->minor_scan_words = s->mature_words;
                   s->minor_scan_dirty = 1;
-                  s->card_bytes_clean = 0;
+                  ___U8_STORE_RELAXED(&s->card_bytes_clean, 0);
                   ___WORD_STORE_RELEASE(&s->card_dirty_any, 0);
                   ___vms->mem.dirty_sec_scan_[out_n++] = s;
                 }
@@ -762,22 +739,22 @@ ___virtual_machine_state ___vms;)
           s = ___vms->mem.the_msections_->head;
           while (rem > 0 && s != 0)
             {
-              if (s->gc_gen == 1 || (s->gc_gen == 2 && s->gc_role == 7))
+              if (s->gc_gen == 1 || (s->gc_gen == 2 && ___U8_LOAD_ACQUIRE(&s->gc_role) == 7))
                 {
                   s->minor_scan_words = s->mature_words;
                   s->minor_scan_dirty =
                     (___WORD_LOAD_RELAXED(&s->card_dirty_any) != 0) ? 1 : 0;
                   if (s->minor_scan_dirty != 0)
-                    s->card_bytes_clean = 0;
+                    ___U8_STORE_RELAXED(&s->card_bytes_clean, 0);
                   ___WORD_STORE_RELEASE(&s->card_dirty_any, 0);
                   if (is_evac &&
-                      ((s->gc_gen == 1 && (s->gc_role == 1 || s->gc_role == 2)) ||
-                       (s->gc_gen == 2 && s->gc_role == 7)))
+                      ((s->gc_gen == 1 && (___U8_LOAD_ACQUIRE(&s->gc_role) == 1 || ___U8_LOAD_ACQUIRE(&s->gc_role) == 2)) ||
+                       (s->gc_gen == 2 && ___U8_LOAD_ACQUIRE(&s->gc_role) == 7)))
                     {
-                      if (s->card_bytes_clean == 0)
+                      if (___U8_LOAD_RELAXED(&s->card_bytes_clean) == 0)
                         {
                           memset (___CAST(void*, s->card_bytes), 0, sizeof (s->card_bytes));
-                          s->card_bytes_clean = 1;
+                          ___U8_STORE_RELAXED(&s->card_bytes_clean, 1);
                         }
                     }
                 }
@@ -813,13 +790,13 @@ ___virtual_machine_state ___vms;)
              * until copying finishes. Keep active_offset = 0 and tag gc_role = 8
              * so it is quarantined at the tail and never overwritten. */
             s->gc_gen = 0;
-            s->gc_role = 8;
+            ___U8_STORE_RELEASE(&s->gc_role, 8);
             s->gc_flags = 0;
             s->mature_words = 0;
             s->mature_obj_words = 0;
             s->minor_scan_words = 0;
             s->minor_scan_dirty = 0;
-            s->immix_has_shrunk = 0;
+            ___U8_STORE_RELAXED(&s->immix_has_shrunk, 0);
             s->immix_swept_valid = 0;
             gc_immix_reset_section_holes (s);
             s->major_sweep_state = 0;
@@ -828,13 +805,13 @@ ___virtual_machine_state ___vms;)
         else
           {
             s->gc_gen = 0;
-            s->gc_role = 0;
+            ___U8_STORE_RELEASE(&s->gc_role, 0);
             s->gc_full_span = 0;
             s->mature_words = 0;
             s->mature_obj_words = 0;
             s->minor_scan_words = 0;
             s->minor_scan_dirty = 0;
-            s->immix_has_shrunk = 0;
+            ___U8_STORE_RELAXED(&s->immix_has_shrunk, 0);
             s->immix_swept_valid = 0;
             gc_immix_reset_section_holes (s);
             s->major_sweep_state = 0;
@@ -900,7 +877,7 @@ ___virtual_machine_state ___vms;)
       ___ps->mem.gc_wm_cold_cf_ = ___FIX(0);
 
       alloc_msection = alloc;
-      alloc->gc_role = 0;
+      ___U8_STORE_RELEASE(&alloc->gc_role, 0);
       alloc->gc_flags &= ~___GC_SEC_VIRGIN_EMPTY;
       set_stack_msection (___ps, alloc);
       alloc = alloc->next;
@@ -910,17 +887,41 @@ ___virtual_machine_state ___vms;)
   nb_msections_stacks   = np;
 
   /* Assign initial promotion destinations: claim mature Immix holes first,
-   * falling back to virgin-empty full-1MiB promotion sections after stacks. */
+   * falling back to virgin-empty full-1MiB promotion sections after stacks.
+   * Under max_heap > 0, idle processors without an active Scheme thread leave
+   * heap_msection = 0 and acquire one lazily in next_promo_heap_msection only
+   * if they steal a chunk or promote an object, eliminating (np - 1) MiB of
+   * empty-section waste per GC. */
   for (i = 0; i < np; i++)
     {
       ___processor_state ___ps = ___PSTATE_FROM_PROCESSOR_ID(i, ___vms);
+      ___BOOL lazy_idle_promo =
+        (___GSTATE->setup_params.max_heap != 0 &&
+         ___PROCESSOR_CURRENT_THREAD_FIELD(___PROCESSOR_SCMOBJ(___ps)) == ___FAL &&
+         ___ps->mem.words_prev_msections_ == 0 &&
+         ___ps->mem.alloc_heap_ptr_ <= ___ps->mem.alloc_heap_start_);
+
+      if (lazy_idle_promo)
+        {
+          alloc_heap_start = 0;
+          alloc_heap_ptr = 0;
+          alloc_heap_limit = 0;
+          alloc_heap_chunk_start = 0;
+          alloc_heap_chunk_limit = 0;
+          ___ps->mem.promo_chunk_words_ = 0;
+          scan_ptr = 0;
+          heap_chunks_to_scan = NULL_CHUNK_LINK;
+          heap_chunks_to_scan_head = &heap_chunks_to_scan;
+          heap_chunks_to_scan_tail = &heap_chunks_to_scan;
+          continue;
+        }
 
       if (!gc_immix_try_claim_hole_section (___ps, 0))
         {
-          if (alloc != 0 && alloc->gc_role != 8 && alloc->gc_role != 9)
+          if (alloc != 0 && ___U8_LOAD_ACQUIRE(&alloc->gc_role) != 8 && ___U8_LOAD_ACQUIRE(&alloc->gc_role) != 9)
             {
               alloc_msection = alloc;
-              alloc->gc_role = 1;
+              ___U8_STORE_RELEASE(&alloc->gc_role, 1);
               set_promo_heap_msection (___ps, alloc);
               alloc = alloc->next;
               nb_msections_assigned++;
@@ -939,7 +940,7 @@ ___virtual_machine_state ___vms;)
               if (fresh == 0)
                 fatal_heap_overflow ();
               alloc_msection = fresh;
-              fresh->gc_role = 1;
+              ___U8_STORE_RELEASE(&fresh->gc_role, 1);
               set_promo_heap_msection (___ps, fresh);
               nb_msections_assigned++;
               ___vms->mem.full_compact_radix_dirty_ = 1u;

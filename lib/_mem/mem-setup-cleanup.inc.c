@@ -1,9 +1,6 @@
 /*---------------------------------------------------------------------------*/
-
-/*
- * Heap history, processor/VM memory initialization, VM shrink handoff,
- * and memory teardown.
- */
+/* Heap history, processor/VM memory initialization, VM shrink handoff,
+ * and memory teardown. */
 
 ___HIDDEN ___SIZE_TS max_target_heap_space_in_recent_history
     ___P((___virtual_machine_state ___vms),
@@ -12,25 +9,17 @@ ___virtual_machine_state ___vms;)
 {
 #undef ___VMSTATE_MEM
 #define ___VMSTATE_MEM(var) ___vms->mem.var
-
   ___SIZE_TS max_target_heap_space = 0;
-
 #if ___TARGET_HEAP_SPACE_HIST_LENGTH > 0
-
   int i;
-
   for (i=0; i<___TARGET_HEAP_SPACE_HIST_LENGTH; i++)
     if (target_heap_space_hist[i] > max_target_heap_space)
       max_target_heap_space = target_heap_space_hist[i];
-
 #endif
-
   return max_target_heap_space;
-
 #undef ___VMSTATE_MEM
 #define ___VMSTATE_MEM(var) ___VMSTATE_FROM_PSTATE(___ps)->mem.var
 }
-
 
 ___HIDDEN void add_to_target_heap_space_history
     ___P((___virtual_machine_state ___vms,
@@ -55,7 +44,6 @@ ___SIZE_TS target_heap_space;)
 #undef ___VMSTATE_MEM
 #define ___VMSTATE_MEM(var) ___VMSTATE_FROM_PSTATE(___ps)->mem.var
 }
-
 
 ___HIDDEN void decay_target_heap_space_history
     ___P((___virtual_machine_state ___vms,
@@ -171,6 +159,7 @@ ___processor_state ___ps;)
 
   /* set stack overflow and interrupt detection limit */
 
+  ___ps->mem.major_hs_need_regs_ = 0;
   ___refresh_interrupts_pstate (___ps);
 
 #ifdef ENABLE_CONSISTENCY_CHECKS
@@ -257,34 +246,58 @@ ___processor_state ___ps;)
   else
     next_heap_msection (___ps);  /* allocate one msection for local heap */
 
-  /* Setup still lists and write-barrier caches. */
+  /* Setup still lists, write-barrier caches, and SATB buffers. */
 
   still_objs = 0;
   young_still_objs = 0;
   ___ps->mem.still_ptr_count_ = 0;
   ___ps->mem.still_weak_count_ = 0;
   gc_triggered_by_limit = 0;
+  ___WORD_STORE_RELAXED(&___ps->mem.local_young_escaped_, 1);
+  ___ps->mem.gc_local_eligible_ = 0;
+  ___ps->mem.local_high_surv_streak_ = 0;
+  ___ps->mem.local_window_high_surv_ = 0;
+  ___ps->mem.plab_acquired_this_round_ = 0;
+  ___ps->mem.plab_retired_count_ = 0;
   ___ps->mem.young_still_has_ptrs_ = 0;
   ___ps->mem.still_bloom_lo_ = ~___CAST(___UWORD, 0);
   ___ps->mem.still_bloom_hi_ = 0;
+  ___ps->mem.local_young_reclaimed_words_ = 0;
+  ___ps->mem.plab_msection_ = 0;
+  ___ps->mem.plab_ptr_ = 0;
+  ___ps->mem.plab_limit_ = 0;
+  ___ps->mem.promo_chunk_words_ = 0;
   ___ps->mem.gc_wm_cut_fp_ = 0;
   ___ps->mem.gc_wm_cut_link_ = 0;
   ___ps->mem.gc_wm_cold_cf_ = ___FIX(0);
   gc_wb_reset_sticky_cards (___ps);
   gc_reset_wb_caches (___ps);
+  /* Inherit active SATB mode from the current Major GC phase. */
+  ___ps->mem.satb_active_ =
+    ___GC_MAJOR_PHASE_SATB_MODE(
+      ___GC_ATOMIC_LOAD_ACQUIRE(&___VMSTATE_FROM_PSTATE(___ps)->mem.major_phase_));
+  ___ps->mem.smp_active_ =
+    (___VMSTATE_FROM_PSTATE(___ps)->processor_count > 1) ? 1 : 0;
+  ___ps->mem.wb_solo_lease_ = 0;
   ___ps->mem.wb_tier_silent_ =
     (___VMSTATE_FROM_PSTATE(___ps)->mem.gc_tier_ == ___GC_TIER_FLAT_COPY &&
      ___VMSTATE_FROM_PSTATE(___ps)->mem.nb_msections_mature_ == 0 &&
-     ___VMSTATE_FROM_PSTATE(___ps)->mem.nb_msections_survivor_ == 0) ? 1 : 0;
+     ___VMSTATE_FROM_PSTATE(___ps)->mem.nb_msections_survivor_ == 0 &&
+     ___ps->mem.satb_active_ == 0) ? 1 : 0;
   ___GC_SYNC_WB_FLAGS (___ps);
+  ___WORD_STORE_RELEASE(&___ps->mem.satb_idx_, 0);
+  ___ps->mem.satb_overflow_ = 0;
+  ___ps->mem.satb_seen_epoch_ = 0;
   ___ps->mem.major_mark_local_idx_ = 0;
   ___ps->mem.snap_still_head_ = 0;
+  ___ps->mem.major_hs_ack_ = 0;
+  ___ps->mem.major_hs_saved_stack_limit_ = 0;
+  ___ps->mem.major_hs_need_regs_ = 0;
   ___ps->mem.still_major_bits_clean_ = 1;
   ___ps->mem.young_weak_alloc_ = 0;
   words_mature_still_objs = 0;
   words_young_still_objs = 0;
   words_still_objs_deferred = 0;
-  ___ps->mem.promo_chunk_words_ = 0;
 
   bytes_allocated_minus_occupied = 0.0;
 
@@ -429,7 +442,9 @@ ___virtual_machine_state ___vms;)
 #endif
   {
     const char *v = getenv ("GAMBIT_GC_VERIFY");
+    const char *tr = getenv ("GAMBIT_GC_TRACE");
     const char *pause_env = getenv ("GAMBIT_GC_PAUSE_US");
+    ___vms->mem.gc_trace_ = (tr != 0 && tr[0] != '\0' && tr[0] != '0') ? 1u : 0u;
     if (v != 0 && v[0] >= '2' && v[0] <= '9')
       ___vms->mem.gc_verify_heap_ = 2;
     else if (v != 0 && v[0] != '\0' && v[0] != '0')
@@ -532,8 +547,13 @@ ___virtual_machine_state ___vms;)
   ___GC_ATOMIC_STORE_RELAXED(&___vms->mem.major_still_bloom_ready_, 0);
   ___gc_atomic_u64_zero_array (___vms->mem.major_mature_bloom_, 64);
   ___gc_atomic_u64_zero_array (___vms->mem.major_still_bloom_, 64);
-  ___vms->mem.major_mark_overflow_ = 0;
+  ___vms->mem.major_remark_bounces_ = 0;
   ___vms->mem.major_evac_pending_ = 0;
+  ___vms->mem.major_hs_lock_ = 0;
+  ___GC_ATOMIC_STORE_RELAXED(&___vms->mem.major_hs_target_, 0);
+  ___vms->mem.major_hs_epoch_ = 0;
+  ___vms->mem.major_hs_saw_prev_young_ = 0;
+  ___vms->mem.major_hs_rm1_ready_ = 0;
   ___vms->mem.major_saw_stack_cont_ = 0;
 
   /* Allocate msections of VM. */
@@ -620,6 +640,9 @@ ___SCMOBJ ___setup_mem ___PVOID
 
   ___glo_list_setup ();
 
+  ___GC_ATOMIC_STORE_RELAXED(&___GSTATE->mem.symkey_resize_seq[0], 0);
+  ___GC_ATOMIC_STORE_RELAXED(&___GSTATE->mem.symkey_resize_seq[1], 0);
+
   {
     ___SCMOBJ t = alloc_symkey_table_locked (___sSYMBOL, INIT_SYMBOL_TABLE_LENGTH);
 
@@ -657,6 +680,41 @@ ___processor_state src_ps;)
 {
   if (dst_ps == NULL || src_ps == NULL || dst_ps == src_ps)
     return;
+
+  if (src_ps->mem.plab_msection_ != 0)
+    {
+      ___msection *sp = src_ps->mem.plab_msection_;
+      sp->mature_words =
+        ___CAST(___SIZE_TS, src_ps->mem.plab_ptr_ - sp->base);
+      sp->mature_obj_words = sp->mature_words;
+      sp->immix_has_shrunk = 0;
+#if ___WS == 8
+      sp->immix_swept_valid = 1;
+#else
+      sp->immix_swept_valid = 0;
+#endif
+      if (dst_ps->mem.plab_retired_count_ < ___GC_MAX_LOCAL_PLABS_PER_ROUND)
+        dst_ps->mem.plab_retired_[dst_ps->mem.plab_retired_count_++] = sp;
+      else
+        ___WORD_STORE_RELEASE(&___VMSTATE_FROM_PSTATE(dst_ps)->mem.major_hs_saw_prev_young_, 1);
+      src_ps->mem.plab_msection_ = 0;
+      src_ps->mem.plab_ptr_ = 0;
+      src_ps->mem.plab_limit_ = 0;
+    }
+  {
+    unsigned char ri;
+    for (ri = 0; ri < src_ps->mem.plab_retired_count_; ri++)
+      {
+        if (dst_ps->mem.plab_retired_count_ < ___GC_MAX_LOCAL_PLABS_PER_ROUND)
+          dst_ps->mem.plab_retired_[dst_ps->mem.plab_retired_count_++] =
+            src_ps->mem.plab_retired_[ri];
+        else
+          ___WORD_STORE_RELEASE(&___VMSTATE_FROM_PSTATE(dst_ps)->mem.major_hs_saw_prev_young_, 1);
+      }
+    src_ps->mem.plab_retired_count_ = 0;
+  }
+  src_ps->mem.plab_acquired_this_round_ = 0;
+  src_ps->mem.local_high_surv_streak_ = 0;
 
   if (src_ps->mem.still_objs_ != 0)
     {
@@ -764,6 +822,9 @@ ___processor_state src_ps;)
       ___CAST(___SIZE_TS, src_ps->mem.alloc_stack_start_ - src_ps->mem.alloc_stack_ptr_);
   dst_ps->mem.words_prev_msections_ += src_ps->mem.words_prev_msections_;
   src_ps->mem.words_prev_msections_ = 0;
+  if (___WORD_LOAD_RELAXED(&src_ps->mem.local_young_escaped_) != 0 ||
+      src_ps->mem.alloc_heap_ptr_ > src_ps->mem.alloc_heap_start_)
+    ___WORD_STORE_RELAXED(&dst_ps->mem.local_young_escaped_, 1);
   if (src_ps->mem.still_surv_retained_ != 0)
     dst_ps->mem.still_surv_retained_ = 1;
   if (src_ps->mem.gc_saw_surv_ != 0)
@@ -792,12 +853,35 @@ ___processor_state src_ps;)
 
   dst_ps->mem.bytes_allocated_minus_occupied_ += src_ps->mem.bytes_allocated_minus_occupied_;
   src_ps->mem.bytes_allocated_minus_occupied_ = 0.0;
+  dst_ps->mem.local_young_reclaimed_words_ += src_ps->mem.local_young_reclaimed_words_;
+  src_ps->mem.local_young_reclaimed_words_ = 0;
 
-  if (src_ps->mem.major_mark_local_idx_ > 0)
-    major_flush_local_mark_buf (src_ps);
-  if (src_ps->mem.gc_still_hints_.overflow != 0)
+  /* Flush SATB & local mark buffers and migrate overflow/still hints so an
+   * online VM shrink during active concurrent SATB marking loses zero edges.
+   * When major_phase_ is IDLE or during VM teardown (setup_state == 2),
+   * discard residual buffer indices directly without dereferencing headers. */
+  if (___GSTATE->setup_state == 1 &&
+      ___GC_ATOMIC_LOAD_ACQUIRE(&___VMSTATE_FROM_PSTATE(dst_ps)->mem.major_phase_) != ___GC_MAJOR_IDLE)
     {
-      dst_ps->mem.gc_still_hints_.overflow = 1;
+      if (___WORD_LOAD_ACQUIRE(&src_ps->mem.satb_idx_) > 0)
+        major_flush_satb_buf (src_ps);
+      if (src_ps->mem.major_mark_local_idx_ > 0)
+        major_flush_local_mark_buf (src_ps);
+      if (___WORD_LOAD_ACQUIRE(&src_ps->mem.satb_overflow_) != 0)
+        {
+          ___WORD_STORE_RELEASE(&dst_ps->mem.satb_overflow_, 1);
+          ___WORD_STORE_RELEASE(&src_ps->mem.satb_overflow_, 0);
+        }
+    }
+  else
+    {
+      ___WORD_STORE_RELEASE(&src_ps->mem.satb_idx_, 0);
+      ___WORD_STORE_RELEASE(&src_ps->mem.satb_overflow_, 0);
+      src_ps->mem.major_mark_local_idx_ = 0;
+    }
+  if (___gc_u32_load_acquire (&src_ps->mem.gc_still_hints_.overflow) != 0)
+    {
+      ___gc_u32_store_release (&dst_ps->mem.gc_still_hints_.overflow, 1u);
     }
   else if (src_ps->mem.gc_still_hints_.count > 0)
     {
@@ -809,13 +893,13 @@ ___processor_state src_ps;)
               src_ps->mem.gc_still_hints_.entries[i];
           else
             {
-              dst_ps->mem.gc_still_hints_.overflow = 1;
+              ___gc_u32_store_release (&dst_ps->mem.gc_still_hints_.overflow, 1u);
               break;
             }
         }
     }
 
-  gc_transfer_glo_hints_on_shrink (dst_ps, src_ps);
+  src_ps->mem.satb_active_ = 0;
   ___GC_SYNC_WB_FLAGS (src_ps);
   gc_reset_wb_caches (src_ps);
 }

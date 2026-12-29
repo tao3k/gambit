@@ -7,9 +7,9 @@
 #define ___FP_AFTER(fp1,fp2)((fp1) < (fp2))
 #define ___FP_PUSH(fp,val)*--fp=(val);
 #define ___FP_POP(fp)*fp++
-#define ___FP_STK(fp,fpo)fp[-(fpo)]
-#define ___FP_SET_STK(fp,fpo,val)fp[-(fpo)]=(val);
-#define ___FP_ADJFP(fp,fpa)fp-=(fpa);
+#define ___FP_STK(fp,fpo)fp[-___CAST(___SSIZE_T,fpo)]
+#define ___FP_SET_STK(fp,fpo,val)fp[-___CAST(___SSIZE_T,fpo)]=(val);
+#define ___FP_ADJFP(fp,fpa)fp-=___CAST(___SSIZE_T,fpa);
 
 #define ___PUSH(val)___FP_PUSH(___fp,val)
 #define ___POP ___FP_POP(___fp)
@@ -31,22 +31,55 @@
 
 #define ___PRM(i,glo)___PRMCELL(___GLOSTRUCT(i,glo).prm)
 #define ___GLO(i,glo)___GLOCELL(___GLOSTRUCT(i,glo).val)
-#if ___GENERATIONAL_GC
+#ifndef ___SINGLE_THREADED_VMS
 #define ___SET_GLO(i,glo,x) \
 do { \
   ___SCMOBJ ___sg_x = (x); \
   ___WORD *___sg_slot = &___GLO(i,glo); \
-  ___ZERO_GC_CHECK_GLOBAL_WRITE(___ps); \
-  if (___MEM_ALLOCATED(___sg_x) && ___ps->mem.wb_last_glo_slot_ != ___sg_slot) \
+  if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0)) \
+    ___gc_satb_slot_cold(___ps, ___sg_slot, ___sg_x, ___EXT(___gc_satb_barrier_val)); \
+  if (___MEM_ALLOCATED(___sg_x)) \
+    { \
+      ___UWORD ___sg_base = ___ps->mem.alloc_msection_base_; \
+      if (___EXPECT_FALSE(___sg_base == 0 || \
+          (___CAST(___UWORD, ___sg_x) & ~___GC_MSECTION_ALIGN_MASK) == ___sg_base || \
+          ___HD_TYP(___HEADER(___sg_x)) == ___STILL)) \
+        ___WORD_STORE_RELAXED(&___ps->mem.local_young_escaped_, 1); \
+      if (___TSAN_ACTIVE || (___ps->mem.wb_fast_base_ & 1u) != 0) \
+        ___WORD_STORE_RELEASE(___CAST(___VOLATILE ___WORD*, ___sg_slot), ___sg_x); \
+      else \
+        ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*, ___sg_slot), ___sg_x); \
+    } \
+  else \
+    ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*, ___sg_slot), ___sg_x); \
+} while (0);
+#else
+#define ___SET_GLO(i,glo,x) \
+do { \
+  ___SCMOBJ ___sg_x = (x); \
+  ___WORD *___sg_slot = &___GLO(i,glo); \
+  if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0)) \
+    { \
+      ___SCMOBJ ___sg_old = *___sg_slot; \
+      if (___EXPECT_FALSE(___ps->zero_gc_region_active_ != 0)) \
+        ___EXT(___gc_satb_barrier_val)(___ps, ___FIX(0)); \
+      if (___MEM_ALLOCATED(___sg_old)) \
+        ___EXT(___gc_satb_barrier_val)(___ps, ___sg_old); \
+      if (___EXPECT_FALSE(___ps->mem.satb_active_ > 1) && ___MEM_ALLOCATED(___sg_x)) \
+        ___EXT(___gc_satb_barrier_val)(___ps, ___sg_x); \
+    } \
+  if (___MEM_ALLOCATED(___sg_x)) \
     { \
       int ___sg_vt = ___HD_TYP(___HEADER(___sg_x)); \
       if (___EXPECT_FALSE(___sg_vt == ___MOVABLE0 || ___sg_vt == ___STILL)) \
-        ___gc_glo_barrier_cold(___ps, ___sg_slot, ___sg_x); \
+        { \
+          ___WORD_STORE_RELAXED(&___ps->mem.local_young_escaped_, 1); \
+          if (___ps->mem.wb_last_glo_slot_ != ___sg_slot) \
+            ___gc_glo_barrier_cold(___ps, ___sg_slot, ___sg_x); \
+        } \
     } \
   *___sg_slot = ___sg_x; \
 } while (0);
-#else
-#define ___SET_GLO(i,glo,x) do { ___ZERO_GC_CHECK_GLOBAL_WRITE(___ps); ___GLO(i,glo) = (x); } while (0);
 #endif
 #ifdef ___BIND_LATE
 #define ___GLOSTRUCT(i,glo)(*___CAST(___glo_struct*,___glotbl[i]))

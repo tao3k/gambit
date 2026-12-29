@@ -12,9 +12,23 @@
 /*---------------------------------------------------------------------------*/
 
 
+#ifdef USE_POSIX
+typedef struct ___orphan_pid_node_struct
+  {
+    pid_t pid;
+    struct ___orphan_pid_node_struct *next;
+  } ___orphan_pid_node;
+#endif
+
 typedef struct ___device_group_struct
   {
     struct ___device_struct *list; /* list of devices in this group */
+#ifndef ___SINGLE_THREADED_VMS
+    ___MUTEX_DECL(lock)            /* mutex for device list and orphan pids */
+#endif
+#ifdef USE_POSIX
+    ___orphan_pid_node *orphan_pids; /* released child pids awaiting waitpid */
+#endif
   } ___device_group;
 
 /*TODO: remove "DEVICE" from names*/
@@ -77,8 +91,10 @@ typedef struct ___device_struct
 
 #ifdef USE_PUMPS
     LONG refcount;                 /* device structure is released when zero */
-#else
+#elif defined(___SINGLE_THREADED_VMS)
     int refcount;                  /* device structure is released when zero */
+#else
+    ___VOLATILE ___WORD refcount;  /* device structure is released when zero */
 #endif
 
     ___device_group *group;        /* device group this device belongs to */
@@ -86,11 +102,11 @@ typedef struct ___device_struct
     struct ___device_struct *next; /* bidirectional list pointer to next */
     int direction;                 /* ___DIRECTION_RD and/or ___DIRECTION_WR */
     int close_direction;           /* ___DIRECTION_RD and/or ___DIRECTION_WR */
-    int read_stage;                /* ___STAGE_OPEN ... ___STAGE_CLOSED */
-    int write_stage;               /* ___STAGE_OPEN ... ___STAGE_CLOSED */
+    ___atomic_word_box read_stage;  /* ___STAGE_OPEN ... ___STAGE_CLOSED */
+    ___atomic_word_box write_stage; /* ___STAGE_OPEN ... ___STAGE_CLOSED */
+    ___atomic_word_box dev_gen;     /* monotonic FD-generation custody epoch */
   } ___device;
 
-/* Initial fd bitmap size and stack capacity, not a limit on waiters. */
 #ifndef MAX_CONDVARS
 #define MAX_CONDVARS 8192
 #endif
@@ -111,6 +127,8 @@ typedef ___UWORD ___fdbits;
   ((set)[___FD_ELT (fd)] &= ~___FD_MASK (fd))
 #define ___FD_ISSET(fd, set)                  \
   ((set)[___FD_ELT (fd)] & ___FD_MASK (fd))
+#define ___SELECT_FD_ISSET(state, fd, set)    \
+  ((fd) >= 0 && (fd) < (state)->fd_bits_cap && ___FD_ISSET ((fd), (set)))
 
 #endif
 
@@ -122,9 +140,12 @@ typedef struct ___device_select_state_struct
     ___F64 relative_timeout; /* relative timeout of the select in seconds */
     ___BOOL timeout_reached; /* did select reach the timeout? */
 
-    int *devs_next;
+    int *devs_next; /* inline/dynamic array (size >= read_pos) */
 
 #ifdef USE_select_or_poll
+
+    int fd_bits_cap; /* allocated FD bit capacity of readfds/writefds */
+    ___SCMOBJ add_fd_err; /* non-___NO_ERR if reactor/pollfd allocation failed */
 
 #ifdef USE_select
     int highest_fd_plus_1;
@@ -136,7 +157,18 @@ typedef struct ___device_select_state_struct
 #ifdef USE_poll
     struct pollfd *pollfds;
     int pollfd_count;
+    int pollfd_cap;
     /* active set bitmaps */
+    ___fdbits *readfds;
+    ___fdbits *writefds;
+#endif
+
+#if defined(USE_kqueue) || defined(USE_epoll)
+    void *reactor;
+    ___device *current_dev;
+    ___WORD current_dev_gen;
+    ___BOOL immediate_ready;
+    /* active set bitmaps (O(ready)-cleared per-processor bitmaps) */
     ___fdbits *readfds;
     ___fdbits *writefds;
 #endif
@@ -154,61 +186,7 @@ typedef struct ___device_select_state_struct
 #ifdef USE_MACOS
     /*********************/
 #endif
-
-#ifdef USE_epoll
-    ___BOOL epoll;   /* wait with epoll? */
-    int epoll_errno; /* error when adding to the epoll set */
-#endif
   } ___device_select_state;
-
-
-/*
- * State of the epoll set.  Anything but ___EPOLL_OFF and ___EPOLL_ON
- * asks the thread scheduler to first forget what is in the set.
- */
-
-#define ___EPOLL_OFF      0
-#define ___EPOLL_ON       1
-#define ___EPOLL_STARTING 2
-#define ___EPOLL_STOPPING 3
-
-#ifdef USE_epoll
-
-extern void ___epoll_fd_opened
-   ___P((int fd),
-        ());
-
-extern void ___epoll_fd_closing
-   ___P((int fd),
-        ());
-
-#endif
-
-extern ___BOOL ___epoll_enable
-   ___P((___BOOL enable),
-        ());
-
-extern int ___epoll_state ___PVOID;
-
-extern int ___epoll_restart ___PVOID;
-
-extern ___SCMOBJ ___os_condvar_epoll_add
-   ___P((___SCMOBJ condvar,
-         ___SCMOBJ room),
-        ());
-
-extern ___SCMOBJ ___os_condvar_epoll_remove
-   ___P((___SCMOBJ condvar),
-        ());
-
-extern int ___epoll_next_ready ___PVOID;
-
-/*
- * Flag in the owner field of an I/O condition variable whose device is
- * in the epoll set.
- */
-
-#define ___IO_CONDVAR_IN_EPOLL 8
 
 
 #ifdef USE_FDSET_RESIZING
@@ -315,6 +293,17 @@ ___CAST(___device_vtbl*,(self)->vtbl)->close_virt(self,direction)
              int direction),
             ());
   } ___device_vtbl;
+
+extern ___device *___device_borrow_from_foreign
+   ___P((___SCMOBJ dev),
+        ());
+
+extern ___SCMOBJ ___device_release
+   ___P((___device *self),
+        ());
+
+#define DEVICE_STAGE_LOAD(ptr)       ___CAST(int, ___AW_LOAD_ACQUIRE (ptr))
+#define DEVICE_STAGE_STORE(ptr, val) ___AW_STORE_RELEASE (ptr, (val))
 
 
 /*---------------------------------------------------------------------------*/
@@ -742,10 +731,6 @@ extern ___SCMOBJ ___os_device_close
          ___SCMOBJ direction),
         ());
 
-extern ___SCMOBJ ___os_device_release_fd
-   ___P((___SCMOBJ dev),
-        ());
-
 /*   -   -   -   -   -   -   -   -   -   -   -   -   -   -   -   -   -   -   */
 
 /* Stream device operations. */
@@ -1015,5 +1000,22 @@ extern void ___cleanup_io_module ___PVOID;
 
 /*---------------------------------------------------------------------------*/
 
+
+
+#define ___EPOLL_OFF      0
+#define ___EPOLL_STARTING 1
+#define ___EPOLL_ON       2
+#define ___EPOLL_STOPPING 3
+#define ___IO_CONDVAR_IN_EPOLL 8
+
+extern void ___epoll_fd_opened ___P((int fd), ());
+extern void ___epoll_fd_closing ___P((int fd), ());
+extern ___BOOL ___epoll_enable ___P((___BOOL enable), ());
+extern int ___epoll_state ___PVOID;
+extern int ___epoll_restart ___PVOID;
+extern ___SCMOBJ ___os_condvar_epoll_add ___P((___SCMOBJ condvar, int room), ());
+extern ___SCMOBJ ___os_condvar_epoll_remove ___P((___SCMOBJ condvar), ());
+extern int ___epoll_next_ready ___PVOID;
+extern ___SCMOBJ ___os_device_release_fd ___P((___SCMOBJ dev), ());
 
 #endif

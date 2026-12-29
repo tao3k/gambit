@@ -327,7 +327,7 @@ ___virtual_machine_state ___vms;)
         {
           ___msection *sec = ___CAST(___msection*,
             ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, &___vms->mem.evac_cand_hints_[k])));
-          if (sec != 0 && sec->gc_gen == 1 && sec->gc_role == 2)
+          if (sec != 0 && sec->gc_gen == 1 && ___U8_LOAD_ACQUIRE(&sec->gc_role) == 2)
             ___WORD_STORE_RELEASE(
               ___CAST(___VOLATILE ___WORD*, &___vms->mem.evac_cand_hints_[out++]),
               ___CAST(___WORD, sec));
@@ -453,7 +453,7 @@ ___virtual_machine_state ___vms;)
     {
       ___msection *s = ___CAST(___msection*,
         ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, &___vms->mem.evac_cand_hints_[hk])));
-      if (s != 0 && s->gc_gen == 1 && s->gc_role == 2 &&
+      if (s != 0 && s->gc_gen == 1 && ___U8_LOAD_ACQUIRE(&s->gc_role) == 2 &&
           ___U8_LOAD_ACQUIRE(&s->evac_tracked) == 0)
         {
           ___U8_STORE_RELEASE(&s->evac_tracked, 1);
@@ -587,13 +587,13 @@ ___virtual_machine_state ___vms;)
           ___msection *sec = ___CAST(___msection*,
             ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, &___vms->mem.dirty_sec_hints_[k])));
           if (sec != 0 &&
-              (sec->gc_gen == 1 || (sec->gc_gen == 2 && sec->gc_role == 7)))
+              (sec->gc_gen == 1 || (sec->gc_gen == 2 && ___U8_LOAD_ACQUIRE(&sec->gc_role) == 7)))
             ___WORD_STORE_RELEASE(
               ___CAST(___VOLATILE ___WORD*, &___vms->mem.dirty_sec_hints_[out++]),
               ___CAST(___WORD, sec));
           else if (sec != 0)
             {
-              sec->card_bytes_clean = 0;
+              ___U8_STORE_RELAXED(&sec->card_bytes_clean, 0);
               ___WORD_STORE_RELEASE(&sec->card_dirty_any, 0);
             }
         }
@@ -624,7 +624,6 @@ ___virtual_machine_state ___vms;)
 /*
  * Record a global-variable slot retaining a Beltway Survivor (___MOVABLE0)
  * reference during Minor GC so the next Minor GC rescans it in O(retained).
- * Strictly deduplicates per worker; sets glo_retained_overflow_ on saturation.
  */
 static inline void gc_record_retained_glo_slot
    ___P((___processor_state ___ps,
@@ -654,44 +653,5 @@ ___WORD *slot_ptr;)
     }
 }
 
-
-/*
- * Migrate pending global-variable hints from an outgoing processor during
- * VM shrink so zero dirty-global edges are lost across processor-count changes.
- */
-static inline void gc_transfer_glo_hints_on_shrink
-   ___P((___processor_state dst_ps,
-         ___processor_state src_ps),
-        (dst_ps,
-         src_ps)
-___processor_state dst_ps;
-___processor_state src_ps;)
-{
-  if (src_ps->mem.gc_glo_hints_.overflow != 0u)
-    {
-      dst_ps->mem.gc_glo_hints_.overflow = 1u;
-    }
-  else if (src_ps->mem.gc_glo_hints_.count > 0u &&
-           dst_ps->mem.gc_glo_hints_.overflow == 0u)
-    {
-      unsigned int i;
-      for (i = 0u; i < src_ps->mem.gc_glo_hints_.count; i++)
-        {
-          if (dst_ps->mem.gc_glo_hints_.count < ___GC_GLO_HINT_CAPACITY)
-            dst_ps->mem.gc_glo_hints_.entries[dst_ps->mem.gc_glo_hints_.count++] =
-              src_ps->mem.gc_glo_hints_.entries[i];
-          else
-            {
-              dst_ps->mem.gc_glo_hints_.overflow = 1u;
-              break;
-            }
-        }
-    }
-  src_ps->mem.wb_last_glo_slot_ = 0;
-  src_ps->mem.gc_glo_hints_.count = 0u;
-  src_ps->mem.gc_glo_hints_.overflow = 0u;
-  src_ps->mem.glo_retained_count_ = 0u;
-  src_ps->mem.glo_retained_overflow_ = 0u;
-}
 
 /*---------------------------------------------------------------------------*/

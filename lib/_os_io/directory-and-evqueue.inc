@@ -42,12 +42,12 @@ int direction;)
 {
   ___device_directory *d = ___CAST(___device_directory*,self);
 
-  if (d->base.read_stage == ___STAGE_CLOSED)
+  if (DEVICE_STAGE_LOAD (&d->base.read_stage) == ___STAGE_CLOSED)
     return ___FIX(___NO_ERR);
 
   if (direction & ___DIRECTION_RD)
     {
-      d->base.read_stage = ___STAGE_CLOSED; /* avoid multiple closes */
+      DEVICE_STAGE_STORE (&d->base.read_stage, ___STAGE_CLOSED); /* avoid multiple closes */
 
       if ((d->base.close_direction & ___DIRECTION_RD)
           == ___DIRECTION_RD)
@@ -166,8 +166,8 @@ int ignore_hidden;)
   d->base.refcount = 1;
   d->base.direction = ___DIRECTION_RD;
   d->base.close_direction = 0; /* prevent closing on errors */
-  d->base.read_stage = ___STAGE_OPEN;
-  d->base.write_stage = ___STAGE_CLOSED;
+  DEVICE_STAGE_STORE (&d->base.read_stage, ___STAGE_OPEN);
+  DEVICE_STAGE_STORE (&d->base.write_stage, ___STAGE_CLOSED);
 
 #ifdef USE_opendir
 
@@ -236,7 +236,7 @@ ___STRING_TYPE(___DIR_OPEN_PATH_CE_SELECT) *name;)
 {
   ___SCMOBJ e;
 
-  if (dev->base.read_stage != ___STAGE_OPEN)
+  if (DEVICE_STAGE_LOAD (&dev->base.read_stage) != ___STAGE_OPEN)
     return ___FIX(___CLOSED_DEVICE_ERR);
 
   for (;;)
@@ -368,12 +368,12 @@ int direction;)
 {
   ___device_event_queue *d = ___CAST(___device_event_queue*,self);
 
-  if (d->base.read_stage == ___STAGE_CLOSED)
+  if (DEVICE_STAGE_LOAD (&d->base.read_stage) == ___STAGE_CLOSED)
     return ___FIX(___NO_ERR);
 
   if (direction & ___DIRECTION_RD)
     {
-      d->base.read_stage = ___STAGE_CLOSED; /* avoid multiple closes */
+      DEVICE_STAGE_STORE (&d->base.read_stage, ___STAGE_CLOSED); /* avoid multiple closes */
     }
 
   return ___FIX(___NO_ERR);
@@ -399,8 +399,8 @@ ___device_select_state *state;)
 {
   ___device_event_queue *d = ___CAST(___device_event_queue*,self);
   int stage = (for_op == FOR_READING
-               ? d->base.read_stage
-               : d->base.write_stage);
+               ? DEVICE_STAGE_LOAD (&d->base.read_stage)
+               : DEVICE_STAGE_LOAD (&d->base.write_stage));
 
   if (pass == ___SELECT_PASS_1)
     {
@@ -490,8 +490,8 @@ ___SCMOBJ selector;)
   d->base.refcount = 1;
   d->base.direction = ___DIRECTION_RD;
   d->base.close_direction = 0; /* prevent closing on errors */
-  d->base.read_stage = ___STAGE_OPEN;
-  d->base.write_stage = ___STAGE_CLOSED;
+  DEVICE_STAGE_STORE (&d->base.read_stage, ___STAGE_OPEN);
+  DEVICE_STAGE_STORE (&d->base.write_stage, ___STAGE_CLOSED);
 
   d->selector = ___INT(selector);
 
@@ -527,7 +527,7 @@ ___SCMOBJ ___device_event_queue_read
 ___device_event_queue *dev;
 ___SCMOBJ *event;)
 {
-  if (dev->base.read_stage != ___STAGE_OPEN)
+  if (DEVICE_STAGE_LOAD (&dev->base.read_stage) != ___STAGE_OPEN)
     return ___FIX(___CLOSED_DEVICE_ERR);
 
 #ifdef USE_WIN32

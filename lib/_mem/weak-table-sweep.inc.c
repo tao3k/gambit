@@ -4,6 +4,13 @@
  * GC hash table weak-entry cleanup and forwarding repair during STW cleanup.
  */
 
+/*
+ * Card-granularity Phase-2 weak-entry sweep for a large ___STILL ___sWEAK GC
+ * hash table tagged with `MATURE_CLEAN | ___STILL_DIRTY_CARDS` during Minor GC.
+ * Visits only `(key, val)` pairs overlapping dirty 64-word cards in the tail
+ * bitmap, repairs moved young keys/values, deletes dead young entries, and
+ * retains strictly those card bits still holding Beltway survivor references.
+ */
 ___HIDDEN void process_still_gcht_dirty_cards
    ___P((___PSD
          ___WORD *sbase,
@@ -132,8 +139,9 @@ int flags;)
     flags &= ~___GCHASHTABLE_FLAG_KEY_MOVED;
   body[___GCHASHTABLE_FLAGS] = ___FIX(flags);
 
-  sbase[___STILL_MARK] =
-    (sbase[___STILL_MARK] & ___STILL_MAJOR_MARK_BIT) | ___STILL_MATURE_CLEAN;
+  /* Clear the transient Phase-1->Phase-2 DIRTY_CARDS marker back to CLEAN,
+   * then re-arm dirty card state iff survivor references remain. */
+  gc_still_mark_mature_dirty_flags_atomic (sbase, ___STILL_MATURE_CLEAN);
   gc_still_finalize_retained_cards (___ps, sbase, words, retained_cards);
 }
 
@@ -383,18 +391,14 @@ ___PSDKR)
                     (wvms->mem.custom_msection_alloc_ == 0)
                     ? ___CAST(___msection*, ___CAST(___UWORD, body - 1) & ~___GC_MSECTION_ALIGN_MASK)
                     : gc_radix_lookup_msection (wvms, body - 1);
-                  if (wsec != 0 && (wsec->gc_gen == 1 || wsec->gc_role == 1 || wsec->gc_role == 3))
+                  if (wsec != 0 && (wsec->gc_gen == 1 || ___U8_LOAD_ACQUIRE(&wsec->gc_role) == 1 || ___U8_LOAD_ACQUIRE(&wsec->gc_role) == 3))
                     gc_dirty_mature_range (wvms, wsec, body - 1, body + words);
                 }
               else
                 {
                   ___WORD *sbase = body - ___STILL_BODY;
-                  if ((sbase[___STILL_MARK] & 3) == ___STILL_MATURE_CLEAN)
-                    {
-                      sbase[___STILL_MARK] =
-                        (sbase[___STILL_MARK] & ___STILL_MAJOR_MARK_BIT) | ___STILL_MATURE_DIRTY;
-                      gc_record_retained_still_hint (___ps, sbase);
-                    }
+                  if (gc_still_try_mark_mature_dirty_from_clean (sbase))
+                    gc_record_retained_still_hint (___ps, sbase);
                 }
             }
         }

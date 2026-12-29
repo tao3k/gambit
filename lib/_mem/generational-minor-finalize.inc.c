@@ -40,7 +40,7 @@ ___virtual_machine_state ___vms;)
           else
             {
               hm->mature_words = 0;
-              hm->gc_role = 0;
+              ___U8_STORE_RELEASE(&hm->gc_role, 0);
               hm->gc_full_span = 0;
             }
         }
@@ -59,7 +59,7 @@ ___virtual_machine_state ___vms;)
       while (srem > 0 && ss != 0)
         {
           ___msection *next = ss->next;
-          if (ss->gc_gen == 2 && ss->gc_role == 6)
+          if (ss->gc_gen == 2 && ___U8_LOAD_ACQUIRE(&ss->gc_role) == 6)
             {
               ___SIZE_TS dead_w = ss->mature_words;
               if (___vms->mem.occupied_words_survivor_ >= dead_w)
@@ -87,7 +87,7 @@ ___virtual_machine_state ___vms;)
           for (ek = 0; ek < ___vms->mem.evac_active_count_; ek++)
             {
               ___msection *ms = ___vms->mem.evac_active_batch_[ek];
-              if (ms != 0 && ms->gc_role == 5)
+              if (ms != 0 && ___U8_LOAD_ACQUIRE(&ms->gc_role) == 5)
                 {
                   ___SIZE_TS evac_live_w =
                     (ms->major_snapshot_words > 0)
@@ -110,7 +110,7 @@ ___virtual_machine_state ___vms;)
           while (rem > 0 && ms != 0)
             {
               ___msection *next = ms->next;
-              if (ms->gc_role == 5)
+              if (___U8_LOAD_ACQUIRE(&ms->gc_role) == 5)
                 {
                   ___SIZE_TS evac_live_w =
                     (ms->major_snapshot_words > 0)
@@ -141,26 +141,26 @@ ___virtual_machine_state ___vms;)
     {
       ___msection *end_alloc = ___vms->mem.alloc_msection_;
       ___BOOL bound_end =
-        (end_alloc != 0 && end_alloc->gc_gen == 0 && end_alloc->gc_role != 8);
+        (end_alloc != 0 && end_alloc->gc_gen == 0 && ___U8_LOAD_ACQUIRE(&end_alloc->gc_role) != 8);
       s = ___vms->mem.young_head_;
       while (s != 0)
         {
           ___msection *next = s->next;
           ___BOOL reached_end = (bound_end && s == end_alloc);
-          if (s->gc_role == 1 && s->mature_words > 0)
+          if (___U8_LOAD_ACQUIRE(&s->gc_role) == 1 && s->mature_words > 0)
             {
               move_msection_to_mature_prefix (___vms, s);
               gc_upgrade_promoted_full_span (___vms, s);
               if (___EXPECT_FALSE(___GC_ATOMIC_LOAD_RELAXED(&___vms->mem.evac_tracked_state_) != 0))
                 gc_record_evac_inbound_vmstate (___vms, s);
             }
-          else if (s->gc_role == 7 && s->mature_words > 0)
+          else if (___U8_LOAD_ACQUIRE(&s->gc_role) == 7 && s->mature_words > 0)
             {
               move_msection_to_survivor_band (___vms, s);
             }
           else
             {
-              s->gc_role = 0;
+              ___U8_STORE_RELEASE(&s->gc_role, 0);
               s->mature_words = 0;
             }
           if (reached_end)
@@ -172,7 +172,7 @@ ___virtual_machine_state ___vms;)
           s = ___vms->mem.young_quar_head_;
           while (s != 0)
             {
-              if (s->gc_gen == 0 && s->gc_role == 8)
+              if (s->gc_gen == 0 && ___U8_LOAD_ACQUIRE(&s->gc_role) == 8)
                 gc_msection_reset_to_virgin_young (s, 0);
               s = s->next;
             }
@@ -287,36 +287,73 @@ ___virtual_machine_state ___vms;)
       alloc = alloc->next;
     }
 
-  for (i = 0; i < np; i++)
-    {
-      ___processor_state ps = ___PSTATE_FROM_PROCESSOR_ID(i, ___vms);
+  {
+    int rem_free =
+      (___vms->mem.the_msections_ != 0)
+      ? (___vms->mem.the_msections_->nb_sections - ___vms->mem.nb_msections_assigned_)
+      : np;
+    int res_secs = compute_nb_msections_needed (___vms->mem.normal_overflow_reserve_);
+    ___BOOL tight_idle_share =
+      (___GSTATE->setup_params.max_heap > 0 && np > 1 &&
+       rem_free < (np << 1) + res_secs);
 
-      if (alloc != 0)
-        {
-          alloc->active_offset = 0;
-          alloc->gc_gen = 0;
-          alloc->gc_role = 0;
-          alloc->gc_full_span = 0;
-          alloc->gc_flags &= ~___GC_SEC_VIRGIN_EMPTY;
-          alloc->mature_words = 0;
-          ___vms->mem.alloc_msection_ = alloc;
-          ___vms->mem.nb_msections_assigned_++;
-          set_heap_msection (ps, alloc);
-          alloc = alloc->next;
-        }
-      else
-        {
-          /* Extreme tight-max_heap fallback: share with processor's stack section. */
-          set_heap_msection_possibly_sharing_with_stack (ps, ps->mem.stack_msection_);
-        }
+    for (i = 0; i < np; i++)
+      {
+        ___processor_state ps = ___PSTATE_FROM_PROCESSOR_ID(i, ___vms);
+        ___BOOL has_thread =
+          (___PROCESSOR_CURRENT_THREAD_FIELD(___PROCESSOR_SCMOBJ(ps)) != ___FAL);
+        ___BOOL is_idle_proc = (tight_idle_share && !has_thread);
+
+        if (alloc != 0 && !is_idle_proc)
+          {
+            alloc->active_offset = 0;
+            alloc->gc_gen = 0;
+            ___U8_STORE_RELEASE(&alloc->gc_role, 0);
+            alloc->gc_full_span = 0;
+            alloc->gc_flags &= ~___GC_SEC_VIRGIN_EMPTY;
+            alloc->mature_words = 0;
+            ___vms->mem.alloc_msection_ = alloc;
+            ___vms->mem.nb_msections_assigned_++;
+            set_heap_msection (ps, alloc);
+            alloc = alloc->next;
+          }
+        else
+          {
+            /* Tight-max_heap fallback: idle processors (or extreme cap pressure)
+             * share their stack section so overflow_reserve remains unallocated. */
+            set_heap_msection_possibly_sharing_with_stack (ps, ps->mem.stack_msection_);
+          }
 
       ps->mem.words_prev_msections_ = 0;
-      ps->mem.young_weak_alloc_ = 0;
+      ps->mem.local_window_high_surv_ = 0;
       ps->mem.wb_tier_silent_ = 0;
       gc_reset_wb_caches (ps);
+      /* On single-processor VMs (np == 1) or when tight max_heap disables
+       * core-private PLABs, keep local_young_escaped_ = 1 so mutators allocate
+       * directly across the multi-section young nursery and promote directly
+       * into Mature Immix holes on STW Minor GC instead of half-flipping one
+       * 500 KiB local section at 80% survival. */
+      {
+        int cap_post = gc_policy_heap_cap_sections (___GSTATE->setup_params.max_heap,
+                                                    ___vms->mem.occupied_words_still_);
+        ___BOOL allow_local =
+          (np > 1) &&
+          gc_policy_allow_local_nursery_plab (
+            ___GSTATE->setup_params.max_heap,
+            ___vms->mem.custom_msection_alloc_ != 0,
+            ___vms->mem.nb_msections_mature_ + ___vms->mem.nb_msections_survivor_,
+            (___vms->mem.the_msections_ != 0) ? ___vms->mem.the_msections_->nb_sections : 0,
+            cap_post,
+            np);
+        ___WORD_STORE_RELAXED(&ps->mem.local_young_escaped_, allow_local ? 0 : 1);
+      }
+      ps->mem.gc_local_eligible_ = 0;
+      ps->mem.satb_seen_epoch_ = 0;
+      ps->mem.young_weak_alloc_ = 0;
       ___GC_SYNC_WB_FLAGS (ps);
       gc_wb_advance_sticky_cards_post_gc (___vms, ps);
     }
+  }
 
   /* Every remaining unassigned young tail section is now guaranteed 100% virgin-empty. */
   while (alloc != 0)
@@ -350,7 +387,7 @@ ___virtual_machine_state ___vms;)
         {
           ps->mem.alloc_heap_limit_ += 2;
           ps->mem.heap_msection_->gc_gen = 0;
-          ps->mem.heap_msection_->gc_role = 0;
+          ___U8_STORE_RELEASE(&ps->mem.heap_msection_->gc_role, 0);
           ps->mem.heap_msection_->gc_full_span = 0;
           ps->mem.heap_msection_->mature_words = 0;
         }
@@ -407,10 +444,14 @@ ___virtual_machine_state ___vms;)
     {
       ___processor_state ps = ___PSTATE_FROM_PROCESSOR_ID(i, ___vms);
       ps->mem.words_prev_msections_ = 0;
-      ps->mem.young_weak_alloc_ = 0;
+      ps->mem.local_window_high_surv_ = 0;
       ps->mem.wb_tier_silent_ = 0;
       gc_reset_wb_caches (ps);
-      ps->mem.wb_tier_silent_ = 1;
+      ___WORD_STORE_RELAXED(&ps->mem.local_young_escaped_, 1);
+      ps->mem.gc_local_eligible_ = 0;
+      ps->mem.satb_seen_epoch_ = 0;
+      ps->mem.young_weak_alloc_ = 0;
+      ps->mem.wb_tier_silent_ = (ps->mem.satb_active_ == 0) ? 1 : 0;
       ___GC_SYNC_WB_FLAGS (ps);
       gc_wb_reset_sticky_cards (ps);
     }
