@@ -233,7 +233,10 @@ ___virtual_machine_state ___vms;)
     {
       ___SIZE_TS still = 0;
       for (k = 0; k < ___vms->processor_count; k++)
-        still += ___PSTATE_FROM_PROCESSOR_ID(k, ___vms)->mem.words_still_objs_;
+        {
+          ___processor_state ps = ___PSTATE_FROM_PROCESSOR_ID(k, ___vms);
+          still += ps->mem.words_mature_still_objs_ + ps->mem.words_young_still_objs_;
+        }
       if (___vms->mem.major_confirmed_still_words_ != still)
         gc_verify_fail ("seal_post", "stale_confirmed_still_words",
                         ___vms->mem.major_confirmed_still_words_, still);
@@ -873,6 +876,24 @@ ___virtual_machine_state ___vms;)
                                     cur->pos, ___CAST(___WORD, p - end));
                 }
             }
+          {
+            ___SIZE_TS sum_s = 0;
+            for (i = 0; i < np; i++)
+              {
+                ___processor_state sps = ___PSTATE_FROM_PROCESSOR_ID(i, ___vms);
+                ___WORD *sb = ___CAST(___WORD*, sps->mem.still_objs_);
+                ___SIZE_TS mw = 0;
+                if (sps->mem.young_still_objs_ != 0 || sps->mem.words_young_still_objs_ != 0 ||
+                    sps->mem.words_still_objs_deferred_ != 0)
+                  gc_verify_fail ("post_gc_deep", "young_still_not_drained", i, sps->mem.words_young_still_objs_);
+                for (; sb != 0; sb = ___CAST(___WORD*, sb[___STILL_LINK])) mw += sb[___STILL_LENGTH];
+                if (mw != sps->mem.words_mature_still_objs_)
+                  gc_verify_fail ("post_gc_deep", "mature_still_mismatch", mw, sps->mem.words_mature_still_objs_);
+                sum_s += mw;
+              }
+            if (sum_s != ___vms->mem.occupied_words_still_)
+              gc_verify_fail ("post_gc_deep", "occupied_still_mismatch", sum_s, ___vms->mem.occupied_words_still_);
+          }
         }
     }
 }

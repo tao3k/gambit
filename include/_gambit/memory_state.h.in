@@ -429,10 +429,11 @@ unsigned int major_mark_local_idx_;
 unsigned char still_major_bits_clean_;
 unsigned char young_weak_alloc_;
 
-/* words occupied by still objects */
-___SIZE_TS words_still_objs_;
+/* orthogonal per-processor mature vs VM-charged young still word counters */
+___SIZE_TS words_mature_still_objs_;
+___SIZE_TS words_young_still_objs_;
 
-/* words occupied by still objects not yet accounted for at the VM level */
+/* words occupied by young still objects not yet accounted for at the VM level */
 ___SIZE_TS words_still_objs_deferred_;
 
 /* bytes allocated minus occupied */

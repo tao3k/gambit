@@ -69,6 +69,7 @@ ___PSDKR)
 #ifdef CALL_GC_FREQUENTLY
             --___gc_calls_to_punt >= 0 &&
 #endif
+            compute_free_msection_pool_words() >= ___MSECTION_SIZE &&
             compute_free_heap_space_approximately() >= ___MSECTION_SIZE)
           {
             if (alloc_heap_ptr > alloc_heap_limit - ___MSECTION_FUDGE)
@@ -108,8 +109,7 @@ ___PSDKR)
   alloc_stack_ptr = ___ps->fp;
   alloc_heap_ptr  = ___ps->hp;
 
-  return bytes_allocated_minus_occupied + bytes_occupied(___ps) +
-         ___CAST(___F64,occupied_words_still) * ___WS;
+  return bytes_allocated_minus_occupied + bytes_occupied(___ps);
 }
 
 

@@ -216,6 +216,8 @@ ___SIZE_TS bytes;)
     }
   else
     {
+      ___BOOL did_gc = 0;
+
       /*
        * The space for the still object (and the deferred previous
        * ones) is considerable, so the availability of the space must
@@ -236,18 +238,19 @@ ___SIZE_TS bytes;)
           ALLOC_MEM_UNLOCK();
 
           /*
-           * Space accounting for previous still objects is now accounted
-           * for at the VM level. Preserve the deferred portion in this
-           * processor's count so Minor GC sweeps never lose it.
+           * Flush previously allocated deferred young stills into this
+           * processor's VM-charged young still ledger.
            */
 
-          words_still_objs += words_still_objs_deferred;
+          words_young_still_objs += words_still_objs_deferred;
           words_still_objs_deferred = 0;
         }
       else
         {
           /*
            * There is insufficient free heap space, so call GC.
+           * resize_heap validates demand_still = occupied_words_still + words
+           * without pre-charging unallocated words into occupied_words_still.
            */
 
           ALLOC_MEM_UNLOCK();
@@ -258,6 +261,8 @@ ___SIZE_TS bytes;)
 
           if (___garbage_collect (___PSP words))
             return ___FIX(___HEAP_OVERFLOW_ERR);
+
+          did_gc = 1;
         }
 
       /*
@@ -272,21 +277,36 @@ ___SIZE_TS bytes;)
         {
           /*
            * Couldn't allocate the still object (probably the C heap is full).
-           * So undo its accounting at the VM level.
+           * On the fast no-GC path, roll back the tentative VM charge for
+           * `words` (preserving any already-allocated deferred young stills);
+           * on the post-GC path, resize_heap kept occupied_words_still and
+           * heap_size pure so zero rollback is required.
            */
 
-          ALLOC_MEM_LOCK();
+          if (!did_gc)
+            {
+              ALLOC_MEM_LOCK();
 
-          occupied_words_still -= words;
+              occupied_words_still -= words;
 
-          ALLOC_MEM_UNLOCK();
+              ALLOC_MEM_UNLOCK();
+            }
 
           return ___FIX(___HEAP_OVERFLOW_ERR);
         }
 
-      /* Credit this processor's still occupancy once allocation succeeds
-       * (covering both the immediate VM-charged path and the post-GC path). */
-      words_still_objs += words;
+      if (did_gc)
+        {
+          ALLOC_MEM_LOCK();
+
+          occupied_words_still += words;
+          heap_size += words;
+
+          ALLOC_MEM_UNLOCK();
+        }
+
+      /* Credit this processor's young still occupancy once allocation succeeds. */
+      words_young_still_objs += words;
     }
 
   /* Initialize still object and publish onto the processor's young still list. */

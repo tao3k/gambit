@@ -276,7 +276,7 @@ ___PSDKR)
     {
       /* Minor GC: sweep ONLY young_still_objs and promote survivors to still_objs. */
       ___WORD *base = ___CAST(___WORD*, young_still_objs);
-      ___SIZE_TS freed_words_still = 0;
+      ___SIZE_TS promoted_words_still = 0;
 
       young_still_objs = 0;
       ___ps->mem.young_still_has_ptrs_ = 0;
@@ -287,7 +287,6 @@ ___PSDKR)
           if (base[___STILL_MARK] == -1)
             {
               ___WORD head = base[___STILL_BODY-1];
-              freed_words_still += base[___STILL_LENGTH];
               if (___HD_SUBTYPE(head) == ___sFOREIGN)
                 ___release_foreign
                   (___TAG(base + ___STILL_BODY - ___REFERENCE_TO_BODY, ___tSUBTYPED));
@@ -297,6 +296,7 @@ ___PSDKR)
             {
               ___WORD promoted_mark = ___STILL_MATURE_CLEAN;
               int psub = ___HD_SUBTYPE(base[___STILL_HEADER]);
+              promoted_words_still += base[___STILL_LENGTH];
               if (___subtype_has_scmobj_ptrs(psub))
                 {
                   ___ps->mem.still_ptr_count_++;
@@ -324,10 +324,8 @@ ___PSDKR)
           base = ___CAST(___WORD*, link);
         }
 
-      words_still_objs =
-        (words_still_objs >= freed_words_still)
-        ? (words_still_objs - freed_words_still)
-        : 0;
+      words_mature_still_objs += promoted_words_still;
+      words_young_still_objs = 0;
       words_still_objs_deferred = 0;
       return;
     }
@@ -406,7 +404,8 @@ ___PSDKR)
 
     *last = 0;
 
-    words_still_objs = live_words_still;
+    words_mature_still_objs = live_words_still;
+    words_young_still_objs = 0;
     words_still_objs_deferred = 0;
     ___ps->mem.still_ptr_count_ = ptr_cnt;
     ___ps->mem.still_weak_count_ = weak_cnt;
@@ -445,7 +444,10 @@ ___processor_state ___ps;)
 
   still_objs = 0;
   young_still_objs = 0;
-      ___ps->mem.young_still_has_ptrs_ = 0;
+  words_mature_still_objs = 0;
+  words_young_still_objs = 0;
+  words_still_objs_deferred = 0;
+  ___ps->mem.young_still_has_ptrs_ = 0;
   ___ps->mem.still_ptr_count_ = 0;
   ___ps->mem.still_weak_count_ = 0;
 

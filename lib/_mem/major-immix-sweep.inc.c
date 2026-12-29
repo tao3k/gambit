@@ -97,7 +97,7 @@ ___SIZE_TS *freed_words_out;)
         }
       pps->mem.gc_still_hints_.overflow = 1u;
     }
-  pps->mem.words_still_objs_ = live_words_still;
+  pps->mem.words_mature_still_objs_ = live_words_still;
   pps->mem.still_ptr_count_ = ptr_cnt;
   pps->mem.still_weak_count_ = weak_cnt;
   pps->mem.still_major_bits_clean_ = 1;
@@ -449,6 +449,7 @@ ___virtual_machine_state ___vms;)
   ___WORD_STORE_RELEASE(&___vms->mem.major_mark_quiescence_, 0);
   ___GC_ATOMIC_STORE_RELEASE(&___vms->mem.major_still_bloom_ready_, 0);
   ___GC_ATOMIC_STORE_RELEASE(&___vms->mem.major_phase_, ___GC_MAJOR_IDLE);
+  gc_refresh_occupied_words_still_vmstate (___vms);
   gc_policy_record_major_confirmed_live
     (___vms->mem.occupied_words_mature_movable_,
      ___vms->mem.occupied_words_still_,

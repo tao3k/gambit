@@ -277,7 +277,8 @@ ___processor_state ___ps;)
   ___ps->mem.major_mark_local_idx_ = 0;
   ___ps->mem.still_major_bits_clean_ = 1;
   ___ps->mem.young_weak_alloc_ = 0;
-  words_still_objs = 0;
+  words_mature_still_objs = 0;
+  words_young_still_objs = 0;
   words_still_objs_deferred = 0;
   ___ps->mem.promo_chunk_words_ = 0;
 
@@ -676,8 +677,10 @@ ___processor_state src_ps;)
         dst_ps->mem.young_still_has_ptrs_ = 1;
       src_ps->mem.young_still_has_ptrs_ = 0;
     }
-  dst_ps->mem.words_still_objs_ += src_ps->mem.words_still_objs_;
-  src_ps->mem.words_still_objs_ = 0;
+  dst_ps->mem.words_mature_still_objs_ += src_ps->mem.words_mature_still_objs_;
+  src_ps->mem.words_mature_still_objs_ = 0;
+  dst_ps->mem.words_young_still_objs_ += src_ps->mem.words_young_still_objs_;
+  src_ps->mem.words_young_still_objs_ = 0;
   dst_ps->mem.words_still_objs_deferred_ += src_ps->mem.words_still_objs_deferred_;
   src_ps->mem.words_still_objs_deferred_ = 0;
   dst_ps->mem.still_ptr_count_ += src_ps->mem.still_ptr_count_;

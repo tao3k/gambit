@@ -35,7 +35,7 @@ ___virtual_machine_state ___vms;)
       if (ps->mem.alloc_stack_start_ > ps->mem.alloc_stack_ptr_)
         movable += 2 * ___CAST(___SIZE_TS, ps->mem.alloc_stack_start_ - ps->mem.alloc_stack_ptr_);
 
-      still += ps->mem.words_still_objs_;
+      still += ps->mem.words_mature_still_objs_ + ps->mem.words_young_still_objs_;
 
       /*
        * Note that at this point bytes_allocated_minus_occupied is
@@ -77,7 +77,7 @@ ___BOOL force_contract;)
   ___SIZE_TS recent_history;
   int lower_bound_nb_sections;
   int upper_bound_nb_sections;
-  ___SIZE_TS live;
+  ___SIZE_TS live, demand_still;
   ___SIZE_TS free_space;
 
   /*
@@ -161,9 +161,8 @@ ___BOOL force_contract;)
        *   requested_words_still will be 0 at second iteration
        */
 
-      /* Pretend requested space is live */
-      occupied_words_still += requested_words_still;
-
+      /* Size for live + pending request without mutating occupied_words_still */
+      demand_still = occupied_words_still + requested_words_still;
       live = occupied_words_movable + occupied_words_still;
 
       /*
@@ -172,7 +171,7 @@ ___BOOL force_contract;)
        * min/max heap size).
        */
 
-      target_heap_space = adjust_heap (live) + normal_overflow_reserve;
+      target_heap_space = adjust_heap (occupied_words_movable + demand_still) + normal_overflow_reserve;
 
       /*
        * Sub-linear MemBalancer generational nursery cap at steady state, paired
@@ -202,7 +201,7 @@ ___BOOL force_contract;)
             smp_floor =
               retained_secs +
               compute_nb_msections_min(target_processor_count) +
-              compute_nb_msections_needed(occupied_words_still + normal_overflow_reserve) +
+              compute_nb_msections_needed(demand_still + normal_overflow_reserve) +
               gc_policy_lazy_smp_nursery_headroom
                 (target_processor_count,
                  retained_secs,
@@ -214,7 +213,7 @@ ___BOOL force_contract;)
              retained_secs,
              nb_msections_stacks,
              occupied_words_movable,
-             occupied_words_still,
+             demand_still,
              normal_overflow_reserve,
              lower_bound_nb_sections,
              target_processor_count,
@@ -243,11 +242,11 @@ ___BOOL force_contract;)
                     sla_base = retained_secs;
                   sla_non_stack_secs =
                     sla_base + sla_nursery +
-                    compute_nb_msections_needed (occupied_words_still + normal_overflow_reserve);
+                    compute_nb_msections_needed (demand_still + normal_overflow_reserve);
                   ___SIZE_TS sla_words =
                     ___CAST(___SIZE_TS, sla_non_stack_secs) *
                       (___MSECTION_SIZE - 2 * ___MSECTION_FUDGE) +
-                    occupied_words_still;
+                    demand_still;
                   if (sla_words < target_heap_space)
                     target_heap_space = sla_words;
                 }
@@ -258,7 +257,7 @@ ___BOOL force_contract;)
 
       SET_MAX(ths, recent_history);
 
-      target_movable_space = ths - occupied_words_still;
+      target_movable_space = (ths > demand_still) ? (ths - demand_still) : 0;
 
       /*
        * Compute the number of msections required after the GC.
@@ -287,7 +286,7 @@ ___BOOL force_contract;)
 
           smp_min_sections =
             smp_base_sections +
-            compute_nb_msections_needed(occupied_words_still + normal_overflow_reserve) +
+            compute_nb_msections_needed(demand_still + normal_overflow_reserve) +
             gc_policy_lazy_smp_nursery_headroom
               (target_processor_count,
                nb_msections_mature + nb_msections_survivor,
@@ -303,7 +302,7 @@ ___BOOL force_contract;)
       if (___GSTATE->setup_params.max_heap > 0)
         {
           int raw_cap = gc_policy_heap_cap_sections (___GSTATE->setup_params.max_heap,
-                                                     occupied_words_still);
+                                                     demand_still);
           ___BOOL full_d = gc_policy_allow_full_span_mature (___GSTATE->setup_params.max_heap,
                                                              custom_msection_alloc != 0,
                                                              raw_cap,
@@ -351,12 +350,8 @@ ___BOOL force_contract;)
           if (overflow_reserve < (normal_overflow_reserve>>2))
             fatal_heap_overflow ();
 
-          /*
-           * Stop pretending requested space is live.
-           */
-
-          occupied_words_still -= requested_words_still;
           requested_words_still = 0;
+          demand_still = occupied_words_still;
         }
       else
         break;
@@ -371,7 +366,7 @@ ___BOOL force_contract;)
     int min_proc_secs = compute_nb_msections_min (target_processor_count);
     int reserve_secs = compute_nb_msections_needed (normal_overflow_reserve);
     int raw_cap_sec = gc_policy_heap_cap_sections (___GSTATE->setup_params.max_heap,
-                                                   occupied_words_still);
+                                                   demand_still);
     ___BOOL full_d_post = gc_policy_allow_full_span_mature (___GSTATE->setup_params.max_heap,
                                                             custom_msection_alloc != 0,
                                                             raw_cap_sec,
@@ -426,8 +421,8 @@ ___BOOL force_contract;)
      * at 0 behind local nursery recycling on large-L2 CPUs). */
     {
       ___SIZE_TS live_movable =
-        (target_heap_space > occupied_words_still)
-        ? (target_heap_space - occupied_words_still)
+        (target_heap_space > demand_still)
+        ? (target_heap_space - demand_still)
         : 0;
       live_target_nb_sections =
         compute_nb_msections_needed (live_movable) + nb_msections_stacks;
@@ -441,7 +436,7 @@ ___BOOL force_contract;)
           SET_MAX(smp_base_sections, nb_msections_assigned);
           smp_min_sections =
             smp_base_sections +
-            compute_nb_msections_needed (occupied_words_still + normal_overflow_reserve) +
+            compute_nb_msections_needed (demand_still + normal_overflow_reserve) +
             gc_policy_lazy_smp_nursery_headroom
               (target_processor_count,
                nb_msections_mature + nb_msections_survivor,
@@ -542,12 +537,8 @@ ___BOOL force_contract;)
       if (overflow_reserve < (normal_overflow_reserve>>2))
         fatal_heap_overflow ();
 
-      /*
-       * Stop pretending requested space is live.
-       */
-
-      occupied_words_still -= requested_words_still;
       requested_words_still = 0;
+      demand_still = occupied_words_still;
     }
 
   if (!overflow)
@@ -892,6 +883,14 @@ ___BOOL force_contract;)
 
   if (is_coord)
     {
+      int p, np = ___vms->processor_count;
+      for (p = 0; p < np; p++)
+        {
+          ___processor_state ps = ___PSTATE_FROM_PROCESSOR_ID(p, ___vms);
+          ps->mem.words_young_still_objs_ += ps->mem.words_still_objs_deferred_;
+          ps->mem.words_still_objs_deferred_ = 0;
+        }
+      gc_refresh_occupied_words_still_vmstate (___vms);
 #ifndef ___SINGLE_THREADED_VMS
       ___vms->mem.gc_is_single_worker_ = (___sync_active_count(___vms) <= 1) ? 1u : 0u;
 #else
@@ -925,13 +924,7 @@ ___BOOL force_contract;)
   BARRIER();
 
   /* Create list of externally referenced still objects to trace */
-
   setup_still_objs_to_scan (___PSPNC);
-
-  /* Account for deferred accounting of still object allocation */
-
-  words_still_objs += words_still_objs_deferred;
-  words_still_objs_deferred = 0;
 
   if (is_coord)
     {
@@ -939,12 +932,7 @@ ___BOOL force_contract;)
       int np = ___vms->processor_count;
       for (k = 0; k < np; k++)
         if (!___sync_processor_active(___vms, k))
-          {
-            ___processor_state pps = ___PSTATE_FROM_PROCESSOR_ID(k, ___vms);
-            setup_still_objs_to_scan (___PSANC(pps));
-            pps->mem.words_still_objs_ += pps->mem.words_still_objs_deferred_;
-            pps->mem.words_still_objs_deferred_ = 0;
-          }
+          setup_still_objs_to_scan (___PSANC(___PSTATE_FROM_PROCESSOR_ID(k, ___vms)));
     }
 
 #ifdef ENABLE_GC_ACTLOG_PHASES

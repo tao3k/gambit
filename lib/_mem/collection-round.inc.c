@@ -377,6 +377,10 @@ ___SIZE_TS requested_words_still;)
 
   if (is_coord)
     {
+      /* Refresh VM occupied_words_still_ immediately after still sweeping so
+       * FULL_COMPACT confirmation and major trigger updates never lag by 1 GC. */
+      gc_refresh_occupied_words_still_vmstate (___vms);
+
       if (___vms->mem.gc_tier_ == ___GC_TIER_FLAT_COPY &&
           gc_is_minor == ___GC_MODE_FULL)
         {
@@ -687,6 +691,7 @@ ___PSDKR)
 #ifdef CALL_GC_FREQUENTLY
               --___gc_calls_to_punt < 0 ||
 #endif
+              compute_free_msection_pool_words() < ___MSECTION_SIZE ||
               compute_free_heap_space_approximately() < ___MSECTION_SIZE)
             {
               ALLOC_MEM_UNLOCK();
