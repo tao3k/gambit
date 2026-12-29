@@ -508,6 +508,7 @@ ___msection *ms;)
           memset (___ps->mem.wb_young_sec_cache_, 0, sizeof (___ps->mem.wb_young_sec_cache_));
           memset (___ps->mem.wb_card_cache_, 0, sizeof (___ps->mem.wb_card_cache_));
           ___GC_CLEAR_WB_HOT_CARDS (___ps);
+          ___ps->mem.wb_last_glo_slot_ = 0;
           ___WORD_STORE_RELAXED(&___ps->mem.local_young_escaped_, 0);
         }
       else

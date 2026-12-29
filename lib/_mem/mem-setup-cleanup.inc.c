@@ -21,6 +21,7 @@ ___virtual_machine_state ___vms;)
 #define ___VMSTATE_MEM(var) ___VMSTATE_FROM_PSTATE(___ps)->mem.var
 }
 
+
 ___HIDDEN void add_to_target_heap_space_history
     ___P((___virtual_machine_state ___vms,
           ___SIZE_TS target_heap_space),
@@ -44,6 +45,7 @@ ___SIZE_TS target_heap_space;)
 #undef ___VMSTATE_MEM
 #define ___VMSTATE_MEM(var) ___VMSTATE_FROM_PSTATE(___ps)->mem.var
 }
+
 
 ___HIDDEN void decay_target_heap_space_history
     ___P((___virtual_machine_state ___vms,
@@ -879,26 +881,7 @@ ___processor_state src_ps;)
       ___WORD_STORE_RELEASE(&src_ps->mem.satb_overflow_, 0);
       src_ps->mem.major_mark_local_idx_ = 0;
     }
-  if (___gc_u32_load_acquire (&src_ps->mem.gc_still_hints_.overflow) != 0)
-    {
-      ___gc_u32_store_release (&dst_ps->mem.gc_still_hints_.overflow, 1u);
-    }
-  else if (src_ps->mem.gc_still_hints_.count > 0)
-    {
-      unsigned int i;
-      for (i = 0; i < src_ps->mem.gc_still_hints_.count; i++)
-        {
-          if (dst_ps->mem.gc_still_hints_.count < ___GC_STILL_HINT_CAPACITY)
-            dst_ps->mem.gc_still_hints_.entries[dst_ps->mem.gc_still_hints_.count++] =
-              src_ps->mem.gc_still_hints_.entries[i];
-          else
-            {
-              ___gc_u32_store_release (&dst_ps->mem.gc_still_hints_.overflow, 1u);
-              break;
-            }
-        }
-    }
-
+  gc_transfer_hints_on_shrink (dst_ps, src_ps);
   src_ps->mem.satb_active_ = 0;
   ___GC_SYNC_WB_FLAGS (src_ps);
   gc_reset_wb_caches (src_ps);

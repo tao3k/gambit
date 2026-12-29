@@ -175,6 +175,57 @@ ___virtual_machine_state ___vms;)
       if (hm != 0 && hm != sm && (___U8_LOAD_ACQUIRE(&hm->gc_role) == 8 || ___U8_LOAD_ACQUIRE(&hm->gc_role) == 9))
         gc_verify_fail ("setup_post", "promo_dest_clobbers_full_eden", i, ___U8_LOAD_ACQUIRE(&hm->gc_role));
     }
+
+#ifdef ___SINGLE_VM
+  if (___vms->mem.gc_verify_heap_ >= 2 &&
+      ___vms->mem.gc_is_minor_ == ___GC_MODE_MINOR)
+    {
+      ___BOOL any_ovf = 0;
+      for (i = 0; i < np; i++)
+        if (___gc_u32_load_acquire (&___PSTATE_FROM_PROCESSOR_ID(i, ___vms)->mem.gc_glo_hints_.overflow) != 0u)
+          any_ovf = 1;
+      if (!any_ovf)
+        {
+          int gi;
+          for (gi = 0; gi < ___GLO_SUBLIST_COUNT; gi++)
+            {
+              ___glo_struct *glo = ___GSTATE->mem.glo_list.sublist[gi].head;
+              while (glo != 0)
+                {
+                  ___WORD *gslot = &___GLOCELL(glo->val);
+                  ___SCMOBJ gv = *gslot;
+                  if (___MEM_ALLOCATED(gv))
+                    {
+                      ___WORD *gbody = ___BODY0(gv);
+                      int gvt = ___HD_TYP(gbody[-1]);
+                      if (gvt == ___MOVABLE0 ||
+                          (gvt == ___STILL &&
+                           (gbody[___GC_STILL_MARK_BODY_OFFSET] & 3) == ___STILL_YOUNG_CLEAN))
+                        {
+                          ___BOOL found_g = 0;
+                          int gp;
+                          for (gp = 0; gp < np && !found_g; gp++)
+                            {
+                              ___processor_state gps = ___PSTATE_FROM_PROCESSOR_ID(gp, ___vms);
+                              unsigned int gcnt = ___gc_u32_load_acquire (&gps->mem.gc_glo_hints_.count);
+                              unsigned int gk;
+                              for (gk = 0u; gk < gcnt; gk++)
+                                if (gps->mem.gc_glo_hints_.entries[gk] == gslot)
+                                  {
+                                    found_g = 1;
+                                    break;
+                                  }
+                            }
+                          if (!found_g)
+                            gc_verify_fail ("setup_post_deep", "dirty_glo_hint_missing", gi, gvt);
+                        }
+                    }
+                  glo = glo->next;
+                }
+            }
+        }
+    }
+#endif
 }
 
 
@@ -869,6 +920,62 @@ ___virtual_machine_state ___vms;)
             if (sum_s != ___vms->mem.occupied_words_still_)
               gc_verify_fail ("post_gc_deep", "occupied_still_mismatch", sum_s, ___vms->mem.occupied_words_still_);
           }
+#ifdef ___SINGLE_VM
+          if (___vms->mem.nb_msections_mature_ > 0 ||
+              ___vms->mem.nb_msections_survivor_ > 0)
+            {
+              ___BOOL any_ovf = 0;
+              int gi;
+              for (i = 0; i < np; i++)
+                if (___gc_u32_load_acquire (&___PSTATE_FROM_PROCESSOR_ID(i, ___vms)->mem.gc_glo_hints_.overflow) != 0u)
+                  any_ovf = 1;
+              for (gi = 0; gi < ___GLO_SUBLIST_COUNT; gi++)
+                {
+                  ___glo_struct *glo = ___GSTATE->mem.glo_list.sublist[gi].head;
+                  while (glo != 0)
+                    {
+                      ___WORD *gslot = &___GLOCELL(glo->val);
+                      ___SCMOBJ gv = *gslot;
+                      if (___MEM_ALLOCATED(gv))
+                        {
+                          ___WORD *gbody = ___BODY0(gv);
+                          ___WORD ghdr = gbody[-1];
+                          int gvt;
+                          if (___TESTTYPE(ghdr, ___FORW))
+                            gc_verify_fail ("post_gc_deep", "glo_dangling_forw", gi, 0);
+                          gvt = ___HD_TYP(ghdr);
+                          if (gvt == ___MOVABLE0)
+                            {
+                              ___msection *gdst = gc_radix_lookup_msection (___vms, gbody - 1);
+                              if (gdst == 0 || gdst->gc_gen != 2)
+                                gc_verify_fail ("post_gc_deep", "glo_dangling_eden_ptr",
+                                                gi, gdst != 0 ? gdst->gc_gen : -1);
+                              if (!any_ovf)
+                                {
+                                  ___BOOL found_g = 0;
+                                  int gp;
+                                  for (gp = 0; gp < np && !found_g; gp++)
+                                    {
+                                      ___processor_state gps = ___PSTATE_FROM_PROCESSOR_ID(gp, ___vms);
+                                      unsigned int gcnt = ___gc_u32_load_acquire (&gps->mem.gc_glo_hints_.count);
+                                      unsigned int gk;
+                                      for (gk = 0u; gk < gcnt; gk++)
+                                        if (gps->mem.gc_glo_hints_.entries[gk] == gslot)
+                                          {
+                                            found_g = 1;
+                                            break;
+                                          }
+                                    }
+                                  if (!found_g)
+                                    gc_verify_fail ("post_gc_deep", "glo_survivor_hint_missing", gi, 0);
+                                }
+                            }
+                        }
+                      glo = glo->next;
+                    }
+                }
+            }
+#endif
         }
     }
 }

@@ -502,11 +502,13 @@ do { \
     ___gc_satb_slot_cold(___ps, ___gvs_slot, ___gvs_x, ___EXT(___gc_satb_barrier_val)); \
   if (___MEM_ALLOCATED(___gvs_x)) \
     { \
-      ___UWORD ___gvs_base = ___ps->mem.alloc_msection_base_; \
-      if (___EXPECT_FALSE(___gvs_base == 0 || \
-          (___CAST(___UWORD, ___gvs_x) & ~___GC_MSECTION_ALIGN_MASK) == ___gvs_base || \
-          ___HD_TYP(___HEADER(___gvs_x)) == ___STILL)) \
-        ___WORD_STORE_RELAXED(&___ps->mem.local_young_escaped_, 1); \
+      int ___gvs_vt = ___HD_TYP(___HEADER(___gvs_x)); \
+      if (___EXPECT_FALSE(___gvs_vt == ___MOVABLE0 || ___gvs_vt == ___STILL)) \
+        { \
+          ___WORD_STORE_RELAXED(&___ps->mem.local_young_escaped_, 1); \
+          if (___ps->mem.wb_last_glo_slot_ != ___gvs_slot) \
+            ___gc_glo_barrier_cold(___ps, ___gvs_slot, ___gvs_x); \
+        } \
       if (___TSAN_ACTIVE || (___ps->mem.wb_fast_base_ & 1u) != 0) \
         ___WORD_STORE_RELEASE(___CAST(___VOLATILE ___WORD*, ___gvs_slot), ___gvs_x); \
       else \

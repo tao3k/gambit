@@ -774,69 +774,6 @@ ___WORD n;)
 }
 
 
-#ifndef ___SINGLE_THREADED_VMS
-___HIDDEN void mark_global_variables
-   ___P((___PSDNC),
-        (___PSVNC)
-___PSDKR)
-{
-  ___PSGET
-  ___virtual_machine_state ___vms = ___VMSTATE_FROM_PSTATE(___ps);
-  int id = ___PROCESSOR_ID(___ps,___vms); /* id of this processor */
-  int active_n = ___sync_active_count(___vms);
-  int active_rank = ___sync_active_rank(___vms, id);
-
-  if (active_n <= 0 || active_rank < 0)
-    return;
-
-#ifdef ENABLE_CONSISTENCY_CHECKS
-  reference_location = IN_GLOBAL_VAR;
-#endif
-
-  /*
-   * Mark a portion of the global variables across the dense active roster.
-   */
-
-#ifdef ___SINGLE_VM
-
-  {
-    int lo = (active_rank * ___GLO_SUBLIST_COUNT) / active_n;
-    int hi = ((active_rank + 1) * ___GLO_SUBLIST_COUNT) / active_n;
-
-    while (lo < hi)
-      {
-        ___glo_sublist_struct *sl = &___GSTATE->mem.glo_list.sublist[lo];
-        ___glo_struct *glo = sl->head;
-
-        while (glo != 0)
-          {
-#ifdef ___DEBUG_GARBAGE_COLLECT_globals
-            print_global_var_name (glo);
-            ___printf ("\n");
-#endif
-            mark_array (___PSP &___GLOCELL(glo->val), 1);
-            glo = glo->next;
-          }
-
-        lo++;
-      }
-  }
-
-#else
-
-  {
-    int n = ___vms->mem.gc_glo_count_;
-    int lo = (active_rank * n) / active_n;
-    int hi = ((active_rank + 1) * n) / active_n;
-
-    mark_array (___PSP
-                ___VMSTATE_FROM_PSTATE(___ps)->glos+lo,
-                hi-lo);
-  }
-
-#endif
-}
-#else
 ___HIDDEN void mark_global_variables
    ___P((___PSDNC),
         (___PSVNC)
@@ -868,7 +805,7 @@ ___PSDKR)
     if (use_hints)
       {
         for (p = 0; p < np; p++)
-          if (___PSTATE_FROM_PROCESSOR_ID(p, ___vms)->mem.gc_glo_hints_.overflow != 0u)
+          if (___gc_u32_load_acquire (&___PSTATE_FROM_PROCESSOR_ID(p, ___vms)->mem.gc_glo_hints_.overflow) != 0u)
             {
               use_hints = 0;
               break;
@@ -881,7 +818,7 @@ ___PSDKR)
         for (p = 0; p < np; p++)
           {
             ___processor_state pps = ___PSTATE_FROM_PROCESSOR_ID(p, ___vms);
-            unsigned int cnt = pps->mem.gc_glo_hints_.count;
+            unsigned int cnt = ___gc_u32_load_acquire (&pps->mem.gc_glo_hints_.count);
             unsigned int k;
             for (k = 0u; k < cnt; k++)
               {
@@ -952,7 +889,6 @@ ___PSDKR)
   }
 #endif
 }
-#endif
 
 
 ___HIDDEN void mark_symkey_tables
@@ -969,3 +905,5 @@ ___PSDKR)
   mark_array (___PSP &___GSTATE->symbol_table, 1);
   mark_array (___PSP &___GSTATE->keyword_table, 1);
 }
+
+

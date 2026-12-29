@@ -654,4 +654,61 @@ ___WORD *slot_ptr;)
 }
 
 
+/*
+ * Migrate pending still & global-variable hints from an outgoing processor
+ * during VM shrink so zero dirty edges are lost across processor-count changes.
+ */
+static inline void gc_transfer_hints_on_shrink
+   ___P((___processor_state dst_ps,
+         ___processor_state src_ps),
+        (dst_ps,
+         src_ps)
+___processor_state dst_ps;
+___processor_state src_ps;)
+{
+  if (___gc_u32_load_acquire (&src_ps->mem.gc_still_hints_.overflow) != 0)
+    ___gc_u32_store_release (&dst_ps->mem.gc_still_hints_.overflow, 1u);
+  else if (src_ps->mem.gc_still_hints_.count > 0 &&
+           ___gc_u32_load_acquire (&dst_ps->mem.gc_still_hints_.overflow) == 0)
+    {
+      unsigned int i;
+      for (i = 0; i < src_ps->mem.gc_still_hints_.count; i++)
+        if (dst_ps->mem.gc_still_hints_.count < ___GC_STILL_HINT_CAPACITY)
+          dst_ps->mem.gc_still_hints_.entries[dst_ps->mem.gc_still_hints_.count++] =
+            src_ps->mem.gc_still_hints_.entries[i];
+        else
+          {
+            ___gc_u32_store_release (&dst_ps->mem.gc_still_hints_.overflow, 1u);
+            break;
+          }
+    }
+
+  if (___gc_u32_load_acquire (&src_ps->mem.gc_glo_hints_.overflow) != 0u)
+    ___gc_u32_store_release (&dst_ps->mem.gc_glo_hints_.overflow, 1u);
+  else
+    {
+      unsigned int scnt = ___gc_u32_load_acquire (&src_ps->mem.gc_glo_hints_.count);
+      if (scnt > 0u && ___gc_u32_load_acquire (&dst_ps->mem.gc_glo_hints_.overflow) == 0u)
+        {
+          unsigned int i;
+          unsigned int dcnt = ___gc_u32_load_acquire (&dst_ps->mem.gc_glo_hints_.count);
+          for (i = 0u; i < scnt; i++)
+            if (dcnt < ___GC_GLO_HINT_CAPACITY)
+              dst_ps->mem.gc_glo_hints_.entries[dcnt++] =
+                src_ps->mem.gc_glo_hints_.entries[i];
+            else
+              {
+                ___gc_u32_store_release (&dst_ps->mem.gc_glo_hints_.overflow, 1u);
+                break;
+              }
+          ___gc_u32_store_release (&dst_ps->mem.gc_glo_hints_.count, dcnt);
+        }
+    }
+  src_ps->mem.wb_last_glo_slot_ = 0;
+  ___gc_u32_store_release (&src_ps->mem.gc_glo_hints_.count, 0u);
+  ___gc_u32_store_release (&src_ps->mem.gc_glo_hints_.overflow, 0u);
+  src_ps->mem.glo_retained_count_ = 0u;
+  src_ps->mem.glo_retained_overflow_ = 0u;
+}
+
 /*---------------------------------------------------------------------------*/
