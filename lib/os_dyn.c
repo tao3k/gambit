@@ -497,7 +497,23 @@ ___HIDDEN void cleanup_dynamic_load ___PVOID
 #endif
 
 #ifdef USE_dlopen
+      /*
+       * Calling dlclose() one-by-one on dynamically loaded .o1 modules during
+       * VM shutdown (___cleanup_os) is both slow and hazardous on modern POSIX
+       * loaders:
+       *  1. On Darwin dyld4, it triggers O(N^2) ExternallyViewableState /
+       *     generateAtlas() work plus synchronous Mach notifications (25-30s
+       *     on exit when hundreds of .o1 modules are loaded).
+       *  2. On Linux/POSIX, dynamically loaded FFI modules that register
+       *     callbacks with shared libraries (e.g. OpenSSL ex_data free hooks
+       *     or pthread_atfork handlers) get unmapped before process atexit()
+       *     library destructors run.
+       * Skip dlclose() during shutdown unless ___FORCE_DLCLOSE is explicitly
+       * defined; the OS reclaims all mapped images at process termination.
+       */
+#ifdef ___FORCE_DLCLOSE
       dlclose (p->descr);
+#endif
 #endif
 
 #ifdef USE_NSLinkModule
