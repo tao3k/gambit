@@ -57,12 +57,23 @@
                       "targ-gen-jump, unknown procedure" (proc-obj-name proc))
                      (if (and (not (proc-obj-code proc))
                               (proc-obj-primitive? proc))
-                         (targ-emit
-                          (list (if (targ-arg-check-avoidable? proc nb-args)
-                                    "JUMPPRMFIXED"
-                                    "JUMPPRM")
-                                set-nargs
-                                x))
+                         (if (targ-arg-check-avoidable? proc nb-args)
+                             (let ((direct-gfn
+                                    (targ-demand-direct-fixed-prim proc nb-args)))
+                               (if direct-gfn
+                                   (targ-emit
+                                    (list "JUMPPRMFIXED_DIRECT"
+                                          set-nargs
+                                          x
+                                          direct-gfn))
+                                   (targ-emit
+                                    (list "JUMPPRMFIXED"
+                                          set-nargs
+                                          x))))
+                             (targ-emit
+                              (list "JUMPPRM"
+                                    set-nargs
+                                    x)))
                          (let* ((unique-name (targ-unique-name proc))
                                 (host (targ-c-id-host unique-name)))
                            (if (targ-arg-check-avoidable? proc nb-args)

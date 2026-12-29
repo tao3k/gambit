@@ -752,6 +752,21 @@
 
     (if sharded? (targ-begin-shard-guard 0))
 
+    (if targ-current-module-name
+        (for-each
+         (lambda (obj)
+           (if (targ-proc-direct-fixed-export? obj)
+               (let* ((proc (car obj))
+                      (p (cdr obj))
+                      (name (proc-obj-name proc))
+                      (unique-name (targ-unique-name proc))
+                      (host (targ-c-id-host unique-name)))
+                 (targ-code* (list "DEF_GFIXED"
+                                   (targ-c-id-gfixed targ-current-module-name name)
+                                   host
+                                   (caddr p))))))
+         objs))
+
     (targ-line)
 
     (targ-code* '("BEGIN_LBL"))
@@ -802,10 +817,17 @@
                  ((proc)
                   (let ((nb-params (vector-ref info 0))
                         (nb-closed (vector-ref info 1)))
-                    (list "DEF_LBL_PROC"
-                          lbl-host
-                          nb-params
-                          nb-closed)))
+                    (if (and (eq? lbl (car val-lbls))
+                             (targ-fixed-arity proc))
+                        (list "DEF_LBL_PROC_FIXED"
+                              lbl-host
+                              (list "C_FIXED" host)
+                              nb-params
+                              nb-closed)
+                        (list "DEF_LBL_PROC"
+                              lbl-host
+                              nb-params
+                              nb-closed))))
                  ((return)
                   (let ((kind (vector-ref info 0))
                         (fs (vector-ref info 1))

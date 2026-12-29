@@ -11,6 +11,7 @@ on:
       - gvm-host-sharding
       - c-entries-zero-clone
       - toolchain-pipe-lto
+      - gvm-cross-module-direct
   pull_request:
     branches:
       - gerbil-patches
@@ -21,6 +22,7 @@ on:
       - gvm-host-sharding
       - c-entries-zero-clone
       - toolchain-pipe-lto
+      - gvm-cross-module-direct
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}

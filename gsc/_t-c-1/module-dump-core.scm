@@ -289,82 +289,123 @@
                  (map targ-mod-glo-rsrc input-mods))))
 
         (define (combine-meta-info input-mods)
-          (let loop ((lst input-mods)
-                     (last-script-line #f)
-                     (rev-ld-options-prelude '())
-                     (rev-ld-options '())
-                     (rev-pkg-config '())
-                     (rev-pkg-config-path '()))
-            (if (pair? lst)
-                (let ((module-meta-info
-                       (targ-mod-meta-info (car lst))))
+          (let ((dfixed-tbl (make-table 'test: equal?)))
+            (let loop ((lst input-mods)
+                       (last-script-line #f)
+                       (rev-ld-options-prelude '())
+                       (rev-ld-options '())
+                       (rev-pkg-config '())
+                       (rev-pkg-config-path '())
+                       (rev-dfixed-keys '()))
+              (if (pair? lst)
+                  (let* ((mod (car lst))
+                         (mod-name (targ-mod-name mod))
+                         (module-meta-info (targ-mod-meta-info mod)))
 
-                  (define (get key)
-                    (and (pair? module-meta-info)
-                         (assq key module-meta-info)))
+                    (define (get key)
+                      (and (pair? module-meta-info)
+                           (assq key module-meta-info)))
 
-                  (let ((script-line
-                         (cond ((get 'script-line)
-                                =>
-                                (lambda (pair)
-                                  (let ((x (cdr pair)))
-                                    (if (pair? x) (car x) x))))
-                               (else
-                                #f)))
-                        (ld-options-prelude
-                         (cond ((get 'ld-options-prelude)
-                                =>
-                                cdr)
-                               (else
-                                '())))
-                        (ld-options
-                         (cond ((get 'ld-options)
-                                =>
-                                cdr)
-                               (else
-                                '())))
-                        (pkg-config
-                         (cond ((get 'pkg-config)
-                                =>
-                                cdr)
-                               (else
-                                '())))
-                        (pkg-config-path
-                         (cond ((get 'pkg-config-path)
-                                =>
-                                cdr)
-                               (else
-                                '()))))
-                    (loop (cdr lst)
-                          (or script-line
-                              last-script-line)
-                          (append (reverse ld-options-prelude)
-                                  rev-ld-options-prelude)
-                          (append (reverse ld-options)
-                                  rev-ld-options)
-                          (append (reverse pkg-config)
-                                  rev-pkg-config)
-                          (append (reverse pkg-config-path)
-                                  rev-pkg-config-path))))
-                (append (if last-script-line
-                            (list (list 'script-line last-script-line))
-                            '())
-                        (if (pair? rev-ld-options-prelude)
-                            (list (cons 'ld-options-prelude
-                                        (reverse rev-ld-options-prelude)))
-                            '())
-                        (if (pair? rev-ld-options)
-                            (list (cons 'ld-options
-                                        (reverse rev-ld-options)))
-                            '())
-                        (if (pair? rev-pkg-config)
-                            (list (cons 'pkg-config
-                                        (reverse rev-pkg-config)))
-                            '())
-                        (if (pair? rev-pkg-config-path)
-                            (list (cons 'pkg-config-path
-                                        (reverse rev-pkg-config-path)))
-                            '())))))
+                    (let ((script-line
+                           (cond ((get 'script-line)
+                                  =>
+                                  (lambda (pair)
+                                    (let ((x (cdr pair)))
+                                      (if (pair? x) (car x) x))))
+                                 (else
+                                  #f)))
+                          (ld-options-prelude
+                           (cond ((get 'ld-options-prelude)
+                                  =>
+                                  cdr)
+                                 (else
+                                  '())))
+                          (ld-options
+                           (cond ((get 'ld-options)
+                                  =>
+                                  cdr)
+                                 (else
+                                  '())))
+                          (pkg-config
+                           (cond ((get 'pkg-config)
+                                  =>
+                                  cdr)
+                                 (else
+                                  '())))
+                          (pkg-config-path
+                           (cond ((get 'pkg-config-path)
+                                  =>
+                                  cdr)
+                                 (else
+                                  '())))
+                          (next-dfixed-keys
+                           (cond ((get 'direct-fixed-procs)
+                                  =>
+                                  (lambda (pair)
+                                    (let dloop ((specs (cdr pair))
+                                                (keys rev-dfixed-keys))
+                                      (if (pair? specs)
+                                          (let ((spec (car specs)))
+                                            (if (and (pair? spec)
+                                                     (string? (car spec))
+                                                     (pair? (cdr spec))
+                                                     (integer? (cadr spec)))
+                                                (let* ((pname (car spec))
+                                                       (arity (cadr spec))
+                                                       (owner
+                                                        (if (and (pair? (cddr spec))
+                                                                 (string? (caddr spec)))
+                                                            (caddr spec)
+                                                            mod-name))
+                                                       (seen? (table-ref dfixed-tbl pname #f)))
+                                                  (table-set! dfixed-tbl
+                                                              pname
+                                                              (list pname arity owner))
+                                                  (dloop (cdr specs)
+                                                         (if seen?
+                                                             keys
+                                                             (cons pname keys))))
+                                                (dloop (cdr specs) keys)))
+                                          keys))))
+                                 (else
+                                  rev-dfixed-keys))))
+                      (loop (cdr lst)
+                            (or script-line
+                                last-script-line)
+                            (append (reverse ld-options-prelude)
+                                    rev-ld-options-prelude)
+                            (append (reverse ld-options)
+                                    rev-ld-options)
+                            (append (reverse pkg-config)
+                                    rev-pkg-config)
+                            (append (reverse pkg-config-path)
+                                    rev-pkg-config-path)
+                            next-dfixed-keys)))
+                  (append (if last-script-line
+                              (list (list 'script-line last-script-line))
+                              '())
+                          (if (pair? rev-ld-options-prelude)
+                              (list (cons 'ld-options-prelude
+                                          (reverse rev-ld-options-prelude)))
+                              '())
+                          (if (pair? rev-ld-options)
+                              (list (cons 'ld-options
+                                          (reverse rev-ld-options)))
+                              '())
+                          (if (pair? rev-pkg-config)
+                              (list (cons 'pkg-config
+                                          (reverse rev-pkg-config)))
+                              '())
+                          (if (pair? rev-pkg-config-path)
+                              (list (cons 'pkg-config-path
+                                          (reverse rev-pkg-config-path)))
+                              '())
+                          (if (pair? rev-dfixed-keys)
+                              (list (cons 'direct-fixed-procs
+                                          (map (lambda (k)
+                                                 (table-ref dfixed-tbl k))
+                                               (reverse rev-dfixed-keys))))
+                              '()))))))
 
         (targ-link-aux
           extension?
@@ -491,6 +532,104 @@
 ;; These routines write out the C code that represents the Scheme objects
 ;; contained in the compilation module.
 
+(define (targ-proc-direct-fixed-export? obj)
+  (let* ((proc (car obj))
+         (arity (targ-fixed-arity proc)))
+    (and arity
+         (proc-obj-primitive? proc)
+         (proc-obj-code proc)
+         (let ((uname (targ-unique-name proc)))
+           (equal? (targ-cell-val (car uname)) "")))))
+
+(define (targ-runtime-direct-fixed-table)
+  (let* ((gambit-lnk (path-expand "~~lib/_gambit.c"))
+         (lib-dir (path-directory gambit-lnk)))
+    (if (and targ-cached-rt-direct-fixed-tbl
+             (equal? targ-cached-rt-direct-fixed-key gambit-lnk))
+        targ-cached-rt-direct-fixed-tbl
+        (let ((lnk-info (targ-link-info gambit-lnk)))
+          (if (not lnk-info)
+              #f
+              (let* ((v (list->vector lnk-info))
+                     (mods (vector-ref v 5))
+                     (primal-names (map car mods))
+                     (lnk-meta (vector-ref v 11))
+                     (lnk-df (and (pair? lnk-meta)
+                                  (assq 'direct-fixed-procs lnk-meta))))
+                ;; Do not reference runtime direct-fixed exports while
+                ;; regenerating a primal runtime module itself under parallel
+                ;; make phase1.
+                (if (and targ-current-module-name
+                         (member targ-current-module-name primal-names))
+                    #f
+                    (let ((tbl (make-table 'test: equal?)))
+                      (if lnk-df
+                          ;; Installed-safe fast path: read aggregated
+                          ;; (name arity owner-mod) metadata directly from
+                          ;; ~~lib/_gambit.c without scanning uninstalled
+                          ;; sibling lib/_*.c source files.
+                          (for-each
+                           (lambda (spec)
+                             (if (and (pair? spec)
+                                      (string? (car spec))
+                                      (pair? (cdr spec))
+                                      (integer? (cadr spec))
+                                      (pair? (cddr spec))
+                                      (string? (caddr spec)))
+                                 (table-set! tbl
+                                             (car spec)
+                                             (cons (caddr spec) (cadr spec)))))
+                           (cdr lnk-df))
+                          ;; Bootstrap fallback when ~~lib/_gambit.c was
+                          ;; generated prior to link-file aggregation.
+                          (for-each
+                           (lambda (m-entry)
+                             (let* ((mname (car m-entry))
+                                    (mc (path-expand (string-append mname ".c") lib-dir))
+                                    (minfo (targ-link-info mc)))
+                               (if minfo
+                                   (let* ((mv (list->vector minfo))
+                                          (meta (vector-ref mv 11))
+                                          (df (and (pair? meta)
+                                                   (assq 'direct-fixed-procs meta))))
+                                     (if df
+                                         (for-each
+                                          (lambda (spec)
+                                            (if (and (pair? spec)
+                                                     (string? (car spec))
+                                                     (pair? (cdr spec))
+                                                     (integer? (cadr spec)))
+                                                (table-set! tbl
+                                                            (car spec)
+                                                            (cons mname (cadr spec)))))
+                                          (cdr df)))))))
+                           mods))
+                      (set! targ-cached-rt-direct-fixed-key gambit-lnk)
+                      (set! targ-cached-rt-direct-fixed-tbl tbl)
+                      tbl))))))))
+
+(define (targ-demand-direct-fixed-prim proc nb-args)
+  (let* ((name (proc-obj-name proc))
+         (tbl (targ-runtime-direct-fixed-table))
+         (hit (and tbl (table-ref tbl name #f))))
+    (and hit
+         (= (cdr hit) nb-args)
+         (not (and targ-current-module-name
+                   (string=? (car hit) targ-current-module-name)))
+         (let* ((owner-mod (car hit))
+                (key (string-append (number->string (string-length owner-mod))
+                                    ":"
+                                    owner-mod
+                                    ":"
+                                    name))
+                (gfn (targ-c-id-gfixed owner-mod name)))
+           (if (not (table-ref targ-demanded-gfixed key #f))
+               (begin
+                 (table-set! targ-demanded-gfixed key gfn)
+                 (set! targ-demanded-gfixed-list
+                       (cons gfn targ-demanded-gfixed-list))))
+           gfn))))
+
 (define (targ-heap-dump filename c-decls c-inits c-objs module-descr linker-name)
   (let* ((sym-list
           (targ-sort (table->list targ-sym-objs) symbol->string))
@@ -542,11 +681,28 @@
           (vector-length prc-shards))
          (sharded?
           (> nb-shards 1))
-         (dump-meta-info
+         (direct-fixed-specs
+          (let loop ((lst prc-list) (acc '()))
+            (if (pair? lst)
+                (let ((obj (car lst)))
+                  (loop (cdr lst)
+                        (if (targ-proc-direct-fixed-export? obj)
+                            (let ((p (car obj)))
+                              (cons (list (proc-obj-name p)
+                                          (targ-fixed-arity p))
+                                    acc))
+                            acc)))
+                (reverse acc))))
+         (meta-with-shards
           (if sharded?
               (append module-meta-info
                       (list (list 'host-shards (number->string nb-shards))))
-              module-meta-info)))
+              module-meta-info))
+         (dump-meta-info
+          (if (pair? direct-fixed-specs)
+              (append meta-with-shards
+                      (list (cons 'direct-fixed-procs direct-fixed-specs)))
+              meta-with-shards)))
 
     (if *zero-gc-c99-bare-mode*
         (targ-dump-zero-gc-bare-unit filename)
@@ -582,6 +738,11 @@
           (if targ-c-entries? (targ-define-count "C_ENTRIES" 1))
           (targ-display "#include \"gambit.h\"")
           (targ-line)
+          (if (pair? targ-demanded-gfixed-list)
+              (for-each
+               (lambda (gfn)
+                 (targ-code* (list "DECL_GFIXED" gfn)))
+               (reverse targ-demanded-gfixed-list)))
 
           (targ-dump-sym-key-glo-comp sym-list key-list glo-list sharded?)
           (if sharded? (targ-begin-shard-guard 0))
