@@ -352,8 +352,10 @@ ___processor_state ___ps;)
                   ___U8_LOAD_ACQUIRE(&ts->evac_tracked) != 0)
                 ready_cnt++;
             }
-          ___GC_ATOMIC_STORE_RELEASE(&___vms->mem.evac_tracked_state_,
-                                     (ready_cnt > 0) ? 2 : 0);
+          if (ready_cnt > 0)
+            ___GC_ATOMIC_STORE_RELEASE(&___vms->mem.evac_tracked_state_, 2);
+          else
+            gc_reset_evac_tracked_vmstate (___vms);
         }
       min_reclaim =
         (___GSTATE->setup_params.max_heap != 0)
@@ -409,6 +411,8 @@ ___processor_state ___ps;)
   ___WORD_STORE_RELEASE(&___vms->mem.major_sweep_dead_secs_, 0);
   ___WORD_STORE_RELEASE(&___vms->mem.major_sweep_recycled_dead_, 0);
   ___WORD_STORE_RELEASE(&___vms->mem.major_mark_quiescence_, 0);
+  ___WORD_STORE_RELEASE(&___vms->mem.post_snap_sec_hint_count_, 0);
+  ___WORD_STORE_RELEASE(&___vms->mem.post_snap_sec_hint_overflow_, 0);
   ___vms->mem.major_remark_bounces_ = 0;
   ___GC_ATOMIC_STORE_RELEASE(&___vms->mem.major_still_bloom_ready_, 0);
   gc_policy_record_major_confirmed_live
@@ -849,6 +853,8 @@ ___virtual_machine_state ___vms;)
   ___WORD_STORE_RELEASE(&___vms->mem.major_sweep_recycled_dead_, 0);
   ___GC_ATOMIC_STORE_RELEASE(&___vms->mem.major_sweep_active_, 0);
   ___WORD_STORE_RELEASE(&___vms->mem.major_mark_quiescence_, 0);
+  ___WORD_STORE_RELEASE(&___vms->mem.post_snap_sec_hint_count_, 0);
+  ___WORD_STORE_RELEASE(&___vms->mem.post_snap_sec_hint_overflow_, 0);
   ___vms->mem.major_remark_bounces_ = 0;
   ___GC_ATOMIC_STORE_RELEASE(&___vms->mem.major_still_bloom_ready_, 0);
   ___GC_ATOMIC_STORE_RELEASE(&___vms->mem.major_phase_, ___GC_MAJOR_IDLE);
@@ -906,6 +912,8 @@ ___virtual_machine_state ___vms;)
   ___WORD_STORE_RELEASE(&___vms->mem.major_sweep_recycled_dead_, 0);
   ___GC_ATOMIC_STORE_RELEASE(&___vms->mem.major_sweep_active_, 0);
   ___WORD_STORE_RELEASE(&___vms->mem.major_mark_quiescence_, 0);
+  ___WORD_STORE_RELEASE(&___vms->mem.post_snap_sec_hint_count_, 0);
+  ___WORD_STORE_RELEASE(&___vms->mem.post_snap_sec_hint_overflow_, 0);
   ___vms->mem.major_remark_bounces_ = 0;
   ___vms->mem.major_evac_pending_ = 0;
   gc_reset_evac_cand_hints_vmstate (___vms);

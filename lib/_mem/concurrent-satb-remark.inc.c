@@ -369,17 +369,31 @@ unsigned int drain_budget;)
    *    falling back to full mature-prefix walk on overflow. */
   if (___vms->mem.the_msections_ != 0 && active_n > 0 && active_rank >= 0)
     {
+      int ok;
+      int onp = ___vms->processor_count;
       ___WORD ps_cnt = ___WORD_LOAD_ACQUIRE(&___vms->mem.post_snap_sec_hint_count_);
       ___BOOL use_ps_hints =
         (___WORD_LOAD_ACQUIRE(&___vms->mem.post_snap_sec_hint_overflow_) == 0) &&
         (ps_cnt <= ___GC_POST_SNAP_HINT_CAP);
+      ___BOOL rescan_all_post_snap =
+        (___WORD_LOAD_ACQUIRE(&___vms->mem.major_saw_stack_cont_) != 0);
+      if (!rescan_all_post_snap)
+        for (ok = 0; ok < onp; ok++)
+          if (___WORD_LOAD_ACQUIRE(&___PSTATE_FROM_PROCESSOR_ID(ok, ___vms)->mem.satb_overflow_) != 0)
+            {
+              rescan_all_post_snap = 1;
+              break;
+            }
       if (use_ps_hints)
         {
           ___WORD k;
           for (k = ___CAST(___WORD, active_rank); k < ps_cnt; k += ___CAST(___WORD, active_n))
             {
               sec = ___vms->mem.post_snap_sec_hints_[k];
-              if (sec == 0 || sec->gc_gen != 1 || sec->major_mark_epoch == ___vms->mem.major_epoch_)
+              if (sec == 0 || sec->gc_gen != 1 ||
+                  sec->major_mark_epoch == ___vms->mem.major_epoch_ ||
+                  (!rescan_all_post_snap &&
+                   (sec->gc_flags & ___GC_SEC_POST_SNAP_SCANNED) != 0))
                 continue;
               {
                 ___WORD *p = sec->base + sec->active_offset;
@@ -400,6 +414,8 @@ unsigned int drain_budget;)
                                       0);
                     p += 1 + words;
                   }
+                if (!rescan_all_post_snap)
+                  sec->gc_flags |= ___GC_SEC_POST_SNAP_SCANNED;
               }
             }
         }

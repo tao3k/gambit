@@ -377,6 +377,8 @@ ___SIZE_TS promo_chunk_words;)
   ___SPINLOCK_LOCK(___vms->mem.alloc_mem_lock_);
 #endif
   ___vms->mem.occupied_words_mature_movable_ += promoted;
+  if (promoted > 0)
+    sec->gc_flags &= ~___GC_SEC_POST_SNAP_SCANNED;
   if (___GC_ATOMIC_LOAD_ACQUIRE(&___vms->mem.major_phase_) == ___GC_MAJOR_CONCURRENT_SWEEP)
     {
       if (___WORD_LOAD_RELAXED(___CAST(___VOLATILE ___WORD*, &sec->major_mark_epoch)) ==
@@ -486,7 +488,7 @@ ___BOOL record_hint_now;)
     {
       hm->mature_words = used_off;
     }
-  hm->gc_flags |= ___GC_SEC_HAS_PTRS;
+  hm->gc_flags = (hm->gc_flags | ___GC_SEC_HAS_PTRS) & ~___GC_SEC_POST_SNAP_SCANNED;
   ___U8_STORE_RELEASE(&hm->gc_role, 1);
 }
 

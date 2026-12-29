@@ -135,7 +135,7 @@ ___processor_state ___ps;)
   ___U8_STORE_RELEASE(&cand->gc_role, 9);
   cand->gc_full_span = 1;
   cand->gc_flags =
-    (cand->gc_flags & ~(___GC_SEC_VIRGIN_EMPTY | ___GC_SEC_HAS_WEAK)) |
+    (cand->gc_flags & ~(___GC_SEC_VIRGIN_EMPTY | ___GC_SEC_HAS_WEAK | ___GC_SEC_POST_SNAP_SCANNED)) |
     ___GC_SEC_HAS_PTRS;
   cand->major_mark_epoch = 0;
   gc_section_reset_cards (cand);

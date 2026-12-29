@@ -670,6 +670,8 @@ ___msection *s;)
 #endif
     }
   gc_record_post_snap_sec_vmstate (___vms, s);
+  if (___EXPECT_FALSE(___GC_ATOMIC_LOAD_RELAXED(&___vms->mem.evac_tracked_state_) != 0))
+    gc_record_evac_inbound_vmstate (___vms, s);
   if (s->immix_hole_lines > 0)
     gc_record_hole_sec_vmstate (___vms, s);
   if ((s->gc_flags & ___GC_SEC_HAS_WEAK) != 0)

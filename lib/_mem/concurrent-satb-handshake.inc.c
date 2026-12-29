@@ -178,6 +178,8 @@ ___virtual_machine_state ___vms;)
     {
       ___processor_state ps = ___PSTATE_FROM_PROCESSOR_ID(p, ___vms);
       if (___WORD_LOAD_ACQUIRE(&ps->mem.satb_overflow_) != 0 ||
+          ps->mem.plab_msection_ != 0 ||
+          ps->mem.plab_retired_count_ != 0 ||
           ps->mem.young_weak_alloc_ != 0 ||
           ps->mem.young_still_objs_ != 0 ||
           ps->mem.still_weak_count_ != 0 ||
@@ -313,6 +315,7 @@ ___BOOL allow_single_local;)
       ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*, &s->major_mark_epoch),
                             ___WORD_LOAD_RELAXED(___CAST(___VOLATILE ___WORD*, &___vms->mem.major_epoch_)));
       ___U8_STORE_RELEASE(&s->gc_role, 1);
+      s->gc_flags &= ~___GC_SEC_POST_SNAP_SCANNED;
       gc_immix_reset_section_holes (s);
       ___U8_STORE_RELAXED(&s->major_sweep_state, 0);
       ___U8_STORE_RELEASE(&s->hole_hinted, 0);

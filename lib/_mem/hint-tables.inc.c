@@ -59,6 +59,7 @@ ___msection *sec;)
   if (___GC_ATOMIC_LOAD_ACQUIRE(&___vms->mem.major_phase_) != ___GC_MAJOR_IDLE &&
       sec->major_mark_epoch != ___vms->mem.major_epoch_)
     {
+      sec->gc_flags &= ~___GC_SEC_POST_SNAP_SCANNED;
       ___WORD idx = ___WORD_FETCH_ADD_ACQ_REL(&___vms->mem.post_snap_sec_hint_count_, 1);
       if (idx < ___GC_POST_SNAP_HINT_CAP)
         ___WORD_STORE_RELEASE(

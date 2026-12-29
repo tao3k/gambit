@@ -22,6 +22,7 @@
 #define ___GC_SEC_VIRGIN_EMPTY       4u
 #define ___GC_SEC_HAS_PTRS           8u
 #define ___GC_SEC_SHARED_STACK_HEAP  16u
+#define ___GC_SEC_POST_SNAP_SCANNED  32u
 #define ___GC_MAX_LOCAL_PLABS_PER_ROUND      4u
 #define ___GC_MAX_INPLACE_RECYCLED_DEAD_SECS 4
 #define ___GC_CARD_HINT_CAPACITY     64

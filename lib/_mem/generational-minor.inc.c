@@ -838,7 +838,7 @@ ___virtual_machine_state ___vms;)
             else
               {
                 s->active_offset = (___MSECTION_SIZE >> 1) - s->active_offset;
-                s->gc_flags &= ~(___GC_SEC_VIRGIN_EMPTY | ___GC_SEC_HAS_WEAK | ___GC_SEC_SHARED_STACK_HEAP);
+                s->gc_flags &= ~(___GC_SEC_VIRGIN_EMPTY | ___GC_SEC_HAS_WEAK | ___GC_SEC_SHARED_STACK_HEAP | ___GC_SEC_POST_SNAP_SCANNED);
               }
           }
         if (old_alloc_valid && s == old_alloc)
