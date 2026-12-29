@@ -146,9 +146,7 @@
       (let* ((stamp (targ-fp-cache-enter loc #t))
              (code (targ-unboxed-loc->code loc stamp)))
         (list "SET_F64" code val)))
-    (begin
-      (targ-heap-reserve-and-check targ-flonum-space #t fs)
-      (targ-loc loc (list "F64BOX" val)))))
+    (targ-loc loc (list "F64BOX" val))))
 
 ;;;----------------------------------------------------------------------------
 

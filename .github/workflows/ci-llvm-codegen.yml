@@ -9,6 +9,7 @@ on:
       - build-pch-lpt
       - gvm-stk-clean-copy
       - gvm-host-sharding
+      - c-entries-zero-clone
   pull_request:
     branches:
       - gerbil-patches
@@ -17,6 +18,7 @@ on:
       - build-pch-lpt
       - gvm-stk-clean-copy
       - gvm-host-sharding
+      - c-entries-zero-clone
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -116,8 +118,8 @@ jobs:
           rm -f tests/mix.c tests/mix_.c tests/mix.o tests/mix_.o tests/mix tests/test6.out
           make -C bench bench-host-abi-quick
           cd tests
-          ../gsi/gsi -:=.. run-unit-tests.scm unit-tests/00-test unit-tests/01-fixnum unit-tests/04-list unit-tests/05-char unit-tests/06-thread unit-tests/08-symkey unit-tests/10-tables unit-tests/15-misc/tail_calls.scm unit-tests/15-misc/llvm_host_abi_switch_tco.scm unit-tests/15-misc/gvm_stk_clean_copy.scm unit-tests/15-misc/gvm_host_sharding.scm
-          ../gsi/gsi -:=.. run-unit-tests.scm -gsc unit-tests/15-misc/llvm_host_abi_switch_tco.scm unit-tests/15-misc/gvm_stk_clean_copy.scm unit-tests/15-misc/gvm_host_sharding.scm
+          ../gsi/gsi -:=.. run-unit-tests.scm unit-tests/00-test unit-tests/01-fixnum unit-tests/04-list unit-tests/05-char unit-tests/06-thread unit-tests/08-symkey unit-tests/10-tables unit-tests/15-misc
+          ../gsi/gsi -:=.. run-unit-tests.scm -gsc unit-tests/15-misc
 
   llvm-x86_64-triple-zero-c2mir:
     name: LLVM Clang x86-64 Triple-Zero Track (--disable-trust-c-tco + c2mir JIT Gate)
@@ -182,8 +184,8 @@ jobs:
           make -C tests core test2 test3 test7 test8 test9
           make -C bench bench-host-abi-quick
           cd tests
-          ../gsi/gsi -:=.. run-unit-tests.scm unit-tests/00-test unit-tests/01-fixnum unit-tests/04-list unit-tests/05-char unit-tests/06-thread unit-tests/08-symkey unit-tests/10-tables unit-tests/15-misc/tail_calls.scm unit-tests/15-misc/llvm_host_abi_switch_tco.scm unit-tests/15-misc/gvm_stk_clean_copy.scm unit-tests/15-misc/gvm_host_sharding.scm
-          ../gsi/gsi -:=.. run-unit-tests.scm -gsc unit-tests/15-misc/llvm_host_abi_switch_tco.scm unit-tests/15-misc/gvm_stk_clean_copy.scm unit-tests/15-misc/gvm_host_sharding.scm
+          ../gsi/gsi -:=.. run-unit-tests.scm unit-tests/00-test unit-tests/01-fixnum unit-tests/04-list unit-tests/05-char unit-tests/06-thread unit-tests/08-symkey unit-tests/10-tables unit-tests/15-misc
+          ../gsi/gsi -:=.. run-unit-tests.scm -gsc unit-tests/15-misc
 
   llvm-x86_64-tpde-single-pass:
     name: LLVM x86-64 TPDE-LLVM Single-Pass Backend Gate (--disable-trust-c-tco + tpde-llc)
@@ -269,5 +271,5 @@ jobs:
           make -C tests core test2 test3 test7 test8 test9
           make -C bench bench-host-abi-quick
           cd tests
-          ../gsi/gsi -:=.. run-unit-tests.scm unit-tests/00-test unit-tests/01-fixnum unit-tests/04-list unit-tests/05-char unit-tests/06-thread unit-tests/08-symkey unit-tests/10-tables unit-tests/15-misc/tail_calls.scm unit-tests/15-misc/llvm_host_abi_switch_tco.scm unit-tests/15-misc/gvm_stk_clean_copy.scm unit-tests/15-misc/gvm_host_sharding.scm
-          ../gsi/gsi -:=.. run-unit-tests.scm -gsc unit-tests/15-misc/llvm_host_abi_switch_tco.scm unit-tests/15-misc/gvm_stk_clean_copy.scm unit-tests/15-misc/gvm_host_sharding.scm
+          ../gsi/gsi -:=.. run-unit-tests.scm unit-tests/00-test unit-tests/01-fixnum unit-tests/04-list unit-tests/05-char unit-tests/06-thread unit-tests/08-symkey unit-tests/10-tables unit-tests/15-misc
+          ../gsi/gsi -:=.. run-unit-tests.scm -gsc unit-tests/15-misc

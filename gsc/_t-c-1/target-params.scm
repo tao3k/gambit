@@ -216,7 +216,7 @@
               (and (not (assq 'no-c-entries sem-preserving-opts))
                    (or limit (assq 'c-entries sem-preserving-opts))))
         (set! targ-c-entry-limit
-              (get-option sem-preserving-opts 'c-entry-limit (or limit 16))))
+              (get-option sem-preserving-opts 'c-entry-limit (or limit 0))))
       (if (< targ-c-entry-limit 0)
           (compiler-error "-c-entry-limit must be nonnegative"))
 
@@ -265,7 +265,7 @@
 
 (define targ-info-port #f)
 (define targ-c-entries? #f)
-(define targ-c-entry-limit 16)
+(define targ-c-entry-limit 0)
 
 ;; Emitted GVM C statement budget per host shard (24,576 statements amortizes
 ;; PCH compiler startup and module-header parsing at >= 40:1 under -O1/-O2 so
@@ -277,12 +277,29 @@
 (define targ-host-shards? #f)
 (define targ-host-shard-weight targ-default-host-shard-weight)
 
-;; Keep a lid on code growth when a large nest of closures, calls and
-;; internal returns all reach the same local loop. Zero removes the cap.
+;; Zero-clone segment lowering is strictly O(E) with zero body duplication,
+;; so the default limit is 0 (unbounded).  When an explicit positive
+;; -c-entry-limit is requested, count only hot non-internal entry labels
+;; (excluding internal poll/heap-check recovery labels routed via ___C_COLD).
+(define (targ-count-hot-entry-labels labels)
+  (let loop ((lst labels) (n 0))
+    (if (pair? lst)
+        (let* ((lbl (car lst))
+               (lclass (vector-ref lbl 2))
+               (linfo (vector-ref lbl 3)))
+          (loop (cdr lst)
+                (if (and (eq? lclass 'return)
+                         (vector? linfo)
+                         (eq? (vector-ref linfo 0) 'internal))
+                    n
+                    (+ n 1))))
+        n)))
+
 (define (targ-split-entries? labels)
   (and targ-c-entries?
        (or (zero? targ-c-entry-limit)
-           (<= (length labels) targ-c-entry-limit))))
+           (<= (targ-count-hot-entry-labels labels)
+               targ-c-entry-limit))))
 
 ;;;----------------------------------------------------------------------------
 
