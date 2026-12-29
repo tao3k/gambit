@@ -663,10 +663,9 @@ int l2_secs;
 ___BOOL force_contract;)
 {
   int satb_floor = gc_policy_satb_min_mature_sections (l2_secs);
-  int scale_floor = satb_floor << 2;
-  int eff_floor = (soft_cap_secs > 0 && soft_cap_secs < scale_floor)
+  int eff_floor = (soft_cap_secs > 0 && soft_cap_secs < satb_floor)
                   ? soft_cap_secs
-                  : scale_floor;
+                  : satb_floor;
   ___SIZE_TS total_cap;
 
   if (force_contract || mature_secs < eff_floor || sec_cap_words == 0)
@@ -701,10 +700,9 @@ unsigned int major_idle_backoff;
 unsigned int quiet_minor_streak;)
 {
   int satb_floor = gc_policy_satb_min_mature_sections (l2_secs);
-  int scale_floor = satb_floor << 2;
-  int eff_floor = (soft_cap_secs > 0 && soft_cap_secs < scale_floor)
+  int eff_floor = (soft_cap_secs > 0 && soft_cap_secs < satb_floor)
                   ? soft_cap_secs
-                  : scale_floor;
+                  : satb_floor;
 
   return (major_idle_backoff == 0u &&
           mature_secs >= eff_floor &&

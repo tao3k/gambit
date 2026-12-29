@@ -189,25 +189,48 @@ ___BOOL force_contract;)
         }
     }
 
-  if (force_contract ||
-      requested_words_still > 0 ||
-      ___vms->mem.target_processor_count_ != np)
-    {
-      if (requested_words_still == 0 &&
-          ___vms->mem.target_processor_count_ == np &&
-          gc_policy_should_use_full_compact (___sync_active_mutator_count (___vms),
-                                             mature_sec,
-                                             ___vms->mem.nb_msections_survivor_,
-                                             ___vms->mem.major_trigger_mature_sections_,
-                                             0,
-                                             ___vms->mem.high_survival_streak_,
-                                             bounded_fc_safe,
-                                             ___vms->mem.custom_msection_alloc_ != 0,
-                                             force_contract,
-                                             0))
-        return gc_admit_full_compact (___vms, np, total_sec, mature_sec, young_sec, used_full_eden, cap_sec, bounded_fc_safe);
-      return gc_admit_full_immix (___vms, np, total_sec, mature_sec, young_sec, used_full_eden, cap_sec, bounded_fc_safe);
-    }
+  {
+    ___BOOL still_needs_full = 0;
+    if (requested_words_still > 0)
+      {
+        ___SIZE_TS mat_still_w = 0;
+        for (p = 0; p < np; p++)
+          mat_still_w += ___PSTATE_FROM_PROCESSOR_ID(p, ___vms)->mem.words_mature_still_objs_;
+        if (mat_still_w >= (___MSECTION_SIZE >> 2) &&
+            (___vms->mem.major_idle_backoff_ == 0u ||
+             mat_still_w > ___vms->mem.major_confirmed_still_words_ +
+                           (___vms->mem.major_confirmed_still_words_ >> 2)))
+          still_needs_full = 1;
+        else if (___GSTATE->setup_params.max_heap > 0)
+          {
+            int still_cap_sec = gc_policy_heap_cap_sections (
+              ___GSTATE->setup_params.max_heap,
+              ___vms->mem.occupied_words_still_ + requested_words_still);
+            int min_still_young =
+              (np << 1) + compute_nb_msections_needed (___vms->mem.normal_overflow_reserve_);
+            if (mature_sec + ___vms->mem.nb_msections_survivor_ + min_still_young > still_cap_sec)
+              still_needs_full = 1;
+          }
+      }
+    if (force_contract || still_needs_full || ___vms->mem.target_processor_count_ != np)
+      {
+        if (!still_needs_full &&
+            requested_words_still == 0 &&
+            ___vms->mem.target_processor_count_ == np &&
+            gc_policy_should_use_full_compact (___sync_active_mutator_count (___vms),
+                                               mature_sec,
+                                               ___vms->mem.nb_msections_survivor_,
+                                               ___vms->mem.major_trigger_mature_sections_,
+                                               0,
+                                               ___vms->mem.high_survival_streak_,
+                                               bounded_fc_safe,
+                                               ___vms->mem.custom_msection_alloc_ != 0,
+                                               force_contract,
+                                               0))
+          return gc_admit_full_compact (___vms, np, total_sec, mature_sec, young_sec, used_full_eden, cap_sec, bounded_fc_safe);
+        return gc_admit_full_immix (___vms, np, total_sec, mature_sec, young_sec, used_full_eden, cap_sec, bounded_fc_safe);
+      }
+  }
 
   /* Under max_heap, proactively reclaim only when mature+survivor sections
    * physically crowd the cap (leaving < 2*np + reserve_secs young sections) or
