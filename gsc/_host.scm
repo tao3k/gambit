@@ -1222,6 +1222,172 @@ ___RESULT = ___FAL;
 "))
     (else #f)))
 
+(define (**direct-mir-enabled?)
+  (or (cond-expand
+        ((compilation-target C)
+         (##c-code "
+#ifdef __MIRC__
+___RESULT = ___TRU;
+#else
+___RESULT = ___FAL;
+#endif
+"))
+        (else #f))
+      (equal? (##getenv "GAMBIT_DIRECT_MIR" #f) "1")))
+
+(define **cached-host-mir-abi-layout 'uninitialized)
+
+(define (**host-mir-abi-layout)
+  (if (not (eq? **cached-host-mir-abi-layout 'uninitialized))
+      **cached-host-mir-abi-layout
+      (let ((v
+             (cond-expand
+               ((compilation-target C)
+                (let ((vec (##make-vector 118 #f)))
+                  (if (##c-code "
+#if ___WORD_WIDTH == 64 && ___FIXWORD_WIDTH == 64 \
+    && !defined(___NAN_BOXING) && !defined(___USE_HANDLES) \
+    && !defined(___SUPPORT_LOWLEVEL_EXEC) && defined(___SINGLE_VM) \
+    && !defined(___HEARTBEAT_USING_POLL_COUNTDOWN) \
+    && !defined(___DEBUG_STACK_LIMIT) && !defined(___DEBUG_HEAP_LIMIT) \
+    && !defined(___BIND_LATE) && ___FLONUM_SELF_TAGGING_TAGS == 0 \
+    && defined(___MISSING) && !(defined(___GENERATIONAL_GC) && ___GENERATIONAL_GC)
+{
+  ___SCMOBJ v = ___ARG1;
+  ___VECTORSET(v, ___FIX(0),  ___FIX(sizeof(___WORD)))
+  ___VECTORSET(v, ___FIX(1),  ___FIX(___LWS))
+  ___VECTORSET(v, ___FIX(2),  ___FIX(___LABEL_SIZE * ___WS))
+  ___VECTORSET(v, ___FIX(3),  ___FIX(___TB))
+  ___VECTORSET(v, ___FIX(4),  ___FIX(___TB_FIXNUM))
+  ___VECTORSET(v, ___FIX(5),  ___FIX(___TMASK))
+  ___VECTORSET(v, ___FIX(6),  ___FIX(___FMASK))
+  ___VECTORSET(v, ___FIX(7),  ___FIX(___HTB))
+  ___VECTORSET(v, ___FIX(8),  ___FIX(___SB))
+  ___VECTORSET(v, ___FIX(9),  ___FIX(___LF))
+  ___VECTORSET(v, ___FIX(10), ___FIX(___HTMASK))
+  ___VECTORSET(v, ___FIX(11), ___FIX(___SMASK))
+  ___VECTORSET(v, ___FIX(12), ___FIX(___LCS))
+  ___VECTORSET(v, ___FIX(13), ___FIX(offsetof(___processor_state_struct, stack_trip)))
+  ___VECTORSET(v, ___FIX(14), ___FIX(offsetof(___processor_state_struct, fp)))
+  ___VECTORSET(v, ___FIX(15), ___FIX(offsetof(___processor_state_struct, heap_limit)))
+  ___VECTORSET(v, ___FIX(16), ___FIX(offsetof(___processor_state_struct, hp)))
+  ___VECTORSET(v, ___FIX(17), ___FIX(offsetof(___processor_state_struct, r)))
+  ___VECTORSET(v, ___FIX(18), ___FIX(offsetof(___processor_state_struct, pc)))
+  ___VECTORSET(v, ___FIX(19), ___FIX(offsetof(___processor_state_struct, na)))
+  ___VECTORSET(v, ___FIX(20), ___FIX(offsetof(___processor_state_struct, handler_stack_limit)))
+  ___VECTORSET(v, ___FIX(21), ___FIX(offsetof(___processor_state_struct, handler_heap_limit)))
+  ___VECTORSET(v, ___FIX(22), ___FIX(offsetof(___processor_state_struct, handler_not_proc)))
+  ___VECTORSET(v, ___FIX(23), ___FIX(offsetof(___processor_state_struct, handler_not_proc_glo)))
+  ___VECTORSET(v, ___FIX(24), ___FIX(offsetof(___processor_state_struct, handler_wrong_nargs)))
+  ___VECTORSET(v, ___FIX(25), ___FIX(offsetof(___processor_state_struct, handler_get_rest)))
+  ___VECTORSET(v, ___FIX(26), ___FIX(offsetof(___processor_state_struct, handler_get_key)))
+  ___VECTORSET(v, ___FIX(27), ___FIX(offsetof(___processor_state_struct, handler_get_key_rest)))
+  ___VECTORSET(v, ___FIX(28), ___FIX(offsetof(___processor_state_struct, temp1)))
+  ___VECTORSET(v, ___FIX(29), ___FIX(offsetof(___processor_state_struct, temp2)))
+  ___VECTORSET(v, ___FIX(30), ___FIX(offsetof(___processor_state_struct, temp3)))
+  ___VECTORSET(v, ___FIX(31), ___FIX(offsetof(___processor_state_struct, temp4)))
+  ___VECTORSET(v, ___FIX(32), ___FIX(offsetof(___glo_struct, prm)))
+  ___VECTORSET(v, ___FIX(33), ___FIX(offsetof(___glo_struct, val)))
+  ___VECTORSET(v, ___FIX(34), ___FIX(___REFERENCE_TO_BODY))
+  ___VECTORSET(v, ___FIX(35), ___FIX(___PAIR_BODY))
+  ___VECTORSET(v, ___FIX(36), ___FIX(___PAIR_SIZE))
+  ___VECTORSET(v, ___FIX(37), ___FIX(___PAIR_CDR))
+  ___VECTORSET(v, ___FIX(38), ___FIX(___PAIR_CAR))
+  ___VECTORSET(v, ___FIX(39), ___FIX(___SUBTYPED_BODY))
+  ___VECTORSET(v, ___FIX(40), ___FIX(___VECTOR_BODY))
+  ___VECTORSET(v, ___FIX(41), ___FIX(___FLONUM_SIZE))
+  ___VECTORSET(v, ___FIX(42), ___FIX(___BOX_SIZE))
+  ___VECTORSET(v, ___FIX(43), ___FIX(___CLO_FREEVARS))
+  ___VECTORSET(v, ___FIX(44), ___FIX(___LABEL_ENTRY_OR_DESCR))
+  ___VECTORSET(v, ___FIX(45), ___FIX(___tFIXNUM))
+  ___VECTORSET(v, ___FIX(46), ___FIX(___tSUBTYPED))
+  ___VECTORSET(v, ___FIX(47), ___FIX(___tPAIR))
+  ___VECTORSET(v, ___FIX(48), ___FIX(___tVECTOR))
+  ___VECTORSET(v, ___FIX(49), ___FIX(___tSPECIAL))
+  ___VECTORSET(v, ___FIX(50), ___FIX(___tFLONUM))
+  ___VECTORSET(v, ___FIX(51), ___FIX(___tBOXVALUES))
+  ___VECTORSET(v, ___FIX(52), ___FIX(___tSTRUCTURE))
+  ___VECTORSET(v, ___FIX(53), ___FIX(___sVECTOR))
+  ___VECTORSET(v, ___FIX(54), ___FIX(___sPAIR))
+  ___VECTORSET(v, ___FIX(55), ___FIX(___sRATNUM))
+  ___VECTORSET(v, ___FIX(56), ___FIX(___sCPXNUM))
+  ___VECTORSET(v, ___FIX(57), ___FIX(___sSTRUCTURE))
+  ___VECTORSET(v, ___FIX(58), ___FIX(___sBOXVALUES))
+  ___VECTORSET(v, ___FIX(59), ___FIX(___sSYMBOL))
+  ___VECTORSET(v, ___FIX(60), ___FIX(___sKEYWORD))
+  ___VECTORSET(v, ___FIX(61), ___FIX(___sFRAME))
+  ___VECTORSET(v, ___FIX(62), ___FIX(___sCONTINUATION))
+  ___VECTORSET(v, ___FIX(63), ___FIX(___sPROMISE))
+  ___VECTORSET(v, ___FIX(64), ___FIX(___sPROCEDURE))
+  ___VECTORSET(v, ___FIX(65), ___FIX(___sRETURN))
+  ___VECTORSET(v, ___FIX(66), ___FIX(___sFOREIGN))
+  ___VECTORSET(v, ___FIX(67), ___FIX(___sSTRING))
+  ___VECTORSET(v, ___FIX(68), ___FIX(___sS8VECTOR))
+  ___VECTORSET(v, ___FIX(69), ___FIX(___sU8VECTOR))
+  ___VECTORSET(v, ___FIX(70), ___FIX(___sS16VECTOR))
+  ___VECTORSET(v, ___FIX(71), ___FIX(___sU16VECTOR))
+  ___VECTORSET(v, ___FIX(72), ___FIX(___sS32VECTOR))
+  ___VECTORSET(v, ___FIX(73), ___FIX(___sU32VECTOR))
+  ___VECTORSET(v, ___FIX(74), ___FIX(___sF32VECTOR))
+  ___VECTORSET(v, ___FIX(75), ___FIX(___sS64VECTOR))
+  ___VECTORSET(v, ___FIX(76), ___FIX(___sU64VECTOR))
+  ___VECTORSET(v, ___FIX(77), ___FIX(___sF64VECTOR))
+  ___VECTORSET(v, ___FIX(78), ___FIX(___sFLONUM))
+  ___VECTORSET(v, ___FIX(79), ___FIX(___sBIGNUM))
+  ___VECTORSET(v, ___FIX(80), ___FIX(___MOVABLE0))
+  ___VECTORSET(v, ___FIX(81), ___FIX(___PERM))
+  ___VECTORSET(v, ___FIX(82), ___FIX(___FAL))
+  ___VECTORSET(v, ___FIX(83), ___FIX(___TRU))
+  ___VECTORSET(v, ___FIX(84), ___FIX(___NUL))
+  ___VECTORSET(v, ___FIX(85), ___FIX(___EOF))
+  ___VECTORSET(v, ___FIX(86), ___FIX(___VOID))
+  ___VECTORSET(v, ___FIX(87), ___FIX(___ABSENT))
+  ___VECTORSET(v, ___FIX(88), ___FIX(___UNB1))
+  ___VECTORSET(v, ___FIX(89), ___FIX(___UNB2))
+  ___VECTORSET(v, ___FIX(90), ___FIX(___OPTIONAL))
+  ___VECTORSET(v, ___FIX(91), ___FIX(___KEYOBJ))
+  ___VECTORSET(v, ___FIX(92), ___FIX(___REST))
+  ___VECTORSET(v, ___FIX(93), ___FIX(___MISSING))
+  ___VECTORSET(v, ___FIX(94), ___FIX(___UNUSED))
+  ___VECTORSET(v, ___FIX(95), ___FIX(___DELETED))
+  ___VECTORSET(v, ___FIX(96), ___FIX(___FIX_WIDTH))
+  ___VECTORSET(v, ___FIX(97), ___FIX(___TYPE_ID))
+  ___VECTORSET(v, ___FIX(98), ___FIX(___STRUCTURE_TYPE))
+  ___VECTORSET(v, ___FIX(99), ___FIX(___RATNUM_SIZE))
+  ___VECTORSET(v, ___FIX(100), ___FIX(___RATNUM_NUMERATOR))
+  ___VECTORSET(v, ___FIX(101), ___FIX(___RATNUM_DENOMINATOR))
+  ___VECTORSET(v, ___FIX(102), ___FIX(___CPXNUM_SIZE))
+  ___VECTORSET(v, ___FIX(103), ___FIX(___CPXNUM_REAL))
+  ___VECTORSET(v, ___FIX(104), ___FIX(___CPXNUM_IMAG))
+  ___VECTORSET(v, ___FIX(105), ___FIX(___MAX_CHR))
+  ___VECTORSET(v, ___FIX(106), ___FIX(___TYPE_NAME))
+  ___VECTORSET(v, ___FIX(107), ___FIX(___TYPE_FLAGS))
+  ___VECTORSET(v, ___FIX(108), ___FIX(___TYPE_SUPER))
+  ___VECTORSET(v, ___FIX(109), ___FIX(___TYPE_FIELDS))
+  ___VECTORSET(v, ___FIX(110), ___FIX(___SYMKEY_NAME))
+  ___VECTORSET(v, ___FIX(111), ___FIX(___SYMKEY_HASH))
+  ___VECTORSET(v, ___FIX(112), ___FIX((char*)&___PROCESSOR_CURRENT_THREAD_FIELD(___PROCESSOR_SCMOBJ(___ps)) - (char*)___ps))
+  ___VECTORSET(v, ___FIX(113), ___FIX(___BIG_ABASE_WIDTH))
+  ___VECTORSET(v, ___FIX(114), ___FIX(___BIG_MBASE_WIDTH))
+  ___VECTORSET(v, ___FIX(115), ___FIX(___BIG_FBASE_WIDTH))
+#ifdef ___BIG_ENDIAN
+  ___VECTORSET(v, ___FIX(116), ___FIX(1))
+#else
+  ___VECTORSET(v, ___FIX(116), ___FIX(0))
+#endif
+  ___VECTORSET(v, ___FIX(117), ___FIX(___tSTRING))
+  ___RESULT = ___TRU;
+}
+#else
+___RESULT = ___FAL;
+#endif
+" vec)
+                      vec
+                      #f)))
+               (else #f))))
+        (set! **cached-host-mir-abi-layout v)
+        v)))
+
 (define (**compilation-target)
   (##compilation-target))
 

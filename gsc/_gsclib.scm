@@ -361,9 +361,24 @@
                 options
                 (##cons (##list 'linker-name link-name) options))))
       (and (or input-is-target-file?
-               (c#cf filename-or-source
-                     options
-                     (lambda () target-filename)))
+               (let ((is-c2m?
+                      (and (##string? cc)
+                           (let ((n (##string-length cc)))
+                             (or (##string=? cc "c2m")
+                                 (and (##fx>= n 4)
+                                      (##string=? (##substring cc (##fx- n 4) n)
+                                                  "/c2m")))))))
+                 (if is-c2m?
+                     (let ((prev c#targ-direct-mir-override?))
+                       (set! c#targ-direct-mir-override? #t)
+                       (let ((res (c#cf filename-or-source
+                                        options
+                                        (lambda () target-filename))))
+                         (set! c#targ-direct-mir-override? prev)
+                         res))
+                     (c#cf filename-or-source
+                           options
+                           (lambda () target-filename)))))
            (let* ((target-filename-relative-to-output-dir
                    (##path-relative-to-dir target-filename output-dir))
                   (exit-status
@@ -385,7 +400,12 @@
                      target-filename-relative-to-output-dir))))
              (if (and (##not (##assq 'keep-temp options))
                       (##not (##string=? filename target-filename)))
-                 (##delete-file target-filename))
+                 (let ((mir-filename
+                        (##string-append (##path-strip-extension target-filename)
+                                         ".mir")))
+                   (##delete-file target-filename)
+                   (if (##file-exists? mir-filename)
+                       (##delete-file mir-filename))))
              (if (##fx= exit-status 0)
                  output-filename
                  (##raise-error-exception

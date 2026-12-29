@@ -651,7 +651,7 @@
             (else        1))))
     (targ-vector-like-object def-name id chunk-name elems convert cycle)))
 
-(define (targ-dump-prc objs prc-shards c-objs c-decls ofd-count)
+(define (targ-dump-prc objs prc-shards c-objs c-decls ofd-count linker-name mir-eligible-tbl)
   (let* ((nb-shards (vector-length prc-shards))
          (sharded? (> nb-shards 1)))
 
@@ -689,40 +689,91 @@
 
     (targ-line)
 
+    (if mir-eligible-tbl
+        (begin
+          (targ-display "#ifdef ")
+          (targ-display-no-line-info c-id-prefix)
+          (targ-display-no-line-info "GAMBIT_DIRECT_MIR")
+          (targ-line)
+          (for-each
+           (lambda (obj)
+             (if (table-ref mir-eligible-tbl obj #f)
+                 (let* ((proc (car obj))
+                        (uname (targ-unique-name proc))
+                        (lhost (targ-mir-local-host-c-id uname))
+                        (mhost (targ-mir-host-id linker-name uname)))
+                   (targ-display "extern void ")
+                   (targ-display-no-line-info mhost)
+                   (targ-display-no-line-info "(")
+                   (targ-display-no-line-info c-id-prefix)
+                   (targ-display-no-line-info "processor_state);")
+                   (targ-line)
+                   (targ-display "#define ")
+                   (targ-display-no-line-info lhost)
+                   (targ-display-no-line-info " ")
+                   (targ-display-no-line-info mhost)
+                   (targ-line))))
+           objs)
+          (targ-display "#endif /* ")
+          (targ-display-no-line-info c-id-prefix)
+          (targ-display-no-line-info "GAMBIT_DIRECT_MIR */")
+          (targ-line)))
+
     ;; A local jump or Shard-0 label descriptor may target a host defined in
     ;; any shard of this module.
-    (for-each
-     (lambda (obj)
-       (let* ((proc (car obj))
-              (unique-name (targ-unique-name proc))
-              (host (targ-c-id-host unique-name))
-              (val-lbls (vector-ref (car (cdr obj)) 1)))
-         (targ-code* (list "DECL_P_HOST" host))
-         (if targ-c-entries?
-             (begin
-               (if (targ-fixed-arity proc)
-                   (targ-code* (list "DECL_C_FIXED" host)))
-               (if (targ-split-entries? val-lbls)
-                   (let* ((seg-plan (targ-proc-segments obj))
-                          (has-cold? (and seg-plan (vector-ref seg-plan 5)))
-                          (hot-val-vec (and seg-plan (vector-ref seg-plan 6))))
-                     (if has-cold?
-                         (targ-code* (list "DECL_C_COLD" host)))
-                     (for-each
-                      (lambda (lbl)
-                        (let ((n (targ-cell-val (targ-lbl-num lbl))))
-                          (if (or (not hot-val-vec)
-                                  (vector-ref hot-val-vec n))
-                              (targ-code*
-                               (list "DECL_P_HOST"
-                                     (targ-make-glbl (targ-lbl-num lbl) unique-name))))))
-                      (cdr val-lbls))
-                     (if seg-plan
-                         (for-each
-                          (lambda (fn)
-                            (targ-code* (list "DECL_C_SEG" fn)))
-                          (vector-ref seg-plan 2)))))))))
-     objs)
+    (let decl-loop ((lst objs) (in-mir-skip? #f))
+      (if (pair? lst)
+          (let* ((obj (car lst))
+                 (skip? (and mir-eligible-tbl
+                             (table-ref mir-eligible-tbl obj #f)))
+                 (proc (car obj))
+                 (unique-name (targ-unique-name proc))
+                 (host (targ-c-id-host unique-name))
+                 (val-lbls (vector-ref (car (cdr obj)) 1)))
+            (if (and skip? (not in-mir-skip?))
+                (begin
+                  (targ-display "#ifndef ")
+                  (targ-display-no-line-info c-id-prefix)
+                  (targ-display-no-line-info "GAMBIT_DIRECT_MIR")
+                  (targ-line)))
+            (if (and (not skip?) in-mir-skip?)
+                (begin
+                  (targ-display "#endif /* !")
+                  (targ-display-no-line-info c-id-prefix)
+                  (targ-display-no-line-info "GAMBIT_DIRECT_MIR */")
+                  (targ-line)))
+            (targ-code* (list "DECL_P_HOST" host))
+            (if targ-c-entries?
+                (begin
+                  (if (targ-fixed-arity proc)
+                      (targ-code* (list "DECL_C_FIXED" host)))
+                  (if (targ-split-entries? val-lbls)
+                      (let* ((seg-plan (targ-proc-segments obj))
+                             (has-cold? (and seg-plan (vector-ref seg-plan 5)))
+                             (hot-val-vec (and seg-plan (vector-ref seg-plan 6))))
+                        (if has-cold?
+                            (targ-code* (list "DECL_C_COLD" host)))
+                        (for-each
+                         (lambda (lbl)
+                           (let ((n (targ-cell-val (targ-lbl-num lbl))))
+                             (if (or (not hot-val-vec)
+                                     (vector-ref hot-val-vec n))
+                                 (targ-code*
+                                  (list "DECL_P_HOST"
+                                        (targ-make-glbl (targ-lbl-num lbl) unique-name))))))
+                         (cdr val-lbls))
+                        (if seg-plan
+                            (for-each
+                             (lambda (fn)
+                               (targ-code* (list "DECL_C_SEG" fn)))
+                             (vector-ref seg-plan 2)))))))
+            (decl-loop (cdr lst) skip?))
+          (if in-mir-skip?
+              (begin
+                (targ-display "#endif /* !")
+                (targ-display-no-line-info c-id-prefix)
+                (targ-display-no-line-info "GAMBIT_DIRECT_MIR */")
+                (targ-line)))))
 
     (targ-begin-cod targ-module-rd-res targ-module-wr-res
                     targ-module-max-stk-cache-vars
@@ -744,7 +795,31 @@
                 (for-each targ-dump-cod (vector-ref prc-shards s))
                 (targ-end-shard-guard)
                 (loop-s (+ s 1)))))
-        (for-each targ-dump-cod objs))
+        (let cod-loop ((lst objs) (in-mir-skip? #f))
+          (if (pair? lst)
+              (let* ((obj (car lst))
+                     (skip? (and mir-eligible-tbl
+                                 (table-ref mir-eligible-tbl obj #f))))
+                (if (and skip? (not in-mir-skip?))
+                    (begin
+                      (targ-display "#ifndef ")
+                      (targ-display-no-line-info c-id-prefix)
+                      (targ-display-no-line-info "GAMBIT_DIRECT_MIR")
+                      (targ-line)))
+                (if (and (not skip?) in-mir-skip?)
+                    (begin
+                      (targ-display "#endif /* !")
+                      (targ-display-no-line-info c-id-prefix)
+                      (targ-display-no-line-info "GAMBIT_DIRECT_MIR */")
+                      (targ-line)))
+                (targ-dump-cod obj)
+                (cod-loop (cdr lst) skip?))
+              (if in-mir-skip?
+                  (begin
+                    (targ-display "#endif /* !")
+                    (targ-display-no-line-info c-id-prefix)
+                    (targ-display-no-line-info "GAMBIT_DIRECT_MIR */")
+                    (targ-line))))))
 
     (targ-code* '("END_M_SW"))
 
