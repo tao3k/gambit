@@ -1039,6 +1039,7 @@
 
 (define targ-linker-tag "LNK_")
 (define targ-host-tag   "H_")
+(define targ-gfixed-tag "GFM_")
 (define targ-glo-tag    "G_")
 (define targ-glo2-tag   "GLO_")
 (define targ-prm2-tag   "PRM_")
@@ -1090,6 +1091,7 @@
         ((c-string)    (targ-display-c-string    tail))
         ((c-id-linker) (targ-display-prefixed-c-id targ-linker-tag tail))
         ((c-id-host)   (targ-display-prefixed-c-id targ-host-tag   tail))
+        ((c-id-gfixed) (targ-display-prefixed-c-id targ-gfixed-tag tail))
         ((c-id-glo)    (targ-display-prefixed-c-id targ-glo-tag    tail))
         ((c-id-glo2)   (targ-display-prefixed-c-id targ-glo2-tag   tail))
         ((c-id-prm2)   (targ-display-prefixed-c-id targ-prm2-tag   tail))
@@ -1281,6 +1283,14 @@
 
 (define (targ-c-id-host name)
   (cons 'c-id-host name))
+
+(define (targ-c-id-gfixed mod-name proc-name)
+  (cons 'c-id-gfixed
+        (string-append (number->string (string-length mod-name))
+                       ":"
+                       mod-name
+                       ":"
+                       proc-name)))
 
 (define (targ-c-id-glo name)
   (cons 'c-id-glo name))

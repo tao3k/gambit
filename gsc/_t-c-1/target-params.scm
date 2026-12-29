@@ -358,10 +358,14 @@
 ;; Dumping of a compilation module
 
 (define (targ-dump procs output c-intf module-descr linker-name)
-  (let ((c-decls-queue (list->queue (c-intf-decls c-intf)))
-        (c-procs (c-intf-procs c-intf))
-        (c-inits (c-intf-inits c-intf))
-        (c-objs (c-intf-objs c-intf)))
+  (let* ((c-decls-queue (list->queue (c-intf-decls c-intf)))
+         (c-procs (c-intf-procs c-intf))
+         (c-inits (c-intf-inits c-intf))
+         (c-objs (c-intf-objs c-intf))
+         (supply-modules (vector-ref module-descr 0))
+         (mod-name (symbol->string
+                    (vector-ref supply-modules
+                                (- (vector-length supply-modules) 1)))))
 
     (c-intf-decls-set! c-intf '()) ; clear c-intf structure so front-end
     (c-intf-procs-set! c-intf '()) ; will not generate C-interface file.
@@ -371,6 +375,7 @@
     (set! targ-track-scheme-option? compiler-option-track-scheme)
 
     (targ-heap-begin!)
+    (set! targ-current-module-name mod-name)
 
     (let ((proc (car procs)))
       (targ-use-prc proc #f)
@@ -448,6 +453,11 @@
 (define targ-sharing-table #f) ; table for compacting meta-information
 
 (define targ-unique-name-table #f) ; table for generating unique procedure object names
+(define targ-current-module-name #f)
+(define targ-demanded-gfixed #f)
+(define targ-demanded-gfixed-list #f)
+(define targ-cached-rt-direct-fixed-key #f)
+(define targ-cached-rt-direct-fixed-tbl #f)
 
 (define (targ-heap-begin!)
   (set! targ-glo-vars         (make-table 'test: eq?))
@@ -467,6 +477,9 @@
   (set! targ-fr-cell #f)
   (set! targ-sharing-table    (make-table))
   (set! targ-unique-name-table (make-table))
+  (set! targ-current-module-name #f)
+  (set! targ-demanded-gfixed  (make-table 'test: equal?))
+  (set! targ-demanded-gfixed-list '())
   #f)
 
 (define (targ-heap-end!)
@@ -487,6 +500,9 @@
   (set! targ-fr-cell #f)
   (set! targ-sharing-table #f)
   (set! targ-unique-name-table #f)
+  (set! targ-current-module-name #f)
+  (set! targ-demanded-gfixed #f)
+  (set! targ-demanded-gfixed-list #f)
   #f)
 
 ;;; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
