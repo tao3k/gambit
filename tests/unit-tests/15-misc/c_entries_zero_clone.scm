@@ -117,21 +117,38 @@
                        (not (sym-pair? p)))
                      (append (keep sym-pair? pairs)
                              (keep not-sym-pair? pairs)))
+                   ;; Call-loop calling a non-inlined function on every
+                   ;; iteration: its return continuation MUST become a direct
+                   ;; ___DEF_C_ENTRY rather than routing through ___C_COLD.
+                   (define *call-loop-acc* 0)
+                   (define (call-loop-step x)
+                     (set! *call-loop-acc* (fx+ *call-loop-acc* x))
+                     *call-loop-acc*)
+                   (define (call-loop-hot n)
+                     (let ((fn (if (fx>= n 0) call-loop-step step-ext)))
+                       (let lp ((i 0))
+                         (if (fx< i n)
+                             (begin
+                               (fn i)
+                               (lp (fx+ i 1)))
+                             *call-loop-acc*))))
                    (let ((r1 (shared-loop-join #t 100 0))
                          (r2 (shared-loop-join #f 99 0))
                          (r3 (force-across-gc 3))
                          (r4 (flo-global-after-alloc 1.25 2.75))
                          (r5 (bottom-test-assoc 'b '()))
                          (r6 (bottom-test-assoc 'b '((a . 1) #f (b . 42) (c . 3))))
-                         (r7 (partition-sym-pairs '((1 . a) (x . 10) (2 . b) (y . 20)))))
+                         (r7 (partition-sym-pairs '((1 . a) (x . 10) (2 . b) (y . 20))))
+                         (r8 (call-loop-hot 10)))
                      (if (not (and (equal? r1 5050)
                                    (equal? r2 5050)
                                    (equal? r3 50)
                                    (equal? r4 '(1 2 4.0))
                                    (equal? r5 'missing)
                                    (equal? r6 42)
-                                   (equal? r7 '((x . 10) (y . 20) (1 . a) (2 . b)))))
-                         (error "unexpected result" r1 r2 r3 r4 r5 r6 r7))
+                                   (equal? r7 '((x . 10) (y . 20) (1 . a) (2 . b)))
+                                   (equal? r8 45)))
+                         (error "unexpected result" r1 r2 r3 r4 r5 r6 r7 r8))
                      (display "ZERO_CLONE_OK\n"))))))
 
             (run-process-checked gsc-bin (list gsc-rt-opt "-c" "-c-entries" "-o" src-c src-scm))
@@ -140,7 +157,14 @@
               (test-assert (not (find-substr c-text "___BEGIN_P_COD")))
               (test-assert (not (not (find-substr c-text "___DEF_C_ENTRY("))))
               (test-assert (not (not (find-substr c-text "___DEF_C_FIXED_BODY("))))
-              (test-assert (not (not (find-substr c-text "___BEGIN_C_COLD")))))
+              (test-assert (not (not (find-substr c-text "___BEGIN_C_COLD"))))
+              ;; Verify call-loop-hot's call-return continuation is emitted as
+              ;; a direct ___DEF_C_ENTRY (not demoted into ___BEGIN_C_COLD).
+              (let* ((p-start (find-substr c-text "#define ___PH_PROC ___H_call_2d_loop_2d_hot"))
+                     (p-cold  (and p-start (find-substr (substring c-text p-start (string-length c-text)) "___BEGIN_C_COLD")))
+                     (p-hot   (and p-start p-cold (substring c-text p-start (+ p-start p-cold)))))
+                (test-assert (string? p-hot))
+                (test-assert (not (not (find-substr p-hot "___DEF_C_ENTRY("))))))
 
             ;; Compile and run under multi-host zero-clone -c-entries when the
             ;; configured runtime ABI supports -c-entries (musttail + reg PC).

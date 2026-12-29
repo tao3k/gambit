@@ -601,6 +601,7 @@ ensure_gambuild_pch()
   _gamb_pch_suffix="${1:-}"
   _gamb_pch_defs="${2:-${DEFS_OBJ}}"
   _gamb_pch_hdr="${GAMBITDIR_INCLUDE}/gambit${_gamb_pch_suffix}-pch.h"
+  _gamb_pch_dir_stamp="${GAMBITDIR_INCLUDE}/gambit${_gamb_pch_suffix}.pch.dir"
   if test "${GAMBIT_PCH_MODE}" = "include-pch"; then
     _gamb_pch_target="${GAMBITDIR_INCLUDE}/gambit${_gamb_pch_suffix}.h.pch"
   elif test "${GAMBIT_PCH_MODE}" = "include-gch"; then
@@ -609,7 +610,12 @@ ensure_gambuild_pch()
     return 0
   fi
 
-  if test ! -f "${_gamb_pch_target}" || test ! -f "${_gamb_pch_hdr}" || test "${GAMBITDIR_INCLUDE}/gambit.h" -nt "${_gamb_pch_target}"; then
+  _gamb_pch_dir_ok="no"
+  if test -f "${_gamb_pch_dir_stamp}" && test "$(cat "${_gamb_pch_dir_stamp}" 2>/dev/null)" = "${GAMBITDIR_INCLUDE}"; then
+    _gamb_pch_dir_ok="yes"
+  fi
+
+  if test "${_gamb_pch_dir_ok}" != "yes" || test ! -f "${_gamb_pch_target}" || test ! -f "${_gamb_pch_hdr}" || test "${GAMBITDIR_INCLUDE}/gambit.h" -nt "${_gamb_pch_target}"; then
     if test -w "${GAMBITDIR_INCLUDE}"; then
       _gamb_pch_lock="${GAMBITDIR_INCLUDE}/.gambit${_gamb_pch_suffix}-pch.lock"
       if mkdir "${_gamb_pch_lock}" 2>/dev/null; then
@@ -623,6 +629,7 @@ ensure_gambuild_pch()
         _gamb_pch_tmp="${_gamb_pch_target}.tmp.$$"
         if eval "${C_COMPILER} ${FLAGS_OPT} ${FLAGS_OBJ} ${_gamb_pch_defs} -I\"\${GAMBITDIR_INCLUDE}\" -x c-header \"\${_gamb_pch_hdr}\" -o \"\${_gamb_pch_tmp}\"" >/dev/null 2>&1; then
           mv -f "${_gamb_pch_tmp}" "${_gamb_pch_target}"
+          printf '%s\n' "${GAMBITDIR_INCLUDE}" > "${_gamb_pch_dir_stamp}.tmp.$$" && mv -f "${_gamb_pch_dir_stamp}.tmp.$$" "${_gamb_pch_dir_stamp}"
         else
           rm -f "${_gamb_pch_tmp}"
         fi
@@ -637,7 +644,7 @@ ensure_gambuild_pch()
     fi
   fi
 
-  if test -f "${_gamb_pch_target}" && test -f "${_gamb_pch_hdr}" && ! test "${GAMBITDIR_INCLUDE}/gambit.h" -nt "${_gamb_pch_target}"; then
+  if test -f "${_gamb_pch_target}" && test -f "${_gamb_pch_hdr}" && test -f "${_gamb_pch_dir_stamp}" && test "$(cat "${_gamb_pch_dir_stamp}" 2>/dev/null)" = "${GAMBITDIR_INCLUDE}" && ! test "${GAMBITDIR_INCLUDE}/gambit.h" -nt "${_gamb_pch_target}"; then
     if test "${GAMBIT_PCH_MODE}" = "include-pch"; then
       GAMBUILD_PCH_FLAG="-include-pch $(shell_string_encode "${_gamb_pch_target}")"
     else

@@ -129,6 +129,24 @@
               (else
                acc)))))
 
+(define (targ-extract-lbl-refs x acc)
+  (if (not (pair? x))
+      acc
+      (let ((head (car x)))
+        (cond ((or (eq? head 'line) (eq? head 'append))
+               acc)
+              ((and (string? head)
+                    (string=? head "LBL")
+                    (pair? (cdr x))
+                    (null? (cddr x)))
+               (let ((n (targ-cell-val (cadr x))))
+                 (if (and (integer? n) (not (memv n acc)))
+                     (cons n acc)
+                     acc)))
+              (else
+               (targ-extract-lbl-refs (cdr x)
+                                      (targ-extract-lbl-refs head acc)))))))
+
 ;; Partition a split-entry procedure's code stream into direct switch-free hot
 ;; continuation functions plus at most one shared cold recovery function.
 ;;
@@ -318,61 +336,145 @@
                            s-list)
                           (edge-loop (+ bi 1)))))
 
-                  (let classify-ret ((bi 0))
-                    (if (< bi nb)
-                        (let ((b (vector-ref blocks bi)))
-                          (if (eq? (vector-ref b 0) 'ret-normal)
-                              (let ((hr (compute-hot-reach))
-                                    (visited (make-vector nb #f)))
-                                (define (reaches-hot? u)
-                                  (cond ((vector-ref hr u)
-                                         #t)
-                                        ((or (vector-ref visited u)
-                                             (and (not (= u bi))
-                                                  (vector-ref is-head u)))
-                                         #f)
-                                        (else
-                                         (vector-set! visited u #t)
-                                         (let sloop ((ss (vector-ref succs u)))
-                                           (and (pair? ss)
-                                                (or (reaches-hot? (car ss))
-                                                    (sloop (cdr ss))))))))
-                                (if (not (reaches-hot? bi))
-                                    (vector-set! is-head bi #t))))
-                          (classify-ret (+ bi 1)))))
+                  ;; Compute intra-procedural and call-return cycle membership via
+                  ;; Tarjan SCC in O(V + E). A node is in a cycle iff its SCC has
+                  ;; size > 1 or it has a self-edge.
+                  (let ((call-succs (make-vector nb '())))
+                    (define (compute-in-cycle adj)
+                      (let ((in-cyc (make-vector nb #f))
+                            (idx (make-vector nb -1))
+                            (low (make-vector nb 0))
+                            (on-st (make-vector nb #f))
+                            (st '())
+                            (cur-idx 0))
+                        (define (strongconnect v)
+                          (vector-set! idx v cur-idx)
+                          (vector-set! low v cur-idx)
+                          (set! cur-idx (+ cur-idx 1))
+                          (set! st (cons v st))
+                          (vector-set! on-st v #t)
+                          (for-each
+                           (lambda (w)
+                             (if (= w v)
+                                 (vector-set! in-cyc v #t))
+                             (cond ((= (vector-ref idx w) -1)
+                                    (strongconnect w)
+                                    (if (< (vector-ref low w) (vector-ref low v))
+                                        (vector-set! low v (vector-ref low w))))
+                                   ((vector-ref on-st w)
+                                    (if (< (vector-ref idx w) (vector-ref low v))
+                                        (vector-set! low v (vector-ref idx w))))))
+                           (vector-ref adj v))
+                          (if (= (vector-ref low v) (vector-ref idx v))
+                              (let pop ((comp '()))
+                                (let ((w (car st)))
+                                  (set! st (cdr st))
+                                  (vector-set! on-st w #f)
+                                  (let ((comp2 (cons w comp)))
+                                    (if (= w v)
+                                        (if (pair? (cdr comp2))
+                                            (for-each (lambda (u) (vector-set! in-cyc u #t))
+                                                      comp2))
+                                        (pop comp2)))))))
+                        (let loop ((v 0))
+                          (if (< v nb)
+                              (begin
+                                (if (= (vector-ref idx v) -1)
+                                    (strongconnect v))
+                                (loop (+ v 1)))))
+                        in-cyc))
 
-                  ;; Promote intra-procedural DFS back-edge targets (loop headers)
-                  ;; when the procedure has any non-head value labels so every hot
-                  ;; loop remains a reducible single-entry function (retaining its
-                  ;; intra-function goto back-edge) while ___C_COLD becomes a
-                  ;; strictly acyclic recovery DAG that re-enters the hot loop on
-                  ;; the very next iteration after GC or poll recovery.
-                  (let ((needs-cold-check?
-                         (let check-vl ((bi 0))
-                           (and (< bi nb)
-                                (let ((k (vector-ref (vector-ref blocks bi) 0)))
-                                  (or (and (memq k '(ret-internal ret-normal))
-                                           (not (vector-ref is-head bi)))
-                                      (check-vl (+ bi 1))))))))
-                    (if needs-cold-check?
-                        (let ((color (make-vector nb 0)))
-                          (define (dfs-loops u)
-                            (vector-set! color u 1)
-                            (for-each
-                             (lambda (v)
-                               (let ((c (vector-ref color v)))
-                                 (cond ((= c 1)
-                                        (vector-set! is-head v #t))
-                                       ((= c 0)
-                                        (dfs-loops v)))))
-                             (vector-ref succs u))
-                            (vector-set! color u 2))
-                          (let root-loop ((bi 0))
-                            (if (< bi nb)
-                                (begin
-                                  (if (= (vector-ref color bi) 0)
-                                      (dfs-loops bi))
-                                  (root-loop (+ bi 1))))))))
+                    (let cedge-loop ((bi 0))
+                      (if (< bi nb)
+                          (let* ((b (vector-ref blocks bi))
+                                 (items (vector-ref b 5))
+                                 (lbl-nums
+                                  (let iloop ((lst items) (acc '()))
+                                    (if (pair? lst)
+                                        (iloop (cdr lst)
+                                               (targ-extract-lbl-refs (car lst) acc))
+                                        acc)))
+                                 (cs
+                                  (let tloop ((ns lbl-nums) (acc (vector-ref succs bi)))
+                                    (if (pair? ns)
+                                        (let ((ti (vector-ref num->blk (car ns))))
+                                          (tloop (cdr ns)
+                                                 (if (and ti (not (memv ti acc)))
+                                                     (cons ti acc)
+                                                     acc)))
+                                        acc))))
+                            (vector-set! call-succs bi cs)
+                            (cedge-loop (+ bi 1)))))
+
+                    (let ((in-cycle (compute-in-cycle succs))
+                          (in-call-cycle (compute-in-cycle call-succs)))
+
+                      ;; Promote intra-procedural DFS back-edge targets (loop headers)
+                      ;; before return classification so every hot loop remains a
+                      ;; reducible single-entry function and returns targeting a loop
+                      ;; header do not falsely appear to enter a hot segment interior.
+                      (let ((has-non-head-vl?
+                             (let check-vl ((bi 0))
+                               (and (< bi nb)
+                                    (let ((k (vector-ref (vector-ref blocks bi) 0)))
+                                      (or (and (memq k '(ret-internal ret-normal))
+                                               (not (vector-ref is-head bi)))
+                                          (check-vl (+ bi 1))))))))
+                        (if has-non-head-vl?
+                            (let ((color (make-vector nb 0)))
+                              (define (dfs-loops u)
+                                (vector-set! color u 1)
+                                (for-each
+                                 (lambda (v)
+                                   (let ((c (vector-ref color v)))
+                                     (cond ((= c 1)
+                                            (vector-set! is-head v #t))
+                                           ((= c 0)
+                                            (dfs-loops v)))))
+                                 (vector-ref succs u))
+                                (vector-set! color u 2))
+                              (let root-loop ((bi 0))
+                                (if (< bi nb)
+                                    (begin
+                                      (if (= (vector-ref color bi) 0)
+                                          (dfs-loops bi))
+                                      (root-loop (+ bi 1))))))))
+
+                      ;; Promote non-bypassed call return continuations (ret-normal)
+                      ;; to direct preserve_none functions. Keep bypassed inline-
+                      ;; primitive fallback returns in ___C_COLD when they merge
+                      ;; into a hot segment interior (or an intra-procedural loop
+                      ;; body), while always promoting call-loop returns whose
+                      ;; continuation does not split any intra-procedural cycle.
+                      (let classify-ret ((bi 0))
+                        (if (< bi nb)
+                            (let ((b (vector-ref blocks bi)))
+                              (if (and (eq? (vector-ref b 0) 'ret-normal)
+                                       (not (vector-ref is-head bi)))
+                                  (let ((hr (compute-hot-reach)))
+                                    (define (reaches-interior? pred?)
+                                      (let ((visited (make-vector nb #f)))
+                                        (define (walk u)
+                                          (cond ((or (vector-ref visited u)
+                                                     (and (not (= u bi))
+                                                          (vector-ref is-head u)))
+                                                 #f)
+                                                ((and (not (= u bi)) (pred? u))
+                                                 #t)
+                                                (else
+                                                 (vector-set! visited u #t)
+                                                 (let sloop ((ss (vector-ref succs u)))
+                                                   (and (pair? ss)
+                                                        (or (walk (car ss))
+                                                            (sloop (cdr ss))))))))
+                                        (walk bi)))
+                                    (if (or (not (reaches-interior?
+                                                  (lambda (u) (vector-ref hr u))))
+                                            (and (vector-ref in-call-cycle bi)
+                                                 (not (reaches-interior?
+                                                       (lambda (u) (vector-ref in-cycle u))))))
+                                        (vector-set! is-head bi #t))))
+                              (classify-ret (+ bi 1)))))))
 
                   (let converge ()
                     (let ((reach (make-vector nb #f)))
