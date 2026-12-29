@@ -10,6 +10,7 @@ on:
       - gvm-stk-clean-copy
       - gvm-host-sharding
       - c-entries-zero-clone
+      - toolchain-pipe-lto
   pull_request:
     branches:
       - gerbil-patches
@@ -19,6 +20,7 @@ on:
       - gvm-stk-clean-copy
       - gvm-host-sharding
       - c-entries-zero-clone
+      - toolchain-pipe-lto
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -60,6 +62,7 @@ jobs:
           echo "void ___ci_pch_probe(void) {}" > /tmp/ci_pch_probe.c
           ./gsc/gsc -:=. -verbose -obj /tmp/ci_pch_probe.c 2>&1 | tee /tmp/ci_pch_probe.log
           grep -q -- '-include-pch' /tmp/ci_pch_probe.log
+          grep -q -- '-pipe' /tmp/ci_pch_probe.log
           rm -f /tmp/ci_pch_probe.c /tmp/ci_pch_probe.o /tmp/ci_pch_probe.log
           "$CLANG_BIN" -E -dM include/gambit.h > /tmp/gambit_macros.h
           grep -q '^#define ___HOST_ABI __attribute__((preserve_none))' /tmp/gambit_macros.h

@@ -783,8 +783,6 @@ ac_ct_GAMBIT_OBJCOPY
 GAMBIT_OBJCOPY
 LIB_MAJOR_VERSION_SUFFIX
 LIB_VERSION_SUFFIX
-AR
-RANLIB
 LN_S
 X_EXTRA_LIBS
 X_LIBS
@@ -880,6 +878,8 @@ FLAGS_EXE
 FLAGS_LIB
 FLAGS_DYN
 FLAGS_OBJ
+AR
+RANLIB
 DASH_b
 DASH_OPT_IEEE_NaN_inf_ON
 DASH_OPT_IEEE_comparisons_ON
@@ -904,6 +904,7 @@ DASH_freschedule_modulo_scheduled_loops
 DASH_fmodulo_sched
 DASH_mcpu
 DASH_march
+DASH_pipe
 DASH_fomit_frame_pointer
 DASH_ftrapv
 DASH_fwrapv
@@ -12796,6 +12797,51 @@ printf '%s\n' "$ac_cv_DASH_fomit_frame_pointer" >&6; }
 DASH_fomit_frame_pointer="$ac_cv_DASH_fomit_frame_pointer"
 
 
+  { printf '%s\n' "$as_me:${as_lineno-$LINENO}: checking whether $C_COMPILER accepts -pipe" >&5
+printf %s "checking whether $C_COMPILER accepts -pipe... " >&6; }
+if test ${ac_cv_DASH_pipe+y}
+then :
+  printf %s "(cached) " >&6
+else case e in #(
+  e)
+rm -f conftest.$ac_ext
+cat >conftest.$ac_ext <<_ACEOF
+#line $LINENO "configure"
+int
+main ()
+{
+  return 0;
+}
+_ACEOF
+ac_test_CFLAGS=${CFLAGS+set}
+ac_test_CXXFLAGS=${CXXFLAGS+set}
+ac_save_CFLAGS=$CFLAGS
+ac_save_CXXFLAGS=$CXXFLAGS
+CFLAGS="-pipe"
+CXXFLAGS="-pipe"
+if { (eval echo "$as_me:$LINENO: \"$ac_link\"") >&5
+  (eval $ac_link) 2>&5
+  ac_status=$?
+  echo "$as_me:$LINENO: \$? = $ac_status" >&5
+  (exit $ac_status); }; then
+  ac_cv_DASH_pipe=" -pipe"
+else
+  ac_cv_DASH_pipe=""
+fi
+if test "$ac_test_CFLAGS" = set; then
+  CFLAGS=$ac_save_CFLAGS
+fi
+if test "$ac_test_CXXFLAGS" = set; then
+  CXXFLAGS=$ac_save_CXXFLAGS
+fi
+ ;;
+esac
+fi
+{ printf '%s\n' "$as_me:${as_lineno-$LINENO}: result: $ac_cv_DASH_pipe" >&5
+printf '%s\n' "$ac_cv_DASH_pipe" >&6; }
+DASH_pipe="$ac_cv_DASH_pipe"
+
+
 
   # machine architecture option:
   if test "$ENABLE_MARCH" != "" -a "$ENABLE_MARCH" != "no_enable_march"; then
@@ -13525,6 +13571,7 @@ DASH_shared="$ac_cv_DASH_shared"
   fi
 
   FLAGS_OBJ_DYN="$FLAGS_OBJ_DYN$DASH_march"
+  FLAGS_OBJ_DYN="$FLAGS_OBJ_DYN$DASH_pipe"
 
   if test "$ENABLE_FEEDBACK1" = yes -o "$ENABLE_COVERAGE" = yes; then
 
@@ -15310,11 +15357,345 @@ DASH_shared="$ac_cv_DASH_shared"
 fi
 fi
 
+if test -n "$ac_tool_prefix"; then
+  # Extract the first word of "${ac_tool_prefix}ranlib", so it can be a program name with args.
+set dummy ${ac_tool_prefix}ranlib; ac_word=$2
+{ printf '%s\n' "$as_me:${as_lineno-$LINENO}: checking for $ac_word" >&5
+printf %s "checking for $ac_word... " >&6; }
+if test ${ac_cv_prog_RANLIB+y}
+then :
+  printf %s "(cached) " >&6
+else case e in #(
+  e) if test -n "$RANLIB"; then
+  ac_cv_prog_RANLIB="$RANLIB" # Let the user override the test.
+else
+as_save_IFS=$IFS; IFS=$PATH_SEPARATOR
+for as_dir in $PATH
+do
+  IFS=$as_save_IFS
+  case $as_dir in #(((
+    '') as_dir=./ ;;
+    */) ;;
+    *) as_dir=$as_dir/ ;;
+  esac
+    for ac_exec_ext in '' $ac_executable_extensions; do
+  if as_fn_executable_p "$as_dir$ac_word$ac_exec_ext"; then
+    ac_cv_prog_RANLIB="${ac_tool_prefix}ranlib"
+    printf '%s\n' "$as_me:${as_lineno-$LINENO}: found $as_dir$ac_word$ac_exec_ext" >&5
+    break 2
+  fi
+done
+  done
+IFS=$as_save_IFS
+
+fi ;;
+esac
+fi
+RANLIB=$ac_cv_prog_RANLIB
+if test -n "$RANLIB"; then
+  { printf '%s\n' "$as_me:${as_lineno-$LINENO}: result: $RANLIB" >&5
+printf '%s\n' "$RANLIB" >&6; }
+else
+  { printf '%s\n' "$as_me:${as_lineno-$LINENO}: result: no" >&5
+printf '%s\n' "no" >&6; }
+fi
+
+
+fi
+if test -z "$ac_cv_prog_RANLIB"; then
+  ac_ct_RANLIB=$RANLIB
+  # Extract the first word of "ranlib", so it can be a program name with args.
+set dummy ranlib; ac_word=$2
+{ printf '%s\n' "$as_me:${as_lineno-$LINENO}: checking for $ac_word" >&5
+printf %s "checking for $ac_word... " >&6; }
+if test ${ac_cv_prog_ac_ct_RANLIB+y}
+then :
+  printf %s "(cached) " >&6
+else case e in #(
+  e) if test -n "$ac_ct_RANLIB"; then
+  ac_cv_prog_ac_ct_RANLIB="$ac_ct_RANLIB" # Let the user override the test.
+else
+as_save_IFS=$IFS; IFS=$PATH_SEPARATOR
+for as_dir in $PATH
+do
+  IFS=$as_save_IFS
+  case $as_dir in #(((
+    '') as_dir=./ ;;
+    */) ;;
+    *) as_dir=$as_dir/ ;;
+  esac
+    for ac_exec_ext in '' $ac_executable_extensions; do
+  if as_fn_executable_p "$as_dir$ac_word$ac_exec_ext"; then
+    ac_cv_prog_ac_ct_RANLIB="ranlib"
+    printf '%s\n' "$as_me:${as_lineno-$LINENO}: found $as_dir$ac_word$ac_exec_ext" >&5
+    break 2
+  fi
+done
+  done
+IFS=$as_save_IFS
+
+fi ;;
+esac
+fi
+ac_ct_RANLIB=$ac_cv_prog_ac_ct_RANLIB
+if test -n "$ac_ct_RANLIB"; then
+  { printf '%s\n' "$as_me:${as_lineno-$LINENO}: result: $ac_ct_RANLIB" >&5
+printf '%s\n' "$ac_ct_RANLIB" >&6; }
+else
+  { printf '%s\n' "$as_me:${as_lineno-$LINENO}: result: no" >&5
+printf '%s\n' "no" >&6; }
+fi
+
+  if test "x$ac_ct_RANLIB" = x; then
+    RANLIB=":"
+  else
+    case $cross_compiling:$ac_tool_warned in
+yes:)
+{ printf '%s\n' "$as_me:${as_lineno-$LINENO}: WARNING: using cross tools not prefixed with host triplet" >&5
+printf '%s\n' "$as_me: WARNING: using cross tools not prefixed with host triplet" >&2;}
+ac_tool_warned=yes ;;
+esac
+    RANLIB=$ac_ct_RANLIB
+  fi
+else
+  RANLIB="$ac_cv_prog_RANLIB"
+fi
+
+
+
+
+
+if test -n "$ac_tool_prefix"; then
+  # Extract the first word of "${ac_tool_prefix}ar", so it can be a program name with args.
+set dummy ${ac_tool_prefix}ar; ac_word=$2
+{ printf '%s\n' "$as_me:${as_lineno-$LINENO}: checking for $ac_word" >&5
+printf %s "checking for $ac_word... " >&6; }
+if test ${ac_cv_prog_AR+y}
+then :
+  printf %s "(cached) " >&6
+else case e in #(
+  e) if test -n "$AR"; then
+  ac_cv_prog_AR="$AR" # Let the user override the test.
+else
+as_save_IFS=$IFS; IFS=$PATH_SEPARATOR
+for as_dir in $PATH
+do
+  IFS=$as_save_IFS
+  case $as_dir in #(((
+    '') as_dir=./ ;;
+    */) ;;
+    *) as_dir=$as_dir/ ;;
+  esac
+    for ac_exec_ext in '' $ac_executable_extensions; do
+  if as_fn_executable_p "$as_dir$ac_word$ac_exec_ext"; then
+    ac_cv_prog_AR="${ac_tool_prefix}ar"
+    printf '%s\n' "$as_me:${as_lineno-$LINENO}: found $as_dir$ac_word$ac_exec_ext" >&5
+    break 2
+  fi
+done
+  done
+IFS=$as_save_IFS
+
+fi ;;
+esac
+fi
+AR=$ac_cv_prog_AR
+if test -n "$AR"; then
+  { printf '%s\n' "$as_me:${as_lineno-$LINENO}: result: $AR" >&5
+printf '%s\n' "$AR" >&6; }
+else
+  { printf '%s\n' "$as_me:${as_lineno-$LINENO}: result: no" >&5
+printf '%s\n' "no" >&6; }
+fi
+
+
+fi
+if test -z "$ac_cv_prog_AR"; then
+  ac_ct_AR=$AR
+  # Extract the first word of "ar", so it can be a program name with args.
+set dummy ar; ac_word=$2
+{ printf '%s\n' "$as_me:${as_lineno-$LINENO}: checking for $ac_word" >&5
+printf %s "checking for $ac_word... " >&6; }
+if test ${ac_cv_prog_ac_ct_AR+y}
+then :
+  printf %s "(cached) " >&6
+else case e in #(
+  e) if test -n "$ac_ct_AR"; then
+  ac_cv_prog_ac_ct_AR="$ac_ct_AR" # Let the user override the test.
+else
+as_save_IFS=$IFS; IFS=$PATH_SEPARATOR
+for as_dir in $PATH
+do
+  IFS=$as_save_IFS
+  case $as_dir in #(((
+    '') as_dir=./ ;;
+    */) ;;
+    *) as_dir=$as_dir/ ;;
+  esac
+    for ac_exec_ext in '' $ac_executable_extensions; do
+  if as_fn_executable_p "$as_dir$ac_word$ac_exec_ext"; then
+    ac_cv_prog_ac_ct_AR="ar"
+    printf '%s\n' "$as_me:${as_lineno-$LINENO}: found $as_dir$ac_word$ac_exec_ext" >&5
+    break 2
+  fi
+done
+  done
+IFS=$as_save_IFS
+
+fi ;;
+esac
+fi
+ac_ct_AR=$ac_cv_prog_ac_ct_AR
+if test -n "$ac_ct_AR"; then
+  { printf '%s\n' "$as_me:${as_lineno-$LINENO}: result: $ac_ct_AR" >&5
+printf '%s\n' "$ac_ct_AR" >&6; }
+else
+  { printf '%s\n' "$as_me:${as_lineno-$LINENO}: result: no" >&5
+printf '%s\n' "no" >&6; }
+fi
+
+  if test "x$ac_ct_AR" = x; then
+    AR="ar"
+  else
+    case $cross_compiling:$ac_tool_warned in
+yes:)
+{ printf '%s\n' "$as_me:${as_lineno-$LINENO}: WARNING: using cross tools not prefixed with host triplet" >&5
+printf '%s\n' "$as_me: WARNING: using cross tools not prefixed with host triplet" >&2;}
+ac_tool_warned=yes ;;
+esac
+    AR=$ac_ct_AR
+  fi
+else
+  AR="$ac_cv_prog_AR"
+fi
+
+
+GAMBIT_LTO_CFLAGS=""
+_gamb_detected_lto=""
+_gamb_has_fat_opt="no"
+if test "$ENABLE_CPLUSPLUS" = yes; then
+  _gamb_user_cc_flags="$CXXFLAGS"
+else
+  _gamb_user_cc_flags="$CFLAGS"
+fi
+for _gamb_fl in $_gamb_user_cc_flags $FLAGS_OPT $FLAGS_OPT_RTS $LDFLAGS; do
+  case "$_gamb_fl" in
+    -flto|-flto=*)
+      _gamb_detected_lto="$_gamb_fl"
+      ;;
+    -fno-lto|-fno-lto=*)
+      _gamb_detected_lto=""
+      ;;
+    -ffat-lto-objects|-fno-fat-lto-objects)
+      _gamb_has_fat_opt="yes"
+      ;;
+  esac
+done
+
+if test -n "$_gamb_detected_lto"; then
+  { printf '%s\n' "$as_me:${as_lineno-$LINENO}: checking for LTO archive and link toolchain ($_gamb_detected_lto)" >&5
+printf %s "checking for LTO archive and link toolchain ($_gamb_detected_lto)... " >&6; }
+  rm -rf conftest_lto_dir
+  mkdir conftest_lto_dir
+  cat >conftest_lto_dir/a.c <<_ACEOF
+int gamb_lto_add(int x, int y) { return x + y; }
+_ACEOF
+  cat >conftest_lto_dir/m.c <<_ACEOF
+extern int gamb_lto_add(int, int);
+int main(void) { return gamb_lto_add(20, 22) == 42 ? 0 : 1; }
+_ACEOF
+
+  _gamb_cc_cmd=`set -- $C_COMPILER; echo "$1"`
+  _gamb_cc_base=`basename "$_gamb_cc_cmd"`
+  _gamb_ar_pairs="${AR}:${RANLIB}"
+  if test "${ac_cv_env_AR_set:-}" != "set"; then
+    case "$_gamb_cc_base" in
+      *gcc-*|*cc-*)
+        _gamb_sfx="${_gamb_cc_base#*-}"
+        _gamb_ar_pairs="${_gamb_ar_pairs} gcc-ar-${_gamb_sfx}:gcc-ranlib-${_gamb_sfx} gcc-ar:gcc-ranlib llvm-ar:llvm-ranlib"
+        ;;
+      *)
+        _gamb_ar_pairs="${_gamb_ar_pairs} llvm-ar:llvm-ranlib gcc-ar:gcc-ranlib"
+        ;;
+    esac
+  fi
+
+  # Prefer -fno-fat-lto-objects when supported by the linker plugin so .c -> .o
+  # skips redundant pre-link machine assembly generation.
+  if test "$_gamb_detected_lto" = "-flto=thin" || test "$_gamb_has_fat_opt" = "yes"; then
+    _gamb_try_list="plain"
+  else
+    _gamb_try_list="nofat plain"
+  fi
+
+  _gamb_extra_lto_flags=""
+  _gamb_lto_cache_flag=""
+  for _gamb_try in $_gamb_try_list; do
+    if test -n "$GAMBIT_LTO_CFLAGS"; then
+      break
+    fi
+    if test "$_gamb_try" = "nofat"; then
+      _gamb_probe_extra="-fno-fat-lto-objects"
+    else
+      _gamb_probe_extra=""
+    fi
+    for _gamb_pair in $_gamb_ar_pairs; do
+      _gamb_try_ar="${_gamb_pair%%:*}"
+      _gamb_try_rl="${_gamb_pair#*:}"
+      command -v "$_gamb_try_ar" >/dev/null 2>&1 || continue
+      command -v "$_gamb_try_rl" >/dev/null 2>&1 || continue
+      rm -f conftest_lto_dir/*.o conftest_lto_dir/*.a conftest_lto_dir/app
+      if $C_COMPILER $_gamb_user_cc_flags $FLAGS_OPT $FLAGS_OBJ_DYN $_gamb_detected_lto $_gamb_probe_extra -c conftest_lto_dir/a.c -o conftest_lto_dir/a.o >/dev/null 2>&1 && \
+         $C_COMPILER $_gamb_user_cc_flags $FLAGS_OPT $FLAGS_OBJ_DYN $_gamb_detected_lto $_gamb_probe_extra -c conftest_lto_dir/m.c -o conftest_lto_dir/m.o >/dev/null 2>&1 && \
+         "$_gamb_try_ar" rc conftest_lto_dir/liba.a conftest_lto_dir/a.o >/dev/null 2>&1 && \
+         "$_gamb_try_rl" conftest_lto_dir/liba.a >/dev/null 2>&1 && \
+         $C_COMPILER $LDFLAGS $_gamb_user_cc_flags $FLAGS_OPT $FLAGS_OBJ_DYN $_gamb_detected_lto $_gamb_probe_extra conftest_lto_dir/m.o conftest_lto_dir/liba.a -o conftest_lto_dir/app >/dev/null 2>&1; then
+        GAMBIT_LTO_CFLAGS="$_gamb_detected_lto"
+        _gamb_extra_lto_flags="$_gamb_probe_extra"
+        AR="$_gamb_try_ar"
+        RANLIB="$_gamb_try_rl"
+        case "$_gamb_detected_lto" in
+          -flto=thin*)
+            _gamb_tmp_base="${TMPDIR:-/tmp}"
+            _gamb_tmp_base="${_gamb_tmp_base%/}"
+            _gamb_cache_dir="${_gamb_tmp_base}/gambit-thinlto-cache-$(id -u 2>/dev/null || echo 0)"
+            for _gamb_cf in "-Wl,-cache_path_lto,${_gamb_cache_dir}" "-Wl,--thinlto-cache-dir=${_gamb_cache_dir}"; do
+              if $C_COMPILER $LDFLAGS $_gamb_user_cc_flags $FLAGS_OPT $FLAGS_OBJ_DYN $_gamb_detected_lto $_gamb_probe_extra "$_gamb_cf" conftest_lto_dir/m.o conftest_lto_dir/liba.a -o conftest_lto_dir/app_cache >/dev/null 2>&1; then
+                _gamb_lto_cache_flag="$_gamb_cf"
+                break
+              fi
+            done
+            ;;
+        esac
+        break
+      fi
+    done
+  done
+  rm -rf conftest_lto_dir
+
+  if test -n "$GAMBIT_LTO_CFLAGS"; then
+    { printf '%s\n' "$as_me:${as_lineno-$LINENO}: result: yes ($GAMBIT_LTO_CFLAGS${_gamb_extra_lto_flags:+ $_gamb_extra_lto_flags}${_gamb_lto_cache_flag:+ $_gamb_lto_cache_flag}, AR=$AR)" >&5
+printf '%s\n' "yes ($GAMBIT_LTO_CFLAGS${_gamb_extra_lto_flags:+ $_gamb_extra_lto_flags}${_gamb_lto_cache_flag:+ $_gamb_lto_cache_flag}, AR=$AR)" >&6; }
+    if test -n "$_gamb_extra_lto_flags"; then
+      FLAGS_OBJ_DYN_LIB_EXE="$FLAGS_OBJ_DYN_LIB_EXE $_gamb_extra_lto_flags"
+    fi
+    case " $_gamb_user_cc_flags " in
+      *" $_gamb_detected_lto "*) ;;
+      *) FLAGS_OBJ_DYN_LIB_EXE="$FLAGS_OBJ_DYN_LIB_EXE $_gamb_detected_lto" ;;
+    esac
+    FLAGS_EXE="$FLAGS_OPT${_gamb_lto_cache_flag:+ $_gamb_lto_cache_flag} $FLAGS_EXE"
+    FLAGS_DYN_LIB="$FLAGS_OPT${_gamb_lto_cache_flag:+ $_gamb_lto_cache_flag} $FLAGS_DYN_LIB"
+  else
+    { printf '%s\n' "$as_me:${as_lineno-$LINENO}: result: no" >&5
+printf '%s\n' "no" >&6; }
+    as_fn_error $? "LTO flag '$_gamb_detected_lto' requested, but toolchain failed LTO compile/archive/link check" "$LINENO" 5
+  fi
+fi
+
 FLAGS_OBJ="$FLAGS_OBJ $FLAGS_OBJ_DYN $FLAGS_OBJ_DYN_LIB_EXE"
 FLAGS_DYN="$FLAGS_DYN $FLAGS_OBJ_DYN $FLAGS_OBJ_DYN_LIB_EXE $FLAGS_DYN_LIB"
 FLAGS_LIB="$FLAGS_LIB $FLAGS_OBJ_DYN_LIB_EXE $FLAGS_DYN_LIB"
 #FLAGS_EXE="$FLAGS_EXE $FLAGS_OBJ_DYN_LIB_EXE"
-FLAGS_EXE="$FLAGS_OBJ $FLAGS_EXE"
 
 DEFS_OBJ="$DEFS_OBJ_DYN_LIB_EXE $DEFS_OBJ"
 DEFS_DYN="$DEFS_OBJ_DYN_LIB_EXE $DEFS_DYN"
@@ -16283,218 +16664,6 @@ else
 printf '%s\n' "no, using $LN_S" >&6; }
 fi
 
-if test -n "$ac_tool_prefix"; then
-  # Extract the first word of "${ac_tool_prefix}ranlib", so it can be a program name with args.
-set dummy ${ac_tool_prefix}ranlib; ac_word=$2
-{ printf '%s\n' "$as_me:${as_lineno-$LINENO}: checking for $ac_word" >&5
-printf %s "checking for $ac_word... " >&6; }
-if test ${ac_cv_prog_RANLIB+y}
-then :
-  printf %s "(cached) " >&6
-else case e in #(
-  e) if test -n "$RANLIB"; then
-  ac_cv_prog_RANLIB="$RANLIB" # Let the user override the test.
-else
-as_save_IFS=$IFS; IFS=$PATH_SEPARATOR
-for as_dir in $PATH
-do
-  IFS=$as_save_IFS
-  case $as_dir in #(((
-    '') as_dir=./ ;;
-    */) ;;
-    *) as_dir=$as_dir/ ;;
-  esac
-    for ac_exec_ext in '' $ac_executable_extensions; do
-  if as_fn_executable_p "$as_dir$ac_word$ac_exec_ext"; then
-    ac_cv_prog_RANLIB="${ac_tool_prefix}ranlib"
-    printf '%s\n' "$as_me:${as_lineno-$LINENO}: found $as_dir$ac_word$ac_exec_ext" >&5
-    break 2
-  fi
-done
-  done
-IFS=$as_save_IFS
-
-fi ;;
-esac
-fi
-RANLIB=$ac_cv_prog_RANLIB
-if test -n "$RANLIB"; then
-  { printf '%s\n' "$as_me:${as_lineno-$LINENO}: result: $RANLIB" >&5
-printf '%s\n' "$RANLIB" >&6; }
-else
-  { printf '%s\n' "$as_me:${as_lineno-$LINENO}: result: no" >&5
-printf '%s\n' "no" >&6; }
-fi
-
-
-fi
-if test -z "$ac_cv_prog_RANLIB"; then
-  ac_ct_RANLIB=$RANLIB
-  # Extract the first word of "ranlib", so it can be a program name with args.
-set dummy ranlib; ac_word=$2
-{ printf '%s\n' "$as_me:${as_lineno-$LINENO}: checking for $ac_word" >&5
-printf %s "checking for $ac_word... " >&6; }
-if test ${ac_cv_prog_ac_ct_RANLIB+y}
-then :
-  printf %s "(cached) " >&6
-else case e in #(
-  e) if test -n "$ac_ct_RANLIB"; then
-  ac_cv_prog_ac_ct_RANLIB="$ac_ct_RANLIB" # Let the user override the test.
-else
-as_save_IFS=$IFS; IFS=$PATH_SEPARATOR
-for as_dir in $PATH
-do
-  IFS=$as_save_IFS
-  case $as_dir in #(((
-    '') as_dir=./ ;;
-    */) ;;
-    *) as_dir=$as_dir/ ;;
-  esac
-    for ac_exec_ext in '' $ac_executable_extensions; do
-  if as_fn_executable_p "$as_dir$ac_word$ac_exec_ext"; then
-    ac_cv_prog_ac_ct_RANLIB="ranlib"
-    printf '%s\n' "$as_me:${as_lineno-$LINENO}: found $as_dir$ac_word$ac_exec_ext" >&5
-    break 2
-  fi
-done
-  done
-IFS=$as_save_IFS
-
-fi ;;
-esac
-fi
-ac_ct_RANLIB=$ac_cv_prog_ac_ct_RANLIB
-if test -n "$ac_ct_RANLIB"; then
-  { printf '%s\n' "$as_me:${as_lineno-$LINENO}: result: $ac_ct_RANLIB" >&5
-printf '%s\n' "$ac_ct_RANLIB" >&6; }
-else
-  { printf '%s\n' "$as_me:${as_lineno-$LINENO}: result: no" >&5
-printf '%s\n' "no" >&6; }
-fi
-
-  if test "x$ac_ct_RANLIB" = x; then
-    RANLIB=":"
-  else
-    case $cross_compiling:$ac_tool_warned in
-yes:)
-{ printf '%s\n' "$as_me:${as_lineno-$LINENO}: WARNING: using cross tools not prefixed with host triplet" >&5
-printf '%s\n' "$as_me: WARNING: using cross tools not prefixed with host triplet" >&2;}
-ac_tool_warned=yes ;;
-esac
-    RANLIB=$ac_ct_RANLIB
-  fi
-else
-  RANLIB="$ac_cv_prog_RANLIB"
-fi
-
-
-
-
-
-if test -n "$ac_tool_prefix"; then
-  # Extract the first word of "${ac_tool_prefix}ar", so it can be a program name with args.
-set dummy ${ac_tool_prefix}ar; ac_word=$2
-{ printf '%s\n' "$as_me:${as_lineno-$LINENO}: checking for $ac_word" >&5
-printf %s "checking for $ac_word... " >&6; }
-if test ${ac_cv_prog_AR+y}
-then :
-  printf %s "(cached) " >&6
-else case e in #(
-  e) if test -n "$AR"; then
-  ac_cv_prog_AR="$AR" # Let the user override the test.
-else
-as_save_IFS=$IFS; IFS=$PATH_SEPARATOR
-for as_dir in $PATH
-do
-  IFS=$as_save_IFS
-  case $as_dir in #(((
-    '') as_dir=./ ;;
-    */) ;;
-    *) as_dir=$as_dir/ ;;
-  esac
-    for ac_exec_ext in '' $ac_executable_extensions; do
-  if as_fn_executable_p "$as_dir$ac_word$ac_exec_ext"; then
-    ac_cv_prog_AR="${ac_tool_prefix}ar"
-    printf '%s\n' "$as_me:${as_lineno-$LINENO}: found $as_dir$ac_word$ac_exec_ext" >&5
-    break 2
-  fi
-done
-  done
-IFS=$as_save_IFS
-
-fi ;;
-esac
-fi
-AR=$ac_cv_prog_AR
-if test -n "$AR"; then
-  { printf '%s\n' "$as_me:${as_lineno-$LINENO}: result: $AR" >&5
-printf '%s\n' "$AR" >&6; }
-else
-  { printf '%s\n' "$as_me:${as_lineno-$LINENO}: result: no" >&5
-printf '%s\n' "no" >&6; }
-fi
-
-
-fi
-if test -z "$ac_cv_prog_AR"; then
-  ac_ct_AR=$AR
-  # Extract the first word of "ar", so it can be a program name with args.
-set dummy ar; ac_word=$2
-{ printf '%s\n' "$as_me:${as_lineno-$LINENO}: checking for $ac_word" >&5
-printf %s "checking for $ac_word... " >&6; }
-if test ${ac_cv_prog_ac_ct_AR+y}
-then :
-  printf %s "(cached) " >&6
-else case e in #(
-  e) if test -n "$ac_ct_AR"; then
-  ac_cv_prog_ac_ct_AR="$ac_ct_AR" # Let the user override the test.
-else
-as_save_IFS=$IFS; IFS=$PATH_SEPARATOR
-for as_dir in $PATH
-do
-  IFS=$as_save_IFS
-  case $as_dir in #(((
-    '') as_dir=./ ;;
-    */) ;;
-    *) as_dir=$as_dir/ ;;
-  esac
-    for ac_exec_ext in '' $ac_executable_extensions; do
-  if as_fn_executable_p "$as_dir$ac_word$ac_exec_ext"; then
-    ac_cv_prog_ac_ct_AR="ar"
-    printf '%s\n' "$as_me:${as_lineno-$LINENO}: found $as_dir$ac_word$ac_exec_ext" >&5
-    break 2
-  fi
-done
-  done
-IFS=$as_save_IFS
-
-fi ;;
-esac
-fi
-ac_ct_AR=$ac_cv_prog_ac_ct_AR
-if test -n "$ac_ct_AR"; then
-  { printf '%s\n' "$as_me:${as_lineno-$LINENO}: result: $ac_ct_AR" >&5
-printf '%s\n' "$ac_ct_AR" >&6; }
-else
-  { printf '%s\n' "$as_me:${as_lineno-$LINENO}: result: no" >&5
-printf '%s\n' "no" >&6; }
-fi
-
-  if test "x$ac_ct_AR" = x; then
-    AR="ar"
-  else
-    case $cross_compiling:$ac_tool_warned in
-yes:)
-{ printf '%s\n' "$as_me:${as_lineno-$LINENO}: WARNING: using cross tools not prefixed with host triplet" >&5
-printf '%s\n' "$as_me: WARNING: using cross tools not prefixed with host triplet" >&2;}
-ac_tool_warned=yes ;;
-esac
-    AR=$ac_ct_AR
-  fi
-else
-  AR="$ac_cv_prog_AR"
-fi
-
 
 RC="git"
 GIT="git"
@@ -16707,7 +16876,7 @@ printf '%s\n' "no" >&6; }
   GAMBIT_SHARD_LOCALIZE=""
   GAMBIT_BUILD_OBJ_DEP=""
 
-  if test "$ENABLE_SINGLE_HOST" = yes || test "$CONF_HOST_SHARD_WEIGHT" -le 0; then
+  if test "$ENABLE_SINGLE_HOST" = yes || test "$CONF_HOST_SHARD_WEIGHT" -le 0 || test -n "$GAMBIT_LTO_CFLAGS"; then
     CONF_HOST_SHARD_WEIGHT=-1
   else
     if test -n "$ac_tool_prefix"; then
