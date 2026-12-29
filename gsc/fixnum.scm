@@ -1168,6 +1168,8 @@ gvm-lbl-use-aux
 gvm-proc-use
 gvm-state-current-processor
 gvm-state-current-thread
+gvm-state-returncount-use
+univ-return-interval
 gvm-state-current-vm
 gvm-state-glo-use
 gvm-state-nargs-use
@@ -1428,6 +1430,7 @@ univ-defs-classes
 univ-defs-combine
 univ-defs-combine-list
 univ-defs-fields
+univ-fold-select
 univ-defs-inits
 univ-defs-methods
 univ-emit-absent
