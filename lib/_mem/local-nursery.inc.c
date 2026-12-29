@@ -678,7 +678,7 @@ ___processor_state ___ps;)
    * [old_lo, old_hi) are copied and updated safely in place below. */
   old_lo = alloc_heap_start;
   old_hi = ___ps->hp;
-  if (old_hi <= old_lo)
+  if (old_hi <= old_lo || old_hi > old_lo + (___MSECTION_SIZE >> 1))
     return 0;
 
   if ((___UNTAG(nonexecutable_wills) != 0 &&

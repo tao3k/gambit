@@ -30,29 +30,40 @@ end-of-code
         (##raise-heap-overflow-exception)
         (##check-heap)))))
 
-(define-prim (##rest-param-check-heap proc args)
+(define-prim (##rest-param-check-heap proc args self)
   (##declare (not interrupts-enabled))
   (let ((overflow (##gc-without-exceptions)))
     (if overflow
       (begin
         (##raise-heap-overflow-exception)
-        (##rest-param-check-heap proc args))
-      (##rest-param-resume-procedure proc args))))
+        (##rest-param-check-heap proc args self))
+      (let* ((n (##vector-length args))
+             (last (##vector-ref args (##fx- n 1))))
+        (if (##vector? last)
+          (let ((m (##vector-length last)))
+            (let loop ((idx 1) (acc (##vector-ref last 0)))
+              (if (##fx< idx m)
+                (loop (##fx+ idx 1) (##cons (##vector-ref last idx) acc))
+                (begin
+                  (##vector-set! args (##fx- n 1) acc)
+                  (##rest-param-resume-procedure proc args self)))))
+          (##rest-param-resume-procedure proc args self))))))
 
 (define-prim (##rest-param-heap-overflow proc args)
   (##raise-heap-overflow-exception)
   (##apply proc args))
 
-(define-prim (##rest-param-resume-procedure proc args)
+(define-prim (##rest-param-resume-procedure proc args self)
   (##declare (not interrupts-enabled))
   (##c-code #<<end-of-code
 
    ___SCMOBJ proc;
    ___SCMOBJ args;
+   ___SCMOBJ self;
    int np;
    int i;
 
-   ___POP_ARGS2(proc,args)
+   ___POP_ARGS3(proc,args,self)
 
    np = ___INT(___VECTORLENGTH(args));
 
@@ -60,6 +71,8 @@ end-of-code
      ___PUSH(___VECTORELEM(args, i))
 
    ___POP_ARGS_IN_REGS(np) /* load register arguments */
+
+   ___SELF = self;
 
    ___COVER_REST_PARAM_RESUME_PROCEDURE;
 
