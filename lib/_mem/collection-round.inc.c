@@ -522,22 +522,19 @@ ___SIZE_TS requested_words_still;)
         ___SIZE_TS pause_us =
           (real_time > 0.0) ? ___CAST(___SIZE_TS, real_time * 1000000.0) : 1;
         ___SIZE_TS live_mov = occupied_words_movable >> 1;
-        if (___vms->mem.gc_pause_budget_us_ > 0)
-          {
-            /* A full collection copies the entire live movable heap,
-             * even when the mature generation shrinks. */
-            ___SIZE_TS copied_w =
-              (___vms->mem.gc_tier_ == ___GC_TIER_FLAT_COPY)
-              ? live_mov
-              : ((gc_is_minor == ___GC_MODE_FULL)
-                 ? ___vms->mem.occupied_words_mature_movable_
-                 : ___vms->mem.minor_promoted_words_);
-            gc_policy_update_pause_telemetry
-              (copied_w,
-               pause_us,
-               &___vms->mem.gc_copy_rate_wpus_ewma_,
-               &___vms->mem.gc_root_overhead_us_ewma_);
-          }
+        {
+          ___SIZE_TS copied_w =
+            (___vms->mem.gc_tier_ == ___GC_TIER_FLAT_COPY)
+            ? live_mov
+            : ((gc_is_minor == ___GC_MODE_FULL)
+               ? ___vms->mem.occupied_words_mature_movable_
+               : ___vms->mem.minor_promoted_words_);
+          gc_policy_update_pause_telemetry
+            (copied_w,
+             pause_us,
+             &___vms->mem.gc_copy_rate_wpus_ewma_,
+             &___vms->mem.gc_root_overhead_us_ewma_);
+        }
         if (___vms->mem.gc_tier_ == ___GC_TIER_FLAT_COPY &&
             ___vms->mem.custom_msection_alloc_ == 0 &&
             gc_policy_tier1_should_escalate (live_mov + ___vms->mem.occupied_words_still_,
