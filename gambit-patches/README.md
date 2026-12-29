@@ -42,6 +42,7 @@ Gambit and the changes we maintain in this fork.
 | [`c7336750`](https://git.cons.io/mighty-gerbils/gambit/commit/c73367504afc57f02b5e0347e98cf2db07b03857) | Report the failure of the C compiler on Windows: [`gambuild-C.bat`](#small-faults-on-windows) always exited with 0 | no PR yet |
 | [`73224ae9`](https://git.cons.io/mighty-gerbils/gambit/commit/73224ae96760d0ec941ab564dbc26482b54f1602) | Pass empty arguments, and arguments with a tab, to [processes on Windows](#small-faults-on-windows) | no PR yet |
 | [`928c5aa5`](https://git.cons.io/mighty-gerbils/gambit/commit/928c5aa540ef905f447bf2c8287f69adf168501f) | End processes with [`##os-device-process-signal`](#small-faults-on-windows) on Windows | Gerbil fork only |
+| [Characters above U+FFFF](#characters-above-uffff) | Don't damage them in the arguments of a program, and on Windows in the environment and the names of files | no PR yet |
 | [C UTF-8 results](#c-utf-8-results) | Preserve the suffix after malformed bytes in UTF-8 strings returned from C | Gerbil fork only |
 | [I/O waiters](#io-waiters) | Grow the scheduler's scratch arrays for large wait sets | Gerbil fork only |
 
@@ -235,6 +236,32 @@ The third one needs a bootstrapped Gambit (`make bootstrap`, `make bootclean`,
 twice, then `make core`, as in Gerbil's `build.sh`). The C files in the
 repository are older than `_io.scm`, and a first `make core` uses them as they
 are.
+
+## Characters above U+FFFF
+
+Gambit handled the 16 bit strings of the operating system as UCS-2, which
+has no characters above U+FFFF. With `LANG=C.UTF-8`, `gsi` got the argument
+`😀` (U+1F600) as U+F600, and U+10000 ended an argument. On Windows such a
+character became two surrogates in the arguments, the environment and the
+names of files, and a file with that name couldn't be opened from its real
+name.
+
+They are UTF-16 now. `UCS-2-string` and `wchar_t-string` of the C interface
+don't change.
+
+Windows also allows a surrogate without its pair, which isn't a character:
+
+- a program with such an argument stops with a message;
+- listing a directory with such a name raises an exception, and so does
+  `get-environment-variables` with such a variable. The other files and
+  variables can still be used by name;
+- such a name can't be opened, renamed or deleted, which was possible before.
+
+The name isn't replaced with U+FFFD in a list, because a file with that name
+can exist too, and a program would then change the wrong file.
+
+`make ut` runs `tests/unit-tests/12-os/unicode_above_bmp.scm`. It can't make
+a name with a surrogate alone. A C program did that for the test of the lists.
 
 ## I/O waiters
 

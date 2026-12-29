@@ -623,6 +623,21 @@ ___UCS_2STRING name;)
 }
 
 
+/*
+ * Encoding of the 16 bit strings of ___getenv_UCS_2 and ___setenv_UCS_2.
+ * Where the environment is made of bytes, a character has no pair of
+ * surrogates to become.
+ */
+
+#define ___ENVIRON_16_CE \
+___ENVIRON_CE_SELECT(___CHAR_ENCODING_UCS_2, \
+                     ___CHAR_ENCODING_UCS_2, \
+                     ___CHAR_ENCODING_UTF_16, \
+                     ___CHAR_ENCODING_UCS_2, \
+                     ___CHAR_ENCODING_UCS_2, \
+                     ___CHAR_ENCODING_UCS_2)
+
+
 ___SCMOBJ ___os_getenv
    ___P((___SCMOBJ name),
         (name)
@@ -630,27 +645,30 @@ ___SCMOBJ name;)
 {
   ___SCMOBJ e;
   ___SCMOBJ result;
-  ___UCS_2STRING cname;
+  void *cname;
   ___UCS_2STRING cvalue;
 
-  if ((e = ___SCMOBJ_to_NONNULLUCS_2STRING
+  if ((e = ___SCMOBJ_to_NONNULLSTRING
              (___PSA(___PSTATE)
               name,
               &cname,
-              1))
+              1,
+              ___ENVIRON_16_CE,
+              0))
       != ___FIX(___NO_ERR))
     result = e;
   else
     {
-      if ((e = ___getenv_UCS_2 (cname, &cvalue)) != ___FIX(___NO_ERR))
+      if ((e = ___getenv_UCS_2 (___CAST(___UCS_2STRING,cname), &cvalue)) != ___FIX(___NO_ERR))
         result = e;
       else
         {
-          if ((e = ___UCS_2STRING_to_SCMOBJ
+          if ((e = ___STRING_to_SCMOBJ
                      (___PSTATE,
                       cvalue,
                       &result,
-                      ___RETURN_POS))
+                      ___RETURN_POS,
+                      ___ENVIRON_16_CE))
               != ___FIX(___NO_ERR))
             result = e;
           else
@@ -676,26 +694,31 @@ ___SCMOBJ name;
 ___SCMOBJ value;)
 {
   ___SCMOBJ e;
-  ___UCS_2STRING cname;
-  ___UCS_2STRING cvalue;
+  void *cname;
+  void *cvalue;
 
-  if ((e = ___SCMOBJ_to_NONNULLUCS_2STRING
+  if ((e = ___SCMOBJ_to_NONNULLSTRING
              (___PSA(___PSTATE)
               name,
               &cname,
-              1))
+              1,
+              ___ENVIRON_16_CE,
+              0))
       == ___FIX(___NO_ERR))
     {
       if (value == ___ABSENT)
-        e = ___unsetenv_UCS_2 (cname);
-      else if ((e = ___SCMOBJ_to_NONNULLUCS_2STRING
+        e = ___unsetenv_UCS_2 (___CAST(___UCS_2STRING,cname));
+      else if ((e = ___SCMOBJ_to_NONNULLSTRING
                       (___PSA(___PSTATE)
                        value,
                        &cvalue,
-                       2))
+                       2,
+                       ___ENVIRON_16_CE,
+                       0))
                == ___FIX(___NO_ERR))
         {
-          e = ___setenv_UCS_2 (cname, cvalue);
+          e = ___setenv_UCS_2 (___CAST(___UCS_2STRING,cname),
+                               ___CAST(___UCS_2STRING,cvalue));
           ___release_string (cvalue);
         }
 

@@ -5231,6 +5231,7 @@ ___EXP_FUNC(___program_startup_info_struct*,___get_program_startup_info)
 
 ___HIDDEN ___SCMOBJ setup_command_line_arguments ___PVOID
 {
+  ___SCMOBJ e;
   ___UCS_2STRING *argv = ___GSTATE->setup_params.argv;
 
   if (argv[0] == 0) /* use dummy program name if none supplied */
@@ -5240,12 +5241,20 @@ ___HIDDEN ___SCMOBJ setup_command_line_arguments ___PVOID
 
   CANONICALIZE_PATH(___UCS_2STRING, argv[0]);
 
-  return ___NONNULLSTRINGLIST_to_SCMOBJ
-           (NULL, /* allocate as permanent object */
-            argv,
-            &___GSTATE->command_line,
-            -1,
-            ___CE(___COMMAND_LINE_CE_SELECT));
+  e = ___NONNULLSTRINGLIST_to_SCMOBJ
+        (NULL, /* allocate as permanent object */
+         argv,
+         &___GSTATE->command_line,
+         0,
+         ___CE(___COMMAND_LINE_CE_SELECT));
+
+  if (e == ___FIX(___CTOS_NONNULLUTF_16STRINGLIST_ERR))
+    {
+      static char *msgs[] = { "A command line argument is not valid Unicode", NULL };
+      ___fatal_error (msgs);
+    }
+
+  return e;
 }
 
 

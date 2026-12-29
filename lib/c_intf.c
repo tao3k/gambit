@@ -3305,7 +3305,7 @@ int fudge;)
             ___UCS_4 c = ___ORD(___STRINGREF(obj,___FIX(i)));
             if (c > 0xffff)
               bytes += 4;
-            else if ((c > 0 && c <= 0xd7ff) || c > 0xdbff)
+            else if ((c > 0 && c <= 0xd7ff) || c > 0xdfff)
               bytes += 2;
             else
               return ___FIX(___STOC_UTF_16STRING_ERR+arg_num);
@@ -3313,7 +3313,7 @@ int fudge;)
 
         r = ___CAST(___UTF_16STRING,
                     ___alloc_rc (___PSP
-                                 bytes + 2 + fudge));
+                                 bytes + (1 + fudge) * sizeof (___UTF_16)));
 
         if (r == 0)
           return ___FIX(___STOC_HEAP_OVERFLOW_ERR+arg_num);
@@ -6426,7 +6426,7 @@ int char_encoding;)
         {
         case ___CHAR_ENCODING_UTF_8:
           while (___UTF_8_get_var (&p, c) != 0) /* advance until end or error */
-            len++;
+            len += (c > 0xffff) ? 2 : 1; /* needs a surrogate pair? */
           break;
 
         case ___CHAR_ENCODING_ISO_8859_1:
@@ -6449,7 +6449,16 @@ int char_encoding;)
         {
         case ___CHAR_ENCODING_UTF_8:
           while (___UTF_8_get_var (&p, c) != 0 && i<len) /* advance until end or error */
-            s[i++] = c;
+            {
+              if (c > 0xffff)
+                {
+                  c -= 0x10000;
+                  s[i++] = 0xd800 + ((c>>10)&0x3ff);
+                  s[i++] = 0xdc00 + (c&0x3ff);
+                }
+              else
+                s[i++] = c;
+            }
           break;
 
         case ___CHAR_ENCODING_ISO_8859_1:

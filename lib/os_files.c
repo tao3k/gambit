@@ -1052,7 +1052,7 @@ ___SCMOBJ ___os_path_tempdir ___PVOID
 
       CANONICALIZE_PATH(___UCS_2STRING, cstr);
 
-      if ((e = ___UCS_2STRING_to_SCMOBJ
+      if ((e = ___UTF_16STRING_to_SCMOBJ
                   (___PSTATE,
                    cstr,
                    &result,
@@ -1087,7 +1087,7 @@ ___SCMOBJ ___os_path_homedir ___PVOID
         {
           CANONICALIZE_PATH(___UCS_2STRING, cstr1);
 
-          if ((e = ___UCS_2STRING_to_SCMOBJ
+          if ((e = ___UTF_16STRING_to_SCMOBJ
                      (___PSTATE,
                       cstr1,
                       &result,
@@ -1213,7 +1213,7 @@ ___SCMOBJ ___os_path_gambitdir ___PVOID
 
   if (___GSTATE->setup_params.gambitdir != 0)
     {
-      if ((e = ___NONNULLUCS_2STRING_to_SCMOBJ
+      if ((e = ___NONNULLUTF_16STRING_to_SCMOBJ
                  (___PSTATE,
                   ___GSTATE->setup_params.gambitdir,
                   &result,

@@ -2103,10 +2103,12 @@ ce(___ISO_8859_1,char,___UCS_2,___UCS_4,___WCHAR,char)
 #define ___STRING_TYPE(ce) \
 ce(___ISO_8859_1STRING,___UTF_8STRING,___UCS_2STRING,___UCS_4STRING,___WCHARSTRING,char*)
 
+/* 16 bit strings of the operating system are UTF-16 */
+
 #define ___CE(ce) \
 ce(___CHAR_ENCODING_ISO_8859_1, \
    ___CHAR_ENCODING_UTF_8, \
-   ___CHAR_ENCODING_UCS_2, \
+   ___CHAR_ENCODING_UTF_16, \
    ___CHAR_ENCODING_UCS_4, \
    ___CHAR_ENCODING_WCHAR, \
    ___CHAR_ENCODING_NATIVE)

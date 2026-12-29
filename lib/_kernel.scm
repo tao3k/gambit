@@ -2247,43 +2247,43 @@ end-of-code
 
 (define-prim ##get-gambitdir
   (c-lambda ()
-            UCS-2-string
+            UTF-16-string
     "___return(___get_gambitdir ());"))
 
 (define-prim ##set-gambitdir!
-  (c-lambda (UCS-2-string)
+  (c-lambda (UTF-16-string)
             void
     "___set_gambitdir (___arg1);"))
 
 (define-prim ##get-gambitdir-map
   (c-lambda ()
-            nonnull-UCS-2-string-list
+            nonnull-UTF-16-string-list
     "___return(___get_gambitdir_map ());"))
 
 (define-prim ##set-gambitdir-map!
-  (c-lambda (nonnull-UCS-2-string-list)
+  (c-lambda (nonnull-UTF-16-string-list)
             void
     "___set_gambitdir_map (___arg1);"))
 
 (define-prim (##get-module-search-order)
   (or ((c-lambda ()
-                 nonnull-UCS-2-string-list
+                 nonnull-UTF-16-string-list
         "___return(___get_module_search_order ());"))
       '()))
 
 (define-prim ##set-module-search-order!
-  (c-lambda (nonnull-UCS-2-string-list)
+  (c-lambda (nonnull-UTF-16-string-list)
             void
     "___set_module_search_order (___arg1);"))
 
 (define-prim (##get-module-whitelist)
   (or ((c-lambda ()
-                 nonnull-UCS-2-string-list
+                 nonnull-UTF-16-string-list
         "___return(___get_module_whitelist ());"))
       '()))
 
 (define-prim ##set-module-whitelist!
-  (c-lambda (nonnull-UCS-2-string-list)
+  (c-lambda (nonnull-UTF-16-string-list)
             void
     "___set_module_whitelist (___arg1);"))
 
