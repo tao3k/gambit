@@ -244,6 +244,78 @@ ___BOOL bounded_fc_safe;)
   return ___GC_MODE_FULL;
 }
 
+
+/*
+ * Prepare immutable pre-GC `minor_scan_words` and zeroed `card_bytes[]` across
+ * ONLY the O(Inbound(E) + D + Surv) sections scanned by tracked `MINOR_EVAC`,
+ * avoiding an O(M) mature-prefix walk and preserving `dirty_sec_scan_overflow_ == 0`.
+ */
+static inline void gc_prepare_tracked_evac_scan_bounds_vmstate
+   ___P((___virtual_machine_state ___vms),
+        (___vms)
+___virtual_machine_state ___vms;)
+{
+  ___WORD k;
+  ___WORD d_n = ___vms->mem.dirty_sec_scan_count_;
+  ___WORD in_n = ___WORD_LOAD_ACQUIRE(&___vms->mem.evac_inbound_count_);
+
+  for (k = 0; k < d_n; k++)
+    {
+      ___msection *ds = ___vms->mem.dirty_sec_scan_[k];
+      if (ds != 0)
+        {
+          unsigned char role = ___U8_LOAD_ACQUIRE(&ds->gc_role);
+          if ((ds->gc_gen == 1 && (role == 1 || role == 2)) ||
+              (ds->gc_gen == 2 && role == 7))
+            {
+              memset (___CAST(void*, ds->card_bytes), 0, sizeof (ds->card_bytes));
+              ___U8_STORE_RELAXED(&ds->card_bytes_clean, 1);
+            }
+        }
+    }
+
+  if (in_n > ___GC_EVAC_CAND_HINT_CAP)
+    in_n = ___GC_EVAC_CAND_HINT_CAP;
+  for (k = 0; k < in_n; k++)
+    {
+      ___msection *in_s = ___CAST(___msection*,
+        ___WORD_LOAD_ACQUIRE(
+          ___CAST(___VOLATILE ___WORD*, &___vms->mem.evac_inbound_hints_[k])));
+      if (in_s != 0 && in_s->gc_gen == 1)
+        {
+          unsigned char role = ___U8_LOAD_ACQUIRE(&in_s->gc_role);
+          in_s->minor_scan_words = in_s->mature_words;
+          if ((role == 1 || role == 2) &&
+              ___U8_LOAD_RELAXED(&in_s->card_bytes_clean) == 0)
+            {
+              memset (___CAST(void*, in_s->card_bytes), 0, sizeof (in_s->card_bytes));
+              ___U8_STORE_RELAXED(&in_s->card_bytes_clean, 1);
+            }
+        }
+    }
+
+  if (___vms->mem.nb_msections_survivor_ > 0 && ___vms->mem.survivor_head_ != 0)
+    {
+      ___msection *ss = ___vms->mem.survivor_head_;
+      int srem = ___vms->mem.nb_msections_survivor_;
+      while (srem > 0 && ss != 0)
+        {
+          if (ss->gc_gen == 2 && ___U8_LOAD_ACQUIRE(&ss->gc_role) == 7)
+            {
+              ss->minor_scan_words = ss->mature_words;
+              ___WORD_STORE_RELEASE(&ss->card_dirty_any, 0);
+              if (___U8_LOAD_RELAXED(&ss->card_bytes_clean) == 0)
+                {
+                  memset (___CAST(void*, ss->card_bytes), 0, sizeof (ss->card_bytes));
+                  ___U8_STORE_RELAXED(&ss->card_bytes_clean, 1);
+                }
+            }
+          ss = ss->next;
+          srem--;
+        }
+    }
+}
+
 #endif
 
 #endif

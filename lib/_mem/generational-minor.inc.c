@@ -1,21 +1,6 @@
 /*---------------------------------------------------------------------------*/
-
-/*
- * Generational Minor vs Full GC selection, section setup/sealing, and
- * parallel O(dirty) remembered-set scanning.
- */
-
-
-/*
- * Select Minor GC vs Full GC at STW entry on Processor 0.
- *
- * Explicit (##gc), large still overflow, VM processor-count resize, custom
- * msection allocators, or high mature occupancy run Full GC; steady-state
- * allocation-triggered collections run O(Y + dirty) Minor GC.
- */
-/* `gc_admit_full_immix` and `gc_admit_full_compact` are defined in
- * `generational-minor-order.inc` (included immediately above). */
-
+/* Generational Minor vs Full GC selection (`gc_admit_full_*` live in
+ * `generational-minor-order.inc`), section setup/sealing, and O(dirty) setup. */
 
 ___HIDDEN int gc_select_minor_or_full
    ___P((___virtual_machine_state ___vms,
@@ -319,11 +304,12 @@ ___BOOL force_contract;)
          * sparse cohort completed Mark+Sweep with non-overflowed inbound and
          * dirty hint sets, evacuate ONLY that cohort in O(Inbound(E) + D) STW. */
         ___BOOL use_tracked_remset =
-          (!severe_sparse &&
+          ((!severe_sparse || ___GSTATE->setup_params.max_heap == 0) &&
            ___vms->mem.custom_msection_alloc_ == 0 &&
            ___GC_ATOMIC_LOAD_ACQUIRE(&___vms->mem.evac_tracked_state_) == 2 &&
            ___WORD_LOAD_ACQUIRE(&___vms->mem.evac_inbound_overflow_) == 0 &&
-           ___vms->mem.dirty_sec_scan_overflow_ == 0 &&
+           ___WORD_LOAD_ACQUIRE(&___vms->mem.dirty_sec_hint_overflow_) == 0 &&
+           ___WORD_LOAD_ACQUIRE(&___vms->mem.dirty_sec_hint_count_) <= ___GC_DIRTY_SEC_HINT_CAP &&
            ___vms->mem.evac_tracked_count_ > 0);
         ___BOOL use_evac_hints =
           (!use_tracked_remset &&
@@ -724,12 +710,17 @@ ___virtual_machine_state ___vms;)
       (___vms->mem.nb_msections_mature_ + ___vms->mem.nb_msections_survivor_) > 0)
     {
       ___BOOL is_evac = (___vms->mem.gc_is_minor_ == ___GC_MODE_MINOR_EVAC);
+      ___BOOL is_tracked_evac =
+        (is_evac && ___vms->mem.evac_use_inbound_remset_ != 0 &&
+         ___WORD_LOAD_ACQUIRE(&___vms->mem.evac_inbound_overflow_) == 0);
       ___BOOL use_hints =
-        (___vms->mem.gc_is_minor_ == ___GC_MODE_MINOR) &&
+        (___vms->mem.gc_is_minor_ == ___GC_MODE_MINOR || is_tracked_evac) &&
         (___WORD_LOAD_ACQUIRE(&___vms->mem.dirty_sec_hint_overflow_) == 0);
       ___WORD raw_cnt = ___WORD_LOAD_ACQUIRE(&___vms->mem.dirty_sec_hint_count_);
       if (raw_cnt > ___GC_DIRTY_SEC_HINT_CAP)
         use_hints = 0;
+      if (is_evac && !use_hints)
+        ___vms->mem.evac_use_inbound_remset_ = 0;
 
       ___WORD_STORE_RELEASE(&___vms->mem.dirty_sec_hint_count_, 0);
       ___WORD_STORE_RELEASE(&___vms->mem.dirty_sec_hint_overflow_, 0);
@@ -756,6 +747,8 @@ ___virtual_machine_state ___vms;)
             }
           ___vms->mem.dirty_sec_scan_count_ = out_n;
           ___vms->mem.dirty_sec_scan_overflow_ = 0;
+          if (is_tracked_evac)
+            gc_prepare_tracked_evac_scan_bounds_vmstate (___vms);
         }
       else
         {
