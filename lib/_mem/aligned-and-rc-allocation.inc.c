@@ -164,11 +164,21 @@ void *ptr;)
 }
 
 
+#if !defined(___SINGLE_THREADED_VMS) || !defined(___SINGLE_VM)
+#define GLOBAL_MEM_LOCK()   ___MUTEX_LOCK(___GSTATE->mem.global_mem_lock)
+#define GLOBAL_MEM_UNLOCK() ___MUTEX_UNLOCK(___GSTATE->mem.global_mem_lock)
+#else
 #define GLOBAL_MEM_LOCK()
 #define GLOBAL_MEM_UNLOCK()
+#endif
 
+#ifndef ___SINGLE_THREADED_VMS
+#define WARM_POOL_LOCK(vms)   ___MUTEX_LOCK((vms)->mem.warm_pool_lock_)
+#define WARM_POOL_UNLOCK(vms) ___MUTEX_UNLOCK((vms)->mem.warm_pool_lock_)
+#else
 #define WARM_POOL_LOCK(vms)   do { (void)(vms); } while (0)
 #define WARM_POOL_UNLOCK(vms) do { (void)(vms); } while (0)
+#endif
 
 #if (defined(__APPLE__) || defined(__linux__)) && defined(HAVE_SYS_MMAN_H)
 #include <sys/mman.h>
@@ -509,7 +519,7 @@ ___processor_state ___ps;)
 {
   rc_head.prev = &rc_head;
   rc_head.next = &rc_head;
-  ___AW_INIT_SET (&rc_head.refcount, 1);
+  ___WORD_STORE_RELAXED(&rc_head.refcount, 1);
   rc_head.data = ___FAL;
 }
 
@@ -548,7 +558,7 @@ ___SIZE_T bytes;)
 
   if (h != 0)
     {
-      ___AW_INIT_SET (&h->refcount, 1);
+      ___WORD_STORE_RELAXED(&h->refcount, 1);
       h->owner_ps = 0;
       h->data = ___FAL;
 
@@ -571,7 +581,6 @@ void *ptr;)
   ___rc_header *h = ___CAST(___rc_header*, ptr) - 1;
   ___rc_header *head = &rc_head;
 
-  ___WORD_STORE_RELAXED(&___ps->mem.local_young_escaped_, 1);
   h->owner_ps = ___ps;
 
   GLOBAL_MEM_LOCK();
@@ -614,9 +623,13 @@ void *ptr;)
 
   {
     ___rc_header *h = ___CAST(___rc_header*,ptr) - 1;
-    ___WORD next = ___AW_LOAD_RELAXED (&h->refcount) - 1;
-    ___AW_STORE_RELAXED (&h->refcount, next);
+#ifndef ___SINGLE_THREADED_VMS
+    return (___WORD_FETCH_SUB_ACQ_REL(&h->refcount, 1) == 1);
+#else
+    ___WORD next = ___WORD_LOAD_RELAXED(&h->refcount) - 1;
+    ___WORD_STORE_RELAXED(&h->refcount, next);
     return (next == 0);
+#endif
   }
 }
 
@@ -660,7 +673,11 @@ void *ptr;)
   if (ptr != 0)
     {
       ___rc_header *h = ___CAST(___rc_header*,ptr) - 1;
-      ___AW_STORE_RELAXED (&h->refcount, ___AW_LOAD_RELAXED (&h->refcount) + 1);
+#ifndef ___SINGLE_THREADED_VMS
+      (void)___WORD_FETCH_ADD_ACQ_REL(&h->refcount, 1);
+#else
+      ___WORD_STORE_RELAXED(&h->refcount, ___WORD_LOAD_RELAXED(&h->refcount) + 1);
+#endif
     }
 }
 
@@ -671,7 +688,7 @@ ___EXP_FUNC(int,___refcount_rc)
 void *ptr;)
 {
   ___rc_header *h = ___CAST(___rc_header*,ptr) - 1;
-  return ___CAST(int, ___AW_LOAD_ACQUIRE (&h->refcount));
+  return ___CAST(int, ___WORD_LOAD_ACQUIRE(&h->refcount));
 }
 
 
@@ -696,3 +713,5 @@ ___SCMOBJ val;)
   ___rc_header *h = ___CAST(___rc_header*,ptr) - 1;
   ___WORD_STORE_RELEASE(___CAST(___VOLATILE ___WORD*, &h->data), val);
 }
+
+

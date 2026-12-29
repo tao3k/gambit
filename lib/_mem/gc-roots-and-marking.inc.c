@@ -46,7 +46,11 @@ ___WORD n;)
   ___UWORD last_card_key = ~___CAST(___UWORD, 0);
   ___msection *tail_mat_sec = 0;
   ___msection *tail_surv_sec = 0;
+#ifndef ___SINGLE_THREADED_VMS
+  ___BOOL is_single = (___vms->mem.gc_is_single_worker_ != 0);
+#else
   ___BOOL is_single = 1;
+#endif
 
 #ifdef ENABLE_CONSISTENCY_CHECKS
   mark_array_call_line = line;
@@ -64,7 +68,13 @@ ___WORD n;)
             if (___MEM_ALLOCATED(obj))
               {
                 ___WORD *body = ___BODY0(obj);
+#ifdef ___SINGLE_THREADED_VMS
                 ___WORD head = body[-1];
+#else
+                ___WORD head = is_single
+                  ? body[-1]
+                  : ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, &body[-1]));
+#endif
                 int head_typ = ___HD_TYP(head);
 #ifdef ENABLE_CONSISTENCY_CHECKS
                 if (___DEBUG_SETTINGS_LEVEL(___GSTATE->setup_params.debug_settings) >= 1)
@@ -78,9 +88,10 @@ ___WORD n;)
                     ___WORD *hdr_ptr;
 #if ___WS == 4
                     ___BOOL pad = 0;
-                    while (alloc + words + (subtype >= ___sS64VECTOR ? 2 : 1) > limit)
+                    while (alloc == 0 ||
+                           ___CAST(___SIZE_TS, limit - alloc) < words + (subtype >= ___sS64VECTOR ? 2 : 1))
 #else
-                    while (alloc + words + 1 > limit)
+                    while (alloc == 0 || ___CAST(___SIZE_TS, limit - alloc) < words + 1)
 #endif
                       {
                         alloc_heap_ptr = alloc;
@@ -105,7 +116,25 @@ ___WORD n;)
 #endif
                     hdr_ptr = alloc;
                     *alloc++ = promoted_head;
+#ifdef ___SINGLE_THREADED_VMS
                     body[-1] = ___TAG(alloc - ___REFERENCE_TO_BODY, ___FORW);
+#else
+                    if (is_single)
+                      body[-1] = ___TAG(alloc - ___REFERENCE_TO_BODY, ___FORW);
+                    else
+                      {
+                        ___WORD head_now =
+                          ___COMPARE_AND_SWAP_WORD(&body[-1],
+                                                   head,
+                                                   ___TAG(alloc - ___REFERENCE_TO_BODY, ___FORW));
+                        if (head_now != head)
+                          {
+                            alloc--;
+                            *cell = ___TAG(___UNTAG_AS(head_now, ___FORW), ___TYP(obj));
+                            continue;
+                          }
+                      }
+#endif
                     {
                       ___UWORD ckey =
                         ___CAST(___UWORD, hdr_ptr) >> (___GC_CARD_SHIFT_WORDS + ___LWS);
@@ -161,16 +190,44 @@ ___WORD n;)
                     int subtype = ___HD_SUBTYPE(head);
                     if (!___subtype_has_scmobj_ptrs(subtype))
                       {
+#ifdef ___SINGLE_THREADED_VMS
                         if (body[___STILL_MARK - ___STILL_BODY] == -1)
                           body[___STILL_MARK - ___STILL_BODY] = 0;
+#else
+                        if (___WORD_LOAD_RELAXED(&body[___STILL_MARK - ___STILL_BODY]) == -1)
+                          {
+                            if (is_single)
+                              body[___STILL_MARK - ___STILL_BODY] = 0;
+                            else
+                              (void)___COMPARE_AND_SWAP_WORD(&body[___STILL_MARK - ___STILL_BODY],
+                                                             -1, 0);
+                          }
+#endif
                       }
                     else
                       {
+#ifdef ___SINGLE_THREADED_VMS
                         if (body[___STILL_MARK - ___STILL_BODY] == -1)
                           {
                             body[___STILL_MARK - ___STILL_BODY] = ___CAST(___WORD, still_objs_to_scan);
                             still_objs_to_scan = ___CAST(___WORD, body - ___STILL_BODY);
                           }
+#else
+                        if (is_single)
+                          {
+                            if (body[___STILL_MARK - ___STILL_BODY] == -1)
+                              {
+                                body[___STILL_MARK - ___STILL_BODY] = ___CAST(___WORD, still_objs_to_scan);
+                                still_objs_to_scan = ___CAST(___WORD, body - ___STILL_BODY);
+                              }
+                          }
+                        else if (___COMPARE_AND_SWAP_WORD(&body[___STILL_MARK - ___STILL_BODY],
+                                                          -1,
+                                                          ___CAST(___WORD, still_objs_to_scan)) == -1)
+                          {
+                            still_objs_to_scan = ___CAST(___WORD, body - ___STILL_BODY);
+                          }
+#endif
                       }
                   }
 #ifdef ENABLE_CONSISTENCY_CHECKS
@@ -198,7 +255,13 @@ ___WORD n;)
             if (___MEM_ALLOCATED(obj))
               {
                 ___WORD *body = ___BODY0(obj);
+#ifdef ___SINGLE_THREADED_VMS
                 ___WORD head = body[-1];
+#else
+                ___WORD head = is_single
+                  ? body[-1]
+                  : ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, &body[-1]));
+#endif
                 int head_typ = ___HD_TYP(head);
                 ___BOOL do_copy = (head_typ == ___MOVABLE0);
 #ifdef ENABLE_CONSISTENCY_CHECKS
@@ -227,9 +290,10 @@ ___WORD n;)
                     ___WORD *hdr_ptr;
 #if ___WS == 4
                     ___BOOL pad = 0;
-                    while (alloc + words + (subtype >= ___sS64VECTOR ? 2 : 1) > limit)
+                    while (alloc == 0 ||
+                           ___CAST(___SIZE_TS, limit - alloc) < words + (subtype >= ___sS64VECTOR ? 2 : 1))
 #else
-                    while (alloc + words + 1 > limit)
+                    while (alloc == 0 || ___CAST(___SIZE_TS, limit - alloc) < words + 1)
 #endif
                       {
                         alloc_heap_ptr = alloc;
@@ -254,7 +318,25 @@ ___WORD n;)
 #endif
                     hdr_ptr = alloc;
                     *alloc++ = promoted_head;
+#ifdef ___SINGLE_THREADED_VMS
                     body[-1] = ___TAG(alloc - ___REFERENCE_TO_BODY, ___FORW);
+#else
+                    if (is_single)
+                      body[-1] = ___TAG(alloc - ___REFERENCE_TO_BODY, ___FORW);
+                    else
+                      {
+                        ___WORD head_now =
+                          ___COMPARE_AND_SWAP_WORD(&body[-1],
+                                                   head,
+                                                   ___TAG(alloc - ___REFERENCE_TO_BODY, ___FORW));
+                        if (head_now != head)
+                          {
+                            alloc--;
+                            *cell = ___TAG(___UNTAG_AS(head_now, ___FORW), ___TYP(obj));
+                            continue;
+                          }
+                      }
+#endif
                     {
                       ___UWORD ckey =
                         ___CAST(___UWORD, hdr_ptr) >> (___GC_CARD_SHIFT_WORDS + ___LWS);
@@ -309,16 +391,44 @@ ___WORD n;)
                     int subtype = ___HD_SUBTYPE(head);
                     if (!___subtype_has_scmobj_ptrs(subtype))
                       {
+#ifdef ___SINGLE_THREADED_VMS
                         if (body[___STILL_MARK - ___STILL_BODY] == -1)
                           body[___STILL_MARK - ___STILL_BODY] = 0;
+#else
+                        if (___WORD_LOAD_RELAXED(&body[___STILL_MARK - ___STILL_BODY]) == -1)
+                          {
+                            if (is_single)
+                              body[___STILL_MARK - ___STILL_BODY] = 0;
+                            else
+                              (void)___COMPARE_AND_SWAP_WORD(&body[___STILL_MARK - ___STILL_BODY],
+                                                             -1, 0);
+                          }
+#endif
                       }
                     else
                       {
+#ifdef ___SINGLE_THREADED_VMS
                         if (body[___STILL_MARK - ___STILL_BODY] == -1)
                           {
                             body[___STILL_MARK - ___STILL_BODY] = ___CAST(___WORD, still_objs_to_scan);
                             still_objs_to_scan = ___CAST(___WORD, body - ___STILL_BODY);
                           }
+#else
+                        if (is_single)
+                          {
+                            if (body[___STILL_MARK - ___STILL_BODY] == -1)
+                              {
+                                body[___STILL_MARK - ___STILL_BODY] = ___CAST(___WORD, still_objs_to_scan);
+                                still_objs_to_scan = ___CAST(___WORD, body - ___STILL_BODY);
+                              }
+                          }
+                        else if (___COMPARE_AND_SWAP_WORD(&body[___STILL_MARK - ___STILL_BODY],
+                                                          -1,
+                                                          ___CAST(___WORD, still_objs_to_scan)) == -1)
+                          {
+                            still_objs_to_scan = ___CAST(___WORD, body - ___STILL_BODY);
+                          }
+#endif
                       }
                   }
               }
@@ -352,7 +462,13 @@ ___WORD n;)
 #endif
 
             body = ___BODY0(obj);
+#ifdef ___SINGLE_THREADED_VMS
             head = body[-1];
+#else
+            head = is_single
+              ? body[-1]
+              : ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, &body[-1]));
+#endif
             subtype = ___HD_SUBTYPE(head);
             head_typ = ___HD_TYP(head);
 
@@ -412,10 +528,10 @@ ___WORD n;)
                 /*TODO: add allocation of handle if using handles*/
 #if ___WS == 4
                 ___BOOL pad = 0;
-                while (alloc + words + (subtype >= ___sS64VECTOR ? 2 : 1) >
-                       limit)
+                while (alloc == 0 ||
+                       ___CAST(___SIZE_TS, limit - alloc) < words + (subtype >= ___sS64VECTOR ? 2 : 1))
 #else
-                while (alloc + words + 1 > limit)
+                while (alloc == 0 || ___CAST(___SIZE_TS, limit - alloc) < words + 1)
 #endif
                   {
                     alloc_heap_ptr = alloc;
@@ -446,9 +562,56 @@ ___WORD n;)
                 hdr_ptr = alloc;
                 *alloc++ = promoted_head;
 
+#ifdef ___SINGLE_THREADED_VMS
 
                 body[-1] = ___TAG(alloc - ___REFERENCE_TO_BODY, ___FORW);
 
+#else
+
+                if (is_single)
+                  {
+                    body[-1] = ___TAG(alloc - ___REFERENCE_TO_BODY, ___FORW);
+                  }
+                else
+                  {
+                    ___WORD head_now =
+                      ___COMPARE_AND_SWAP_WORD(&body[-1],
+                                               head,
+                                               ___TAG(alloc - ___REFERENCE_TO_BODY, ___FORW));
+
+                    if (head_now != head)
+                      {
+                        /*
+                         * Other processor forwarded the object first so
+                         * the allocation must be undone and head_now is
+                         * the correct forwarding pointer.
+                         */
+
+                        alloc--;
+                        *cell = ___TAG(___UNTAG_AS(head_now, ___FORW), ___TYP(obj));
+                        if (has_surv &&
+                            ___HD_TYP(___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, ___BODY0(*cell) - 1))) == ___MOVABLE0)
+                          {
+                            ___ps->mem.gc_saw_surv_ = 1;
+                            if (___vms->mem.custom_msection_alloc_ == 0)
+                              {
+                                ___msection *s2 = ___CAST(___msection*,
+                                  ___CAST(___UWORD, ___BODY0(*cell) - 1) & ~___GC_MSECTION_ALIGN_MASK);
+                                if (s2->gc_gen == 2)
+                                  {
+                                    ___ps->mem.gc_saw_old_surv_ = 1;
+                                    if (tail_surv_sec != 0 && tail_surv_sec != s2)
+                                      gc_dirty_mature_range (___vms, tail_surv_sec, cell, cell + 1);
+                                  }
+                              }
+                            if (tail_mat_sec != 0)
+                              gc_dirty_mature_range (___vms, tail_mat_sec, cell, cell + 1);
+                          }
+                        continue;
+                      }
+                  }
+
+#endif
 
                 {
                   ___UWORD ckey =
@@ -520,11 +683,24 @@ ___WORD n;)
                      * Leaf still object (f64/u8/string/bignum/flonum/foreign):
                      * mark live in-place without linking into still_objs_to_scan.
                      */
+#ifdef ___SINGLE_THREADED_VMS
                     if (body[___STILL_MARK - ___STILL_BODY] == -1)
                       body[___STILL_MARK - ___STILL_BODY] = 0;
+#else
+                    if (___WORD_LOAD_RELAXED(&body[___STILL_MARK - ___STILL_BODY]) == -1)
+                      {
+                        if (is_single)
+                          body[___STILL_MARK - ___STILL_BODY] = 0;
+                        else
+                          (void)___COMPARE_AND_SWAP_WORD(&body[___STILL_MARK - ___STILL_BODY],
+                                                         -1,
+                                                         0);
+                      }
+#endif
                   }
                 else
                   {
+#ifdef ___SINGLE_THREADED_VMS
 
                     if (body[___STILL_MARK - ___STILL_BODY] == -1)
                       {
@@ -534,6 +710,27 @@ ___WORD n;)
                           = ___CAST(___WORD,body - ___STILL_BODY);
                       }
 
+#else
+
+                    if (is_single)
+                      {
+                        if (body[___STILL_MARK - ___STILL_BODY] == -1)
+                          {
+                            body[___STILL_MARK - ___STILL_BODY]
+                              = ___CAST(___WORD,still_objs_to_scan);
+                            still_objs_to_scan
+                              = ___CAST(___WORD,body - ___STILL_BODY);
+                          }
+                      }
+                    else if (___COMPARE_AND_SWAP_WORD(&body[___STILL_MARK - ___STILL_BODY],
+                                                      -1,
+                                                      ___CAST(___WORD,still_objs_to_scan))
+                             == -1)
+                      {
+                        still_objs_to_scan
+                          = ___CAST(___WORD,body - ___STILL_BODY);
+                      }
+#endif
                   }
               }
             else if (___TESTTYPE(head_typ, ___FORW))
@@ -572,3 +769,5 @@ ___WORD n;)
   if (surv_on)
     surv_heap_ptr = salloc;
 }
+
+

@@ -1,0 +1,321 @@
+#if ___GENERATIONAL_GC
+#ifndef ___STATIC_ASSERT
+#if defined(__cplusplus) && __cplusplus >= 201103L
+#define ___STATIC_ASSERT(cond,msg) static_assert((cond), msg)
+#elif !defined(__cplusplus) && defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
+#define ___STATIC_ASSERT(cond,msg) _Static_assert((cond), msg)
+#else
+#define ___STATIC_ASSERT_JOIN2(a,b) a##b
+#define ___STATIC_ASSERT_JOIN(a,b) ___STATIC_ASSERT_JOIN2(a,b)
+#define ___STATIC_ASSERT(cond,msg) \
+typedef char ___STATIC_ASSERT_JOIN(___static_assert_line_,__LINE__)[(cond) ? 1 : -1]
+#endif
+#endif
+
+#ifndef ___ALIGNAS
+#if defined(__cplusplus) && __cplusplus >= 201103L
+#define ___ALIGNAS(n) alignas(n)
+#elif !defined(__cplusplus) && defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
+#define ___ALIGNAS(n) _Alignas(n)
+#elif defined(__GNUC__) || defined(__clang__)
+#define ___ALIGNAS(n) __attribute__((aligned(n)))
+#elif defined(_MSC_VER)
+#define ___ALIGNAS(n) __declspec(align(n))
+#else
+#define ___ALIGNAS(n)
+#endif
+#endif
+
+
+/*---------------------------------------------------------------------------*/
+
+/* Memory management */
+
+/*
+ * Movable Scheme objects are allocated in an area of memory
+ * distributed in multiple noncontiguous sections (collectively
+ * called the "msections").  All sections are of the same size and are
+ * allocated through the '___alloc_mem' function.  The number of
+ * sections can expand and contract to accommodate the needs of the
+ * program.
+ */
+
+/*
+ * Self-contained memory-ordering shims for Generational Immix GC.
+ * Under UP (___SINGLE_THREADED_VMS), every operation compiles to plain C.
+ * Under SMP (when smp-runtime's conc_primitives.h is not included), uses
+ * standard compiler atomics so generational-gc builds cleanly standalone
+ * and merges cleanly with smp-runtime.
+ */
+#ifndef ___WORD_LOAD_RELAXED
+#ifdef ___SINGLE_THREADED_VMS
+#define ___WORD_LOAD_RELAXED(p)           (*(p))
+#define ___WORD_LOAD_ACQUIRE(p)           (*(p))
+#define ___WORD_STORE_RELAXED(p,v)        do { *(p) = (v); } while (0)
+#define ___WORD_STORE_RELEASE(p,v)        do { *(p) = (v); } while (0)
+#define ___U8_LOAD_RELAXED(p)             (*(p))
+#define ___U8_LOAD_ACQUIRE(p)             (*(p))
+#define ___U8_STORE_RELEASE(p,v)          do { *(p) = (v); } while (0)
+static inline ___WORD ___gc_up_fetch_add_word(___VOLATILE ___WORD *p, ___WORD v) { ___WORD o = *p; *p = o + v; return o; }
+static inline ___WORD ___gc_up_fetch_sub_word(___VOLATILE ___WORD *p, ___WORD v) { ___WORD o = *p; *p = o - v; return o; }
+static inline ___WORD ___gc_up_fetch_or_word(___VOLATILE ___WORD *p, ___WORD v)  { ___WORD o = *p; *p = o | v; return o; }
+#define ___WORD_FETCH_ADD_RELEASE(p,v)    ___gc_up_fetch_add_word((p), (v))
+#define ___WORD_FETCH_ADD_ACQ_REL(p,v)    ___gc_up_fetch_add_word((p), (v))
+#define ___WORD_FETCH_SUB_ACQ_REL(p,v)    ___gc_up_fetch_sub_word((p), (v))
+#define ___WORD_FETCH_OR_RELEASE(p,v)     ___gc_up_fetch_or_word((p), (v))
+#define ___WORD_CAS_ACQUIRE(p,o,n)        ((*(p) == (o)) ? (*(p) = (n), 1) : 0)
+#define ___WORD_CAS_ACQ_REL(p,o,n)        ((*(p) == (o)) ? (*(p) = (n), 1) : 0)
+#ifndef ___CPU_RELAX
+#define ___CPU_RELAX()                    do { } while (0)
+#endif
+#elif defined(__ATOMIC_RELAXED)
+#define ___WORD_LOAD_RELAXED(p)           __atomic_load_n((p), __ATOMIC_RELAXED)
+#define ___WORD_LOAD_ACQUIRE(p)           __atomic_load_n((p), __ATOMIC_ACQUIRE)
+#define ___WORD_STORE_RELAXED(p,v)        __atomic_store_n((p), (v), __ATOMIC_RELAXED)
+#define ___WORD_STORE_RELEASE(p,v)        __atomic_store_n((p), (v), __ATOMIC_RELEASE)
+#define ___U8_LOAD_RELAXED(p)             __atomic_load_n((p), __ATOMIC_RELAXED)
+#define ___U8_LOAD_ACQUIRE(p)             __atomic_load_n((p), __ATOMIC_ACQUIRE)
+#define ___U8_STORE_RELEASE(p,v)          __atomic_store_n((p), (v), __ATOMIC_RELEASE)
+#define ___WORD_FETCH_ADD_RELEASE(p,v)    __atomic_fetch_add((p), (v), __ATOMIC_RELEASE)
+#define ___WORD_FETCH_ADD_ACQ_REL(p,v)    __atomic_fetch_add((p), (v), __ATOMIC_ACQ_REL)
+#define ___WORD_FETCH_SUB_ACQ_REL(p,v)    __atomic_fetch_sub((p), (v), __ATOMIC_ACQ_REL)
+#define ___WORD_FETCH_OR_RELEASE(p,v)     __atomic_fetch_or((p), (v), __ATOMIC_RELEASE)
+#define ___WORD_CAS_ACQUIRE(p,o,n) \
+  ({ ___WORD ___cas_exp = (o); \
+     __atomic_compare_exchange_n((p), &___cas_exp, (n), 0, __ATOMIC_ACQUIRE, __ATOMIC_RELAXED); })
+#define ___WORD_CAS_ACQ_REL(p,o,n) \
+  ({ ___WORD ___cas_exp = (o); \
+     __atomic_compare_exchange_n((p), &___cas_exp, (n), 0, __ATOMIC_ACQ_REL, __ATOMIC_RELAXED); })
+#ifndef ___CPU_RELAX
+#define ___CPU_RELAX()                    do { } while (0)
+#endif
+#else
+#define ___WORD_LOAD_RELAXED(p)           (*(p))
+#define ___WORD_LOAD_ACQUIRE(p)           (*(p))
+#define ___WORD_STORE_RELAXED(p,v)        do { *(p) = (v); } while (0)
+#define ___WORD_STORE_RELEASE(p,v)        do { *(p) = (v); } while (0)
+#define ___U8_LOAD_RELAXED(p)             (*(p))
+#define ___U8_LOAD_ACQUIRE(p)             (*(p))
+#define ___U8_STORE_RELEASE(p,v)          do { *(p) = (v); } while (0)
+#define ___WORD_FETCH_ADD_RELEASE(p,v)    ___FETCH_AND_ADD_WORD((p), (v))
+#define ___WORD_FETCH_ADD_ACQ_REL(p,v)    ___FETCH_AND_ADD_WORD((p), (v))
+#define ___WORD_FETCH_SUB_ACQ_REL(p,v)    ___FETCH_AND_ADD_WORD((p), -(v))
+#define ___WORD_FETCH_OR_RELEASE(p,v)     ((*(p) |= (v)))
+#define ___WORD_CAS_ACQUIRE(p,o,n)        (___COMPARE_AND_SWAP_WORD((p), (o), (n)) == (o))
+#define ___WORD_CAS_ACQ_REL(p,o,n)        (___COMPARE_AND_SWAP_WORD((p), (o), (n)) == (o))
+#ifndef ___CPU_RELAX
+#define ___CPU_RELAX()                    do { } while (0)
+#endif
+#endif
+#endif
+
+#ifndef ___PTR_LOAD_ACQUIRE
+#ifdef ___SINGLE_THREADED_VMS
+#define ___PTR_LOAD_ACQUIRE(p)            (*(p))
+#define ___PTR_STORE_RELEASE(p,v)         do { *(p) = (v); } while (0)
+#elif defined(__ATOMIC_ACQUIRE)
+#define ___PTR_LOAD_ACQUIRE(p)            __atomic_load_n((p), __ATOMIC_ACQUIRE)
+#define ___PTR_STORE_RELEASE(p,v)         __atomic_store_n((p), (v), __ATOMIC_RELEASE)
+#else
+#define ___PTR_LOAD_ACQUIRE(p)            (*(p))
+#define ___PTR_STORE_RELEASE(p,v)         do { *(p) = (v); } while (0)
+#endif
+#endif
+
+#ifndef ___U8_STORE_RELAXED
+#ifdef ___SINGLE_THREADED_VMS
+#define ___U8_STORE_RELAXED(p,v)          do { *(p) = (v); } while (0)
+#elif defined(__ATOMIC_RELAXED)
+#define ___U8_STORE_RELAXED(p,v)          __atomic_store_n((p), (v), __ATOMIC_RELAXED)
+#else
+#define ___U8_STORE_RELAXED(p,v)          do { *(p) = (v); } while (0)
+#endif
+#endif
+
+#ifndef ___CONC_BLOOM_WORDS
+#define ___CONC_BLOOM_WORDS        64u
+#define ___CONC_MATURE_BLOOM_SHIFT 18u
+
+static inline ___U64 ___conc_still_bloom_hash(___U64 addr)
+{
+  return (addr >> 3) * ___CAST(___U64, 0x9E3779B97F4A7C15ULL);
+}
+
+static inline ___U64 ___conc_mature_bloom_block(___U64 addr)
+{
+  return addr >> ___CONC_MATURE_BLOOM_SHIFT;
+}
+
+static inline ___U64 ___conc_mature_bloom_hash(___U64 block)
+{
+  return block * ___CAST(___U64, 0x9E3779B97F4A7C15ULL);
+}
+
+static inline unsigned int ___conc_bloom_word_idx(___U64 h)
+{
+  return ___CAST(unsigned int, (h >> 58) & ___CAST(___U64, 63));
+}
+
+static inline ___U64 ___conc_bloom_mask(___U64 h)
+{
+  unsigned int b1 = ___CAST(unsigned int, (h >> 52) & ___CAST(___U64, 63));
+  unsigned int b2 = ___CAST(unsigned int, (h >> 46) & ___CAST(___U64, 63));
+  return (___CAST(___U64, 1) << b1) | (___CAST(___U64, 1) << b2);
+}
+
+static inline int ___conc_bloom_may_contain(___U64 word, ___U64 mask)
+{
+  return ((word & mask) == mask) ? 1 : 0;
+}
+#endif
+
+typedef struct ___gc_atomic_word_struct {
+  ___VOLATILE ___WORD raw_;
+} ___gc_atomic_word_t;
+
+typedef struct ___gc_atomic_u64_struct {
+  ___U64 raw_;
+} ___gc_atomic_u64_t;
+
+#define ___GC_ATOMIC_LOAD_RELAXED(p)        ___WORD_LOAD_RELAXED(&(p)->raw_)
+#define ___GC_ATOMIC_LOAD_ACQUIRE(p)        ___WORD_LOAD_ACQUIRE(&(p)->raw_)
+#define ___GC_ATOMIC_STORE_RELAXED(p,v)     ___WORD_STORE_RELAXED(&(p)->raw_, (v))
+#define ___GC_ATOMIC_STORE_RELEASE(p,v)     ___WORD_STORE_RELEASE(&(p)->raw_, (v))
+#define ___GC_ATOMIC_FETCH_ADD_ACQ_REL(p,v) ___WORD_FETCH_ADD_ACQ_REL(&(p)->raw_, (v))
+
+static inline ___U64 ___gc_atomic_u64_load_relaxed
+   ___P((___gc_atomic_u64_t *p),
+        (p)
+___gc_atomic_u64_t *p;)
+{
+#ifndef ___SINGLE_THREADED_VMS
+#if ___WS == 8
+  return ___CAST(___U64,
+                 ___WORD_LOAD_RELAXED(___CAST(___VOLATILE ___WORD*, &p->raw_)));
+#elif defined(__ATOMIC_RELAXED)
+  return __atomic_load_n(&p->raw_, __ATOMIC_RELAXED);
+#else
+  return p->raw_;
+#endif
+#else
+  return p->raw_;
+#endif
+}
+
+static inline void ___gc_atomic_u64_fetch_or_release
+   ___P((___gc_atomic_u64_t *p,
+         ___U64 mask),
+        (p,
+         mask)
+___gc_atomic_u64_t *p;
+___U64 mask;)
+{
+#ifndef ___SINGLE_THREADED_VMS
+#if ___WS == 8
+  (void)___WORD_FETCH_OR_RELEASE(
+    ___CAST(___VOLATILE ___WORD*, &p->raw_), ___CAST(___WORD, mask));
+#elif defined(__ATOMIC_RELEASE)
+  (void)__atomic_fetch_or(&p->raw_, mask, __ATOMIC_RELEASE);
+#else
+  p->raw_ |= mask;
+#endif
+#else
+  p->raw_ |= mask;
+#endif
+}
+
+static inline void ___gc_atomic_u64_store_relaxed
+   ___P((___gc_atomic_u64_t *p,
+         ___U64 v),
+        (p,
+         v)
+___gc_atomic_u64_t *p;
+___U64 v;)
+{
+#if !defined(___SINGLE_THREADED_VMS) && ___WS == 8
+  ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*, &p->raw_), ___CAST(___WORD, v));
+#elif !defined(___SINGLE_THREADED_VMS) && defined(__ATOMIC_RELAXED)
+  __atomic_store_n(&p->raw_, v, __ATOMIC_RELAXED);
+#else
+  p->raw_ = v;
+#endif
+}
+
+static inline void ___gc_u8_fetch_or_release
+   ___P((___VOLATILE ___U8 *p,
+         ___U8 mask),
+        (p,
+         mask)
+___VOLATILE ___U8 *p;
+___U8 mask;)
+{
+#if !defined(___SINGLE_THREADED_VMS) && defined(__ATOMIC_RELEASE)
+  (void)__atomic_fetch_or (p, mask, __ATOMIC_RELEASE);
+#else
+  *p = ___CAST(___U8, *p | mask);
+#endif
+}
+
+static inline void ___gc_u8_fetch_and_relaxed
+   ___P((___VOLATILE ___U8 *p,
+         ___U8 mask),
+        (p,
+         mask)
+___VOLATILE ___U8 *p;
+___U8 mask;)
+{
+#if !defined(___SINGLE_THREADED_VMS) && defined(__ATOMIC_RELAXED)
+  (void)__atomic_fetch_and (p, mask, __ATOMIC_RELAXED);
+#else
+  *p = ___CAST(___U8, *p & mask);
+#endif
+}
+
+static inline unsigned int ___gc_ctz64
+   ___P((___U64 x),
+        (x)
+___U64 x;)
+{
+#if defined(__GNUC__) || defined(__clang__)
+  return ___CAST(unsigned int, __builtin_ctzll (___CAST(unsigned long long, x)));
+#else
+  unsigned int n = 0u;
+  while ((x & 1u) == 0u)
+    {
+      x >>= 1;
+      n++;
+    }
+  return n;
+#endif
+}
+
+static inline unsigned int ___gc_popcount64
+   ___P((___U64 x),
+        (x)
+___U64 x;)
+{
+#if defined(__GNUC__) || defined(__clang__)
+  return ___CAST(unsigned int, __builtin_popcountll (___CAST(unsigned long long, x)));
+#else
+  unsigned int n = 0u;
+  while (x != 0)
+    {
+      x &= (x - 1u);
+      n++;
+    }
+  return n;
+#endif
+}
+
+static inline void ___gc_atomic_u64_zero_array
+   ___P((___gc_atomic_u64_t *arr,
+         ___SIZE_TS count),
+        (arr,
+         count)
+___gc_atomic_u64_t *arr;
+___SIZE_TS count;)
+{
+  ___SIZE_TS i;
+  for (i = 0; i < count; i++)
+    arr[i].raw_ = 0;
+}

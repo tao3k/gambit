@@ -1,9 +1,7 @@
 /*---------------------------------------------------------------------------*/
 
 /*
- * Unified Bounded-Heap Budget & Continuity Algebra
- * (`HeapSizingTailHoleAndCrossoverRefinement.lean` Part 3.5,
- *  `cbmc_real_gc_policy_and_compaction_pso.c`).
+ * Unified Bounded-Heap Budget & Continuity Algebra.
  *
  * Replaces scattered binary `max_heap != 0` emergency switches with a single
  * headroom-continuous budget abstraction parameterized by the canonical
@@ -49,9 +47,7 @@ ___SIZE_TS still_words;)
 
 
 /*
- * Unified On-Demand Copy To-Space Gate (proved in Lean 4
- * `bounded_ondemand_budget_safe`, `bounded_ondemand_continuous`,
- * `bounded_ondemand_monotone`):
+ * Unified On-Demand Copy To-Space Gate:
  *   - Unbounded (`max_heap == 0`): allows splicing fresh 1 MiB virgin sections
  *     on demand strictly for surviving objects.
  *   - Bounded (`max_heap > 0`): allows splicing smoothly up to `cap_secs`
@@ -89,8 +85,7 @@ int cap_secs;)
 
 
 /*
- * Exact Bounded `FULL_COMPACT` Word-Capacity Conservation Gate (proved in Lean 4
- * `bounded_full_compact_word_conservation`, `bounded_full_compact_continuous_and_monotone`):
+ * Exact Bounded `FULL_COMPACT` Word-Capacity Conservation Gate:
  *
  * Compacting Cheney GC (`___GC_MODE_FULL`) partitions all `total_secs` sections into:
  *   - `Q` full-span quarantined sections (`gc_full_span != 0`, 0 copy capacity),
@@ -198,14 +193,17 @@ ___BOOL has_custom_alloc;
 int cap_secs;
 int np;)
 {
-  /* Reserve the second half for synchronous major collections. */
-  return 0;
+  int eff_np = (np > 0) ? np : 1;
+  if (has_custom_alloc)
+    return 0;
+  if (max_heap == 0)
+    return 1;
+  return (cap_secs >= (eff_np << 2) + 4) ? 1 : 0;
 }
 
 
 /*
- * Full-Span 1 MiB Eden Allocation Gate (proved in Lean 4
- * `bounded_full_span_eden_conservation`):
+ * Full-Span 1 MiB Eden Allocation Gate:
  * Half-span Eden sections are self-financing (each provides 0.5 inactive half
  * for its own copying), whereas full-span Eden sections (`next_f = used + 1`)
  * and Survivor sections require untouched virgin splice sections below `cap_secs`:
@@ -241,14 +239,23 @@ ___SIZE_TS max_heap;
 ___BOOL has_custom_alloc;
 int cap_secs;)
 {
-  /* Reserve the second half for synchronous major collections. */
-  return 0;
+  int unit = (l2_secs > 0) ? l2_secs : 1;
+  int eff_np = (processor_count > 0) ? processor_count : 1;
+  int retained = mat_secs + surv_secs;
+  int next_f = used_full_eden + 1;
+  if (has_custom_alloc || retained < unit)
+    return 0;
+  if (max_heap == 0)
+    return 1;
+  if (mat_secs < 0 || surv_secs < 0 || used_full_eden < 0 || total_secs < 0 || cap_secs <= 0)
+    return 0;
+  return (total_secs + next_f + surv_secs + (next_f >> 3) + (eff_np << 1) + 2 <= cap_secs)
+         ? 1 : 0;
 }
 
 
 /*
- * Core-Private Local Nursery + Mature PLAB Continuity Gate (proved in Lean 4
- * `bounded_local_nursery_plab_continuous_and_monotone`):
+ * Core-Private Local Nursery + Mature PLAB Continuity Gate:
  * Stays enabled under `max_heap > 0` whenever `cap_secs` provides comfortable
  * headroom above retained live sections (`cap >= 4*np + 4`, `cur_total <= cap`,
  * `retained + 2*np < cap`), smoothly yielding only under tight memory pressure.
@@ -280,51 +287,60 @@ int np;)
     return 1;
   if (cap_secs < (eff_np << 2) + 4)
     return 0;
-  return (cur_total_secs <= cap_secs && retained_secs + (eff_np << 1) < cap_secs) ? 1 : 0;
+  return (cur_total_secs <= cap_secs &&
+          retained_secs + (eff_np << 1) < cap_secs &&
+          (retained_secs + (eff_np << 1)) * 2 <= cap_secs) ? 1 : 0;
 }
 
 
 /*
- * Hardware-Parameterized Continuous Minimum Post-GC Young Runway (proved in Lean 4
- * `bounded_min_young_runway_safe_continuous_monotone`):
- *   - Forced contraction, explicit `-:m`, or cache-resident (`retained < l2`): `0`.
- *   - Unbounded: `min(l2_secs, retained_secs / 2)`.
- *   - Bounded (`max_heap > 0`): same continuous runway clamped smoothly to
- *     remaining budget `max(0, cap_secs - (retained_secs + min_proc_secs + reserve_secs))`.
+ * Hardware-Parameterized & Decoupled Minimum Post-GC Young Runway:
+ *   - Forced contraction: `0`.
+ *   - Automatic GCs: `max(explicit_nursery_secs, retained >= l2 ? min(l2, retained/2) : 0)`,
+ *     completely decoupled from `min_heap` (`-:m`) so large explicit `-:m` heaps
+ *     never starve Eden as Mature grows.
+ *   - Bounded (`max_heap > 0`): clamped smoothly to remaining budget
+ *     `max(0, cap_secs - (retained_secs + min_proc_secs + reserve_secs))`.
  */
 static inline int gc_policy_min_young_runway
    ___P((int retained_secs,
          int l2_secs,
+         int explicit_nursery_secs,
          ___BOOL force_contract,
-         ___BOOL min_heap_explicit,
          ___SIZE_TS max_heap,
          int cap_secs,
          int min_proc_secs,
          int reserve_secs),
         (retained_secs,
          l2_secs,
+         explicit_nursery_secs,
          force_contract,
-         min_heap_explicit,
          max_heap,
          cap_secs,
          min_proc_secs,
          reserve_secs)
 int retained_secs;
 int l2_secs;
+int explicit_nursery_secs;
 ___BOOL force_contract;
-___BOOL min_heap_explicit;
 ___SIZE_TS max_heap;
 int cap_secs;
 int min_proc_secs;
 int reserve_secs;)
 {
   int unit = (l2_secs > 0) ? l2_secs : 1;
-  int half;
+  int auto_raw = 0;
   int raw;
-  if (force_contract || min_heap_explicit || retained_secs < unit)
+  if (force_contract)
     return 0;
-  half = retained_secs >> 1;
-  raw = (half < unit) ? half : unit;
+  if (retained_secs >= unit)
+    {
+      int half = retained_secs >> 1;
+      auto_raw = (half < unit) ? half : unit;
+    }
+  raw = (explicit_nursery_secs > auto_raw) ? explicit_nursery_secs : auto_raw;
+  if (raw <= 0)
+    return 0;
   if (max_heap == 0)
     return raw;
   {
@@ -338,8 +354,7 @@ int reserve_secs;)
 
 
 /*
- * Maximum Bounded Survivor Band Capacity (proved in Lean 4
- * `bounded_survivor_backing_conservation`, `bounded_survivor_continuous_and_monotone`):
+ * Maximum Bounded Survivor Band Capacity:
  * Every live Survivor section (`S`) requires `backing = full_dest ? 1 : 2`
  * unallocated virgin splice sections below `cap_secs` so `Minor`/`FULL_IMMIX`
  * can evacuate all `S` Survivors even under 100% live half-span Eden, plus
@@ -390,9 +405,7 @@ int np;)
 
 
 /*
- * Bounded Mutator Section Cap with Survivor Splice Reserve (proved in Lean 4
- * `bounded_mutator_cap_preserves_survivor_backing`,
- * `bounded_mutator_cap_continuous_and_monotone`):
+ * Bounded Mutator Section Cap with Survivor Splice Reserve:
  * Under `max_heap > 0`, reserves `surv_backing = full_dest ? surv_secs : 2*surv_secs`
  * unallocated virgin splice sections below `cap_secs` so mutator Eden allocation
  * never consumes the To-Space required to evacuate live Survivors on the next
@@ -432,6 +445,103 @@ int np;)
   if (min_req > cap_secs)
     min_req = cap_secs;
   return (mut_cap < min_req) ? min_req : mut_cap;
+}
+
+
+/*
+ * Work-Proportional Idle-Parked STW GC Worker Enlistment:
+ * Waking sleeping OS threads (`idle_parked_`) via kernel futex/ulock and
+ * synchronizing across lockstep STW barriers is profitable only when actual
+ * STW collection work (`work_secs`) spans at least `2 * max(1, l2_secs)` per
+ * worker. Dormant clean Mature sections are excluded during Minor GC.
+ */
+static inline int gc_policy_stw_enlist_idle_workers
+   ___P((int work_secs,
+         int l2_secs,
+         int active_mutators,
+         int avail_idle_parked),
+        (work_secs,
+         l2_secs,
+         active_mutators,
+         avail_idle_parked)
+int work_secs;
+int l2_secs;
+int active_mutators;
+int avail_idle_parked;)
+{
+  int unit = (l2_secs > 0) ? l2_secs : 1;
+  int eff_active = (active_mutators > 0) ? active_mutators : 1;
+  int desired;
+  int extra;
+  if (work_secs <= 0 || avail_idle_parked <= 0)
+    return 0;
+  desired = work_secs / (unit << 1);
+  if (desired <= eff_active)
+    return 0;
+  extra = desired - eff_active;
+  return (extra < avail_idle_parked) ? extra : avail_idle_parked;
+}
+
+
+/*
+ * Blackburn-McKinley Stranded-Waste Immix Defragmentation Criterion.
+ */
+static inline ___BOOL gc_policy_immix_should_evacuate_section
+   ___P((___SIZE_TS sec_cap,
+         ___SIZE_TS live_words,
+         ___SIZE_TS hole_words,
+         ___SIZE_TS max_heap,
+         int mat_and_surv_secs,
+         int major_trigger_secs,
+         int cap_secs,
+         int np),
+        (sec_cap,
+         live_words,
+         hole_words,
+         max_heap,
+         mat_and_surv_secs,
+         major_trigger_secs,
+         cap_secs,
+         np)
+___SIZE_TS sec_cap;
+___SIZE_TS live_words;
+___SIZE_TS hole_words;
+___SIZE_TS max_heap;
+int mat_and_surv_secs;
+int major_trigger_secs;
+int cap_secs;
+int np;)
+{
+  ___SIZE_TS usable;
+  ___SIZE_TS stranded;
+  int eff_np = (np > 0) ? np : 1;
+  ___BOOL bounded_tight;
+
+  if (live_words == 0 || sec_cap == 0 || live_words >= sec_cap)
+    return 0;
+
+  usable = live_words + hole_words;
+  stranded = (sec_cap > usable) ? (sec_cap - usable) : 0;
+
+  if (stranded * 2 >= sec_cap)
+    return 1;
+  if (stranded * 3 >= sec_cap && live_words * 2 < sec_cap)
+    return 1;
+
+  bounded_tight =
+    (max_heap > 0 && cap_secs > 0 &&
+     (mat_and_surv_secs + (eff_np << 2)) >= cap_secs);
+  if (bounded_tight &&
+      (stranded * 4 >= sec_cap ||
+       (live_words * 4 < sec_cap && hole_words * 2 < sec_cap)))
+    return 1;
+
+  if (live_words * 8 < sec_cap &&
+      major_trigger_secs > 0 &&
+      mat_and_surv_secs > major_trigger_secs)
+    return 1;
+
+  return 0;
 }
 
 #endif

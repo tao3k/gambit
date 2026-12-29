@@ -1370,13 +1370,17 @@ fi
 
 AC_ARG_ENABLE(generational-gc,
               AS_HELP_STRING([--enable-generational-gc],
-                             [experimental single-processor generational collector (default is NO)]),
+                             [single-processor generational Immix collector (default is YES on single-VM UP)]),
               [case "$enableval" in
                  yes) CONF_GENERATIONAL_GC=1 ;;
                  no)  CONF_GENERATIONAL_GC=0 ;;
                  *) AC_MSG_ERROR([--enable-generational-gc expects yes or no]) ;;
                esac],
-              [CONF_GENERATIONAL_GC=0])
+              [if test "$ENABLE_SMP" = yes || test "$ENABLE_MULTIPLE_THREADED_VMS" = yes || test "$ENABLE_MULTIPLE_VMS" = yes; then
+                 CONF_GENERATIONAL_GC=0
+               else
+                 CONF_GENERATIONAL_GC=1
+               fi])
 if test "$CONF_GENERATIONAL_GC" = 1; then
   if test "$ENABLE_SMP" = yes || test "$ENABLE_MULTIPLE_THREADED_VMS" = yes || test "$ENABLE_MULTIPLE_VMS" = yes; then
     AC_MSG_ERROR([--enable-generational-gc requires a single VM and a single processor])

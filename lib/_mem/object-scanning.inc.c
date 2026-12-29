@@ -38,7 +38,11 @@ ___WORD **to_scan_out;)
   while (base != 0)
     {
       ___WORD refcnt =
+#ifndef ___SINGLE_THREADED_VMS
+        ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, &base[___STILL_REFCOUNT]));
+#else
         base[___STILL_REFCOUNT];
+#endif
       if (refcnt == 0)
         base[___STILL_MARK] = -1;
       else if (!___subtype_has_scmobj_ptrs(___HD_SUBTYPE(base[___STILL_HEADER])))
@@ -208,7 +212,7 @@ ___PSDKR)
             {
               surv_msection->mature_words =
                 ___CAST(___SIZE_TS, surv_heap_ptr - surv_heap_start);
-              surv_msection->gc_role = 7;
+              ___U8_STORE_RELEASE(&surv_msection->gc_role, 7);
               surv_msection = 0;
               surv_heap_ptr = 0;
               surv_heap_limit = 0;
@@ -222,6 +226,9 @@ ___PSDKR)
           ___PTR_LOAD_ACQUIRE(&heap_chunks_to_scan_tail))
         return;
 
+#ifndef ___SINGLE_THREADED_VMS
+      ___SPINLOCK_LOCK(heap_chunks_to_scan_lock);
+#endif
 
       while ((hcsh=___CAST(___VOLATILE ___WORD*, ___PTR_LOAD_ACQUIRE(&heap_chunks_to_scan_head))) !=
              ___CAST(___VOLATILE ___WORD*, ___PTR_LOAD_ACQUIRE(&heap_chunks_to_scan_tail)))
@@ -232,14 +239,24 @@ ___PSDKR)
 
           ___SHARED_MEMORY_BARRIER(); /* share heap_chunks_to_scan_head */
 
+#ifndef ___SINGLE_THREADED_VMS
+          ___SPINLOCK_UNLOCK(heap_chunks_to_scan_lock);
+#endif
 
           scan_complete_heap_chunk (___PSP cptr+1);
 
+#ifndef ___SINGLE_THREADED_VMS
+          ___SPINLOCK_LOCK(heap_chunks_to_scan_lock);
+#endif
         }
 
+#ifndef ___SINGLE_THREADED_VMS
+      ___SPINLOCK_UNLOCK(heap_chunks_to_scan_lock);
+#endif
 
       ptr = scan_ptr;
-      if (ptr != alloc_heap_ptr && ___TESTTYPE(*ptr, ___FORW))
+      if (ptr != alloc_heap_ptr &&
+          (ptr == 0 || ___TESTTYPE(*ptr, ___FORW)))
         {
           ptr = alloc_heap_chunk_start;
           scan_ptr = ptr;
@@ -247,28 +264,6 @@ ___PSDKR)
     }
 }
 
-
-#ifdef ___GC_SCHED_PAGE_COUNT
-/* Single VM, single processor. Keep structures at the front of the
- * mature still list so a scheduler flush never walks unrelated buffers.
- * Both kinds insert at the boundary, advancing it only for structures.
- * A full sweep rebuilds the boundary before the mutator resumes. */
-static ___WORD *gc_last_still_structure;
-#endif
-
-static inline void gc_link_mature_still (___processor_state ps,
-                                         ___WORD *base, int subtype)
-{
-  ___WORD *link = &ps->mem.still_objs_;
-#ifdef ___GC_SCHED_PAGE_COUNT
-  if (gc_last_still_structure)
-    link = gc_last_still_structure + ___STILL_LINK;
-  if (subtype == ___sSTRUCTURE)
-    gc_last_still_structure = base;
-#endif
-  base[___STILL_LINK] = *link;
-  *link = ___CAST(___WORD, base);
-}
 
 ___HIDDEN void free_unmarked_still_objs
    ___P((___PSDNC),
@@ -313,7 +308,7 @@ ___PSDKR)
                       ___VMSTATE_FROM_PSTATE(___ps)->mem.nb_msections_survivor_ != 0)
                     {
                       promoted_mark = ___STILL_MATURE_DIRTY;
-                      ___ps->mem.still_surv_retained_ = 1;
+                      gc_record_retained_still_hint (___ps, base);
                     }
                 }
               if (___GC_ATOMIC_LOAD_ACQUIRE(&___VMSTATE_FROM_PSTATE(___ps)->mem.major_phase_)
@@ -323,7 +318,8 @@ ___PSDKR)
                   ___ps->mem.still_major_bits_clean_ = 0;
                 }
               base[___STILL_MARK] = promoted_mark;
-              gc_link_mature_still (___ps, base, psub);
+              base[___STILL_LINK] = still_objs;
+              still_objs = ___CAST(___WORD, base);
             }
           base = ___CAST(___WORD*, link);
         }
@@ -338,15 +334,11 @@ ___PSDKR)
 
   /* Full GC: sweep both mature still_objs and young_still_objs. */
   {
-    ___WORD *base = ___CAST(___WORD*, still_objs);
+    ___WORD *last = &still_objs;
+    ___WORD *base = ___CAST(___WORD*, *last);
     ___SIZE_TS live_words_still = 0;
     ___WORD ptr_cnt = 0;
     ___WORD weak_cnt = 0;
-
-    still_objs = 0;
-#ifdef ___GC_SCHED_PAGE_COUNT
-    gc_last_still_structure = 0;
-#endif
 
     while (base != 0)
       {
@@ -368,9 +360,12 @@ ___PSDKR)
                 if (ssub == ___sWEAK)
                   weak_cnt++;
               }
+            if (gc_still_subtype_supports_card_bitmap (ssub))
+              gc_still_clear_tail_bitmap (base);
             base[___STILL_MARK] = ___STILL_MATURE_CLEAN;
             live_words_still += base[___STILL_LENGTH];
-            gc_link_mature_still (___ps, base, ssub);
+            *last = ___CAST(___WORD, base);
+            last = base + ___STILL_LINK;
           }
         base = ___CAST(___WORD*, link);
       }
@@ -399,12 +394,17 @@ ___PSDKR)
                 if (ssub == ___sWEAK)
                   weak_cnt++;
               }
+            if (gc_still_subtype_supports_card_bitmap (ssub))
+              gc_still_clear_tail_bitmap (base);
             base[___STILL_MARK] = ___STILL_MATURE_CLEAN;
             live_words_still += base[___STILL_LENGTH];
-            gc_link_mature_still (___ps, base, ssub);
+            *last = ___CAST(___WORD, base);
+            last = base + ___STILL_LINK;
           }
         base = ___CAST(___WORD*, link);
       }
+
+    *last = 0;
 
     words_still_objs = live_words_still;
     words_still_objs_deferred = 0;
@@ -444,9 +444,6 @@ ___processor_state ___ps;)
   ___WORD young = young_still_objs;
 
   still_objs = 0;
-#ifdef ___GC_SCHED_PAGE_COUNT
-  gc_last_still_structure = 0;
-#endif
   young_still_objs = 0;
       ___ps->mem.young_still_has_ptrs_ = 0;
   ___ps->mem.still_ptr_count_ = 0;

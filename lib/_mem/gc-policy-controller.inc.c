@@ -1,10 +1,9 @@
 /*---------------------------------------------------------------------------*/
 
 /*
- * Unified GC Policy Controller (`GcPolicyAndCompactionRefinement.lean`,
- * `HeapSizingTailHoleAndCrossoverRefinement.lean`, `gc_policy_and_compaction.qnt`).
+ * Unified GC Policy Controller.
  * Centralizes heap-mode selection, SATB gating, Beltway Survivor aging, and
- * MemBalancer/Lyapunov nursery sizing into pure formally-verified predicates.
+ * MemBalancer/Lyapunov nursery sizing into pure hardware-parameterized predicates.
  */
 
 #ifndef ___GC_POLICY_CONTROLLER_INC
@@ -81,8 +80,7 @@ int l2_secs;)
 
 
 /*
- * Local-nursery contraction anti-starvation predicate (proved in Lean 4
- * `local_nursery_cooldown_anti_starvation`): yield unconditionally when an
+ * Local-nursery contraction anti-starvation predicate: yield unconditionally when an
  * active K-step contraction cooldown (`low_water_streak > 0`) or freshly
  * collapsed Major sweep is waiting on `resize_heap`, or when the idle heap
  * exceeds the non-double-counted bloat bound `2 * active + 2 * satb_floor`.
@@ -120,7 +118,7 @@ ___BOOL sweep_collapsed;)
 
 
 /* Full-span Eden & minimum young runway predicates are defined in
- * `gc-bounded-budget.inc.c` (included above) via the unified bounded-heap
+ * `gc-bounded-budget.inc` (included above) via the unified bounded-heap
  * continuity & conservation algebra. */
 
 
@@ -181,8 +179,7 @@ unsigned int perm_build_streak;)
 
 
 /*
- * Tier 1 -> Tier 2 Copy-Work Crossover Escalation Law (proved in Lean 4
- * `TwoTierAdaptiveGcRefinement.copy_work_crossover_dominance`):
+ * Tier 1 -> Tier 2 Copy-Work Crossover Escalation Law:
  * Escalates barrier-free Flat-Copy to Generational-Concurrent when live movable
  * words reach T_up = ___MSECTION_SIZE / 2 (100% of a half-section nursery, where
  * Flat-Copy copying work equals allocation volume), OR when an explicit Pause-SLA
@@ -232,8 +229,7 @@ unsigned char *high_pause_streak;)
 
 
 /*
- * Tier 2 -> Tier 1 Quiescent Hysteresis De-escalation Law (proved in Lean 4
- * `TwoTierAdaptiveGcRefinement.hysteresis_deadband_zero_oscillation`):
+ * Tier 2 -> Tier 1 Quiescent Hysteresis De-escalation Law:
  * Collapses Generational-Concurrent back to barrier-free Flat-Copy ONLY when
  * Major SATB and incremental Evac are strictly idle AND live movable words stay
  * at or below T_down = T_up / 2 = ___MSECTION_SIZE / 4 for >= 2 consecutive
@@ -297,8 +293,7 @@ unsigned char *down_streak;)
 
 
 /*
- * Closed-Loop Pause-SLA Controller (Path P3, proved in Lean 4
- * `pause_sla_copy_bounded_and_live` & `pause_sla_forbids_monolithic_compact_spike`):
+ * Closed-Loop Pause-SLA Controller:
  * Computes max allowable copied words and survival-adjusted nursery section cap
  * strictly from runtime-measured copy bandwidth and root overhead (0 magic speeds).
  */
@@ -406,7 +401,7 @@ ___SIZE_TS *root_overhead_us_ewma;)
 
 /*
  * Dimensionless Small-Heap Nepotism Compaction Law (Cost-Optimal MemBalancer
- * Work Bound, proved in Lean 4 `nepotism_amortized_overhead_bounded`):
+ * Work Bound):
  * Below `major_trigger_secs`, low-survival workloads (`high_survival_streak == 0`)
  * can slowly promote dead nepotistic objects across Minor GCs.
  * Triggers one sub-ms `FULL_COMPACT` strictly by dimensionless growth & churn ratios:
@@ -619,7 +614,7 @@ ___BOOL mature_backstop;)
         return 1;
       if (major_trigger_secs > 0 && mature_secs >= major_trigger_secs)
         return 1;
-      /* Copy-Work-Dominated Predictive Crossover Law (Lean 4 + Quint):
+      /* Copy-Work-Dominated Predictive Crossover Law:
        * below 3/4 of trigger, fire predictive crossover only during a high-survival
        * ramp OR when predicted Eden promotion alone >= mature_secs (E*s >= M), so
        * FULL_COMPACT strictly dominates Minor+Full without gcbench false positives. */
@@ -638,6 +633,82 @@ ___BOOL mature_backstop;)
   if ((force_contract || mature_backstop) && (mature_secs + surv_secs) > 0)
     return 1;
   return 0;
+}
+
+
+/*
+ * Large Dense Mature Graph Non-Moving Major Immix Law (mperm regime):
+ * Routes unforced Major collections on large (>= max(soft_cap_secs, 4 * satb_floor)),
+ * >= 75% dense mature heaps directly to in-place Major Immix mark-sweep instead
+ * of copying the entire live graph.
+ */
+static inline ___BOOL gc_policy_should_prefer_inplace_immix_major
+   ___P((int mature_secs,
+         ___SIZE_TS mature_words,
+         ___SIZE_TS sec_cap_words,
+         int soft_cap_secs,
+         int l2_secs,
+         ___BOOL force_contract),
+        (mature_secs,
+         mature_words,
+         sec_cap_words,
+         soft_cap_secs,
+         l2_secs,
+         force_contract)
+int mature_secs;
+___SIZE_TS mature_words;
+___SIZE_TS sec_cap_words;
+int soft_cap_secs;
+int l2_secs;
+___BOOL force_contract;)
+{
+  int satb_floor = gc_policy_satb_min_mature_sections (l2_secs);
+  int scale_floor = satb_floor << 2;
+  int eff_floor = (soft_cap_secs > 0 && soft_cap_secs < scale_floor)
+                  ? soft_cap_secs
+                  : scale_floor;
+  ___SIZE_TS total_cap;
+
+  if (force_contract || mature_secs < eff_floor || sec_cap_words == 0)
+    return 0;
+  total_cap = ___CAST(___SIZE_TS, mature_secs) * sec_cap_words;
+  return (mature_words >= (total_cap >> 1) + (total_cap >> 2));
+}
+
+
+/*
+ * Post-Spike Quiet Minor Liveness Probe Law (earley vs mperm separation):
+ * Runs one O(Live) in-place Major Immix pass after K = 4 consecutive quiet
+ * Minor GCs on an unconfirmed large mature spike (`major_idle_backoff == 0`).
+ */
+#define ___GC_HYSTERESIS_COOLDOWN_K 4u
+
+static inline ___BOOL gc_policy_should_probe_post_spike_immix
+   ___P((int mature_secs,
+         int soft_cap_secs,
+         int l2_secs,
+         unsigned int major_idle_backoff,
+         unsigned int quiet_minor_streak),
+        (mature_secs,
+         soft_cap_secs,
+         l2_secs,
+         major_idle_backoff,
+         quiet_minor_streak)
+int mature_secs;
+int soft_cap_secs;
+int l2_secs;
+unsigned int major_idle_backoff;
+unsigned int quiet_minor_streak;)
+{
+  int satb_floor = gc_policy_satb_min_mature_sections (l2_secs);
+  int scale_floor = satb_floor << 2;
+  int eff_floor = (soft_cap_secs > 0 && soft_cap_secs < scale_floor)
+                  ? soft_cap_secs
+                  : scale_floor;
+
+  return (major_idle_backoff == 0u &&
+          mature_secs >= eff_floor &&
+          quiet_minor_streak >= ___GC_HYSTERESIS_COOLDOWN_K);
 }
 
 
@@ -762,7 +833,7 @@ int soft_cap_secs;)
 }
 
 
-/* `gc_policy_allow_ondemand_copy_tospace` is defined in `gc-bounded-budget.inc.c`. */
+/* `gc_policy_allow_ondemand_copy_tospace` is defined in `gc-bounded-budget.inc`. */
 
 
 /*
@@ -807,15 +878,13 @@ unsigned int low_water_streak;)
 
 /*
  * Unified non-ratcheting contraction hysteresis with bounded low-water cooldown
- * (`K = 4`, proved in Lean 4 `hysteresis_cooldown_exact`):
+ * (`K = 4`):
  *   - Explicit contraction (`force_contract`) or `max_heap > 0` contracts
  *     immediately and resets `low_water_streak_io`.
  *   - Unforced cyclic low-water troughs (`streak < 4`) retain warm `prev`
  *     sections to eliminate `mmap`/`munmap` page-fault sawtooth thrashing.
  *   - Sustained low-water (`streak >= 4`) contracts cleanly back to the OS.
  */
-#define ___GC_HYSTERESIS_COOLDOWN_K 4u
-
 static inline int gc_policy_apply_contraction_deadband
    ___P((int target_nb_sections,
          int prev_nb_sections,

@@ -30,6 +30,7 @@
 #include "_gambit/native_types.h.in"
 #include "_gambit/activity_log.h.in"
 #include "_gambit/processor_os.h.in"
+#include "_gambit/memory_atomic_shims.h.in"
 #include "_gambit/memory_state.h.in"
 #include "_gambit/gc_write_barrier_inline.h.in"
 #include "_gambit/memory_state_legacy.h.in"

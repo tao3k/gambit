@@ -1,64 +1,3 @@
-___HIDDEN void move_continuation
-   ___P((___PSDNC),
-        (___PSVNC)
-___PSDKR)
-{
-  ___PSGET
-
-  ___WORD *start;
-  ___SIZE_TS length;
-  ___WORD *p1;
-  ___WORD *p2;
-
-  start = ___ps->fp;
-
-  if (___ps->mem.gc_wm_cut_fp_ != 0)
-    {
-      /*
-       * Second pass of stack watermark promotion (strictly after all marking):
-       * copy only the hot slice [fp, gc_wm_cut_fp_) into the fresh stack
-       * section and install a break frame linked to the mature ___sFRAME chain.
-       */
-      ___WORD *cut_fp = ___ps->mem.gc_wm_cut_fp_;
-      ___WORD *new_sb = alloc_stack_ptr - ___FIRST_BREAK_FRAME_SPACE;
-      length = ___CAST(___SIZE_TS, cut_fp - start);
-      p1 = cut_fp;
-      p2 = new_sb;
-
-      ___PTR_STORE_RELEASE(&___ps->stack_start, alloc_stack_start);
-      ___ps->stack_break = new_sb;
-
-      while (p1 != start)
-        *--p2 = *--p1;
-
-      ___FP_SET_STK(new_sb, -___BREAK_FRAME_NEXT, ___ps->mem.gc_wm_cold_cf_)
-      ___FORBID_STACK_OVERFLOW_UNDO(new_sb)
-      ___FP_SET_STK(new_sb, ___ps->mem.gc_wm_cut_link_ + 1, ___GSTATE->handler_break)
-
-      alloc_stack_ptr = p2;
-      ___ps->mem.gc_wm_cut_fp_ = 0;
-      ___ps->mem.gc_wm_cut_link_ = 0;
-      ___ps->mem.gc_wm_cold_cf_ = ___FIX(0);
-      return;
-    }
-
-  length = (___ps->stack_break + ___FIRST_BREAK_FRAME_SPACE) - start;
-
-  p1 = start + length;
-  p2 = alloc_stack_ptr;
-
-  ___PTR_STORE_RELEASE(&___ps->stack_start, alloc_stack_start);
-  ___ps->stack_break = p2 - ___FIRST_BREAK_FRAME_SPACE;
-
-  while (p1 != start)
-    *--p2 = *--p1;
-
-  alloc_stack_ptr = p2;
-
-  ___FORBID_STACK_OVERFLOW_UNDO(alloc_stack_ptr) /* not a stack section overflow */
-}
-
-
 ___HIDDEN void determine_occupied_words
    ___P((___virtual_machine_state ___vms),
         (___vms)
@@ -73,8 +12,8 @@ ___virtual_machine_state ___vms;)
 
   int p;
   int np = ___vms->processor_count;
-  /* Record live payload for sizing and statistics. The section budget
-   * accounts for the copying halves and unused tails separately. */
+  /* Non-moving Immix mature sections utilize 100% of their 128,000-word payload
+   * without a 2x semispace copy reserve; only young stacks keep 2x reserve. */
   ___SIZE_TS movable = occupied_words_mature_movable + occupied_words_survivor;
   ___SIZE_TS still = 0;
   ___F64 bytes_allocated = 0.0;
@@ -141,6 +80,11 @@ ___BOOL force_contract;)
   ___SIZE_TS live;
   ___SIZE_TS free_space;
 
+  /*
+   * Compute the space occupied by live objects.
+   */
+
+  determine_occupied_words (___vms);
   ___WORD_STORE_RELAXED(&___vms->mem.nb_msections_full_eden_, 0);
 
   /*
@@ -153,10 +97,20 @@ ___BOOL force_contract;)
   lower_bound_nb_sections =
     nb_msections_mature + nb_msections_survivor + compute_nb_msections_min(target_processor_count);
 
-  /* Apply the minimum before checking the cap. A deficit must enter
-   * overflow recovery while there is still space to run the handler. */
-  SET_MAX(lower_bound_nb_sections, nb_msections_assigned + target_processor_count);
-  lower_bound_nb_sections += compute_nb_msections_needed (normal_overflow_reserve);
+  if (___vms->mem.gc_tier_ == ___GC_TIER_FLAT_COPY &&
+      nb_msections_mature == 0 &&
+      nb_msections_survivor == 0)
+    {
+      SET_MAX(lower_bound_nb_sections, nb_msections_assigned);
+    }
+  else
+    {
+      /* Apply the physical assigned + fresh-Eden floor before checking the cap
+       * so a bounded-heap deficit enters recoverable overflow while space
+       * remains to execute the exception handler. */
+      SET_MAX(lower_bound_nb_sections, nb_msections_assigned + target_processor_count);
+      lower_bound_nb_sections += compute_nb_msections_needed (normal_overflow_reserve);
+    }
 
   SET_MAX(lower_bound_nb_sections,
           (compute_nb_msections_needed(occupied_words_movable) +
@@ -372,7 +326,13 @@ ___BOOL force_contract;)
 
       if (overflow) break;
 
-      free_space = compute_free_heap_space_in_msections(target_nb_sections);
+      if (___vms->mem.gc_tier_ == ___GC_TIER_FLAT_COPY &&
+          nb_msections_mature == 0 &&
+          nb_msections_survivor == 0)
+        free_space = compute_msection_space(target_nb_sections - nb_msections_stacks) -
+                     occupied_words_movable;
+      else
+        free_space = compute_free_heap_space_in_msections(target_nb_sections);
 
       if (free_space <  overflow_reserve)
         {
@@ -402,7 +362,10 @@ ___BOOL force_contract;)
         break;
     }
 
-  /* Keep room for retained objects, stacks, Eden and the overflow reserve. */
+  /* Never contract below mature + per-processor stack/heap sections + overflow
+   * reserve sections (+ scaled young runway when unbounded and not explicitly
+   * contracting, avoiding both nursery starvation on large mature heaps and
+   * page-fault bloat on tiny p1 heaps). */
   {
     int retained_ms = nb_msections_mature + nb_msections_survivor;
     int min_proc_secs = compute_nb_msections_min (target_processor_count);
@@ -422,8 +385,8 @@ ___BOOL force_contract;)
     int min_young_runway =
       gc_policy_min_young_runway (retained_ms,
                                   ___vms->mem.l2_sections_,
+                                  0,
                                   force_contract,
-                                  ___GSTATE->mem.min_heap_explicit,
                                   ___GSTATE->setup_params.max_heap,
                                   cap_sec,
                                   min_proc_secs,
@@ -431,9 +394,6 @@ ___BOOL force_contract;)
     int min_post_gc =
       retained_ms + min_proc_secs + reserve_secs + min_young_runway;
     int live_target_nb_sections;
-
-    /* The heap minimum includes retained data. Independently reserve
-     * usable Eden after automatic collection, even when -:m was set. */
     if (!force_contract &&
         ___GSTATE->setup_params.nursery_kib != 0 &&
         !___GSTATE->mem.live_percent_explicit &&
@@ -441,11 +401,6 @@ ___BOOL force_contract;)
         ___vms->mem.gc_pause_budget_us_ == 0)
       {
         int nursery = nursery_floor_sections (___GSTATE->setup_params.nursery_kib);
-
-        /* Successive full collections found a stable live set. While
-         * few young objects survive, budget up to twice that live set
-         * for Eden, plus its copying half. Use confirmed live words so
-         * garbage accumulating in mature sections cannot drive growth. */
         if (___vms->mem.major_idle_backoff_ > 0 &&
             !___vms->mem.surv_demand_active_ &&
             !___vms->mem.high_survival_streak_)
@@ -719,8 +674,8 @@ ___PSDKR)
   ___PSGET
   ___virtual_machine_state ___vms = ___VMSTATE_FROM_PSTATE(___ps);
   int id = ___PROCESSOR_ID(___ps,___vms); /* id of this processor */
-  int active_n = 1;
-  int active_rank = 0;
+  int active_n = ___sync_active_count(___vms);
+  int active_rank = ___sync_active_rank(___vms, id);
 
   if (active_n <= 0 || active_rank < 0)
     return;
@@ -733,6 +688,7 @@ ___PSDKR)
    * Mark a portion of the global variables across the dense active roster.
    */
 
+#ifdef ___SINGLE_VM
 
   {
     int lo = (active_rank * ___GLO_SUBLIST_COUNT) / active_n;
@@ -757,6 +713,19 @@ ___PSDKR)
       }
   }
 
+#else
+
+  {
+    int n = ___vms->mem.gc_glo_count_;
+    int lo = (active_rank * n) / active_n;
+    int hi = ((active_rank + 1) * n) / active_n;
+
+    mark_array (___PSP
+                ___VMSTATE_FROM_PSTATE(___ps)->glos+lo,
+                hi-lo);
+  }
+
+#endif
 }
 
 
@@ -783,6 +752,17 @@ ___PSDKR)
 {
   ___PSGET
 
+#ifndef ___SINGLE_THREADED_VMS
+
+  ___virtual_machine_state ___vms = ___VMSTATE_FROM_PSTATE(___ps);
+  ___VOLATILE ___WORD *workers_count = &scan_workers_count[traverse_weak_refs];
+  int np = ___vms->processor_count;
+  int id = ___PROCESSOR_ID(___ps,___vms); /* id of this processor */
+  int i;
+
+ continue_local_scan:
+
+#endif
 
   do
     {
@@ -790,6 +770,96 @@ ___PSDKR)
       scan_movable_objs_to_scan (___PSPNC);
     } while (___CAST_WORDPTR(still_objs_to_scan) != 0);
 
+#ifndef ___SINGLE_THREADED_VMS
+
+#define ___GC_SCAN_STEAL_WORK_CYCLES 1000
+
+  for (;;)
+    {
+      /* Try stealing a queued chunk from another processor */
+
+      for (i = (np-1) * ___GC_SCAN_STEAL_WORK_CYCLES - 1; i>=0; i--)
+        {
+          ___processor_state ps = ___PSTATE_FROM_PROCESSOR_ID((id + i%(np-1) + 1) % np,___vms);
+          ___VOLATILE ___WORD *hcsh;
+
+          if (___PTR_LOAD_ACQUIRE(&ps->mem.heap_chunks_to_scan_head_) !=
+              ___PTR_LOAD_ACQUIRE(&ps->mem.heap_chunks_to_scan_tail_))
+            {
+              /* only try stealing when chunk FIFO is non-empty */
+
+              ___SPINLOCK_LOCK(ps->mem.heap_chunks_to_scan_lock_);
+
+              if ((hcsh=___CAST(___VOLATILE ___WORD*, ___PTR_LOAD_ACQUIRE(&ps->mem.heap_chunks_to_scan_head_))) !=
+                  ___CAST(___VOLATILE ___WORD*, ___PTR_LOAD_ACQUIRE(&ps->mem.heap_chunks_to_scan_tail_)))
+                {
+                  /* chunk FIFO is really non-empty */
+
+                  ___WORD *ptr = ___UNTAG_AS(___WORD_LOAD_ACQUIRE(hcsh), ___FORW);
+
+                  ___PTR_STORE_RELEASE(&ps->mem.heap_chunks_to_scan_head_, ptr);
+
+                  ___SHARED_MEMORY_BARRIER(); /* share heap_chunks_to_scan_head */
+
+                  ___SPINLOCK_UNLOCK(ps->mem.heap_chunks_to_scan_lock_);
+
+                  scan_complete_heap_chunk (___PSP ptr+1);
+
+                  goto continue_local_scan;
+                }
+              else
+                {
+                  ___SPINLOCK_UNLOCK(ps->mem.heap_chunks_to_scan_lock_);
+                }
+            }
+        }
+
+      /* Signal being idle and wait for more work or termination */
+
+      ___MUTEX_LOCK(scan_termination_mutex);
+
+      {
+        ___WORD remaining = ___WORD_LOAD_RELAXED(workers_count) - 1;
+        ___WORD_STORE_RELEASE(workers_count, remaining);
+
+        if (remaining == 0)
+          {
+            /* Scan has terminated */
+
+#ifdef ___CONDVAR_BROADCAST
+            ___CONDVAR_BROADCAST(scan_termination_condvar);
+#else
+            for (i=np-1; i>=0; i--)
+              ___CONDVAR_SIGNAL(scan_termination_condvar);
+#endif
+
+            ___MUTEX_UNLOCK(scan_termination_mutex);
+
+            break;
+          }
+        else
+          {
+            /* Other processors are still actively scanning chunks */
+
+            ___ACTLOG_BEGIN_PS(gc_wait,lightgray);
+            ___CONDVAR_WAIT(scan_termination_condvar,scan_termination_mutex);
+            ___ACTLOG_END_PS();
+
+            if (___WORD_LOAD_RELAXED(workers_count) == 0)
+              {
+                ___MUTEX_UNLOCK(scan_termination_mutex);
+                break;
+              }
+
+            ___WORD_STORE_RELEASE(workers_count,
+                                  ___WORD_LOAD_RELAXED(workers_count) + 1);
+
+            ___MUTEX_UNLOCK(scan_termination_mutex);
+          }
+      }
+    }
+
+#endif
 }
 
 
@@ -806,7 +876,7 @@ ___BOOL force_contract;)
 {
   ___PSGET
   ___virtual_machine_state ___vms = ___VMSTATE_FROM_PSTATE(___ps);
-  int is_coord = (___PROCESSOR_ID(___ps,___vms) == 0);
+  int is_coord = (___PROCESSOR_ID(___ps,___vms) == ___sync_coordinator_id(___vms));
 
 #ifdef ENABLE_GC_ACTLOG_PHASES
   ___ACTLOG_BEGIN_PS(setup_phase,_);
@@ -822,16 +892,33 @@ ___BOOL force_contract;)
 
   if (is_coord)
     {
+#ifndef ___SINGLE_THREADED_VMS
+      ___vms->mem.gc_is_single_worker_ = (___sync_active_count(___vms) <= 1) ? 1u : 0u;
+#else
       ___vms->mem.gc_is_single_worker_ = 1u;
+#endif
       ___vms->mem.full_compact_radix_dirty_ = 0u;
       ___vms->mem.gc_is_minor_ =
         gc_select_minor_or_full (___vms, requested_words_still, force_contract);
 
-      if (___vms->mem.gc_is_minor_)
+      if (___vms->mem.gc_is_minor_ == ___GC_MODE_FULL_IMMIX)
+        {
+          major_abort_on_full_gc_vmstate (___vms);
+          setup_stack_heap_vmstate_minor (___vms);
+        }
+      else if (___vms->mem.gc_is_minor_)
         setup_stack_heap_vmstate_minor (___vms);
       else
-        setup_stack_heap_vmstate (___vms);
+        {
+          major_abort_on_full_gc_vmstate (___vms);
+          setup_stack_heap_vmstate (___vms);
+        }
 
+#ifndef ___SINGLE_VM
+      GLOBAL_MEM_LOCK();
+      ___vms->mem.gc_glo_count_ = ___GSTATE->mem.glo_list.count;
+      GLOBAL_MEM_UNLOCK();
+#endif
     }
 
   /* Ensure every processor observes gc_is_minor_ before setting up still lists. */
@@ -846,7 +933,23 @@ ___BOOL force_contract;)
   words_still_objs += words_still_objs_deferred;
   words_still_objs_deferred = 0;
 
+  if (is_coord)
+    {
+      int k;
+      int np = ___vms->processor_count;
+      for (k = 0; k < np; k++)
+        if (!___sync_processor_active(___vms, k))
+          {
+            ___processor_state pps = ___PSTATE_FROM_PROCESSOR_ID(k, ___vms);
+            setup_still_objs_to_scan (___PSANC(pps));
+            pps->mem.words_still_objs_ += pps->mem.words_still_objs_deferred_;
+            pps->mem.words_still_objs_deferred_ = 0;
+          }
+    }
+
 #ifdef ENABLE_GC_ACTLOG_PHASES
   ___ACTLOG_END_PS();
 #endif
 }
+
+

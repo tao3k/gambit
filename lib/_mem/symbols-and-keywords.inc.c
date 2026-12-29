@@ -90,10 +90,22 @@ ___SCMOBJ new_table;)
   switch (subtype)
     {
     case ___sKEYWORD:
+#ifndef ___SINGLE_THREADED_VMS
+      ___WORD_STORE_RELEASE(
+        ___CAST(___VOLATILE ___WORD*, &___GSTATE->keyword_table),
+        new_table);
+#else
       ___GSTATE->keyword_table = new_table;
+#endif
       break;
     default: /* assume ___sSYMBOL */
+#ifndef ___SINGLE_THREADED_VMS
+      ___WORD_STORE_RELEASE(
+        ___CAST(___VOLATILE ___WORD*, &___GSTATE->symbol_table),
+        new_table);
+#else
       ___GSTATE->symbol_table = new_table;
+#endif
       break;
     }
 }
@@ -539,3 +551,5 @@ void *data;)
 
   GLOBAL_MEM_UNLOCK();
 }
+
+

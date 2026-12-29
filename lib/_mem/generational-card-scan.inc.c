@@ -31,6 +31,9 @@ ___msection *sec;)
   ___U8 *cbytes;
   ___U8 *starts;
   ___WORD *cursor;
+  ___U8 pre_mask = gc_card_prescan_dirty_mask (___vms);
+  ___U8 promo_bit = gc_card_promo_dirty_mask (___vms);
+  uint64_t pre_mask64 = ___CAST(uint64_t, pre_mask) * 0x0101010101010101ULL;
   unsigned int cidx_base;
   unsigned int cidx_end;
   unsigned int cidx;
@@ -58,42 +61,24 @@ ___msection *sec;)
 
   for (cidx = cidx_base; cidx < cidx_end; )
     {
-      /* SWAR 8-byte fast skip over clean byte cards. */
+      /* SWAR 8-byte fast skip over cards without pre-GC dirty bits. */
       if ((cidx & 7u) == 0u && cidx + 8u <= cidx_end)
         {
           uint64_t chunk;
           memcpy (&chunk, cbytes + cidx, sizeof (chunk));
-          if (chunk == 0)
+          if ((chunk & pre_mask64) == 0)
             {
               cidx += 8u;
               continue;
             }
         }
 
-      if (cbytes[cidx] == 0)
+      if ((cbytes[cidx] & pre_mask) == 0)
         {
           cidx++;
           continue;
         }
-      /* On SMP (np > 1), dirty sections only ever allow strictly card-aligned
-       * disjoint tail holes (>= align64(minor_scan_words)), so [cidx_base..cidx_end)
-       * never overlaps any claimed hole and avoids reading gc_role/major_hole_*. */
-      if (___vms->processor_count == 1 && sec->gc_role == 3)
-        {
-          ___WORD *c_lo = ___CAST(___WORD*,
-                                  ___CAST(___UWORD, sec)
-                                  + (___CAST(___UWORD, cidx) << (___GC_CARD_SHIFT_WORDS + ___LWS)));
-          ___WORD *c_hi = c_lo + ___GC_CARD_WORDS;
-          ___WORD *h_lo = half_base + sec->major_hole_start;
-          ___WORD *h_hi = half_base + sec->major_hole_end;
-          if (c_lo < h_hi && c_hi > h_lo)
-            {
-              gc_mark_section_dirty_vmstate (___vms, sec);
-              cidx++;
-              continue;
-            }
-        }
-      cbytes[cidx] = 0;
+      ___gc_u8_fetch_and_relaxed (&sec->card_bytes[cidx], ___CAST(___U8, ~pre_mask));
       ___ps->mem.gc_saw_surv_ = 0;
 
       {
@@ -223,7 +208,7 @@ ___msection *sec;)
         if ((___vms->mem.minor_surv_enabled_ != 0 || ___vms->mem.nb_msections_survivor_ != 0) &&
             (card_saw_surv != 0 || ___ps->mem.gc_saw_surv_ != 0))
           {
-            ___U8_STORE_RELEASE(&cbytes[cidx], 1);
+            ___gc_u8_fetch_or_release (&sec->card_bytes[cidx], promo_bit);
             gc_mark_section_dirty_vmstate (___vms, sec);
           }
       }
@@ -316,8 +301,8 @@ ___PSDKR)
   ___PSGET
   ___virtual_machine_state ___vms = ___VMSTATE_FROM_PSTATE(___ps);
   int id = ___PROCESSOR_ID(___ps, ___vms);
-  int active_n = 1;
-  int active_rank = 0;
+  int active_n = ___sync_active_count(___vms);
+  int active_rank = ___sync_active_rank(___vms, id);
   int mature_n = ___vms->mem.nb_msections_mature_;
   ___msection *sec;
   int sec_idx;
@@ -394,77 +379,271 @@ ___PSDKR)
 }
 
 
-/* Scan each recorded card once. Clip both ends to the current body,
- * even when a shrink has discarded some of the recorded slots. Keep
- * cards with pointers into the survivor space for the next minor. */
-static int gc_scan_still_vector_cards (___PSD ___WORD *base)
+/*
+ * Scan each dirty 64-word card recorded in a large still vector's tail bitmap,
+ * clipping both ends to the current header length (safe across ##vector-shrink!)
+ * and retaining only cards that still point into Beltway survivor space.
+ */
+___HIDDEN ___SIZE_TS gc_scan_still_vector_cards
+   ___P((___PSD
+         ___WORD *base),
+        (___PSV
+         base)
+___PSDKR
+___WORD *base;)
 {
   ___PSGET
+  ___virtual_machine_state ___vms = ___VMSTATE_FROM_PSTATE(___ps);
+  ___BOOL track_surv =
+    (___vms->mem.minor_surv_enabled_ != 0 || ___vms->mem.nb_msections_survivor_ != 0);
   ___WORD *body = base + ___STILL_BODY;
   ___SIZE_TS words = ___HD_WORDS(body[-1]);
   ___SIZE_TS offset = gc_still_card_offset (body);
   ___SIZE_TS n = gc_still_bitmap_words (words);
   ___UWORD *end = gc_still_bitmap_end (base);
   ___SIZE_TS i;
-  int retained = 0;
+  ___SIZE_TS retained_cards = 0;
 
-  for (i = 0; i < n; ++i)
+  if (base[___STILL_LENGTH] < ___STILL_BODY + words + n)
+    n = (base[___STILL_LENGTH] > ___STILL_BODY + words)
+        ? (base[___STILL_LENGTH] - (___STILL_BODY + words))
+        : 0;
+
+  for (i = 0; i < n; i++)
     {
       ___UWORD *map = end - 1 - i;
       ___UWORD bits = *map;
       ___UWORD keep = 0;
       unsigned int bit = 0;
-      if (!bits) continue;
-      for (; bits; bits >>= 1, ++bit)
-        if (bits & 1)
+      if (bits == 0)
+        continue;
+      for (; bits != 0; bits >>= 1, bit++)
+        if ((bits & 1u) != 0)
           {
-            ___SIZE_TS card = i * ___WORD_WIDTH + bit;
-            ___SIZE_TS lo = card ? card * ___GC_CARD_WORDS - offset : 0;
+            ___SIZE_TS card = i * ___WORD_WIDTH + ___CAST(___SIZE_TS, bit);
+            ___SIZE_TS lo = (card != 0) ? (card * ___GC_CARD_WORDS - offset) : 0;
             ___SIZE_TS hi = (card + 1) * ___GC_CARD_WORDS - offset;
-            if (lo >= words) break;
-            if (hi > words) hi = words;
+            if (lo >= words)
+              break;
+            if (hi > words)
+              hi = words;
             ___ps->mem.gc_saw_surv_ = 0;
             mark_array (___PSP body + lo, hi - lo);
-            if (___ps->mem.gc_saw_surv_)
-              keep |= ___CAST(___UWORD, 1) << bit;
+            if (track_surv && ___ps->mem.gc_saw_surv_ != 0)
+              {
+                keep |= ___CAST(___UWORD, 1) << bit;
+                retained_cards++;
+              }
           }
       *map = keep;
-      if (keep) retained = 1;
     }
-  return retained;
+
+  return retained_cards;
 }
 
-static void gc_scan_mature_still (___PSD ___WORD *base, int evacuating)
+
+___HIDDEN ___SIZE_TS gc_scan_still_gcht_cards
+   ___P((___PSD
+         ___WORD *base,
+         int *deferred_weak_out),
+        (___PSV
+         base,
+         deferred_weak_out)
+___PSDKR
+___WORD *base;
+int *deferred_weak_out;)
 {
   ___PSGET
+  ___virtual_machine_state ___vms = ___VMSTATE_FROM_PSTATE(___ps);
+  ___BOOL track_surv =
+    (___vms->mem.minor_surv_enabled_ != 0 || ___vms->mem.nb_msections_survivor_ != 0);
+  ___WORD *body = base + ___STILL_BODY;
+  ___SIZE_TS words = ___HD_WORDS(body[-1]);
+  int flags = ___INT(body[___GCHASHTABLE_FLAGS]);
+  ___BOOL weak_k =
+    ((flags & (___GCHASHTABLE_FLAG_WEAK_KEYS | ___GCHASHTABLE_FLAG_MEM_ALLOC_KEYS)) ==
+     (___GCHASHTABLE_FLAG_WEAK_KEYS | ___GCHASHTABLE_FLAG_MEM_ALLOC_KEYS));
+  ___BOOL weak_v = ((flags & ___GCHASHTABLE_FLAG_WEAK_VALS) != 0);
+  ___BOOL strong_k = (!weak_k && (flags & ___GCHASHTABLE_FLAG_MEM_ALLOC_KEYS) != 0);
+  ___BOOL strong_v = (!weak_v);
+  ___SIZE_TS offset = gc_still_card_offset (body);
+  ___SIZE_TS n = gc_still_bitmap_words (words);
+  ___UWORD *end = gc_still_bitmap_end (base);
+  ___SIZE_TS i;
+  ___SIZE_TS retained_cards = 0;
+  ___BOOL key_moved = 0;
+
+  *deferred_weak_out = 0;
+  if (base[___STILL_LENGTH] < ___STILL_BODY + words + n)
+    n = (base[___STILL_LENGTH] > ___STILL_BODY + words)
+        ? (base[___STILL_LENGTH] - (___STILL_BODY + words))
+        : 0;
+
+  for (i = 0; i < n; i++)
+    {
+      ___UWORD *map = end - 1 - i;
+      ___UWORD bits = *map;
+      ___UWORD keep = 0;
+      unsigned int bit = 0;
+      if (bits == 0)
+        continue;
+      for (; bits != 0; bits >>= 1, bit++)
+        if ((bits & 1u) != 0)
+          {
+            ___SIZE_TS card = i * ___WORD_WIDTH + ___CAST(___SIZE_TS, bit);
+            ___SIZE_TS lo = (card != 0) ? (card * ___GC_CARD_WORDS - offset) : 0;
+            ___SIZE_TS hi = (card + 1) * ___GC_CARD_WORDS - offset;
+            ___SIZE_TS idx;
+            if (lo >= words)
+              break;
+            if (lo < ___GCHASHTABLE_KEY0)
+              lo = ___GCHASHTABLE_KEY0;
+            if (hi > words)
+              hi = words;
+            ___ps->mem.gc_saw_surv_ = 0;
+            for (idx = lo; idx < hi; idx++)
+              {
+                if (((idx - ___GCHASHTABLE_KEY0) & 1) == 0)
+                  {
+                    if (strong_k)
+                      {
+                        ___SCMOBJ old_k = body[idx];
+                        mark_array (___PSP body + idx, 1);
+                        if (body[idx] != old_k)
+                          key_moved = 1;
+                      }
+                  }
+                else if (strong_v)
+                  {
+                    mark_array (___PSP body + idx, 1);
+                  }
+              }
+            if (!weak_k && !weak_v && track_surv && ___ps->mem.gc_saw_surv_ != 0)
+              {
+                keep |= ___CAST(___UWORD, 1) << bit;
+                retained_cards++;
+              }
+          }
+      if (!weak_k && !weak_v)
+        *map = keep;
+    }
+
+  if (key_moved && (flags & ___GCHASHTABLE_FLAG_SCHEME_INDEX) == 0)
+    body[___GCHASHTABLE_FLAGS] =
+      ___FIXIOR(body[___GCHASHTABLE_FLAGS], ___FIX(___GCHASHTABLE_FLAG_KEY_MOVED));
+
+  if (weak_k || weak_v)
+    {
+      base[___STILL_MARK] = (base[___STILL_MARK] & ___STILL_MAJOR_MARK_BIT) |
+                            ___STILL_MATURE_CLEAN | ___STILL_DIRTY_CARDS;
+      enqueue_reached_gc_hash_table (___PSP body);
+      *deferred_weak_out = 1;
+      return 0;
+    }
+
+  return retained_cards;
+}
+
+
+___HIDDEN void gc_still_finalize_retained_cards
+   ___P((___processor_state ___ps,
+         ___WORD *base,
+         ___SIZE_TS words,
+         ___SIZE_TS retained_cards),
+        (___ps,
+         base,
+         words,
+         retained_cards)
+___processor_state ___ps;
+___WORD *base;
+___SIZE_TS words;
+___SIZE_TS retained_cards;)
+{
+  ___SIZE_TS dense_card_limit =
+    words >> (___GC_STILL_DENSE_SHIFT + ___GC_CARD_SHIFT_WORDS);
+  ___WORD dirty_flags;
+
+  if (retained_cards == 0)
+    return;
+  if (dense_card_limit < 1)
+    dense_card_limit = 1;
+  if (retained_cards >= dense_card_limit)
+    {
+      gc_still_clear_tail_bitmap (base);
+      dirty_flags = ___STILL_MATURE_DIRTY;
+    }
+  else
+    {
+      dirty_flags = ___STILL_MATURE_DIRTY |
+                    ___STILL_DIRTY_CARDS |
+                    (retained_cards * ___GC_STILL_CARD_COUNT_UNIT);
+    }
+  base[___STILL_MARK] = (base[___STILL_MARK] & ___STILL_MAJOR_MARK_BIT) | dirty_flags;
+  gc_record_retained_still_hint (___ps, base);
+}
+
+
+___HIDDEN void gc_scan_mature_still
+   ___P((___PSD
+         ___WORD *base,
+         int evacuating),
+        (___PSV
+         base,
+         evacuating)
+___PSDKR
+___WORD *base;
+int evacuating;)
+{
+  ___PSGET
+  ___virtual_machine_state ___vms = ___VMSTATE_FROM_PSTATE(___ps);
+  ___BOOL track_surv =
+    (___vms->mem.minor_surv_enabled_ != 0 || ___vms->mem.nb_msections_survivor_ != 0);
   ___WORD mark = base[___STILL_MARK];
-  ___WORD clean = (mark & ___STILL_MAJOR_MARK_BIT) | ___STILL_MATURE_CLEAN;
-  int retained;
+  ___WORD head;
+  int subtype;
+  ___SIZE_TS words;
 
   if (!evacuating && (mark & 3) != ___STILL_MATURE_DIRTY)
     return;
 
-  if (!evacuating && (mark & ___STILL_DIRTY_CARDS) &&
-      ___HD_SUBTYPE(base[___STILL_HEADER]) == ___sVECTOR)
-    retained = gc_scan_still_vector_cards (___PSP base);
-  else
+  base[___STILL_MARK] = (mark & ___STILL_MAJOR_MARK_BIT) | ___STILL_MATURE_CLEAN;
+  head = base[___STILL_HEADER];
+  subtype = ___HD_SUBTYPE(head);
+  words = ___HD_WORDS(head);
+
+  if (!evacuating &&
+      ___vms->mem.gc_is_minor_ == ___GC_MODE_MINOR &&
+      (mark & ___STILL_DIRTY_CARDS) != 0 &&
+      subtype == ___sVECTOR)
     {
-      /* Evacuation also repairs mature-to-mature references. */
-      mark &= ~___STILL_DIRTY_CARDS;
-      ___ps->mem.gc_saw_surv_ = 0;
-      scan (___PSP base + ___STILL_BODY, base[___STILL_HEADER], 0);
-      retained = ___ps->mem.gc_saw_surv_;
+      ___SIZE_TS retained_cards = gc_scan_still_vector_cards (___PSP base);
+      gc_still_finalize_retained_cards (___ps, base, words, retained_cards);
+      return;
     }
 
-  if (retained)
+  if (!evacuating &&
+      ___vms->mem.gc_is_minor_ == ___GC_MODE_MINOR &&
+      (mark & ___STILL_DIRTY_CARDS) != 0 &&
+      subtype == ___sWEAK &&
+      words != ___WILL_SIZE)
     {
-      /* Begin the next interval with a fresh budget for newly dirtied cards. */
-      base[___STILL_MARK] = (mark & (___STILL_MAJOR_MARK_BIT | ___STILL_DIRTY_CARDS))
-                           | ___STILL_MATURE_DIRTY;
-      ___ps->mem.still_surv_retained_ = 1;
+      int deferred_weak = 0;
+      ___SIZE_TS retained_cards =
+        gc_scan_still_gcht_cards (___PSP base, &deferred_weak);
+      if (!deferred_weak)
+        gc_still_finalize_retained_cards (___ps, base, words, retained_cards);
+      return;
     }
-  else
-    base[___STILL_MARK] = clean;
+
+  if ((mark & 3) == ___STILL_MATURE_DIRTY)
+    gc_still_clear_tail_bitmap (base);
+  ___ps->mem.gc_saw_surv_ = 0;
+  scan (___PSP base + ___STILL_BODY, head, 0);
+  if (track_surv && ___ps->mem.gc_saw_surv_ != 0)
+    {
+      base[___STILL_MARK] = (base[___STILL_MARK] & ___STILL_MAJOR_MARK_BIT) | ___STILL_MATURE_DIRTY;
+      gc_record_retained_still_hint (___ps, base);
+    }
 }
 
 

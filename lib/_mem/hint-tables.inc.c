@@ -24,8 +24,12 @@ ___msection *sec;)
   if (___WORD_LOAD_RELAXED(&sec->card_dirty_any) == 0)
     {
       ___BOOL won;
+#ifndef ___SINGLE_THREADED_VMS
+      won = (___COMPARE_AND_SWAP_WORD(&sec->card_dirty_any, 0, 1) == 0);
+#else
       sec->card_dirty_any = 1;
       won = 1;
+#endif
       if (won)
         {
           ___WORD idx = ___WORD_FETCH_ADD_ACQ_REL(&___vms->mem.dirty_sec_hint_count_, 1);
@@ -79,10 +83,10 @@ ___virtual_machine_state ___vms;
 ___msection *sec;)
 {
   sec->gc_flags |= ___GC_SEC_HAS_WEAK;
-  if (sec->weak_hinted == 0)
+  if (___U8_LOAD_ACQUIRE(&sec->weak_hinted) == 0)
     {
       ___WORD idx;
-      sec->weak_hinted = 1;
+      ___U8_STORE_RELEASE(&sec->weak_hinted, 1);
       idx = ___WORD_FETCH_ADD_ACQ_REL(&___vms->mem.weak_sec_hint_count_, 1);
       if (idx < ___GC_WEAK_SEC_HINT_CAP)
         ___WORD_STORE_RELEASE(
@@ -118,7 +122,7 @@ ___virtual_machine_state ___vms;)
               ___CAST(___VOLATILE ___WORD*, &___vms->mem.weak_sec_hints_[out++]),
               ___CAST(___WORD, sec));
           else if (sec != 0)
-            sec->weak_hinted = 0;
+            ___U8_STORE_RELEASE(&sec->weak_hinted, 0);
         }
       ___WORD_STORE_RELEASE(&___vms->mem.weak_sec_hint_count_, out);
     }
@@ -183,7 +187,9 @@ ___virtual_machine_state ___vms;)
 /*
  * Compact hole_sec_hints_[] at STW boundaries, evicting sections that are no
  * longer mature or currently carry zero holes (preventing dangling pointers
- * before heap contraction).
+ * before heap contraction). When hole_sec_hint_overflow_ != 0 (e.g. > 64 hole
+ * sections), rebuild from the mature prefix and clear overflow whenever the
+ * remaining hole-bearing sections now fit inside ___GC_HOLE_SEC_HINT_CAP.
  */
 static inline void gc_compact_hole_sec_hints_vmstate
    ___P((___virtual_machine_state ___vms),
@@ -200,7 +206,7 @@ ___virtual_machine_state ___vms;)
         {
           ___msection *sec = ___CAST(___msection*,
             ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, &___vms->mem.hole_sec_hints_[k])));
-          if (sec != 0 && sec->gc_gen == 1 && sec->major_hole_count > 0)
+          if (sec != 0 && sec->gc_gen == 1 && sec->immix_hole_lines > 0)
             ___WORD_STORE_RELEASE(
               ___CAST(___VOLATILE ___WORD*, &___vms->mem.hole_sec_hints_[out++]),
               ___CAST(___WORD, sec));
@@ -211,6 +217,39 @@ ___virtual_machine_state ___vms;)
         ___WORD_STORE_RELEASE(
           ___CAST(___VOLATILE ___WORD*, &___vms->mem.hole_sec_hints_[k]), 0);
       ___WORD_STORE_RELEASE(&___vms->mem.hole_sec_hint_count_, out);
+    }
+  else if (___vms->mem.the_msections_ != 0)
+    {
+      ___WORD out = 0;
+      ___BOOL still_ovf = 0;
+      ___WORD k;
+      ___msection *sec = ___vms->mem.the_msections_->head;
+      int rem = ___vms->mem.nb_msections_mature_;
+      while (rem > 0 && sec != 0)
+        {
+          if (sec->gc_gen == 1 && sec->immix_hole_lines > 0)
+            {
+              ___U8_STORE_RELEASE(&sec->hole_hinted, 1);
+              if (out < ___GC_HOLE_SEC_HINT_CAP)
+                ___WORD_STORE_RELEASE(
+                  ___CAST(___VOLATILE ___WORD*, &___vms->mem.hole_sec_hints_[out]),
+                  ___CAST(___WORD, sec));
+              else
+                still_ovf = 1;
+              out++;
+            }
+          else
+            ___U8_STORE_RELEASE(&sec->hole_hinted, 0);
+          sec = sec->next;
+          rem--;
+        }
+      for (k = (out < ___GC_HOLE_SEC_HINT_CAP) ? out : ___GC_HOLE_SEC_HINT_CAP;
+           k < ___GC_HOLE_SEC_HINT_CAP; k++)
+        ___WORD_STORE_RELEASE(
+          ___CAST(___VOLATILE ___WORD*, &___vms->mem.hole_sec_hints_[k]), 0);
+      ___WORD_STORE_RELEASE(&___vms->mem.hole_sec_hint_count_,
+                            still_ovf ? ___GC_HOLE_SEC_HINT_CAP : out);
+      ___WORD_STORE_RELEASE(&___vms->mem.hole_sec_hint_overflow_, still_ovf ? 1 : 0);
     }
 }
 
@@ -371,10 +410,17 @@ ___virtual_machine_state ___vms;)
   ___WORD_STORE_RELEASE(&___vms->mem.evac_inbound_count_, 0);
   ___WORD_STORE_RELEASE(&___vms->mem.evac_inbound_overflow_, 0);
   ___WORD_STORE_RELEASE(&___vms->mem.evac_inbound_still_dirty_, 0);
-  ___GC_ATOMIC_STORE_RELEASE(&___vms->mem.evac_tracked_state_, 0);
-#ifdef ___SINGLE_THREADED_VMS
-  ___GC_SYNC_SKIP_TYPES (___PSTATE_FROM_PROCESSOR_ID(0, ___vms));
-#endif
+  {
+    ___WORD was_armed = ___GC_ATOMIC_LOAD_RELAXED(&___vms->mem.evac_tracked_state_);
+    ___GC_ATOMIC_STORE_RELEASE(&___vms->mem.evac_tracked_state_, 0);
+    if (was_armed != 0)
+      {
+        int ep;
+        int enp = (___vms->processor_count > 0) ? ___vms->processor_count : 1;
+        for (ep = 0; ep < enp; ep++)
+          ___GC_SYNC_WB_FLAGS (___PSTATE_FROM_PROCESSOR_ID(ep, ___vms));
+      }
+  }
 }
 
 
@@ -417,11 +463,18 @@ ___virtual_machine_state ___vms;)
 
   if (armed > 0)
     {
+      int ep;
+      int enp = (___vms->processor_count > 0) ? ___vms->processor_count : 1;
       ___vms->mem.evac_tracked_count_ = armed;
       ___GC_ATOMIC_STORE_RELEASE(&___vms->mem.evac_tracked_state_, 1);
-#ifdef ___SINGLE_THREADED_VMS
-      ___GC_SYNC_SKIP_TYPES (___PSTATE_FROM_PROCESSOR_ID(0, ___vms));
-#endif
+      for (ep = 0; ep < enp; ep++)
+        {
+          unsigned int ci;
+          ___processor_state eps = ___PSTATE_FROM_PROCESSOR_ID(ep, ___vms);
+          for (ci = 0; ci < ___GC_WB_CARD_CACHE_SIZE; ci++)
+            eps->mem.wb_card_cache_[ci] = 0;
+          ___GC_SYNC_WB_FLAGS (eps);
+        }
     }
 }
 

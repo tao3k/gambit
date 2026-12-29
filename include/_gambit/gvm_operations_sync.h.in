@@ -317,7 +317,7 @@ ___TICKETLOCK_UNLOCK2(___FIELD(STRUCTURE,obj,___INT(next)),___FIELD(STRUCTURE,ob
 #define ___FORBID_STACK_OVERFLOW_UNDO(fp) \
 ___FP_SET_STK(fp,-___FIRST_BREAK_FRAME_STACK_MSECTION,___CAST_WORD(___CAST(___msection*,0)))
 
-#if ___GENERATIONAL_GC
+#if ___GENERATIONAL_GC && !defined(___SINGLE_THREADED_VMS)
 #define ___GC_THREAD_SAVE() ___WORD_STORE_RELAXED(&___ps->mem.local_young_escaped_, 1)
 #else
 #define ___GC_THREAD_SAVE() ((void)0)

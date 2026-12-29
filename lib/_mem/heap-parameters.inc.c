@@ -22,6 +22,9 @@
 #define surv_heap_chunk_start   ___PSTATE_MEM(surv_heap_chunk_start_)
 #define surv_heap_chunk_limit   ___PSTATE_MEM(surv_heap_chunk_limit_)
 
+#ifndef ___SINGLE_THREADED_VMS
+#define heap_chunks_to_scan_lock ___PSTATE_MEM(heap_chunks_to_scan_lock_)
+#endif
 
 #define heap_chunks_to_scan     ___PSTATE_MEM(heap_chunks_to_scan_)
 #define heap_chunks_to_scan_head ___PSTATE_MEM(heap_chunks_to_scan_head_)
@@ -68,6 +71,13 @@ _Static_assert(___GCHASHTABLE_LIST_END != ___FIX(0),
 #define target_heap_space_hist_last ___VMSTATE_MEM(target_heap_space_hist_last_)
 #define target_processor_count  ___VMSTATE_MEM(target_processor_count_)
 
+#ifndef ___SINGLE_THREADED_VMS
+#define misc_mem_lock           ___VMSTATE_MEM(misc_mem_lock_)
+#define alloc_mem_lock          ___VMSTATE_MEM(alloc_mem_lock_)
+#define scan_termination_mutex  ___VMSTATE_MEM(scan_termination_mutex_)
+#define scan_termination_condvar ___VMSTATE_MEM(scan_termination_condvar_)
+#define scan_workers_count      ___VMSTATE_MEM(scan_workers_count_)
+#endif
 
 #define nb_gcs                  ___VMSTATE_MEM(nb_gcs_)
 #define gc_user_time            ___VMSTATE_MEM(gc_user_time_)
@@ -125,11 +135,21 @@ static inline ___BOOL ___subtype_has_scmobj_ptrs(int subtype)
 
 /*---------------------------------------------------------------------------*/
 
+#ifdef ___SINGLE_THREADED_VMS
 
 #define ALLOC_MEM_LOCK()
 #define ALLOC_MEM_UNLOCK()
 #define MISC_MEM_LOCK()
 #define MISC_MEM_UNLOCK()
+
+#else
+
+#define ALLOC_MEM_LOCK() ___SPINLOCK_LOCK(alloc_mem_lock)
+#define ALLOC_MEM_UNLOCK() ___SPINLOCK_UNLOCK(alloc_mem_lock)
+#define MISC_MEM_LOCK() ___SPINLOCK_LOCK(misc_mem_lock)
+#define MISC_MEM_UNLOCK() ___SPINLOCK_UNLOCK(misc_mem_lock)
+
+#endif
 
 
 /*---------------------------------------------------------------------------*/
@@ -275,11 +295,19 @@ static inline void gc_int_store_relaxed (___VOLATILE int *p, int v)
  - occupied_words_still - overflow_reserve - compute_parallel_gc_reserve() \
  - compute_full_eden_copy_reserve())
 
-/* Sealing charges a whole section for each retained half-space and stack.
- * The mutator will also claim a fresh Eden section per processor. Only
- * the unassigned sections beyond those can hold the overflow reserve. */
+/* Sealing charges a whole section for each retained half-space and stack,
+ * and Tier 2 mutators claim one fresh Eden section per processor (under
+ * max_heap > 0, limit the extra post-GC rollover reserve to active mutators,
+ * floored at 1, without over-charging idle SMP processors). */
+#define compute_free_heap_space_reserve_procs() \
+((___GSTATE->setup_params.max_heap > 0 && target_processor_count > 1) \
+ ? ((___sync_active_mutator_count(___vms) > 1) ? ___sync_active_mutator_count(___vms) : 0) \
+ : target_processor_count)
+
 #define compute_free_heap_space_in_msections(nb_sections) \
-compute_msection_size((nb_sections) - nb_msections_assigned - target_processor_count)
+(((nb_sections) > nb_msections_assigned + compute_free_heap_space_reserve_procs()) \
+ ? compute_msection_size((nb_sections) - nb_msections_assigned - compute_free_heap_space_reserve_procs()) \
+ : 0)
 
 #define compute_msection_space(nb_sections) \
 (___CAST(___SIZE_TS,nb_sections) * (___MSECTION_SIZE - 2*___MSECTION_FUDGE))
@@ -287,9 +315,17 @@ compute_msection_size((nb_sections) - nb_msections_assigned - target_processor_c
 #define compute_nb_msections_needed(words) \
 (___CEILING_DIV(words, ___MSECTION_SIZE - 2*___MSECTION_FUDGE))
 
-/* Each nursery section reserves half its space for copying. */
-#define nursery_floor_sections(kib) \
-compute_nb_msections_needed(2 * (___CAST(___SIZE_T, kib) << (10 - ___LWS)))
-
 #define compute_nb_msections_min(processor_count) \
 (___MIN_NB_MSECTIONS_PER_PROCESSOR * processor_count)
+
+___HIDDEN void gc_verify_fail
+   ___P((const char *phase,
+         const char *reason,
+         ___WORD detail1,
+         ___WORD detail2),
+        ());
+
+
+#define nursery_floor_sections(kib) \
+  (2 * ___CAST(int, (((___CAST(___SIZE_TS, (kib)) << (10 - ___LWS)) + \
+                      ___MSECTION_SIZE - 1) / ___MSECTION_SIZE)))

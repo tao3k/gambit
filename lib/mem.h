@@ -101,6 +101,11 @@ extern ___SCMOBJ ___setup_mem_vmstate
 
 extern ___SCMOBJ ___setup_mem ___PVOID;
 
+extern void ___transfer_mem_pstate_on_shrink
+   ___P((___processor_state dst_ps,
+         ___processor_state src_ps),
+        ());
+
 extern void ___cleanup_mem_pstate
    ___P((___processor_state ___ps),
         ());
@@ -171,6 +176,11 @@ extern ___SCMOBJ ___hash_scheme_string
 
 extern void ___intern_symkey
    ___P((___SCMOBJ symkey),
+        ());
+
+extern ___SCMOBJ ___symkey_table_snapshot
+   ___P((___processor_state ___ps,
+         unsigned int subtype),
         ());
 
 extern ___SCMOBJ ___new_symkey
@@ -248,6 +258,14 @@ extern ___SCMOBJ ___make_global_var
 
 extern ___F64 ___bytes_allocated
    ___P((___PSDNC),
+        ());
+
+extern int ___release_rc_dec
+   ___P((void *ptr),
+        ());
+
+extern void ___release_rc_free
+   ___P((void *ptr),
         ());
 
 

@@ -141,10 +141,12 @@ ___WORD *hi;)
     unsigned int c1 =
       ___CAST(unsigned int, (___CAST(___UWORD, hi - 1) - base_u) >> (___GC_CARD_SHIFT_WORDS + ___LWS));
     unsigned int c;
+    ___U8 promo_bit = gc_card_promo_dirty_mask (___vms);
     if (c1 >= ___GC_MSECTION_CARDS)
       c1 = ___GC_MSECTION_CARDS - 1u;
     for (c = c0; c <= c1; c++)
-      ___U8_STORE_RELEASE(&sec->card_bytes[c], 1);
+      ___gc_u8_fetch_or_release (&sec->card_bytes[c], promo_bit);
+    sec->card_bytes_clean = 0;
     gc_mark_section_dirty_vmstate (___vms, sec);
   }
 }
@@ -453,7 +455,45 @@ ___WORD **next_cell_out;)
 
   *salloc++ = head;
 
+#ifdef ___SINGLE_THREADED_VMS
   body[-1] = ___TAG(salloc - ___REFERENCE_TO_BODY, ___FORW);
+#else
+  if (is_single)
+    {
+      body[-1] = ___TAG(salloc - ___REFERENCE_TO_BODY, ___FORW);
+    }
+  else
+    {
+      ___WORD head_now =
+        ___COMPARE_AND_SWAP_WORD(&body[-1],
+                                 head,
+                                 ___TAG(salloc - ___REFERENCE_TO_BODY, ___FORW));
+      if (head_now != head)
+        {
+          ___SCMOBJ fw = ___TAG(___UNTAG_AS(head_now, ___FORW), ___TYP(obj));
+          salloc--;
+          *salloc_io = salloc;
+          *slimit_io = slimit;
+          *cell = fw;
+          if (___HD_TYP(___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, ___BODY0(fw) - 1))) == ___MOVABLE0)
+            {
+              ___virtual_machine_state vms = ___VMSTATE_FROM_PSTATE(___ps);
+              ___ps->mem.gc_saw_surv_ = 1;
+              if (vms->mem.custom_msection_alloc_ == 0)
+                {
+                  ___msection *s2 = ___CAST(___msection*,
+                    ___CAST(___UWORD, ___BODY0(fw) - 1) & ~___GC_MSECTION_ALIGN_MASK);
+                  if (s2->gc_gen == 2)
+                    ___ps->mem.gc_saw_old_surv_ = 1;
+                }
+              if (*tail_mat_sec_io != 0)
+                gc_dirty_mature_range (vms, *tail_mat_sec_io, cell, cell + 1);
+            }
+          *next_cell_out = 0;
+          return 1;
+        }
+    }
+#endif
 
   *cell = ___TAG(salloc - ___REFERENCE_TO_BODY, ___TYP(obj));
   record_mature_obj_start (surv_msection, salloc - 1);
@@ -622,10 +662,15 @@ ___msection *s;)
   if (___GC_ATOMIC_LOAD_ACQUIRE(&___vms->mem.major_phase_) == ___GC_MAJOR_CONCURRENT_SWEEP &&
       s->mature_words > 0)
     {
+#ifndef ___SINGLE_THREADED_VMS
+      ___WORD_FETCH_ADD_RELEASE(&___vms->mem.major_sweep_live_words_,
+                                ___CAST(___WORD, s->mature_words));
+#else
       ___vms->mem.major_sweep_live_words_ += ___CAST(___WORD, s->mature_words);
+#endif
     }
   gc_record_post_snap_sec_vmstate (___vms, s);
-  if (s->major_hole_count > 0)
+  if (s->immix_hole_lines > 0)
     gc_record_hole_sec_vmstate (___vms, s);
   if ((s->gc_flags & ___GC_SEC_HAS_WEAK) != 0)
     gc_mark_section_has_weak_vmstate (___vms, s);
@@ -660,9 +705,11 @@ ___virtual_machine_state ___vms;)
           s->gc_gen = 0;
           s->gc_role = 0;
           s->mature_words = 0;
+          s->mature_obj_words = 0;
           s->major_snapshot_words = 0;
-          s->major_hole_start = 0;
-          s->major_hole_end = 0;
+          s->immix_has_shrunk = 0;
+          s->immix_swept_valid = 0;
+          gc_immix_reset_section_holes (s);
           gc_section_reset_cards (s);
           s = s->next;
           n--;
@@ -929,7 +976,7 @@ ___SIZE_TS evac_removed_words;)
     }
   else
     {
-      /* Anti-Lock-In Lyapunov EMA Feedback (proved in Lean 4 + Quint):
+      /* Anti-Lock-In Lyapunov EMA Feedback:
        * whenever FULL_COMPACT finishes with mature sections strictly below
        * major_trigger (either dead garbage shrank or predictive crossover was
        * a false positive), unconditionally halve minor_surv_rate_ema_ so

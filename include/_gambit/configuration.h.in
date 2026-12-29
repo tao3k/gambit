@@ -287,6 +287,8 @@
 
 #if !___GENERATIONAL_GC
 #define ___GC_STORE_SLOT(ps,obj,slot,val) (*(slot) = (val))
+#define ___GC_STORE_SLOT_INIT(slot,val) (*(slot) = (val))
+#define ___GC_STORE_IMM_SLOT(ps,slot,val) (*(slot) = (val))
 #define ___GC_STORE_SLOT_ALWAYS(ps,obj,slot,val) (*(slot) = (val))
 #define ___GC_WRITE_BARRIER_RANGE(ps,obj,start,words) ((void)0)
 #endif

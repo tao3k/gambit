@@ -185,6 +185,9 @@ ___glo_struct *glo;)
   int i = count % ___GLO_SUBLIST_COUNT;
   ___glo_sublist_struct *sl = &___GSTATE->mem.glo_list.sublist[i];
 
+#ifndef ___SINGLE_VM
+  glo->val = count;
+#endif
 
   ___GSTATE->mem.glo_list.count = count + 1;
 
@@ -335,7 +338,12 @@ ___SCMOBJ ___make_global_var
         (sym)
 ___SCMOBJ sym;)
 {
+#ifndef ___SINGLE_THREADED_VMS
+  if (___WORD_LOAD_ACQUIRE(
+        ___CAST(___VOLATILE ___WORD*, &___SYMBOL_GLOBAL_FIELD(sym))) == 0)
+#else
   if (___GLOBALVARSTRUCT(sym) == 0)
+#endif
     {
       ___SCMOBJ result = sym;
 
@@ -353,12 +361,20 @@ ___SCMOBJ sym;)
             result = ___FIX(___HEAP_OVERFLOW_ERR);
           else
             {
+#ifdef ___SINGLE_VM
               glo->val = ___UNB1;
+#endif
               glo_list_add_locked (glo);
 
               ___PRMCELL(glo->prm) = ___FAL;
 
+#ifndef ___SINGLE_THREADED_VMS
+              ___WORD_STORE_RELEASE(
+                ___CAST(___VOLATILE ___WORD*, &___SYMBOL_GLOBAL_FIELD(sym)),
+                ___CAST(___WORD, glo));
+#else
               ___SYMBOL_GLOBAL_FIELD(sym) = ___CAST(___SCMOBJ,glo);
+#endif
             }
         }
 
@@ -404,3 +420,5 @@ ___SCMOBJ val;)
 }
 
 #endif
+
+

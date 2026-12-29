@@ -116,13 +116,22 @@ MEMORY_GEN_SOURCES = _mem/adaptive-scaling.inc.c \
   _mem/heap-verify.inc.c \
   _mem/hint-tables.inc.c \
   _mem/immix-holes.inc.c \
+  _mem/immix-line-sweep.inc.c \
   _mem/immix-pacing.inc.c \
+  _mem/major-immix-mark.inc.c \
+  _mem/major-immix-remark.inc.c \
+  _mem/major-immix-stack.inc.c \
+  _mem/major-immix-stills.inc.c \
+  _mem/major-immix-sweep.inc.c \
+  _mem/major-immix-trigger.inc.c \
   _mem/mem-setup-cleanup.inc.c \
   _mem/movable-sections.inc.c \
   _mem/object-scanning.inc.c \
   _mem/permanent-allocation.inc.c \
   _mem/section-radix.inc.c \
+  _mem/sticky-hot-cards.inc.c \
   _mem/still-and-object-allocation.inc.c \
+  _mem/still-card-bitmap.inc.c \
   _mem/symbols-and-keywords.inc.c \
   _mem/weak-table-sweep.inc.c \
   _mem/wills-and-weak-tables.inc.c \

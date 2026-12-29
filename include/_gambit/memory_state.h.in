@@ -1,153 +1,7 @@
-#if ___GENERATIONAL_GC
-#ifndef ___STATIC_ASSERT
-#if defined(__cplusplus) && __cplusplus >= 201103L
-#define ___STATIC_ASSERT(cond,msg) static_assert((cond), msg)
-#elif !defined(__cplusplus) && defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
-#define ___STATIC_ASSERT(cond,msg) _Static_assert((cond), msg)
-#else
-#define ___STATIC_ASSERT_JOIN2(a,b) a##b
-#define ___STATIC_ASSERT_JOIN(a,b) ___STATIC_ASSERT_JOIN2(a,b)
-#define ___STATIC_ASSERT(cond,msg) \
-typedef char ___STATIC_ASSERT_JOIN(___static_assert_line_,__LINE__)[(cond) ? 1 : -1]
-#endif
-#endif
-
-#ifndef ___ALIGNAS
-#if defined(__cplusplus) && __cplusplus >= 201103L
-#define ___ALIGNAS(n) alignas(n)
-#elif !defined(__cplusplus) && defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
-#define ___ALIGNAS(n) _Alignas(n)
-#elif defined(__GNUC__) || defined(__clang__)
-#define ___ALIGNAS(n) __attribute__((aligned(n)))
-#elif defined(_MSC_VER)
-#define ___ALIGNAS(n) __declspec(align(n))
-#else
-#define ___ALIGNAS(n)
-#endif
-#endif
-
-/* Single-processor collector. No other mutator can access the heap. */
-#define ___WORD_LOAD_ACQUIRE(p) (*(p))
-#define ___WORD_LOAD_RELAXED(p) (*(p))
-#define ___WORD_STORE_RELAXED(p,v) (*(p)=(v))
-#define ___WORD_STORE_RELEASE(p,v) (*(p)=(v))
-#define ___WORD_CAS_ACQUIRE(p,o,n) ((*(p)==(o)) ? (*(p)=(n),1) : 0)
-#define ___WORD_CAS_ACQ_REL(p,o,n) ___WORD_CAS_ACQUIRE(p,o,n)
-#define ___WORD_FETCH_ADD_ACQ_REL(p,v) ((*(p)+=(v))-(v))
-#define ___WORD_FETCH_ADD_RELEASE(p,v) ___WORD_FETCH_ADD_ACQ_REL(p,v)
-#define ___WORD_FETCH_SUB_ACQ_REL(p,v) ((*(p)-=(v))+(v))
-
-#define ___U8_LOAD_RELAXED(p) (*(p))
-#define ___U8_LOAD_ACQUIRE(p) (*(p))
-#define ___U8_STORE_RELEASE(p,v) (*(p)=(v))
-#define ___PTR_STORE_RELEASE(p,v) (*(p)=(v))
-#define ___PTR_LOAD_ACQUIRE(p) (*(p))
-#define ___atomic_word_box ___WORD
-#define ___AW_INIT_SET(p,v) (*(p)=(v))
-#define ___AW_LOAD_RELAXED(p) (*(p))
-#define ___AW_LOAD_ACQUIRE(p) (*(p))
-#define ___AW_STORE_RELAXED(p,v) (*(p)=(v))
-/*---------------------------------------------------------------------------*/
-
-/* TODO: where to put this? */
-
-/* Memory management */
-
-/*
- * Movable Scheme objects are allocated in an area of memory
- * distributed in multiple noncontiguous sections (collectively
- * called the "msections").  All sections are of the same size and are
- * allocated through the '___alloc_mem' function.  The number of
- * sections can expand and contract to accommodate the needs of the
- * program.
- */
-
-/*
- * Compile-time type-safe opaque wrappers for concurrent cross-thread GC state.
- * Wrapping shared fields in single-member structs turns accidental plain C
- * reads/writes (a primary source of TSan data races) into hard compile errors
- * across GCC, Clang, G++ C++11, and MSVC. Access solely via ___GC_ATOMIC_*
- * helpers below; direct `.raw_` escapes outside this header are forbidden.
- */
-typedef struct ___gc_atomic_word_struct {
-  ___VOLATILE ___WORD raw_;
-} ___gc_atomic_word_t;
-
-typedef struct ___gc_atomic_u64_struct {
-  ___U64 raw_;
-} ___gc_atomic_u64_t;
-
-#define ___GC_ATOMIC_LOAD_RELAXED(p)        ___WORD_LOAD_RELAXED(&(p)->raw_)
-#define ___GC_ATOMIC_LOAD_ACQUIRE(p)        ___WORD_LOAD_ACQUIRE(&(p)->raw_)
-#define ___GC_ATOMIC_STORE_RELAXED(p,v)     ___WORD_STORE_RELAXED(&(p)->raw_, (v))
-#define ___GC_ATOMIC_STORE_RELEASE(p,v)     ___WORD_STORE_RELEASE(&(p)->raw_, (v))
-#define ___GC_ATOMIC_FETCH_ADD_ACQ_REL(p,v) ___WORD_FETCH_ADD_ACQ_REL(&(p)->raw_, (v))
-
-static inline ___U64 ___gc_atomic_u64_load_relaxed
-   ___P((___gc_atomic_u64_t *p),
-        (p)
-___gc_atomic_u64_t *p;)
-{
-#ifndef ___SINGLE_THREADED_VMS
-#if ___WS == 8
-  return ___CAST(___U64,
-                 ___WORD_LOAD_RELAXED(___CAST(___VOLATILE ___WORD*, &p->raw_)));
-#elif defined(__ATOMIC_RELAXED)
-  return __atomic_load_n(&p->raw_, __ATOMIC_RELAXED);
-#else
-  return p->raw_;
-#endif
-#else
-  return p->raw_;
-#endif
-}
-
-static inline void ___gc_atomic_u64_fetch_or_release
-   ___P((___gc_atomic_u64_t *p,
-         ___U64 mask),
-        (p,
-         mask)
-___gc_atomic_u64_t *p;
-___U64 mask;)
-{
-#ifndef ___SINGLE_THREADED_VMS
-#if ___WS == 8
-  (void)___WORD_FETCH_OR_RELEASE(
-    ___CAST(___VOLATILE ___WORD*, &p->raw_), ___CAST(___WORD, mask));
-#elif defined(__ATOMIC_RELEASE)
-  (void)__atomic_fetch_or(&p->raw_, mask, __ATOMIC_RELEASE);
-#else
-  p->raw_ |= mask;
-#endif
-#else
-  p->raw_ |= mask;
-#endif
-}
-
-static inline void ___gc_atomic_u64_zero_array
-   ___P((___gc_atomic_u64_t *arr,
-         ___SIZE_TS count),
-        (arr,
-         count)
-___gc_atomic_u64_t *arr;
-___SIZE_TS count;)
-{
-  ___SIZE_TS i;
-  for (i = 0; i < count; i++)
-    {
-#if !defined(___SINGLE_THREADED_VMS) && ___WS == 8
-      ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*, &arr[i].raw_), 0);
-#elif !defined(___SINGLE_THREADED_VMS) && defined(__ATOMIC_RELAXED)
-      __atomic_store_n(&arr[i].raw_, 0, __ATOMIC_RELAXED);
-#else
-      arr[i].raw_ = 0;
-#endif
-    }
-}
 
 /*
  * Generational 1 MiB self-aligned byte card table (64-word cards), Immix
- * line/hole metadata, and concurrent Yuasa SATB / local mark buffer geometry.
+ * line/hole metadata, and STW Major Immix mark-stack geometry.
  */
 #define ___GC_CARD_SHIFT_WORDS       6
 #define ___GC_CARD_WORDS             (1 << ___GC_CARD_SHIFT_WORDS)
@@ -158,17 +12,20 @@ ___SIZE_TS count;)
 #define ___GC_MSECTION_CARDS         (___GC_MSECTION_ALIGN_WORDS >> ___GC_CARD_SHIFT_WORDS)
 #define ___GC_MSECTION_META_BYTES    24576
 #define ___GC_MSECTION_META_WORDS    (___GC_MSECTION_META_BYTES / ___WS)
-#define ___GC_IMMIX_MAX_HOLES        8
+#define ___GC_IMMIX_LINE_WORD_BITS   64u
+#define ___GC_IMMIX_LINE_WORDS       (___GC_MSECTION_CARDS / ___GC_IMMIX_LINE_WORD_BITS)
+#define ___GC_IMMIX_MIN_HOLE_LINES   1u
+#define ___GC_IMMIX_MIN_CLAIM_LINES  2u
+#define ___GC_CARD_MUTATOR_DIRTY     1u
+#define ___GC_CARD_PROMO_EVEN        2u
+#define ___GC_CARD_PROMO_ODD         4u
 #define ___GC_SEC_HAS_WEAK           2u
 #define ___GC_SEC_VIRGIN_EMPTY       4u
 #define ___GC_SEC_HAS_PTRS           8u
 #define ___GC_SEC_SHARED_STACK_HEAP  16u
-#define ___GC_MAX_LOCAL_PLABS_PER_ROUND      4u
 #define ___GC_MAX_INPLACE_RECYCLED_DEAD_SECS 4
 #define ___GC_CARD_HINT_CAPACITY     64
 #define ___GC_STILL_HINT_CAPACITY    32
-#define ___GC_SATB_BUF_SIZE          256
-#define ___GC_SATB_SEEN_SIZE         256
 #define ___GC_LOCAL_MARK_BUF_SIZE    512
 #define ___GC_LOCAL_MARK_SPILL_COUNT 256
 #define ___GC_MARK_SEG_CAP           256
@@ -197,34 +54,26 @@ typedef struct ___gc_mark_seg_struct
 #define ___STILL_YOUNG_CLEAN         0
 #define ___STILL_MATURE_CLEAN        1
 #define ___STILL_MATURE_DIRTY        2
-#define ___STILL_DIRTY_CARDS         8 /* bitmap covers a subset of a dirty vector */
+#define ___STILL_DIRTY_CARDS         8 /* tail card bitmap covers subset of dirty still vector */
 #define ___GC_STILL_MARK_BODY_OFFSET (-3)
+#define ___GC_STILL_BITMAP_MIN_WORDS (___GC_CARD_WORDS << 4)
+#define ___GC_STILL_CARD_COUNT_UNIT  16
+#define ___GC_STILL_DENSE_SHIFT      3
+#define ___GC_STILL_BITMAP_WORD_BITS (___GC_CARD_WORDS * ___WORD_WIDTH)
 
 /* Two-Tier Adaptive Managed GC regimes:
  *   0 = Flat-Copy (L2-resident barrier-free single-tier Cheney copy, wb_fast_mask_ == 0)
- *   1 = Generational-Concurrent (Minor + Beltway Survivor + Concurrent SATB/Immix + Pause-SLA) */
+ *   1 = Generational Immix (Minor + Beltway Survivor + STW Full Immix + Pause-SLA) */
 #define ___GC_TIER_FLAT_COPY         0u
 #define ___GC_TIER_GEN_CONCURRENT    1u
 
-/* Concurrent Major GC phase constants */
+/* Major Immix phase constants (synchronous STW on UP) */
 #define ___GC_MAJOR_IDLE             0
 #define ___GC_MAJOR_INITIAL_MARK     1
 #define ___GC_MAJOR_CONCURRENT_MARK  2
 #define ___GC_MAJOR_REMARK           3
 #define ___GC_MAJOR_CONCURRENT_SWEEP 4
 #define ___GC_MAJOR_SWEEP_FINALIZE   5
-#define ___GC_MAJOR_IM_SYNC1         6
-#define ___GC_MAJOR_IM_SYNC2         7
-#define ___GC_MAJOR_RM_SYNC1         8
-#define ___GC_MAJOR_RM_SYNC2         9
-
-/* Required per-processor satb_active_ mode for a given VM major_phase_.
- * Mode 2 arms dual insertion+deletion shading during asynchronous Initial Mark
- * handshakes; mode 1 arms pure Yuasa deletion shading during concurrent marking
- * and asynchronous Remark pre-flush; mode 0 disarms the barrier. */
-#define ___GC_MAJOR_PHASE_SATB_MODE(ph) \
-  (((ph) == ___GC_MAJOR_IM_SYNC1 || (ph) == ___GC_MAJOR_IM_SYNC2) ? 2 : \
-   (((ph) == ___GC_MAJOR_CONCURRENT_MARK || (ph) == ___GC_MAJOR_RM_SYNC1) ? 1 : 0))
 
 typedef struct ___msect
   {
@@ -234,32 +83,37 @@ typedef struct ___msect
     struct ___msect *next;       /* next section in list of sections */
     ___SIZE_TS active_offset;    /* active word offset (0 for full-section mature) */
     ___SIZE_TS mature_words;     /* live promoted word extent in active span */
-    ___SIZE_TS minor_scan_words; /* immutable pre-GC mature_words bound during parallel card/evac scan */
-    ___SIZE_TS major_snapshot_words; /* SATB snapshot boundary in active span */
+    ___SIZE_TS minor_scan_words; /* immutable pre-GC mature_words bound during card/evac scan */
+    ___SIZE_TS major_snapshot_words; /* snapshot boundary in active span */
     ___SIZE_TS major_hole_start; /* currently claimed Immix hole start */
     ___SIZE_TS major_hole_end;   /* currently claimed Immix hole end */
-    ___SIZE_TS major_hole_starts[___GC_IMMIX_MAX_HOLES]; /* multi-hole Immix starts */
-    ___SIZE_TS major_hole_ends[___GC_IMMIX_MAX_HOLES];   /* multi-hole Immix ends */
+    ___SIZE_TS mature_obj_words; /* exact live non-filler object word sum for O(1) zero-touch sweep */
+    ___SIZE_TS immix_promoted_acc; /* accumulated promoted words across intra-section multi-hole bumps */
+    ___gc_atomic_word_t major_marked_words; /* exact marked object word sum during Major Mark */
+    ___gc_atomic_u64_t immix_line_bits[___GC_IMMIX_LINE_WORDS]; /* 2048-bit line mark / hole avail bitmap */
     ___VOLATILE ___WORD card_dirty_any; /* non-zero iff any card byte is dirty */
-    ___UWORD major_mark_epoch;   /* concurrent major mark epoch */
+    ___UWORD major_mark_epoch;   /* major mark epoch */
+    unsigned short immix_hole_lines;  /* total available recyclable 64-word hole lines */
+    unsigned short immix_line_cursor; /* next relative line index for lock-free multi-hole bump */
     unsigned char gc_gen;        /* 0 = young/free, 1 = mature, 2 = survivor */
     unsigned char gc_role;       /* 0 = young/free, 1 = mature, 2 = evac_queued, 3 = hole_dest, 4 = dead, 5 = evac_active, 6 = surv_from, 7 = surv_dest */
     unsigned char gc_flags;      /* bit 0 = static_gen, bit 1 = has_weak, bit 2 = virgin_empty */
     unsigned char gc_full_span;  /* 1 = full ___MSECTION_SIZE mature span, 0 = half span */
-    unsigned char major_hole_count;  /* number of available multi-holes in [0..8] */
+    unsigned char immix_has_shrunk;  /* 1 = ##vector-shrink! mutated an object header since last sweep */
+    unsigned char immix_swept_valid; /* 1 = exact mature_obj_words, 2 = line-split fillers verified */
     unsigned char major_sweep_state; /* 0 = UNSWEPT, 1 = SWEEPING, 2 = SWEPT */
-    unsigned char minor_scan_dirty;  /* immutable pre-GC card_dirty_any snapshot for parallel card scan */
-    unsigned char weak_hinted;       /* 1 = recorded in vmstate weak_sec_hints_[] (dedup guard) */
+    unsigned char minor_scan_dirty;  /* immutable pre-GC card_dirty_any snapshot for card scan */
+    unsigned char weak_hinted;       /* 1 = recorded in vmstate weak_sec_hints_[] */
     ___VOLATILE ___U8 card_bytes[___GC_MSECTION_CARDS]; /* 1 byte per 64-word card in 1 MiB block */
     unsigned char major_mark_bits_clean; /* 1 = section major mark bitmap is already all-zero */
-    unsigned char hole_hinted;           /* 1 = recorded in vmstate hole_sec_hints_[] (dedup guard) */
-    unsigned char evac_hinted;           /* 1 = recorded in vmstate evac_cand_hints_[] (dedup guard) */
+    unsigned char hole_hinted;           /* 1 = recorded in vmstate hole_sec_hints_[] */
+    unsigned char evac_hinted;           /* 1 = recorded in vmstate evac_cand_hints_[] */
     unsigned char evac_tracked;          /* 1 = member of active two-cycle EVAC_TRACKED sparse cohort */
     unsigned char card_bytes_clean;      /* 1 = card_bytes[] is already all-zero */
     unsigned char surv_age;              /* Beltway FIFO survivor age (0 = non-survivor, 1..K = cohort age) */
-    unsigned short card_starts_hw_lo;    /* lowest card index written in card_starts[] (or ___GC_MSECTION_CARDS) */
+    unsigned short card_starts_hw_lo;    /* lowest card index written in card_starts[] */
     unsigned short card_starts_hw_hi;    /* exclusive upper card index written in card_starts[] */
-    ___VOLATILE ___WORD evac_inbound_hinted; /* 1 = recorded in evac_inbound_hints_[] (CAS dedup) */
+    ___VOLATILE ___WORD evac_inbound_hinted; /* 1 = recorded in evac_inbound_hints_[] */
 #if defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
     _Alignas(___GC_CARD_WORDS * ___WS) ___WORD base[1];
 #elif defined(__GNUC__) || defined(__clang__)
@@ -280,6 +134,35 @@ typedef struct ___msect
 #define ___msection_major_mark_bytes(n) (___msection_major_mark_words(n) * ___WS)
 #define ___sizeof_msection_full(n) \
   (___sizeof_msection(n) + ___msection_card_start_bytes(n) + ___msection_major_mark_bytes(n))
+
+static inline void gc_immix_reset_section_holes
+   ___P((___msection *s),
+        (s)
+___msection *s;)
+{
+  s->major_hole_start = 0;
+  s->major_hole_end = 0;
+  s->immix_promoted_acc = 0;
+  s->immix_hole_lines = 0;
+  s->immix_line_cursor = 0;
+  ___GC_ATOMIC_STORE_RELAXED(&s->major_marked_words, 0);
+  ___gc_atomic_u64_zero_array (s->immix_line_bits, ___GC_IMMIX_LINE_WORDS);
+}
+
+static inline ___BOOL gc_immix_line_bit_test
+   ___P((___msection *s,
+         unsigned int rel_line),
+        (s,
+         rel_line)
+___msection *s;
+unsigned int rel_line;)
+{
+  unsigned int w = rel_line >> 6;
+  if (w >= ___GC_IMMIX_LINE_WORDS)
+    return 0;
+  return (___gc_atomic_u64_load_relaxed (&s->immix_line_bits[w]) &
+          (___CAST(___U64, 1) << (rel_line & 63u))) != 0;
+}
 
 typedef struct ___gc_card_hint_struct
   {
@@ -308,8 +191,6 @@ typedef struct
     ___msection *head;        /* head of doubly-linked list of sections */
     ___msection *tail;        /* tail of doubly-linked list of sections */
     ___msection *sections[1]; /* each section ordered by address */
-                              /* (increasing order if ___ALLOC_MEM_UP */
-                              /* is defined otherwise decreasing order) */
   } ___msections;
 
 #define ___sizeof_msections(n) (sizeof (___msections) + ((n)-1) * sizeof (___msection*))
@@ -323,7 +204,7 @@ typedef struct ___rc_header_struct
     struct ___rc_header_struct *prev;
     struct ___rc_header_struct *next;
     struct ___processor_state_struct *owner_ps;
-    ___atomic_word_box refcount; /* integer but declared ___WORD for alignment */
+    ___WORD refcount; /* integer but declared ___WORD for alignment */
     ___SCMOBJ data; /* needed for C closures */
   } ___rc_header;
 
@@ -348,32 +229,38 @@ typedef struct ___pstate_os_struct {
 #else
   ___half_duplex_pipe select_abort; /* POSIX self-pipe */
   ___fdset fdset; /* Dynamic fdsets for unlimited file descriptors */
-  ___VOLATILE ___WORD reactor; /* Per-processor evented I/O reactor state */
 #endif
 
 } ___pstate_os;
 
-#define ___GC_WB_CARD_CACHE_SIZE 32
+#define ___GC_WB_CARD_RING_SHIFT 8u
+#define ___GC_WB_CARD_RING_SIZE (1u << ___GC_WB_CARD_RING_SHIFT)
+#define ___GC_WB_CARD_STRIPE_SHIFT (___GC_WB_CARD_RING_SHIFT - 2u)
+#define ___GC_WB_CARD_CACHE_SIZE ___GC_WB_CARD_RING_SIZE
 #define ___GC_WB_YOUNG_SEC_CACHE_SIZE 16
-#define ___GC_WB_HOT_CARDS_SIZE 8
+#define ___GC_WB_HOT_CARDS_SIZE ___GC_WB_CARD_RING_SIZE
+#define ___GC_WB_STICKY_CARDS_SIZE ___GC_WB_CARD_RING_SIZE
+#define ___GC_WB_STICKY_HIT_THRESHOLD 4u
+#define ___GC_WB_STICKY_PIN_STREAK 3u
+#define ___GC_WB_STICKY_LEASE_INTERVALS 8u
+#define ___GC_WB_CARD_RING_IDX(addr, size) \
+  ((((___CAST(___UWORD, (addr)) >> (___GC_CARD_SHIFT_WORDS + ___LWS)) ^ \
+     (___CAST(___UWORD, (addr)) >> (___GC_CARD_SHIFT_WORDS + ___LWS + ___GC_WB_CARD_STRIPE_SHIFT)))) & \
+   ((size) - 1u))
 #define ___GC_WB_HOT_CARD_IDX(addr) \
-  ((___CAST(___UWORD, (addr)) >> (___GC_CARD_SHIFT_WORDS + ___LWS)) & (___GC_WB_HOT_CARDS_SIZE - 1))
+  ___GC_WB_CARD_RING_IDX((addr), ___GC_WB_HOT_CARDS_SIZE)
+#define ___GC_WB_CARD_CACHE_IDX(addr) \
+  ___GC_WB_CARD_RING_IDX((addr), ___GC_WB_CARD_CACHE_SIZE)
+#define ___GC_WB_STICKY_CARD_IDX(addr) \
+  ___GC_WB_CARD_RING_IDX((addr), ___GC_WB_STICKY_CARDS_SIZE)
 #define ___GC_CLEAR_WB_HOT_CARDS(ps) \
   do { \
     ___processor_state ___gch_p = (ps); \
-    ___gch_p->mem.wb_hot_cards_[0] = 0; \
-    ___gch_p->mem.wb_hot_cards_[1] = 0; \
-    ___gch_p->mem.wb_hot_cards_[2] = 0; \
-    ___gch_p->mem.wb_hot_cards_[3] = 0; \
-    ___gch_p->mem.wb_hot_cards_[4] = 0; \
-    ___gch_p->mem.wb_hot_cards_[5] = 0; \
-    ___gch_p->mem.wb_hot_cards_[6] = 0; \
-    ___gch_p->mem.wb_hot_cards_[7] = 0; \
+    unsigned int ___gch_i; \
+    for (___gch_i = 0; ___gch_i < ___GC_WB_HOT_CARDS_SIZE; ___gch_i++) \
+      ___gch_p->mem.wb_hot_cards_[___gch_i] = 0; \
     ___gch_p->mem.wb_hot_still_obj_ = ___FAL; \
   } while (0)
-
-/* Refresh at setup and before resuming the mutator. Evacuation also
- * needs to record incoming mature edges, even when SATB is inactive. */
 #define ___GC_SKIP_TYPES(satb,smp,tracking) \
   (((satb) || (smp) || (tracking)) ? 0u : ((1u << ___MOVABLE1) | (1u << ___PERM)))
 #define ___GC_SYNC_SKIP_TYPES(ps) \
@@ -386,22 +273,23 @@ typedef struct ___pstate_os_struct {
 #define ___GC_SYNC_WB_FLAGS(ps) \
   do { \
     ___processor_state ___gsw_p = (ps); \
-    ___UWORD ___gsw_smp = (___gsw_p->mem.smp_active_ != 0) ? 1u : 0u; \
     ___GC_SYNC_SKIP_TYPES (___gsw_p); \
-    if (___gsw_p->mem.satb_active_ != 0) \
+    if (___gsw_p->mem.satb_active_ != 0 || \
+        ___GC_ATOMIC_LOAD_RELAXED(&___VMSTATE_FROM_PSTATE(___gsw_p)->mem.evac_tracked_state_) != 0) \
       { \
-        ___gsw_p->mem.wb_fast_base_ = ___gsw_smp; \
+        ___gsw_p->mem.wb_fast_base_ = ___CAST(___UWORD, 0u); \
         ___gsw_p->mem.wb_fast_mask_ = ~___CAST(___UWORD, 0u); \
         ___GC_CLEAR_WB_HOT_CARDS (___gsw_p); \
       } \
     else if (___gsw_p->mem.wb_tier_silent_ != 0) \
       { \
-        ___gsw_p->mem.wb_fast_base_ = (~___CAST(___UWORD, 1u)) | ___gsw_smp; \
+        ___gsw_p->mem.wb_fast_base_ = ~___CAST(___UWORD, 1u); \
         ___gsw_p->mem.wb_fast_mask_ = ___CAST(___UWORD, 0u); \
       } \
     else \
       { \
-        ___gsw_p->mem.wb_fast_base_ = ___gsw_p->mem.alloc_msection_base_ | ___gsw_smp; \
+        ___UWORD ___gsw_b = ___gsw_p->mem.alloc_msection_base_; \
+        ___gsw_p->mem.wb_fast_base_ = (___gsw_b != 0) ? ___gsw_b : ~___GC_MSECTION_ALIGN_MASK; \
         ___gsw_p->mem.wb_fast_mask_ = ~___GC_MSECTION_ALIGN_MASK; \
       } \
   } while (0)
@@ -409,21 +297,21 @@ typedef struct ___pstate_os_struct {
   do { \
     ___processor_state ___gsb_p = (ps); \
     ___UWORD ___gsb_b = (base); \
-    ___UWORD ___gsb_smp = (___gsb_p->mem.smp_active_ != 0) ? 1u : 0u; \
     ___gsb_p->mem.alloc_msection_base_ = ___gsb_b; \
-    if (___gsb_p->mem.satb_active_ != 0) \
+    if (___gsb_p->mem.satb_active_ != 0 || \
+        ___GC_ATOMIC_LOAD_RELAXED(&___VMSTATE_FROM_PSTATE(___gsb_p)->mem.evac_tracked_state_) != 0) \
       { \
-        ___gsb_p->mem.wb_fast_base_ = ___gsb_smp; \
+        ___gsb_p->mem.wb_fast_base_ = ___CAST(___UWORD, 0u); \
         ___gsb_p->mem.wb_fast_mask_ = ~___CAST(___UWORD, 0u); \
       } \
     else if (___gsb_p->mem.wb_tier_silent_ != 0) \
       { \
-        ___gsb_p->mem.wb_fast_base_ = (~___CAST(___UWORD, 1u)) | ___gsb_smp; \
+        ___gsb_p->mem.wb_fast_base_ = ~___CAST(___UWORD, 1u); \
         ___gsb_p->mem.wb_fast_mask_ = ___CAST(___UWORD, 0u); \
       } \
     else \
       { \
-        ___gsb_p->mem.wb_fast_base_ = ___gsb_b | ___gsb_smp; \
+        ___gsb_p->mem.wb_fast_base_ = (___gsb_b != 0) ? ___gsb_b : ~___GC_MSECTION_ALIGN_MASK; \
         ___gsb_p->mem.wb_fast_mask_ = ~___GC_MSECTION_ALIGN_MASK; \
       } \
   } while (0)
@@ -463,35 +351,23 @@ ___WORD *alloc_heap_limit_;
 /* Self-aligned base address of active young heap_msection (0 if custom alloc or non-young). */
 ___UWORD alloc_msection_base_;
 
-/* Unified mask-based write-barrier fast-path pair (proved in Lean 4
- * `TwoTierAdaptiveGcRefinement.wb_mask_tier1_silent` / `wb_mask_tier2_bit_exact`):
- *   Tier 1 Flat-Copy (wb_tier_silent_ == 1): wb_fast_mask_ == 0, wb_fast_base_ == ~1u | smp
- *   Tier 2 SATB-idle (satb_active_ == 0):    wb_fast_mask_ == ~ALIGN_MASK, wb_fast_base_ == base | smp
- *   SATB/Evac armed  (satb_active_ != 0):    wb_fast_mask_ == ~0u, wb_fast_base_ == smp (<= 1u) */
+/* Unified mask-based write-barrier fast-path pair:
+ *   Tier 1 Flat-Copy (wb_tier_silent_ == 1): wb_fast_mask_ == 0, wb_fast_base_ == ~1u
+ *   Tier 2 Generational (wb_tier_silent_ == 0): wb_fast_mask_ == ~ALIGN_MASK, wb_fast_base_ == base */
 ___UWORD wb_fast_base_;
 ___UWORD wb_fast_mask_;
 unsigned char wb_tier_silent_;
 
-/* 8-slot (1 L1 cache line) direct-mapped cache of settled dirty 64-word cards
- * for this GC epoch. All 8 slots are strictly 0 whenever satb_active_ != 0,
- * evac_tracked_state_ != 0, or right after GC reset. Eliminates single-slot
- * trap thrashing on multi-box / multi-card mutator loops. */
+/* 8-slot direct-mapped cache of settled dirty 64-word cards for this GC epoch. */
 ___UWORD wb_hot_cards_[___GC_WB_HOT_CARDS_SIZE];
 
-/* Single-slot exact-identity cache of a settled dirty/young ___STILL object
- * (e.g. ___CURRENTTHREAD in continuation grafting / large still vectors).
- * Cleared to ___FAL in ___GC_CLEAR_WB_HOT_CARDS on every GC, SATB arming,
- * and evac-tracking arming; exact ___SCMOBJ match prevents 512B aliasing. */
+/* Single-slot exact-identity cache of a settled dirty/young ___STILL object. */
 ___SCMOBJ wb_hot_still_obj_;
-
-/* Processor-private set of incoming tags that need no recording.
- * Zero is conservative, including before setup or while tracking evacuation. */
 unsigned int wb_skip_types_;
 int satb_active_;
 int smp_active_;
 
-/* Direct-mapped cache of settled young/survivor 1 MiB msection bases and
- * settled 64-word cards for this GC epoch (reset on every GC). */
+/* Direct-mapped cache of settled young/survivor 1 MiB msection bases and cards. */
 ___UWORD wb_young_sec_cache_[___GC_WB_YOUNG_SEC_CACHE_SIZE];
 ___UWORD wb_card_cache_[___GC_WB_CARD_CACHE_SIZE];
 
@@ -530,27 +406,16 @@ ___WORD young_still_objs_;
 /* non-zero when ___heap_limit or ___stack_limit requested the pending GC */
 ___BOOL gc_triggered_by_limit_;
 
-/* Per-core zero-STW local nursery escape, eligibility & Mature PLAB state */
-___VOLATILE ___WORD local_young_escaped_;
-unsigned char gc_local_eligible_;
-unsigned char local_high_surv_streak_;
-unsigned char plab_acquired_this_round_;
-unsigned char plab_retired_count_;
 unsigned char young_still_has_ptrs_;
 ___UWORD still_bloom_lo_;
 ___UWORD still_bloom_hi_;
-___SIZE_TS local_young_reclaimed_words_;
-___msection *plab_msection_;
-___msection *plab_retired_[___GC_MAX_LOCAL_PLABS_PER_ROUND];
-___WORD *plab_ptr_;
-___WORD *plab_limit_;
 
-/* Two-phase Minor GC stack watermark promotion scratch (consumed in move_continuation) */
+/* Two-phase Minor GC stack watermark promotion scratch */
 ___WORD *gc_wm_cut_fp_;
 int gc_wm_cut_link_;
 ___WORD gc_wm_cold_cf_;
 
-/* 2-word write-barrier bypass cache (reset on every fresh nursery section) */
+/* 2-word write-barrier bypass cache */
 ___UWORD wb_young_lo_;
 ___UWORD wb_young_span_;
 
@@ -558,21 +423,9 @@ ___UWORD wb_young_span_;
 ___gc_card_hint_log gc_card_hints_;
 ___gc_still_hint_log gc_still_hints_;
 
-/* Non-allocating pre-store SATB deletion buffer + epoch-keyed dedup cache. */
-___SCMOBJ satb_buf_[___GC_SATB_BUF_SIZE];
-___WORD satb_idx_;
-___VOLATILE ___WORD satb_overflow_;
-___SCMOBJ satb_seen_[___GC_SATB_SEEN_SIZE];
-___UWORD satb_seen_epoch_;
-
-/* Lock-free local concurrent major mark buffer */
+/* Local major mark work buffer (used during synchronous STW Full Immix) */
 ___SCMOBJ major_mark_local_buf_[___GC_LOCAL_MARK_BUF_SIZE];
 unsigned int major_mark_local_idx_;
-
-/* Per-processor asynchronous two-handshake SATB synchronization state */
-___VOLATILE ___WORD major_hs_ack_;
-___WORD *major_hs_saved_stack_limit_;
-unsigned char major_hs_need_regs_;
 unsigned char still_major_bits_clean_;
 unsigned char young_weak_alloc_;
 
@@ -602,6 +455,7 @@ ___WORD reached_gc_hash_tables_;
 
 /* words occupied in msections of this processor excluding current msections */
 ___SIZE_TS words_prev_msections_;
+___SIZE_TS promo_chunk_words_;
 
 /* space used in msection stack fudge */
 ___SIZE_TS stack_fudge_used_;
@@ -612,9 +466,9 @@ ___SIZE_TS heap_fudge_used_;
 #ifdef ___DEBUG_GARBAGE_COLLECT
 
 /* GC state used for debugging */
-int reference_location_; /* where is offending reference located */
-___WORD *container_body_; /* body of object containing offending reference */
-int mark_array_call_line_; /* where was mark_array called */
+int reference_location_;
+___WORD *container_body_;
+int mark_array_call_line_;
 
 #endif
 
@@ -630,6 +484,12 @@ ___WORD *surv_heap_chunk_limit_;
 int gc_saw_surv_;
 int gc_saw_old_surv_;
 int still_surv_retained_;
+unsigned int still_retained_count_;
+unsigned char still_retained_overflow_;
+___UWORD wb_sticky_card_[___GC_WB_STICKY_CARDS_SIZE];
+unsigned short wb_sticky_hits_[___GC_WB_STICKY_CARDS_SIZE];
+unsigned char wb_sticky_streak_[___GC_WB_STICKY_CARDS_SIZE];
+unsigned char wb_sticky_lease_[___GC_WB_STICKY_CARDS_SIZE];
 ___UWORD gc_m0_loc_cache_[___GC_M0_LOC_CACHE_SIZE];
 ___UWORD gc_m0_cache_epoch_;
 
@@ -662,21 +522,7 @@ typedef struct ___vmstate_mem_struct {
 /* size of heap in words (number of words that can be occupied) */
 ___SIZE_TS heap_size_;
 
-/*
- * 'normal_overflow_reserve' is the number of words reserved in the
- * heap in normal circumstances for handling heap overflows.
- */
 ___SIZE_TS normal_overflow_reserve_;
-
-/*
- * 'overflow_reserve' is the number of words currently reserved in the
- * heap for handling heap overflows.  Initially 'overflow_reserve' is
- * set to 'normal_overflow_reserve'.  When a heap overflow occurs,
- * some fraction of the 'overflow_reserve' is made available to the
- * heap overflow handler.  When a GC makes at least
- * 'normal_overflow_reserve' free, then 'overflow_reserve' is reset to
- * 'normal_overflow_reserve'.
- */
 ___SIZE_TS overflow_reserve_;
 
 /* words occupied by movable objects (only updated at end of GC) */
@@ -710,40 +556,25 @@ int target_heap_space_hist_last_;
 ___VOLATILE int target_processor_count_;
 
 #ifndef ___SINGLE_VM
-/* Snapshot of global variable count taken on processor 0 at GC entry */
 int gc_glo_count_;
 #endif
 
 #ifndef ___SINGLE_THREADED_VMS
-
-/* spinlock for miscellaneous memory operations at the VM level */
 ___SPINLOCK_DECL(misc_mem_lock_)
-
-/* spinlock for allocation of memory at the VM level */
 ___SPINLOCK_DECL(alloc_mem_lock_)
-
-/* mutex and condition variable to determine termination of GC scan */
 ___MUTEX_DECL(scan_termination_mutex_)
 ___CONDVAR_DECL(scan_termination_condvar_)
-
-/* Per-VM warm msection pool lock (eliminates cross-VM pool interference) */
 ___MUTEX_DECL(warm_pool_lock_)
-
-/* number of processors currently doing GC scan work (for each phase) */
 ___VOLATILE ___WORD scan_workers_count_[2];
-
 #endif
 
-/* Per-VM hot/cold warm msection reuse pool (isolated per VM under --enable-multiple-vms) */
+/* Per-VM hot/cold warm msection reuse pool */
 ___msection *warm_hot_head_;
 int warm_hot_count_;
 ___msection *warm_cold_head_;
 int warm_cold_count_;
 
-/*
- * Garbage collection statistics.
- */
-
+/* Garbage collection statistics. */
 ___F64 nb_gcs_;
 ___F64 gc_user_time_;
 ___F64 gc_sys_time_;
@@ -761,7 +592,7 @@ ___F64 latest_gc_still_;
 /* Custom msection allocator (when not NULL). */
 ___msection *(*custom_msection_alloc_) ___PVOID;
 
-/* O(1) 2-level radix directory indexing active msections (RELEASE published). */
+/* O(1) 2-level radix directory indexing active msections. */
 void *section_radix_l1_;
 void *section_radix_pool_;
 ___VOLATILE ___WORD section_radix_overflow_;
@@ -790,7 +621,7 @@ int gc_is_minor_;
 ___VOLATILE ___WORD card_overflow_any_;
 ___VOLATILE ___WORD still_dirty_any_;
 
-/* O(dirty) mature dirty-section hint table (CAS 0->1 deduplicated per round). */
+/* O(dirty) mature dirty-section hint table */
 #define ___GC_DIRTY_SEC_HINT_CAP 256
 ___msection *dirty_sec_hints_[___GC_DIRTY_SEC_HINT_CAP];
 ___msection *dirty_sec_scan_[___GC_DIRTY_SEC_HINT_CAP];
@@ -799,7 +630,7 @@ ___VOLATILE ___WORD dirty_sec_hint_overflow_;
 ___WORD dirty_sec_scan_count_;
 ___WORD dirty_sec_scan_overflow_;
 
-/* O(post_snapshot) & O(weak) mature hint tables for sub-millisecond STW Remark. */
+/* O(post_snapshot) & O(weak) & O(hole) & O(evac) mature hint tables */
 #define ___GC_POST_SNAP_HINT_CAP 256
 ___msection *post_snap_sec_hints_[___GC_POST_SNAP_HINT_CAP];
 ___VOLATILE ___WORD post_snap_sec_hint_count_;
@@ -819,8 +650,6 @@ ___VOLATILE ___WORD evac_cand_hint_overflow_;
 ___msection *evac_active_batch_[___GC_EVAC_CAND_HINT_CAP];
 int evac_active_count_;
 unsigned char evac_active_overflow_;
-/* Zero-read-barrier two-cycle EVAC_TRACKED incoming RemSet:
- *   evac_tracked_state_: 0=IDLE, 1=TRACKING (during Major Mark), 2=READY (post-Sweep). */
 #define ___GC_EVAC_TRACKED_CAP 16
 ___gc_atomic_word_t evac_tracked_state_;
 ___msection *evac_tracked_secs_[___GC_EVAC_TRACKED_CAP];
@@ -840,6 +669,8 @@ unsigned char major_wills_idle_streak_;
 unsigned char gc_is_single_worker_;
 unsigned char full_compact_radix_dirty_;
 unsigned char major_deferred_compact_pending_;
+unsigned char minor_card_parity_;
+unsigned int quiet_minor_streak_;
 /* Two-Tier Adaptive Managed GC & Pause-SLA closed-loop telemetry */
 unsigned char gc_tier_;
 unsigned char gc_tier_down_streak_;
@@ -852,11 +683,13 @@ ___msection *young_quar_head_;
 ___msections *deferred_old_msections_[16];
 int deferred_old_msections_count_;
 
-/* Concurrent SATB Major GC & Concurrent Sweep coordination state */
+/* Synchronous STW Full Immix mark & sweep state */
 ___gc_atomic_word_t major_phase_;
 ___UWORD major_epoch_;
 ___VOLATILE ___WORD major_mark_stack_len_atomic_;
 ___VOLATILE ___WORD major_mark_quiescence_;
+___VOLATILE ___WORD major_mark_overflow_;
+___VOLATILE ___WORD major_saw_stack_cont_;
 int major_trigger_mature_sections_;
 ___VOLATILE ___WORD minor_young_words_since_major_;
 ___VOLATILE ___WORD major_mark_work_head_;
@@ -878,7 +711,6 @@ ___VOLATILE ___WORD major_sweep_still_cursor_;
 ___VOLATILE ___WORD major_sweep_still_done_;
 ___VOLATILE ___WORD major_sweep_still_freed_words_;
 ___gc_atomic_word_t major_still_bloom_ready_;
-int major_remark_bounces_;
 int major_evac_pending_;
 ___UWORD major_mature_lo_;
 ___UWORD major_mature_span_;
@@ -886,13 +718,6 @@ ___UWORD major_still_lo_;
 ___UWORD major_still_span_;
 ___gc_atomic_u64_t major_mature_bloom_[64];
 ___gc_atomic_u64_t major_still_bloom_[64];
-/* Asynchronous two-handshake Major GC coordination state */
-___VOLATILE ___WORD major_hs_lock_;
-___gc_atomic_word_t major_hs_target_;
-___UWORD major_hs_epoch_;
-___VOLATILE ___WORD major_hs_saw_prev_young_;
-___VOLATILE ___WORD major_hs_rm1_ready_;
-___VOLATILE ___WORD major_saw_stack_cont_;
 /* Hardware-derived GC policy anchors (computed once from OS cache/RAM probes). */
 int l2_sections_;
 int soft_cap_sections_;
@@ -912,20 +737,9 @@ typedef struct ___gstate_mem_struct {
   ___MUTEX_DECL(global_mem_lock)
 #endif
 
-  /*
-   * Permanent objects are allocated in sections called "psections".
-   * Each section contains multiple objects.  The sections are kept in a
-   * list so that the storage they occupy can be reclaimed when the
-   * program terminates.
-   */
-
   void *psections;       /* list of psections */
   ___WORD *palloc_ptr;   /* allocation pointer in current psection */
   ___WORD *palloc_limit; /* allocation limit in current psection */
-
-  /*
-   * Global variable list.
-   */
 
   ___glo_list_struct glo_list;
 
@@ -944,5 +758,3 @@ typedef struct ___procedural_interrupt_header_struct
     struct ___procedural_interrupt_header_struct * ___VOLATILE next;
     ___SCMOBJ (*execute_fn) ___P((void *self, ___SCMOBJ op),());
   } ___procedural_interrupt_header;
-
-
