@@ -109,7 +109,7 @@ end-of-code
             ;; As an optimization, tail-call the handler when there
             ;; are no other interrupts pending.
 
-            (if (##c-code "___RESULT = ___BOOLEAN(___STACK_TRIPPED);")
+            (if (##c-code "___RESULT = ___BOOLEAN(___fp < ___PTR_LOAD_ACQUIRE(&___ps->stack_trip));")
                 (begin
                   (handler)
                   (loop))
@@ -490,11 +490,13 @@ end-of-code
 (define-prim (##c-return-on-other-processor-hook-set! x)
   (set! ##c-return-on-other-processor-hook x))
 
-(define-prim (##c-return-on-other-processor id)
+(define-prim (##c-return-on-other-processor val id)
   (##declare (not interrupts-enabled))
   (let ((proc ##c-return-on-other-processor-hook))
     (if (##procedure? proc)
-        (proc id)
+        (begin
+          (proc id)
+          val)
         (##raise-wrong-processor-c-return-exception))))
 
 (define-prim (##raise-number-of-arguments-limit-exception proc args)
@@ -504,98 +506,266 @@ end-of-code
 
 ))
 
+;;; Shared acquire-ordered vector slot read (pairs with ##vector-cas! on SMP).
+
+(macro-case-target
+ ((c C)
+  (cond-expand
+   (enable-smp
+    (define-prim (##vector-ref-acquire vect i)
+      (##c-code
+       "___RESULT = ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, ___FXINDX_WORD(___BODY_AS(___ARG1, ___tVECTOR), ___ARG2)));"
+       vect
+       i))
+    (define-prim (##btq-owner-acquire node)
+      (##c-code
+       "___RESULT = ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, &___BTQ_OWNER_FIELD(___ARG1)));"
+       node)))
+   (else
+    (define-prim (##vector-ref-acquire vect i)
+      (##vector-ref vect i))
+    (define-prim (##btq-owner-acquire node)
+      (##unchecked-structure-ref node 8 #f #f)))))
+ (else
+  (define-prim (##vector-ref-acquire vect i)
+    (##vector-ref vect i))
+  (define-prim (##btq-owner-acquire node)
+    (##unchecked-structure-ref node 8 #f #f))))
+
+;;; Unified lazy blocking mutex (safe to define before _thread.scm initializes;
+;;; avoids busy-spin CAS locks and guarantees strict-priority -:p1 progress).
+
+(define ##threading-ready-box (##vector #f))
+
+(define-prim (##threading-ready-set!)
+  (##vector-cas! ##threading-ready-box 0 #t #f)
+  (##void))
+
+(define-prim (##make-lazy-mutex name)
+  (##vector #f name))
+
+(define-prim (##lazy-mutex-get cell)
+  (let ((mut (##vector-ref-acquire cell 0)))
+    (or mut
+        (let* ((fresh (##make-mutex (##vector-ref cell 1)))
+               (prev (##vector-cas! cell 0 fresh #f)))
+          (if (##eq? prev #f) fresh prev)))))
+
+(define-prim (##with-lazy-mutex cell thunk)
+  (if (##vector-ref-acquire ##threading-ready-box 0)
+      (##with-mutex (##lazy-mutex-get cell) thunk)
+      (thunk)))
+
 ;;; Implementation of promises.
+;;; Fast path for resolved promises is a single lock-free acquire load of slot0.
+;;; Metadata transitions (publish and delay-force child absorption) serialize
+;;; briefly under ##promise-state-mutex while user thunks ALWAYS run unlocked
+;;; with interrupts enabled (R7RS reentrant, zero spin-yield, zero ABA, depth <= 1).
+
+(define ##promise-state-mutex (##make-lazy-mutex 'promise-state))
 
 (define-prim (##force-out-of-line promise)
 
-  (declare (not interrupts-enabled))
+  (define (load-slot0 state)
+    (##vector-ref-acquire state 0))
 
-  (define-macro (macro-reentrant-semantics? state) #t)
+  (define (load-slot1 state)
+    (##vector-ref-acquire state 1))
 
-  (define (nonreentrant-undetermined-case promise)
-    (error "Attempt to reenter nonreentrant promise" promise))
+  (define (extract-thunk token)
+    (if (##pair? token)
+        (##car token)
+        token))
 
-  (define (chase promise thunk)
-    (let ((result1 ;; compute promise's value by calling thunk
-           (let ()
-             (declare (interrupts-enabled))
-             (thunk))))
-      (let ((state1 (##promise-state promise)))
-        (cond ((and (macro-reentrant-semantics? state1)
-                    (##not (##eq? state1 ;; is it determined now?
-                                  (##vector-ref state1 0))))
-               (##vector-ref state1 0)) ;; ignore thunk's result
-              ((##not (##promise? result1))
-               (##vector-set! state1 0 result1) ;; cache promise's value
-               (if (macro-reentrant-semantics? state1)
-                   (##vector-set! state1 1 #f))
-               result1)
-              (else
-               ;; result1 is a promise, so we need to force it
-               (let* ((state2 (##promise-state result1))
-                      (result2 (##vector-ref state2 0)))
-                 (cond ((##not (##eq? state2 result2)) ;; is it determined?
-                        (##vector-set! state1 0 result2) ;; cache promise's value
-                        (if (macro-reentrant-semantics? state1)
-                            (##vector-set! state1 1 #f))
-                        result2)
-                       (else
-                        (let ((t (##vector-ref state2 1)))
-                          (##promise-state-set! result1 state1) ;; link states
-                          (cond ((macro-reentrant-semantics? state2)
-                                 (##vector-set! state1 1 t)
-                                 (chase promise t))
-                                ((##not t)
-                                 (nonreentrant-undetermined-case promise))
-                                (else
-                                 ;; avoid space leak through thunk
-                                 (if (macro-reentrant-semantics? state2)
-                                     (##vector-set! state2 1 #f))
-                                 (chase promise t))))))))))))
+  (define (find-root-state state)
+    (let loop ((cur state))
+      (if (##not (##eq? (load-slot0 cur) cur))
+          cur
+          (let ((t (load-slot1 cur)))
+            (if (and (##vector? t) (##not (##eq? t cur)))
+                (loop t)
+                cur)))))
 
-  (let ((state (##promise-state promise)))
-    (if (##not (##eq? state (##vector-ref state 0))) ;; is promise determined?
-        (##vector-ref state 0) ;; return cached value
-        (let ((thunk (##vector-ref state 1)))
-          (cond ((macro-reentrant-semantics? state)
-                 (chase promise thunk))
-                ((##not thunk)
-                 (nonreentrant-undetermined-case promise))
-                (else
-                 ;; avoid space leak through thunk
-                 (##vector-set! state 1 #f)
-                 (chase promise thunk)))))))
+  (define (compress-promise-obj! p target)
+    (if (##not (##eq? (##promise-state p) target))
+        (##promise-state-set! p target)))
+
+  (define (compress-promise! target)
+    (compress-promise-obj! promise target))
+
+  (define (inspect-state s)
+    (let ((fast-v (load-slot0 s)))
+      (if (##not (##eq? fast-v s))
+          (begin
+            (compress-promise! s)
+            (##cons 'done fast-v))
+          (##with-lazy-mutex
+           ##promise-state-mutex
+           (lambda ()
+             (let* ((r (find-root-state s))
+                    (v (load-slot0 r)))
+               (if (##not (##eq? v r))
+                   (begin
+                     (compress-promise! r)
+                     (##cons 'done v))
+                   (begin
+                     (compress-promise! r)
+                     (##cons r (load-slot1 r))))))))))
+
+  (define (commit-value! r1 expected-token val)
+    (##with-lazy-mutex
+     ##promise-state-mutex
+     (lambda ()
+       (let* ((r (find-root-state r1))
+              (v (load-slot0 r)))
+         (cond ((##not (##eq? v r))
+                (compress-promise! r)
+                (##cons 'done v))
+               ((and (##eq? r r1) (##eq? (load-slot1 r1) expected-token))
+                (##vector-cas! r1 0 val r1)
+                (##vector-cas! r1 1 #f expected-token)
+                (compress-promise! r1)
+                (##cons 'done val))
+               (else
+                (compress-promise! r)
+                (##cons r (load-slot1 r))))))))
+
+  (define (absorb-child! r1 expected-token result1)
+    (##with-lazy-mutex
+     ##promise-state-mutex
+     (lambda ()
+       (let* ((r (find-root-state r1))
+              (v (load-slot0 r)))
+         (cond ((##not (##eq? v r))
+                (compress-promise! r)
+                (##cons 'done v))
+               ((##not (and (##eq? r r1) (##eq? (load-slot1 r1) expected-token)))
+                (compress-promise! r)
+                (##cons r (load-slot1 r)))
+               (else
+                (let ((r2 (find-root-state (##promise-state result1))))
+                  (if (##eq? r2 r1)
+                      (##cons r1 expected-token)
+                      (let ((v2 (load-slot0 r2)))
+                        (if (##not (##eq? v2 r2))
+                            (begin
+                              (##vector-cas! r1 0 v2 r1)
+                              (##vector-cas! r1 1 #f expected-token)
+                              (compress-promise! r1)
+                              (##cons 'done v2))
+                            (let* ((t2 (load-slot1 r2))
+                                   (new-token (##cons (extract-thunk t2) #f)))
+                              ;; Forward r2 -> r1 and install a fresh token so
+                              ;; shared compiled closures never ABA-alias.
+                              (##vector-cas! r2 1 r1 t2)
+                              (##vector-cas! r1 1 new-token expected-token)
+                              (compress-promise-obj! result1 r1)
+                              (compress-promise! r1)
+                              (##cons r1 new-token))))))))))))
+
+  (let loop ((step (inspect-state (##promise-state promise))))
+    (if (##eq? (##car step) 'done)
+        (##cdr step)
+        (let* ((r1 (##car step))
+               (expected-token (##cdr step))
+               (result1 ((extract-thunk expected-token))))
+          (if (##not (##promise? result1))
+              (loop (commit-value! r1 expected-token result1))
+              (loop (absorb-child! r1 expected-token result1)))))))
 
 ;;;----------------------------------------------------------------------------
 
 ;;; Jobs.
 
-(define-prim (##make-jobs)
-  (macro-make-fifo))
+(cond-expand
+ (enable-smp
 
-(define-prim (##add-job-at-tail! jobs job)
-  (macro-fifo-insert-at-tail! jobs job))
+  (macro-case-target
+   ((C)
+    (##define-macro (macro-jobs-load jobs)
+      `(##c-code
+        "___RESULT = ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, ___FXINDX_WORD(___BODY_AS(___ARG1, ___tVECTOR), ___FIX(0))));"
+        ,jobs)))
+   (else
+    (##define-macro (macro-jobs-load jobs)
+      `(##vector-ref ,jobs 0))))
 
-(define-prim (##add-job! jobs job)
-  (macro-fifo-insert-at-head! jobs job))
+  (define-prim (##make-jobs)
+    (##vector '()))
 
-(define-prim (##execute-jobs! jobs)
-  (let loop ((lst (macro-fifo->list jobs)))
-    (if (##pair? lst)
-      (begin
-        ((##car lst))
-        (loop (##cdr lst))))))
+  (define-prim (##add-job-at-tail! jobs job)
+    (let loop ()
+      (let* ((cur (macro-jobs-load jobs))
+             (next
+              (let snoc ((lst cur))
+                (if (##pair? lst)
+                    (##cons (##car lst) (snoc (##cdr lst)))
+                    (##cons job '())))))
+        (if (##not (##eq? (##vector-cas! jobs 0 next cur) cur))
+            (loop)))))
 
-(define-prim (##execute-and-clear-jobs! jobs)
-  (let loop ((lst (macro-fifo-remove-all! jobs)))
-    (if (##pair? lst)
-      (begin
-        ((##car lst))
-        (loop (##cdr lst))))))
+  (define-prim (##add-job! jobs job)
+    (let loop ()
+      (let* ((cur (macro-jobs-load jobs))
+             (next (##cons job cur)))
+        (if (##not (##eq? (##vector-cas! jobs 0 next cur) cur))
+            (loop)))))
 
-(define-prim (##clear-jobs! jobs)
-  (macro-fifo-remove-all! jobs)
-  (##void))
+  (define-prim (##execute-jobs! jobs)
+    (let loop ((lst (macro-jobs-load jobs)))
+      (if (##pair? lst)
+          (begin
+            ((##car lst))
+            (loop (##cdr lst))))))
+
+  (define-prim (##execute-and-clear-jobs! jobs)
+    (let ((lst
+           (let loop ()
+             (let ((cur (macro-jobs-load jobs)))
+               (if (##eq? (##vector-cas! jobs 0 '() cur) cur)
+                   cur
+                   (loop))))))
+      (let exec ((l lst))
+        (if (##pair? l)
+            (begin
+              ((##car l))
+              (exec (##cdr l)))))))
+
+  (define-prim (##clear-jobs! jobs)
+    (let loop ()
+      (let ((cur (macro-jobs-load jobs)))
+        (if (##not (##eq? (##vector-cas! jobs 0 '() cur) cur))
+            (loop))))
+    (##void)))
+
+ (else
+
+  (define-prim (##make-jobs)
+    (macro-make-fifo))
+
+  (define-prim (##add-job-at-tail! jobs job)
+    (macro-fifo-insert-at-tail! jobs job))
+
+  (define-prim (##add-job! jobs job)
+    (macro-fifo-insert-at-head! jobs job))
+
+  (define-prim (##execute-jobs! jobs)
+    (let loop ((lst (macro-fifo->list jobs)))
+      (if (##pair? lst)
+        (begin
+          ((##car lst))
+          (loop (##cdr lst))))))
+
+  (define-prim (##execute-and-clear-jobs! jobs)
+    (let loop ((lst (macro-fifo-remove-all! jobs)))
+      (if (##pair? lst)
+        (begin
+          ((##car lst))
+          (loop (##cdr lst))))))
+
+  (define-prim (##clear-jobs! jobs)
+    (macro-fifo-remove-all! jobs)
+    (##void))))
 
 ;;;----------------------------------------------------------------------------
 

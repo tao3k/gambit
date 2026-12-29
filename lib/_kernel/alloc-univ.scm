@@ -44,3 +44,6 @@
 
    (define-prim (##make-values k #!optional (fill 0))
      (##make-values k fill))
+
+   (define-prim (##will-testator-load-acquire will)
+     (##will-testator will))

@@ -96,7 +96,7 @@
 
   (##declare (not interrupts-enabled))
 
-  (if (##eq? thread (macro-current-processor))
+  (if (##eq? thread (macro-current-thread))
 
       (##thread-end-current-thread! exception? result)
 
@@ -146,7 +146,10 @@
 
   (##thread-end-locked! (macro-current-thread) exception? result)
 
-  (macro-processor-current-thread-set! (macro-current-processor) #f)
+  (let ((p (macro-current-processor)))
+    (macro-lock-processor! p)
+    (macro-processor-current-thread-set! p #f)
+    (macro-unlock-processor! p))
   (##thread-schedule!))
 
 (define-prim (##thread-end-locked! thread exception? result)
@@ -157,9 +160,10 @@
 
   (let ((end-condvar (macro-thread-end-condvar thread))) ;; check state
 
-    (cond ((##not end-condvar)
+    (cond ((or (##not end-condvar)
+               (##eq? (macro-thread-cont thread) #t))
 
-           ;; Thread is already terminated.
+           ;; Thread is already exiting or terminated.
 
            ;; this case is impossible, but keep test for now
 
@@ -182,9 +186,10 @@
 
           (else
 
-           ;; Change state of thread.
+           ;; Stage 1: mark thread as exiting (cont = #t) so no new mutex can
+           ;; be linked to it, while keeping end-condvar non-#f so late joiners
+           ;; wait until all owned mutexes have been abandoned.
 
-           (macro-thread-end-condvar-set! thread #f)
            (macro-thread-exception?-set! thread exception?)
            (macro-thread-result-set! thread result)
            (macro-thread-cont-set! thread #t)
@@ -196,23 +201,33 @@
            ;; Because the thread is currently executing, it can't be in
            ;; a blocked thread queue or a timeout queue.
 
-           ;; Remove thread from its thread group.
+           ;; Remove thread from its recorded thread-group shard (home shard
+           ;; where macro-thread-init! inserted it, regardless of migration).
 
-           (let ((tgroup (macro-thread-tgroup thread)))
-             (macro-lock-tgroup! tgroup)
+           (let ((shard (or (macro-thread-tgroup-shard thread)
+                            (macro-thread-tgroup thread))))
+             (macro-lock-tgroup! shard)
              (macro-tgroup-threads-deq-remove! thread)
              (macro-tgroup-threads-deq-init! thread)
-             (macro-unlock-tgroup! tgroup))
+             (macro-unlock-tgroup! shard))
 
-           ;; The thread must abandon all the blocked thread queues
-           ;; (i.e. mutexes, condvars, etc) it owns.
+           ;; Stage 2: abandon all owned blocked thread queues (mutexes,
+           ;; condvars, etc). Release thread's lock before locking each btq to
+           ;; uphold the global btq -> ordered-threads lock hierarchy.
 
            (let loop ()
              (let ((next-btq (macro-btq-deq-next thread)))
                (if (##not (##eq? next-btq thread))
                    (begin
-                     (##btq-abandon! next-btq)
+                     (macro-unlock-thread! thread)
+                     (##btq-abandon-owned! next-btq thread)
+                     (macro-lock-thread! thread)
                      (loop)))))
+
+           ;; Stage 3: publish join completion now that every owned mutex has
+           ;; been abandoned, then wake all joiners waiting on end-condvar.
+
+           (macro-thread-end-condvar-set! thread #f)
 
            ;; release low-level lock of thread
            (macro-unlock-thread! thread)
@@ -221,30 +236,74 @@
 
            (##void)))))
 
+(define-prim (##btq-abandon-owned! btq owner-thread)
+
+  (##declare (not interrupts-enabled))
+
+  (macro-lock-btq! btq)
+  (if (##not (##eq? (macro-btq-owner btq) owner-thread))
+      (macro-unlock-btq! btq)
+      (macro-if-btq-next
+       btq
+       next-thread
+
+       (if (macro-mutex? btq)
+           (let ((new-owner (macro-thread-result next-thread)))
+             ;; Acquire all involved threads in canonical ##object-before?
+             ;; order, avoiding self-deadlock and AB/BA inversion.
+             (##lock-3-threads! next-thread new-owner owner-thread)
+             (if (##eq? (macro-btq-owner btq) owner-thread)
+                 (begin
+                   (macro-btq-deq-remove! btq)
+                   (##thread-btq-remove! next-thread)
+                   (if new-owner
+                       (if (and (macro-thread-end-condvar new-owner)
+                                (##not (##eq? (macro-thread-cont new-owner) #t)))
+                           (begin
+                             (macro-btq-link! btq new-owner)
+                             (if (and (##eq? new-owner next-thread)
+                                      (##eq? (macro-thread-resume-thunk next-thread)
+                                             ##thread-void-defer-action!))
+                                 (macro-thread-intr-defer-set!
+                                  next-thread
+                                  (##fx+ (macro-thread-intr-defer next-thread) 1))))
+                           (macro-btq-unlink! btq (macro-mutex-state-abandoned)))
+                       (macro-btq-unlink! btq (macro-mutex-state-not-owned)))
+                   (macro-thread-result-set! next-thread #f)
+                   (macro-thread-resume-thunk-set!
+                    next-thread
+                    ##thread-abandoned-mutex-action!)
+                   (macro-thread-toq-remove-if-in-toq! next-thread)
+                   (macro-add-thread-to-run-queue-of-current-processor-preferably! next-thread)))
+             (##unlock-3-threads! next-thread new-owner owner-thread)
+             (macro-unlock-btq! btq))
+           (begin
+             (macro-lock-thread! owner-thread)
+             (if (##eq? (macro-btq-owner btq) owner-thread)
+                 (begin
+                   (macro-btq-deq-remove! btq)
+                   (macro-btq-unlink! btq (macro-mutex-state-abandoned))))
+             (macro-unlock-thread! owner-thread)
+             (macro-unlock-btq! btq)))
+
+       (begin
+         (macro-lock-thread! owner-thread)
+         (if (##eq? (macro-btq-owner btq) owner-thread)
+             (begin
+               (macro-btq-deq-remove! btq)
+               (macro-btq-unlink! btq (macro-mutex-state-abandoned))))
+         (macro-unlock-thread! owner-thread)
+         (macro-unlock-btq! btq)))))
+
 (define-prim (##btq-abandon! btq)
 
   (##declare (not interrupts-enabled))
 
   (macro-lock-btq! btq)
-  (macro-btq-deq-remove! btq)
-  (macro-if-btq-next
-   btq
-   next-thread
-
-   (if (macro-mutex? btq)
-       (begin
-         (macro-lock-thread! next-thread)
-         (##mutex-signal-no-reschedule! btq next-thread #t))
-       (begin
-         (let ((owner (macro-btq-owner btq)))
-           (if (macro-thread? owner)
-               (##thread-effective-priority-downgrade! owner)))
-         (macro-btq-unlink! btq (macro-mutex-state-abandoned))
-         (macro-unlock-btq! btq)))
-
-   (begin
-     (macro-btq-unlink! btq (macro-mutex-state-abandoned))
-     (macro-unlock-btq! btq))))
+  (let ((owner (macro-btq-owner btq)))
+    (macro-unlock-btq! btq)
+    (if (macro-thread? owner)
+        (##btq-abandon-owned! btq owner))))
 
 ;;;----------------------------------------------------------------------------
 

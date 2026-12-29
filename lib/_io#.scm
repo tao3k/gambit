@@ -814,6 +814,67 @@
 (##define-macro (macro-port-mutex-unlocked-not-abandoned-and-not-multiprocessor? port)
   `(macro-mutex-unlocked-not-abandoned-and-not-multiprocessor? (macro-port-mutex ,port)))
 
+;;; Snapshot (condvar, timeout, timeout-thunk) while holding port's mutex,
+;;; unlock the port mutex, then wait for I/O or invoke the timeout thunk.
+;;; Structurally prevents post-unlock reads of port timeout/condvar fields
+;;; under concurrent input/output-port-timeout-set! in SMP mode.
+
+(##define-macro (macro-port-wait-for-read! port condvar-expr)
+  `(let ((_port ,port))
+     (let ((_condvar ,condvar-expr)
+           (_timeout (macro-port-rtimeout _port))
+           (_timeout-thunk (macro-port-rtimeout-thunk _port)))
+       (macro-port-mutex-unlock! _port)
+       (or (##wait-for-io! _condvar _timeout)
+           (_timeout-thunk)))))
+
+(##define-macro (macro-port-wait-for-write! port condvar-expr)
+  `(let ((_port ,port))
+     (let ((_condvar ,condvar-expr)
+           (_timeout (macro-port-wtimeout _port))
+           (_timeout-thunk (macro-port-wtimeout-thunk _port)))
+       (macro-port-mutex-unlock! _port)
+       (or (##wait-for-io! _condvar _timeout)
+           (_timeout-thunk)))))
+
+(##define-macro (macro-port-lock-and-wait-for-read! port condvar-expr)
+  `(let ((_port ,port))
+     (macro-port-mutex-lock! _port)
+     (let ((_condvar ,condvar-expr)
+           (_timeout (macro-port-rtimeout _port)))
+       (macro-port-mutex-unlock! _port)
+       (##wait-for-io! _condvar _timeout))))
+
+(##define-macro (macro-port-lock-and-wait-for-write! port condvar-expr)
+  `(let ((_port ,port))
+     (macro-port-mutex-lock! _port)
+     (let ((_condvar ,condvar-expr)
+           (_timeout (macro-port-wtimeout _port)))
+       (macro-port-mutex-unlock! _port)
+       (##wait-for-io! _condvar _timeout))))
+
+(##define-macro (macro-port-condvar-wait-for-read! port condvar-expr)
+  `(let ((_port ,port))
+     (let ((_condvar ,condvar-expr)
+           (_timeout (macro-port-rtimeout _port))
+           (_timeout-thunk (macro-port-rtimeout-thunk _port)))
+       (or (##mutex-signal-and-condvar-wait!
+            (macro-port-mutex _port)
+            _condvar
+            _timeout)
+           (_timeout-thunk)))))
+
+(##define-macro (macro-port-condvar-wait-for-write! port condvar-expr)
+  `(let ((_port ,port))
+     (let ((_condvar ,condvar-expr)
+           (_timeout (macro-port-wtimeout _port))
+           (_timeout-thunk (macro-port-wtimeout-thunk _port)))
+       (or (##mutex-signal-and-condvar-wait!
+            (macro-port-mutex _port)
+            _condvar
+            _timeout)
+           (_timeout-thunk)))))
+
 ;;;----------------------------------------------------------------------------
 
 ;;; Representation of port settings.

@@ -12,25 +12,38 @@
 
 ;;;----------------------------------------------------------------------------
 
+(define ##module-config-mutex (##make-mutex 'module-config))
+
+(define-prim (##with-module-config-lock thunk)
+  (##with-mutex ##module-config-mutex thunk))
+
 (define-prim&proc (module-whitelist-reset!)
-  (##set-module-whitelist! '()))
+  (##with-module-config-lock
+   (lambda ()
+     (##set-module-whitelist! '()))))
 
 (define-prim&proc (module-whitelist-add! source)
   (let ((modref (##parse-module-ref source #t)))
     (if (and modref (macro-modref-host modref))
-        (let ((module-whitelist (##get-module-whitelist))
-              (modref-str (##modref->string modref)))
-          (if (##not (##member modref-str module-whitelist))
-              (##set-module-whitelist!
-               (##cons modref-str module-whitelist)))
+        (let ((modref-str (##modref->string modref)))
+          (##with-module-config-lock
+           (lambda ()
+             (let ((module-whitelist (##get-module-whitelist)))
+               (if (##not (##member modref-str module-whitelist))
+                   (##set-module-whitelist!
+                    (##cons modref-str module-whitelist))))))
           (##void))
         (error "hosted module reference expected but got" source))))
 
 (define-prim&proc (module-search-order-reset!)
-  (##set-module-search-order! '()))
+  (##with-module-config-lock
+   (lambda ()
+     (##set-module-search-order! '()))))
 
 (define-primitive (module-search-order-add! dir)
-  (##set-module-search-order! (##cons dir (##get-module-search-order))))
+  (##with-module-config-lock
+   (lambda ()
+     (##set-module-search-order! (##cons dir (##get-module-search-order))))))
 
 (define-procedure (module-search-order-add! (dir string))
   (##module-search-order-add! dir))

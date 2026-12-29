@@ -15,6 +15,10 @@
   (##declare (not interrupts-enabled))
   (##void))
 
+(define-prim (##thread-void-defer-action!)
+  (##declare (not interrupts-enabled))
+  (##void))
+
 (define-prim (##thread-abandoned-mutex-action!)
   (##declare (not interrupts-enabled))
   (macro-raise (macro-make-constant-abandoned-mutex-exception)))
@@ -83,39 +87,196 @@
   ;; start scheduling threads on this processor
   (##thread-schedule-with-acquired-processor!))
 
-(##c-return-on-other-processor-hook-set!
- (lambda (id)
-   (##thread-migrate-to! id)))
+(macro-case-target
+ ((c C)
+  (##c-return-on-other-processor-hook-set!
+   (lambda (id)
+     (##thread-migrate-to! id)))
+  ;; Evacuate unpinned peer threads from the calling processor's local runqueue
+  ;; AND sleeping timer threads from its local timeout queue (`toq`) onto
+  ;; unblocked sibling processors before entering an unpreemptable Zero-GC
+  ;; enclave or a blocking off-heap futex wait.
+  ;; Lock discipline: holds at most one processor lock at a time, uses
+  ;; non-blocking trylock on victim threads, obeys canonical
+  ;; `thread_lock < processor_lock` on re-insertion, and serializes
+  ;; `zero_gc_blocking_wait_ = 1` publication and target admission under the
+  ;; target processor's lock (eliminating TOCTOU races where two concurrent
+  ;; blockers could otherwise hand a timer to each other). Zero heap allocation.
+  (define-prim (##processor-evacuate-unpinned-runq!)
+    (##declare (not interrupts-enabled))
+    (let ((np (##current-vm-processor-count)))
+      (if (##fx<= np 1)
+          (##c-code
+           "___AW_STORE_RELEASE(&___ps->zero_gc_blocking_wait_, 1);
+            ___RESULT = ___VOID;")
+          (let* ((self (macro-current-processor))
+                 (self-id (##current-processor-id))
+                 (is-unblocked?
+                  (lambda (tid)
+                    (##c-code
+                     "___virtual_machine_state ___vms = ___VMSTATE_FROM_PSTATE(___ps);
+                      ___processor_state ___cps = ___PSTATE_FROM_PROCESSOR_ID(___INT(___ARG1), ___vms);
+                      ___RESULT = ___BOOLEAN(___AW_LOAD_ACQUIRE(&___cps->zero_gc_blocking_wait_) == 0);"
+                     tid)))
+                 (pick-sibling
+                  (lambda (rr)
+                    (##c-code
+                     "___virtual_machine_state ___vms = ___VMSTATE_FROM_PSTATE(___ps);
+                      ___WORD ___self_id = ___INT(___ARG1);
+                      ___WORD ___np = ___INT(___ARG2);
+                      ___WORD ___rr = ___INT(___ARG3);
+                      ___WORD ___span = ___np - 1;
+                      ___WORD ___chosen = (___self_id + 1 + (___rr % ___span)) % ___np;
+                      ___WORD ___k;
+                      for (___k = 0; ___k < ___span; ___k++)
+                        {
+                          ___WORD ___cand = (___self_id + 1 + ((___rr + ___k) % ___span)) % ___np;
+                          ___processor_state ___cps = ___PSTATE_FROM_PROCESSOR_ID(___cand, ___vms);
+                          if (___AW_LOAD_ACQUIRE(&___cps->zero_gc_blocking_wait_) == 0)
+                            {
+                              ___chosen = ___cand;
+                              break;
+                            }
+                        }
+                      ___RESULT = ___FIX(___chosen);"
+                     self-id np rr)))
+                 (insert-runq-unblocked!
+                  (lambda (t rr0)
+                    (let retry ((rr rr0) (attempts 0))
+                      (let* ((tid (pick-sibling rr))
+                             (target (##processor tid)))
+                        (macro-lock-processor! target)
+                        (if (or (is-unblocked? tid) (##fx>= attempts np))
+                            (begin
+                              (macro-processor-runq-insert! target t)
+                              (macro-unlock-processor! target)
+                              (macro-unlock-thread! t)
+                              (##wait-abort! target)
+                              (##vm-work-notify-one!))
+                            (begin
+                              (macro-unlock-processor! target)
+                              (retry (##fx+ rr 1) (##fx+ attempts 1))))))))
+                 (insert-toq-unblocked!
+                  (lambda (t rr0)
+                    (let retry ((rr rr0) (attempts 0))
+                      (let* ((tid (pick-sibling rr))
+                             (target (##processor tid)))
+                        (macro-lock-processor! target)
+                        (if (or (is-unblocked? tid) (##fx>= attempts np))
+                            (begin
+                              (##toq-insert! target t)
+                              (macro-unlock-processor! target)
+                              (macro-unlock-thread! t)
+                              (##wait-abort! target)
+                              (##vm-work-notify-all!))
+                            (begin
+                              (macro-unlock-processor! target)
+                              (retry (##fx+ rr 1) (##fx+ attempts 1)))))))))
+            ;; Publish zero_gc_blocking_wait_ = 1 strictly under self's processor lock
+            ;; so any concurrent evacuator targeting self either inserts before this
+            ;; lock (and is drained below) or observes 1 under self's lock and skips self.
+            (macro-lock-processor! self)
+            (##c-code
+             "___AW_STORE_RELEASE(&___ps->zero_gc_blocking_wait_, 1);
+              ___RESULT = ___VOID;")
+            (let ((has-runq? (##not (##eq? (macro-btq-leftmost self) self)))
+                  (has-toq? (##not (##eq? (macro-toq-leftmost self) self))))
+              (macro-unlock-processor! self)
+              (if has-runq?
+                  (let loop ((rr 0))
+                    (macro-lock-processor! self)
+                    (let ((t (let scan ((cand (macro-btq-leftmost self))
+                                        (hops 0))
+                               (cond ((or (##eq? cand self) (##fx>= hops 8))
+                                      #f)
+                                     ((macro-thread-pinned cand)
+                                      (scan (##thread-priority-successor cand self)
+                                            (##fx+ hops 1)))
+                                     ((##not (macro-trylock-thread! cand))
+                                      (scan (##thread-priority-successor cand self)
+                                            (##fx+ hops 1)))
+                                     (else
+                                      (macro-processor-runq-remove! self cand)
+                                      cand)))))
+                      (macro-processor-runq-clear-if-empty! self)
+                      (macro-unlock-processor! self)
+                      (if t
+                          (begin
+                            (insert-runq-unblocked! t rr)
+                            (loop (##fx+ rr 1)))))))
+              (if has-toq?
+                  (let tloop ((rr 0) (tries 0))
+                    (if (##fx< tries 2048)
+                        (begin
+                          (macro-lock-processor! self)
+                          (let* ((cand (macro-toq-leftmost self))
+                                 (t (cond ((##eq? cand self)
+                                           #f)
+                                          ((##not (macro-trylock-thread! cand))
+                                           'busy)
+                                          (else
+                                           (##toq-remove! cand)
+                                           cand))))
+                            (macro-unlock-processor! self)
+                            (cond ((##eq? t #f)
+                                   (##void))
+                                  ((##eq? t 'busy)
+                                   (tloop rr (##fx+ tries 1)))
+                                  (else
+                                   (insert-toq-unblocked! t rr)
+                                   (tloop (##fx+ rr 1) (##fx+ tries 1))))))))))))))
+  (##zero-gc-pre-enter-hook-set! ##processor-evacuate-unpinned-runq!))
+ (else
+  (##void)))
 
 (define-prim (##thread-migrate-to! id)
   (##declare (not interrupts-enabled))
-  (macro-thread-save!
-   (lambda (current-thread id)
-     (let ((p (##processor id)))
-       (macro-lock-processor! p)
-       ;;TODO: reenable
-       ;;(macro-thread-unboost-and-clear-quantum-used! current-thread)
-       (macro-thread-resume-thunk-set! current-thread ##thread-void-action!)
-       (##btq-insert! p current-thread)
-       (macro-unlock-processor! p)
-       (##wait-abort! p)
-       ;;TODO: fix this
-       ;;wait a short moment so that the thread-schedule! does not steal the thread
-       (let loop ((n 10000000)) (if (##fx> n 0) (loop (##fx- n 1))))
-       (macro-processor-current-thread-set! (macro-current-processor) #f)
-       (##thread-schedule!)))
-   id))
+  (if (##not (##fx= id (##current-processor-id)))
+      (let ((old-pinned (macro-thread-pinned (macro-current-thread))))
+        ;; Pin the migrating thread to target processor `p` before insertion
+        ;; so neither the source processor nor an idle peer can work-steal it
+        ;; back before `p` wakes up. Restore `old-pinned` on resume.
+        (##check-heap-limit)
+        (macro-lock-current-thread!)
+        (macro-thread-save!
+         (lambda (current-thread id)
+           (let ((p (##processor id)))
+             (macro-thread-pinned-set! current-thread p)
+             (macro-lock-processor! p)
+             (macro-thread-resume-thunk-set! current-thread ##thread-void-action!)
+             (macro-processor-runq-insert! p current-thread)
+             (macro-unlock-processor! p)
+             ;; Never hold two processor locks simultaneously.
+             (macro-lock-current-processor!)
+             (macro-processor-current-thread-set! (macro-current-processor) #f)
+             (macro-unlock-thread! current-thread)
+             (##wait-abort! p)
+             (##thread-schedule-with-acquired-processor!)))
+         id)
+        (macro-lock-current-thread!)
+        (macro-thread-pinned-set! (macro-current-thread) old-pinned)
+        (macro-unlock-current-thread!))))
 
 (define-prim (##thread-start-on! id thread)
   (##declare (not interrupts-enabled))
   (let ((p (##processor id)))
-    (##btq-insert! p thread)
+    (macro-lock-processor! p)
+    (macro-processor-runq-insert! p thread)
+    (macro-unlock-processor! p)
     (##wait-abort! p)
     ;;(macro-thread-reschedule-if-needed!)
     thread))
 
 (define (##cvmr n)
-  (##current-vm-resize ##startup-processor! n))
+  (##declare (not interrupts-enabled))
+  (if (and (##fx> n 0)
+           (##fx>= (##current-processor-id) n))
+      (##thread-migrate-to! 0))
+  (let ((res (##current-vm-resize ##startup-processor! n)))
+    (if (and (##fx> (##current-vm-processor-count) 1)
+             ##primordial-thread)
+        (##tgroup-ensure-shards! (macro-thread-tgroup ##primordial-thread)))
+    res))
 
 (define (##startup-parallelism!)
   (let* ((level
@@ -215,12 +376,18 @@
 
 (define-prim (##thread-mailbox-get! thread)
   (##declare (not interrupts-enabled))
-  (or (macro-thread-mailbox thread)
-      (let ((mb (macro-make-mailbox)))
-        (or (macro-thread-mailbox thread)
-            (begin
-              (macro-thread-mailbox-set! thread mb)
-              mb)))))
+  (macro-lock-thread! thread)
+  (let ((mb (macro-thread-mailbox thread)))
+    (macro-unlock-thread! thread)
+    (or mb
+        (let ((candidate (macro-make-mailbox)))
+          (##check-heap-limit)
+          (macro-lock-thread! thread)
+          (let ((mb (macro-thread-mailbox thread)))
+            (if (##not mb)
+                (macro-thread-mailbox-set! thread candidate))
+            (macro-unlock-thread! thread)
+            (or mb candidate))))))
 
 (define-prim (##thread-mailbox-rewind)
   (##declare (not interrupts-enabled))
@@ -235,15 +402,18 @@
   (##declare (not interrupts-enabled))
   (let* ((mb
           (##thread-mailbox-get! (macro-current-thread)))
-         (cursor
-          (macro-mailbox-cursor mb)))
-    (if cursor
-      (let* ((next (macro-fifo-next cursor))
-             (next2 (macro-fifo-next next)))
-        (macro-fifo-next-set! cursor next2)
-        (if (##not (##pair? next2))
-          (macro-fifo-tail-set! (macro-mailbox-fifo mb) cursor))
-        (macro-mailbox-cursor-set! mb #f)))
+         (mutex
+          (macro-mailbox-mutex mb)))
+    (macro-mutex-lock! mutex #f (macro-current-thread))
+    (let ((cursor (macro-mailbox-cursor mb)))
+      (if cursor
+        (let* ((next (macro-fifo-next cursor))
+               (next2 (macro-fifo-next next)))
+          (macro-fifo-next-set! cursor next2)
+          (if (##not (##pair? next2))
+            (macro-fifo-tail-set! (macro-mailbox-fifo mb) cursor))
+          (macro-mailbox-cursor-set! mb #f))))
+    (macro-mutex-unlock! mutex)
     (##void)))
 
 (define-prim (thread-mailbox-extract-and-rewind)
@@ -255,69 +425,52 @@
               absrel-timeout
               timeout-val)
   (##declare (not interrupts-enabled))
-  (let* ((mb
-          (##thread-mailbox-get! (macro-current-thread)))
-         (cursor
-          (macro-mailbox-cursor mb))
-         (next
-          (if cursor
-            (macro-fifo-next cursor)
-            (macro-mailbox-fifo mb)))
-         (next2
-          (macro-fifo-next next)))
-    (if (##pair? next2)
-      (let ((result (macro-fifo-elem next2)))
-        (if extract-and-rewind?
-          (let ((next3 (macro-fifo-next next2)))
-            (macro-fifo-next-set! next next3)
-            (if (##not (##pair? next3))
-              (macro-fifo-tail-set! (macro-mailbox-fifo mb) next))
-            (macro-mailbox-cursor-set! mb #f))
-          (macro-mailbox-cursor-set! mb next))
-        result)
-      (let ((timeout
-             (##absrel-timeout->timeout
-              (if (##eq? absrel-timeout (macro-absent-obj))
-                #f
-                absrel-timeout))))
-        (let loop ()
-          (let* ((mb
-                  (##thread-mailbox-get! (macro-current-thread)))
-                 (mutex
-                  (macro-mailbox-mutex mb)))
-            (macro-mutex-lock! mutex #f (macro-current-thread))
-            (let* ((cursor
-                    (macro-mailbox-cursor mb))
-                   (next
-                    (if cursor
-                      (macro-fifo-next cursor)
-                      (macro-mailbox-fifo mb)))
-                   (next2
-                    (macro-fifo-next next)))
-              (if (##pair? next2)
-                (let ((result (macro-fifo-elem next2)))
-                  (if extract-and-rewind?
-                    (let ((next3 (macro-fifo-next next2)))
-                      (macro-fifo-next-set! next next3)
-                      (if (##not (##pair? next3))
-                        (macro-fifo-tail-set! (macro-mailbox-fifo mb) next))
-                      (macro-mailbox-cursor-set! mb #f))
-                    (macro-mailbox-cursor-set! mb next))
-                  (macro-mutex-unlock! mutex)
-                  (let ()
-                    (declare (interrupts-enabled))
-                    result))
-                (if (##mutex-signal-and-condvar-wait!
-                     mutex
-                     (macro-mailbox-condvar mb)
-                     timeout)
-                  (loop)
-                  (if (##eq? timeout-val (macro-absent-obj))
-                    (##raise-mailbox-receive-timeout-exception
-                     prim
-                     absrel-timeout
-                     timeout-val)
-                    timeout-val))))))))))
+  (let ((timeout (macro-absent-obj)))
+    (let loop ()
+      (let* ((mb
+              (##thread-mailbox-get! (macro-current-thread)))
+             (mutex
+              (macro-mailbox-mutex mb)))
+        (macro-mutex-lock! mutex #f (macro-current-thread))
+        (let* ((cursor
+                (macro-mailbox-cursor mb))
+               (next
+                (if cursor
+                  (macro-fifo-next cursor)
+                  (macro-mailbox-fifo mb)))
+               (next2
+                (macro-fifo-next next)))
+          (if (##pair? next2)
+            (let ((result (macro-fifo-elem next2)))
+              (if extract-and-rewind?
+                (let ((next3 (macro-fifo-next next2)))
+                  (macro-fifo-next-set! next next3)
+                  (if (##not (##pair? next3))
+                    (macro-fifo-tail-set! (macro-mailbox-fifo mb) next))
+                  (macro-mailbox-cursor-set! mb #f))
+                (macro-mailbox-cursor-set! mb next))
+              (macro-mutex-unlock! mutex)
+              (let ()
+                (declare (interrupts-enabled))
+                result))
+            (begin
+              (if (##eq? timeout (macro-absent-obj))
+                (set! timeout
+                  (##absrel-timeout->timeout
+                   (if (##eq? absrel-timeout (macro-absent-obj))
+                     #f
+                     absrel-timeout))))
+              (if (##mutex-signal-and-condvar-wait!
+                   mutex
+                   (macro-mailbox-condvar mb)
+                   timeout)
+                (loop)
+                (if (##eq? timeout-val (macro-absent-obj))
+                  (##raise-mailbox-receive-timeout-exception
+                   prim
+                   absrel-timeout
+                   timeout-val)
+                  timeout-val)))))))))
 
 (define-prim (thread-mailbox-next
               #!optional

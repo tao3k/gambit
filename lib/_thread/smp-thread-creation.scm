@@ -199,6 +199,9 @@
         (macro-check-procedure thunk 2 (thread-init! thread thunk n tg)
           (macro-check-tgroup tgroup 4 (thread-init! thread thunk n tg)
             (begin
+              (if (and (##not (macro-tgroup-shards-acquire tgroup))
+                       (##fx> (##current-vm-processor-count) 1))
+                  (##tgroup-ensure-shards! tgroup))
               (macro-lock-thread! thread)
               (macro-check-not-initialized-thread
                 thread
@@ -352,12 +355,30 @@
   (let* ((result-mutex (##make-mutex thunk))
          (interrupt (##vector '() result-mutex)))
     (macro-mutex-specific-set! result-mutex thread)
-    (macro-mutex-lock! result-mutex #f thread)
-    (##thread-intr-propagate! interrupt)
     (if async?
-        (##void)
+        ;; Async interrupts may be raised from an idle processor where
+        ;; (macro-current-thread) is #f; never enter ##mutex-lock-out-of-line!.
         (begin
-          (macro-mutex-lock! result-mutex #f (macro-current-thread))
+          (##check-heap-limit)
+          (macro-lock-mutex! result-mutex)
+          (macro-lock-thread! thread)
+          (if (macro-terminated-thread-given-initialized? thread)
+              (begin
+                (macro-unlock-thread! thread)
+                (macro-unlock-mutex! result-mutex)
+                (##void))
+              (begin
+                (macro-btq-link! result-mutex thread)
+                (macro-unlock-thread! thread)
+                (macro-unlock-mutex! result-mutex)
+                (##thread-intr-propagate! interrupt)
+                (##void))))
+        (begin
+          (macro-mutex-lock! result-mutex #f thread)
+          (##thread-intr-propagate! interrupt)
+          ;; Lock anonymously so an abandoned-mutex-exception on target
+          ;; termination cannot leave result-mutex owned by the caller.
+          (macro-mutex-lock-anonymously! result-mutex #f)
           (macro-mutex-unlock! result-mutex)
           (macro-mutex-specific result-mutex)))))
 
@@ -400,16 +421,15 @@
                      ;; its execution on the current processor.
 
                      ;; add interrupt to thread's interrupt queue
-                     (let ((tail (macro-thread-interrupts-tail thread)))
-                       (macro-thread-interrupts-tail-set! thread interrupt)
-                       (if (##null? tail)
-                           (macro-thread-interrupts-head-set! thread interrupt)
-                           (##vector-set! tail 0 interrupt)))
+                     (macro-thread-interrupts-insert-at-tail! thread interrupt)
 
                      (macro-add-thread-to-run-queue-of-current-processor-preferably! thread)
 
                      ;; release low-level lock of thread
-                     (macro-unlock-thread! thread))))))))
+                     (macro-unlock-thread! thread)))))
+
+           ;; thread terminated concurrently; release low-level lock
+           (macro-unlock-thread! thread))))
 
    interrupt))
 
@@ -441,9 +461,16 @@
                      ;; mutex-name is thunk
                      (let ((target-thread (macro-mutex-specific x)))
                        (if (##eq? target-thread (macro-current-thread))
-                           (let ((thunk (macro-mutex-name x)))
-                             (macro-mutex-specific-set! x (thunk))
-                             (macro-mutex-unlock! x))
+                           (if (##fx> (macro-thread-intr-defer target-thread) 0)
+                               (begin
+                                 (macro-lock-current-thread!)
+                                 (macro-thread-interrupts-insert-at-tail!
+                                  target-thread
+                                  interrupt)
+                                 (macro-unlock-current-thread!))
+                               (let ((thunk (macro-mutex-name x)))
+                                 (macro-mutex-specific-set! x (thunk))
+                                 (macro-mutex-unlock! x)))
                            (##thread-intr-propagate! interrupt))))))
             (loop))))))
 

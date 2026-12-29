@@ -183,6 +183,7 @@
 (implement-type-mutex)
 (implement-type-condvar)
 (implement-type-tgroups)
+(implement-type-tgroup-shard)
 (implement-type-tgroup)
 
 (implement-library-type-thread-state-uninitialized)
