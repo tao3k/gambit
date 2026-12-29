@@ -361,8 +361,12 @@ ___processor_state ___ps;)
         ALLOC_MEM_LOCK();
         {
           ___SIZE_TS cur_still = gc_occupied_words_still_load (___vms);
-          gc_occupied_words_still_store
-            (___vms, (cur_still >= freed_still) ? (cur_still - freed_still) : 0);
+          ___SIZE_TS dec = (cur_still >= freed_still) ? freed_still : cur_still;
+          gc_occupied_words_still_store (___vms, cur_still - dec);
+          /* Synchronize heap_size_ under ALLOC_MEM_LOCK so off-STW still frees
+           * never fabricate phantom unassigned msections in the_msections. */
+          if (___vms->mem.heap_size_ > dec)
+            ___vms->mem.heap_size_ -= dec;
         }
         ALLOC_MEM_UNLOCK();
       }
@@ -813,6 +817,7 @@ ___virtual_machine_state ___vms;)
   ___vms->mem.major_remark_bounces_ = 0;
   ___GC_ATOMIC_STORE_RELEASE(&___vms->mem.major_still_bloom_ready_, 0);
   ___GC_ATOMIC_STORE_RELEASE(&___vms->mem.major_phase_, ___GC_MAJOR_IDLE);
+  gc_refresh_occupied_words_still_vmstate (___vms);
   gc_policy_record_major_confirmed_live
     (___vms->mem.occupied_words_mature_movable_,
      gc_occupied_words_still_load (___vms),

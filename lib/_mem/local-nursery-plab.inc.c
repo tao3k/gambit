@@ -54,6 +54,7 @@ ___processor_state ___ps;)
           bounded_plab_ok = 0;
       }
     if (bounded_plab_ok &&
+        compute_free_msection_pool_words() >= (___CAST(___SIZE_TS, ___MSECTION_SIZE) << 1) &&
         compute_free_heap_space_approximately() >= (___CAST(___SIZE_TS, ___MSECTION_SIZE) << 1))
     {
       ___msection *next_s =

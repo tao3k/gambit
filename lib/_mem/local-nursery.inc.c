@@ -609,7 +609,8 @@ ___processor_state ___ps;)
       /* Spill to a fresh young section if VM nursery budget remains, avoiding
        * a premature 500 KiB global STW GC when building medium-lived trees. */
       ALLOC_MEM_LOCK();
-      if (compute_free_heap_space_approximately() >= ___MSECTION_SIZE)
+      if (compute_free_msection_pool_words() >= ___MSECTION_SIZE &&
+          compute_free_heap_space_approximately() >= ___MSECTION_SIZE)
         {
           next_heap_msection_without_locking (___ps);
           ALLOC_MEM_UNLOCK();
