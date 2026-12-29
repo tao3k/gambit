@@ -76,6 +76,11 @@ end-of-code
 
    ___BOOL overflow;
 
+   /*
+    * NOTE: Do NOT scrub ___ps->r[] here: ##rest-param-check-heap calls
+    * ##gc-without-exceptions during handler_get_rest prologue while the
+    * target closure remains live solely in ___PSSELF (___R4).
+    */
    ___FRAME_STORE_RA(___R0)
    ___W_ALL
    overflow = ___garbage_collect (___PSP 0);
@@ -94,8 +99,11 @@ end-of-code
          (##c-code #<<end-of-code
 
           ___BOOL overflow;
+          size_t ___i;
           ___FRAME_STORE_RA(___R0)
           ___W_ALL
+          for (___i = 1; ___i < sizeof(___ps->r)/sizeof(*___ps->r); ___i++)
+            ___ps->r[___i] = ___FAL;
           overflow = ___garbage_collect (___PSP 0);
           ___R_ALL
           ___SET_R0(___FRAME_FETCH_RA)
