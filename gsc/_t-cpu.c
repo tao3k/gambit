@@ -459,15 +459,27 @@ ___END_SUB
 
 
 
+___DECL_P_HOST(___H___t_2d_cpu_23_)
+___DECL_P_HOST(___H_c_23_cpu_2d_prim_2d_info)
+___DECL_P_HOST(___H_c_23_cpu_2d_set_2d_nb_2d_regs)
+___DECL_P_HOST(___H_c_23_cpu_2d_make_2d_target)
+___DECL_P_HOST(___H_c_23_cpu_2d_dump)
+___DECL_P_HOST(___H_c_23_cpu_2d_compile)
 #undef ___MD_ALL
 #define ___MD_ALL ___D_HEAP ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4
 #undef ___MR_ALL
 #define ___MR_ALL ___R_HEAP ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___MW_ALL
 #define ___MW_ALL ___W_HEAP ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3 ___W_R4
+#undef ___MV_ALL
+#define ___MV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4
+#undef ___MF_ALL
+#define ___MF_ALL ___F_HEAP ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3 ___F_R4
+#undef ___MS_ALL
+#define ___MS_ALL ___S_HEAP ___S_FP ___S_R0 ___S_R1 ___S_R2 ___S_R3 ___S_R4
 ___BEGIN_M_COD
 ___BEGIN_M_HLBL
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L___t_2d_cpu_23_)
 ___DEF_M_HLBL(___L0___t_2d_cpu_23_)
 ___DEF_M_HLBL(___L1___t_2d_cpu_23_)
 ___DEF_M_HLBL(___L2___t_2d_cpu_23_)
@@ -485,10 +497,10 @@ ___DEF_M_HLBL(___L13___t_2d_cpu_23_)
 ___DEF_M_HLBL(___L14___t_2d_cpu_23_)
 ___DEF_M_HLBL(___L15___t_2d_cpu_23_)
 ___DEF_M_HLBL(___L16___t_2d_cpu_23_)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_cpu_2d_prim_2d_info)
 ___DEF_M_HLBL(___L0_c_23_cpu_2d_prim_2d_info)
 ___DEF_M_HLBL(___L1_c_23_cpu_2d_prim_2d_info)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_cpu_2d_set_2d_nb_2d_regs)
 ___DEF_M_HLBL(___L0_c_23_cpu_2d_set_2d_nb_2d_regs)
 ___DEF_M_HLBL(___L1_c_23_cpu_2d_set_2d_nb_2d_regs)
 ___DEF_M_HLBL(___L2_c_23_cpu_2d_set_2d_nb_2d_regs)
@@ -501,7 +513,7 @@ ___DEF_M_HLBL(___L8_c_23_cpu_2d_set_2d_nb_2d_regs)
 ___DEF_M_HLBL(___L9_c_23_cpu_2d_set_2d_nb_2d_regs)
 ___DEF_M_HLBL(___L10_c_23_cpu_2d_set_2d_nb_2d_regs)
 ___DEF_M_HLBL(___L11_c_23_cpu_2d_set_2d_nb_2d_regs)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_cpu_2d_make_2d_target)
 ___DEF_M_HLBL(___L0_c_23_cpu_2d_make_2d_target)
 ___DEF_M_HLBL(___L1_c_23_cpu_2d_make_2d_target)
 ___DEF_M_HLBL(___L2_c_23_cpu_2d_make_2d_target)
@@ -547,7 +559,7 @@ ___DEF_M_HLBL(___L41_c_23_cpu_2d_make_2d_target)
 ___DEF_M_HLBL(___L42_c_23_cpu_2d_make_2d_target)
 ___DEF_M_HLBL(___L43_c_23_cpu_2d_make_2d_target)
 ___DEF_M_HLBL(___L44_c_23_cpu_2d_make_2d_target)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_cpu_2d_dump)
 ___DEF_M_HLBL(___L0_c_23_cpu_2d_dump)
 ___DEF_M_HLBL(___L1_c_23_cpu_2d_dump)
 ___DEF_M_HLBL(___L2_c_23_cpu_2d_dump)
@@ -559,7 +571,7 @@ ___DEF_M_HLBL(___L7_c_23_cpu_2d_dump)
 ___DEF_M_HLBL(___L8_c_23_cpu_2d_dump)
 ___DEF_M_HLBL(___L9_c_23_cpu_2d_dump)
 ___DEF_M_HLBL(___L10_c_23_cpu_2d_dump)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L_c_23_cpu_2d_compile)
 ___DEF_M_HLBL(___L0_c_23_cpu_2d_compile)
 ___DEF_M_HLBL(___L1_c_23_cpu_2d_compile)
 ___DEF_M_HLBL(___L2_c_23_cpu_2d_compile)
@@ -582,9 +594,15 @@ ___BEGIN_M_SW
 #define ___PR_ALL ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3 ___W_R4
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3 ___F_R4
+#undef ___PS_ALL
+#define ___PS_ALL ___S_FP ___S_R0 ___S_R1 ___S_R2 ___S_R3 ___S_R4
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L___t_2d_cpu_23_)
 ___DEF_P_HLBL(___L0___t_2d_cpu_23_)
 ___DEF_P_HLBL(___L1___t_2d_cpu_23_)
 ___DEF_P_HLBL(___L2___t_2d_cpu_23_)
@@ -603,6 +621,7 @@ ___DEF_P_HLBL(___L14___t_2d_cpu_23_)
 ___DEF_P_HLBL(___L15___t_2d_cpu_23_)
 ___DEF_P_HLBL(___L16___t_2d_cpu_23_)
 ___END_P_HLBL
+___FIXED_ENTRY(___L___t_2d_cpu_23_)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0___t_2d_cpu_23_)
    ___IF_NARGS_EQ(0,___NOTHING)
@@ -700,12 +719,19 @@ ___END_P_COD
 #define ___PR_ALL ___R_FP ___R_R1 ___R_R2 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_R1 ___W_R2 ___W_R4
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R1 ___V_R2 ___V_R4
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R1 ___F_R2 ___F_R4
+#undef ___PS_ALL
+#define ___PS_ALL ___S_R1 ___S_R2 ___S_R4
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_cpu_2d_prim_2d_info)
 ___DEF_P_HLBL(___L0_c_23_cpu_2d_prim_2d_info)
 ___DEF_P_HLBL(___L1_c_23_cpu_2d_prim_2d_info)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_cpu_2d_prim_2d_info)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_cpu_2d_prim_2d_info)
    ___IF_NARGS_EQ(1,___NOTHING)
@@ -729,9 +755,15 @@ ___END_P_COD
 #define ___PR_ALL ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3 ___W_R4
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3 ___F_R4
+#undef ___PS_ALL
+#define ___PS_ALL ___S_FP ___S_R0 ___S_R1 ___S_R2 ___S_R3 ___S_R4
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_cpu_2d_set_2d_nb_2d_regs)
 ___DEF_P_HLBL(___L0_c_23_cpu_2d_set_2d_nb_2d_regs)
 ___DEF_P_HLBL(___L1_c_23_cpu_2d_set_2d_nb_2d_regs)
 ___DEF_P_HLBL(___L2_c_23_cpu_2d_set_2d_nb_2d_regs)
@@ -745,6 +777,7 @@ ___DEF_P_HLBL(___L9_c_23_cpu_2d_set_2d_nb_2d_regs)
 ___DEF_P_HLBL(___L10_c_23_cpu_2d_set_2d_nb_2d_regs)
 ___DEF_P_HLBL(___L11_c_23_cpu_2d_set_2d_nb_2d_regs)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_cpu_2d_set_2d_nb_2d_regs)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_cpu_2d_set_2d_nb_2d_regs)
    ___IF_NARGS_EQ(2,___NOTHING)
@@ -848,9 +881,15 @@ ___END_P_COD
 #define ___PR_ALL ___R_HEAP ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_HEAP ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3 ___W_R4
+#undef ___PV_ALL
+#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4
+#undef ___PF_ALL
+#define ___PF_ALL ___F_HEAP ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3 ___F_R4
+#undef ___PS_ALL
+#define ___PS_ALL ___S_HEAP ___S_FP ___S_R0 ___S_R1 ___S_R2 ___S_R3 ___S_R4
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_cpu_2d_make_2d_target)
 ___DEF_P_HLBL(___L0_c_23_cpu_2d_make_2d_target)
 ___DEF_P_HLBL(___L1_c_23_cpu_2d_make_2d_target)
 ___DEF_P_HLBL(___L2_c_23_cpu_2d_make_2d_target)
@@ -897,6 +936,7 @@ ___DEF_P_HLBL(___L42_c_23_cpu_2d_make_2d_target)
 ___DEF_P_HLBL(___L43_c_23_cpu_2d_make_2d_target)
 ___DEF_P_HLBL(___L44_c_23_cpu_2d_make_2d_target)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_cpu_2d_make_2d_target)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_cpu_2d_make_2d_target)
    ___IF_NARGS_EQ(3,___NOTHING)
@@ -1026,7 +1066,7 @@ ___DEF_SLBL(22,___L22_c_23_cpu_2d_make_2d_target)
    ___SET_R2(___STK(-6))
    ___SET_R1(___CLO(___STK(-5),1))
    ___SET_R0(___LBL(23))
-   ___JUMPINT(___SET_NARGS(2),___PRC(22),___L_c_23_cpu_2d_set_2d_nb_2d_regs)
+   ___JUMPINTFIXED(___SET_NARGS(2),___PRC(22),___L_c_23_cpu_2d_set_2d_nb_2d_regs,___H_c_23_cpu_2d_set_2d_nb_2d_regs)
 ___DEF_SLBL(23,___L23_c_23_cpu_2d_make_2d_target)
    ___SET_STK(-6,___LBL(26))
    ___SET_R1(___CLO(___STK(-5),1))
@@ -1140,7 +1180,7 @@ ___DEF_SLBL(43,___L43_c_23_cpu_2d_make_2d_target)
    ___ADJFP(4)
    ___POLL(44)
 ___DEF_SLBL(44,___L44_c_23_cpu_2d_make_2d_target)
-   ___JUMPINT(___SET_NARGS(9),___PRC(81),___L_c_23_cpu_2d_dump)
+   ___JUMPINTFIXED(___SET_NARGS(9),___PRC(81),___L_c_23_cpu_2d_dump,___H_c_23_cpu_2d_dump)
 ___END_P_SW
 ___END_P_COD
 
@@ -1154,9 +1194,15 @@ ___END_P_COD
 #define ___PR_ALL ___R_HEAP ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_HEAP ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3 ___W_R4
+#undef ___PV_ALL
+#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4
+#undef ___PF_ALL
+#define ___PF_ALL ___F_HEAP ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3 ___F_R4
+#undef ___PS_ALL
+#define ___PS_ALL ___S_HEAP ___S_FP ___S_R0 ___S_R1 ___S_R2 ___S_R3 ___S_R4
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_cpu_2d_dump)
 ___DEF_P_HLBL(___L0_c_23_cpu_2d_dump)
 ___DEF_P_HLBL(___L1_c_23_cpu_2d_dump)
 ___DEF_P_HLBL(___L2_c_23_cpu_2d_dump)
@@ -1169,6 +1215,7 @@ ___DEF_P_HLBL(___L8_c_23_cpu_2d_dump)
 ___DEF_P_HLBL(___L9_c_23_cpu_2d_dump)
 ___DEF_P_HLBL(___L10_c_23_cpu_2d_dump)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_cpu_2d_dump)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_cpu_2d_dump)
    ___IF_NARGS_EQ(9,___NOTHING)
@@ -1219,7 +1266,7 @@ ___DEF_SLBL(7,___L7_c_23_cpu_2d_dump)
    ___SET_R1(___STK(-6))
    ___SET_R0(___LBL(8))
    ___ADJFP(-3)
-   ___JUMPINT(___SET_NARGS(4),___PRC(93),___L_c_23_cpu_2d_compile)
+   ___JUMPINTFIXED(___SET_NARGS(4),___PRC(93),___L_c_23_cpu_2d_compile,___H_c_23_cpu_2d_compile)
 ___DEF_SLBL(8,___L8_c_23_cpu_2d_dump)
    ___SET_STK(-3,___ALLOC_CLO(1UL))
    ___BEGIN_SETUP_CLO(1,___STK(-3),10)
@@ -1249,9 +1296,15 @@ ___END_P_COD
 #define ___PR_ALL ___R_HEAP ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_HEAP ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3 ___W_R4
+#undef ___PV_ALL
+#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4
+#undef ___PF_ALL
+#define ___PF_ALL ___F_HEAP ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3 ___F_R4
+#undef ___PS_ALL
+#define ___PS_ALL ___S_HEAP ___S_FP ___S_R0 ___S_R1 ___S_R2 ___S_R3 ___S_R4
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L_c_23_cpu_2d_compile)
 ___DEF_P_HLBL(___L0_c_23_cpu_2d_compile)
 ___DEF_P_HLBL(___L1_c_23_cpu_2d_compile)
 ___DEF_P_HLBL(___L2_c_23_cpu_2d_compile)
@@ -1261,6 +1314,7 @@ ___DEF_P_HLBL(___L5_c_23_cpu_2d_compile)
 ___DEF_P_HLBL(___L6_c_23_cpu_2d_compile)
 ___DEF_P_HLBL(___L7_c_23_cpu_2d_compile)
 ___END_P_HLBL
+___FIXED_ENTRY(___L_c_23_cpu_2d_compile)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0_c_23_cpu_2d_compile)
    ___IF_NARGS_EQ(4,___NOTHING)

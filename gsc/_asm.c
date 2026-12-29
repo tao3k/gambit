@@ -1083,15 +1083,78 @@ ___END_SUB
 
 
 
+___DECL_P_HOST(___H___asm_23_)
+___DECL_P_HOST(___H___asm_23_asm_2d_make_2d_code_2d_block)
+___DECL_P_HOST(___H___asm_23_asm_2d_init_2d_code_2d_block)
+___DECL_P_HOST(___H___asm_23_asm_2d_copy_2d_code_2d_block)
+___DECL_P_HOST(___H___asm_23_asm_2d_8)
+___DECL_P_HOST(___H___asm_23_asm_2d_16)
+___DECL_P_HOST(___H___asm_23_asm_2d_16_2d_be)
+___DECL_P_HOST(___H___asm_23_asm_2d_16_2d_le)
+___DECL_P_HOST(___H___asm_23_asm_2d_32)
+___DECL_P_HOST(___H___asm_23_asm_2d_32_2d_be)
+___DECL_P_HOST(___H___asm_23_asm_2d_32_2d_le)
+___DECL_P_HOST(___H___asm_23_asm_2d_64)
+___DECL_P_HOST(___H___asm_23_asm_2d_64_2d_be)
+___DECL_P_HOST(___H___asm_23_asm_2d_64_2d_le)
+___DECL_P_HOST(___H___asm_23_asm_2d_int)
+___DECL_P_HOST(___H___asm_23_asm_2d_int_2d_be)
+___DECL_P_HOST(___H___asm_23_asm_2d_int_2d_le)
+___DECL_P_HOST(___H___asm_23_asm_2d_f32)
+___DECL_P_HOST(___H___asm_23_asm_2d_f64)
+___DECL_P_HOST(___H___asm_23_asm_2d_UTF_2d_8_2d_string)
+___DECL_P_HOST(___H___asm_23_asm_2d_make_2d_label)
+___DECL_P_HOST(___H___asm_23_asm_2d_label_3f_)
+___DECL_P_HOST(___H___asm_23_asm_2d_label)
+___DECL_P_HOST(___H___asm_23_asm_2d_label_2d_id)
+___DECL_P_HOST(___H___asm_23_asm_2d_label_2d_name)
+___DECL_P_HOST(___H___asm_23_asm_2d_label_2d_pos)
+___DECL_P_HOST(___H___asm_23_asm_2d_align)
+___DECL_P_HOST(___H___asm_23_asm_2d_origin)
+___DECL_P_HOST(___H___asm_23_asm_2d_at_2d_assembly)
+___DECL_P_HOST(___H___asm_23_asm_2d_listing)
+___DECL_P_HOST(___H___asm_23_asm_2d_separated_2d_list)
+___DECL_P_HOST(___H___asm_23_asm_2d_display_2d_listing)
+___DECL_P_HOST(___H___asm_23_asm_2d_assemble)
+___DECL_P_HOST(___H___asm_23_asm_2d_assemble_2d_to_2d_file)
+___DECL_P_HOST(___H___asm_23_asm_2d_assemble_2d_to_2d_u8vector)
+___DECL_P_HOST(___H___asm_23_asm_2d_make_2d_stream)
+___DECL_P_HOST(___H___asm_23_asm_2d_code_2d_extend)
+___DECL_P_HOST(___H___asm_23_asm_2d_signed8_3f_)
+___DECL_P_HOST(___H___asm_23_asm_2d_signed16_3f_)
+___DECL_P_HOST(___H___asm_23_asm_2d_signed32_3f_)
+___DECL_P_HOST(___H___asm_23_asm_2d_signed_2d_lo8)
+___DECL_P_HOST(___H___asm_23_asm_2d_unsigned_2d_lo8)
+___DECL_P_HOST(___H___asm_23_asm_2d_signed_2d_lo16)
+___DECL_P_HOST(___H___asm_23_asm_2d_unsigned_2d_lo16)
+___DECL_P_HOST(___H___asm_23_asm_2d_signed_2d_lo32)
+___DECL_P_HOST(___H___asm_23_asm_2d_unsigned_2d_lo32)
+___DECL_P_HOST(___H___asm_23_asm_2d_signed_2d_lo64)
+___DECL_P_HOST(___H___asm_23_asm_2d_unsigned_2d_lo64)
+___DECL_P_HOST(___H___asm_23_asm_2d_signed_2d_lo)
+___DECL_P_HOST(___H___asm_23_asm_2d_unsigned_2d_lo)
+___DECL_P_HOST(___H___asm_23_asm_2d_bits_2d_0_2d_to_2d_7)
+___DECL_P_HOST(___H___asm_23_asm_2d_bits_2d_8_2d_and_2d_up)
+___DECL_P_HOST(___H___asm_23_asm_2d_bits_2d_16_2d_and_2d_up)
+___DECL_P_HOST(___H___asm_23_asm_2d_bits_2d_32_2d_and_2d_up)
+___DECL_P_HOST(___H___asm_23_asm_2d_float_2d__3e_inexact_2d_exponential_2d_format)
+___DECL_P_HOST(___H___asm_23_asm_2d_float_2d__3e_exact_2d_exponential_2d_format)
+___DECL_P_HOST(___H___asm_23_asm_2d_float_2d__3e_bits)
 #undef ___MD_ALL
 #define ___MD_ALL ___D_HEAP ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4
 #undef ___MR_ALL
 #define ___MR_ALL ___R_HEAP ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___MW_ALL
 #define ___MW_ALL ___W_HEAP ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3 ___W_R4
+#undef ___MV_ALL
+#define ___MV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4
+#undef ___MF_ALL
+#define ___MF_ALL ___F_HEAP ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3 ___F_R4
+#undef ___MS_ALL
+#define ___MS_ALL ___S_HEAP ___S_FP ___S_R0 ___S_R1 ___S_R2 ___S_R3 ___S_R4
 ___BEGIN_M_COD
 ___BEGIN_M_HLBL
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L___asm_23_)
 ___DEF_M_HLBL(___L0___asm_23_)
 ___DEF_M_HLBL(___L1___asm_23_)
 ___DEF_M_HLBL(___L2___asm_23_)
@@ -1100,19 +1163,19 @@ ___DEF_M_HLBL(___L4___asm_23_)
 ___DEF_M_HLBL(___L5___asm_23_)
 ___DEF_M_HLBL(___L6___asm_23_)
 ___DEF_M_HLBL(___L7___asm_23_)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L___asm_23_asm_2d_make_2d_code_2d_block)
 ___DEF_M_HLBL(___L0___asm_23_asm_2d_make_2d_code_2d_block)
 ___DEF_M_HLBL(___L1___asm_23_asm_2d_make_2d_code_2d_block)
 ___DEF_M_HLBL(___L2___asm_23_asm_2d_make_2d_code_2d_block)
 ___DEF_M_HLBL(___L3___asm_23_asm_2d_make_2d_code_2d_block)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L___asm_23_asm_2d_init_2d_code_2d_block)
 ___DEF_M_HLBL(___L0___asm_23_asm_2d_init_2d_code_2d_block)
 ___DEF_M_HLBL(___L1___asm_23_asm_2d_init_2d_code_2d_block)
 ___DEF_M_HLBL(___L2___asm_23_asm_2d_init_2d_code_2d_block)
 ___DEF_M_HLBL(___L3___asm_23_asm_2d_init_2d_code_2d_block)
 ___DEF_M_HLBL(___L4___asm_23_asm_2d_init_2d_code_2d_block)
 ___DEF_M_HLBL(___L5___asm_23_asm_2d_init_2d_code_2d_block)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L___asm_23_asm_2d_copy_2d_code_2d_block)
 ___DEF_M_HLBL(___L0___asm_23_asm_2d_copy_2d_code_2d_block)
 ___DEF_M_HLBL(___L1___asm_23_asm_2d_copy_2d_code_2d_block)
 ___DEF_M_HLBL(___L2___asm_23_asm_2d_copy_2d_code_2d_block)
@@ -1122,74 +1185,74 @@ ___DEF_M_HLBL(___L5___asm_23_asm_2d_copy_2d_code_2d_block)
 ___DEF_M_HLBL(___L6___asm_23_asm_2d_copy_2d_code_2d_block)
 ___DEF_M_HLBL(___L7___asm_23_asm_2d_copy_2d_code_2d_block)
 ___DEF_M_HLBL(___L8___asm_23_asm_2d_copy_2d_code_2d_block)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L___asm_23_asm_2d_8)
 ___DEF_M_HLBL(___L0___asm_23_asm_2d_8)
 ___DEF_M_HLBL(___L1___asm_23_asm_2d_8)
 ___DEF_M_HLBL(___L2___asm_23_asm_2d_8)
 ___DEF_M_HLBL(___L3___asm_23_asm_2d_8)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L___asm_23_asm_2d_16)
 ___DEF_M_HLBL(___L0___asm_23_asm_2d_16)
 ___DEF_M_HLBL(___L1___asm_23_asm_2d_16)
 ___DEF_M_HLBL(___L2___asm_23_asm_2d_16)
 ___DEF_M_HLBL(___L3___asm_23_asm_2d_16)
 ___DEF_M_HLBL(___L4___asm_23_asm_2d_16)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L___asm_23_asm_2d_16_2d_be)
 ___DEF_M_HLBL(___L0___asm_23_asm_2d_16_2d_be)
 ___DEF_M_HLBL(___L1___asm_23_asm_2d_16_2d_be)
 ___DEF_M_HLBL(___L2___asm_23_asm_2d_16_2d_be)
 ___DEF_M_HLBL(___L3___asm_23_asm_2d_16_2d_be)
 ___DEF_M_HLBL(___L4___asm_23_asm_2d_16_2d_be)
 ___DEF_M_HLBL(___L5___asm_23_asm_2d_16_2d_be)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L___asm_23_asm_2d_16_2d_le)
 ___DEF_M_HLBL(___L0___asm_23_asm_2d_16_2d_le)
 ___DEF_M_HLBL(___L1___asm_23_asm_2d_16_2d_le)
 ___DEF_M_HLBL(___L2___asm_23_asm_2d_16_2d_le)
 ___DEF_M_HLBL(___L3___asm_23_asm_2d_16_2d_le)
 ___DEF_M_HLBL(___L4___asm_23_asm_2d_16_2d_le)
 ___DEF_M_HLBL(___L5___asm_23_asm_2d_16_2d_le)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L___asm_23_asm_2d_32)
 ___DEF_M_HLBL(___L0___asm_23_asm_2d_32)
 ___DEF_M_HLBL(___L1___asm_23_asm_2d_32)
 ___DEF_M_HLBL(___L2___asm_23_asm_2d_32)
 ___DEF_M_HLBL(___L3___asm_23_asm_2d_32)
 ___DEF_M_HLBL(___L4___asm_23_asm_2d_32)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L___asm_23_asm_2d_32_2d_be)
 ___DEF_M_HLBL(___L0___asm_23_asm_2d_32_2d_be)
 ___DEF_M_HLBL(___L1___asm_23_asm_2d_32_2d_be)
 ___DEF_M_HLBL(___L2___asm_23_asm_2d_32_2d_be)
 ___DEF_M_HLBL(___L3___asm_23_asm_2d_32_2d_be)
 ___DEF_M_HLBL(___L4___asm_23_asm_2d_32_2d_be)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L___asm_23_asm_2d_32_2d_le)
 ___DEF_M_HLBL(___L0___asm_23_asm_2d_32_2d_le)
 ___DEF_M_HLBL(___L1___asm_23_asm_2d_32_2d_le)
 ___DEF_M_HLBL(___L2___asm_23_asm_2d_32_2d_le)
 ___DEF_M_HLBL(___L3___asm_23_asm_2d_32_2d_le)
 ___DEF_M_HLBL(___L4___asm_23_asm_2d_32_2d_le)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L___asm_23_asm_2d_64)
 ___DEF_M_HLBL(___L0___asm_23_asm_2d_64)
 ___DEF_M_HLBL(___L1___asm_23_asm_2d_64)
 ___DEF_M_HLBL(___L2___asm_23_asm_2d_64)
 ___DEF_M_HLBL(___L3___asm_23_asm_2d_64)
 ___DEF_M_HLBL(___L4___asm_23_asm_2d_64)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L___asm_23_asm_2d_64_2d_be)
 ___DEF_M_HLBL(___L0___asm_23_asm_2d_64_2d_be)
 ___DEF_M_HLBL(___L1___asm_23_asm_2d_64_2d_be)
 ___DEF_M_HLBL(___L2___asm_23_asm_2d_64_2d_be)
 ___DEF_M_HLBL(___L3___asm_23_asm_2d_64_2d_be)
 ___DEF_M_HLBL(___L4___asm_23_asm_2d_64_2d_be)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L___asm_23_asm_2d_64_2d_le)
 ___DEF_M_HLBL(___L0___asm_23_asm_2d_64_2d_le)
 ___DEF_M_HLBL(___L1___asm_23_asm_2d_64_2d_le)
 ___DEF_M_HLBL(___L2___asm_23_asm_2d_64_2d_le)
 ___DEF_M_HLBL(___L3___asm_23_asm_2d_64_2d_le)
 ___DEF_M_HLBL(___L4___asm_23_asm_2d_64_2d_le)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L___asm_23_asm_2d_int)
 ___DEF_M_HLBL(___L0___asm_23_asm_2d_int)
 ___DEF_M_HLBL(___L1___asm_23_asm_2d_int)
 ___DEF_M_HLBL(___L2___asm_23_asm_2d_int)
 ___DEF_M_HLBL(___L3___asm_23_asm_2d_int)
 ___DEF_M_HLBL(___L4___asm_23_asm_2d_int)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L___asm_23_asm_2d_int_2d_be)
 ___DEF_M_HLBL(___L0___asm_23_asm_2d_int_2d_be)
 ___DEF_M_HLBL(___L1___asm_23_asm_2d_int_2d_be)
 ___DEF_M_HLBL(___L2___asm_23_asm_2d_int_2d_be)
@@ -1200,7 +1263,7 @@ ___DEF_M_HLBL(___L6___asm_23_asm_2d_int_2d_be)
 ___DEF_M_HLBL(___L7___asm_23_asm_2d_int_2d_be)
 ___DEF_M_HLBL(___L8___asm_23_asm_2d_int_2d_be)
 ___DEF_M_HLBL(___L9___asm_23_asm_2d_int_2d_be)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L___asm_23_asm_2d_int_2d_le)
 ___DEF_M_HLBL(___L0___asm_23_asm_2d_int_2d_le)
 ___DEF_M_HLBL(___L1___asm_23_asm_2d_int_2d_le)
 ___DEF_M_HLBL(___L2___asm_23_asm_2d_int_2d_le)
@@ -1211,17 +1274,17 @@ ___DEF_M_HLBL(___L6___asm_23_asm_2d_int_2d_le)
 ___DEF_M_HLBL(___L7___asm_23_asm_2d_int_2d_le)
 ___DEF_M_HLBL(___L8___asm_23_asm_2d_int_2d_le)
 ___DEF_M_HLBL(___L9___asm_23_asm_2d_int_2d_le)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L___asm_23_asm_2d_f32)
 ___DEF_M_HLBL(___L0___asm_23_asm_2d_f32)
 ___DEF_M_HLBL(___L1___asm_23_asm_2d_f32)
 ___DEF_M_HLBL(___L2___asm_23_asm_2d_f32)
 ___DEF_M_HLBL(___L3___asm_23_asm_2d_f32)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L___asm_23_asm_2d_f64)
 ___DEF_M_HLBL(___L0___asm_23_asm_2d_f64)
 ___DEF_M_HLBL(___L1___asm_23_asm_2d_f64)
 ___DEF_M_HLBL(___L2___asm_23_asm_2d_f64)
 ___DEF_M_HLBL(___L3___asm_23_asm_2d_f64)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L___asm_23_asm_2d_UTF_2d_8_2d_string)
 ___DEF_M_HLBL(___L0___asm_23_asm_2d_UTF_2d_8_2d_string)
 ___DEF_M_HLBL(___L1___asm_23_asm_2d_UTF_2d_8_2d_string)
 ___DEF_M_HLBL(___L2___asm_23_asm_2d_UTF_2d_8_2d_string)
@@ -1241,7 +1304,7 @@ ___DEF_M_HLBL(___L15___asm_23_asm_2d_UTF_2d_8_2d_string)
 ___DEF_M_HLBL_INTRO
 ___DEF_M_HLBL(___L0___asm_23_asm_2d_make_2d_label)
 ___DEF_M_HLBL(___L1___asm_23_asm_2d_make_2d_label)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L___asm_23_asm_2d_label_3f_)
 ___DEF_M_HLBL(___L0___asm_23_asm_2d_label_3f_)
 ___DEF_M_HLBL(___L1___asm_23_asm_2d_label_3f_)
 ___DEF_M_HLBL(___L2___asm_23_asm_2d_label_3f_)
@@ -1249,7 +1312,7 @@ ___DEF_M_HLBL(___L3___asm_23_asm_2d_label_3f_)
 ___DEF_M_HLBL(___L4___asm_23_asm_2d_label_3f_)
 ___DEF_M_HLBL(___L5___asm_23_asm_2d_label_3f_)
 ___DEF_M_HLBL(___L6___asm_23_asm_2d_label_3f_)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L___asm_23_asm_2d_label)
 ___DEF_M_HLBL(___L0___asm_23_asm_2d_label)
 ___DEF_M_HLBL(___L1___asm_23_asm_2d_label)
 ___DEF_M_HLBL(___L2___asm_23_asm_2d_label)
@@ -1257,10 +1320,10 @@ ___DEF_M_HLBL(___L3___asm_23_asm_2d_label)
 ___DEF_M_HLBL(___L4___asm_23_asm_2d_label)
 ___DEF_M_HLBL(___L5___asm_23_asm_2d_label)
 ___DEF_M_HLBL(___L6___asm_23_asm_2d_label)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L___asm_23_asm_2d_label_2d_id)
 ___DEF_M_HLBL(___L0___asm_23_asm_2d_label_2d_id)
 ___DEF_M_HLBL(___L1___asm_23_asm_2d_label_2d_id)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L___asm_23_asm_2d_label_2d_name)
 ___DEF_M_HLBL(___L0___asm_23_asm_2d_label_2d_name)
 ___DEF_M_HLBL(___L1___asm_23_asm_2d_label_2d_name)
 ___DEF_M_HLBL(___L2___asm_23_asm_2d_label_2d_name)
@@ -1271,7 +1334,7 @@ ___DEF_M_HLBL(___L6___asm_23_asm_2d_label_2d_name)
 ___DEF_M_HLBL(___L7___asm_23_asm_2d_label_2d_name)
 ___DEF_M_HLBL(___L8___asm_23_asm_2d_label_2d_name)
 ___DEF_M_HLBL(___L9___asm_23_asm_2d_label_2d_name)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L___asm_23_asm_2d_label_2d_pos)
 ___DEF_M_HLBL(___L0___asm_23_asm_2d_label_2d_pos)
 ___DEF_M_HLBL(___L1___asm_23_asm_2d_label_2d_pos)
 ___DEF_M_HLBL(___L2___asm_23_asm_2d_label_2d_pos)
@@ -1344,12 +1407,12 @@ ___DEF_M_HLBL(___L0___asm_23_asm_2d_at_2d_assembly)
 ___DEF_M_HLBL(___L1___asm_23_asm_2d_at_2d_assembly)
 ___DEF_M_HLBL(___L2___asm_23_asm_2d_at_2d_assembly)
 ___DEF_M_HLBL(___L3___asm_23_asm_2d_at_2d_assembly)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L___asm_23_asm_2d_listing)
 ___DEF_M_HLBL(___L0___asm_23_asm_2d_listing)
 ___DEF_M_HLBL(___L1___asm_23_asm_2d_listing)
 ___DEF_M_HLBL(___L2___asm_23_asm_2d_listing)
 ___DEF_M_HLBL(___L3___asm_23_asm_2d_listing)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L___asm_23_asm_2d_separated_2d_list)
 ___DEF_M_HLBL(___L0___asm_23_asm_2d_separated_2d_list)
 ___DEF_M_HLBL(___L1___asm_23_asm_2d_separated_2d_list)
 ___DEF_M_HLBL(___L2___asm_23_asm_2d_separated_2d_list)
@@ -1438,7 +1501,7 @@ ___DEF_M_HLBL(___L73___asm_23_asm_2d_display_2d_listing)
 ___DEF_M_HLBL(___L74___asm_23_asm_2d_display_2d_listing)
 ___DEF_M_HLBL(___L75___asm_23_asm_2d_display_2d_listing)
 ___DEF_M_HLBL(___L76___asm_23_asm_2d_display_2d_listing)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L___asm_23_asm_2d_assemble)
 ___DEF_M_HLBL(___L0___asm_23_asm_2d_assemble)
 ___DEF_M_HLBL(___L1___asm_23_asm_2d_assemble)
 ___DEF_M_HLBL(___L2___asm_23_asm_2d_assemble)
@@ -1560,7 +1623,7 @@ ___DEF_M_HLBL(___L117___asm_23_asm_2d_assemble)
 ___DEF_M_HLBL(___L118___asm_23_asm_2d_assemble)
 ___DEF_M_HLBL(___L119___asm_23_asm_2d_assemble)
 ___DEF_M_HLBL(___L120___asm_23_asm_2d_assemble)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L___asm_23_asm_2d_assemble_2d_to_2d_file)
 ___DEF_M_HLBL(___L0___asm_23_asm_2d_assemble_2d_to_2d_file)
 ___DEF_M_HLBL(___L1___asm_23_asm_2d_assemble_2d_to_2d_file)
 ___DEF_M_HLBL(___L2___asm_23_asm_2d_assemble_2d_to_2d_file)
@@ -1581,7 +1644,7 @@ ___DEF_M_HLBL(___L16___asm_23_asm_2d_assemble_2d_to_2d_file)
 ___DEF_M_HLBL(___L17___asm_23_asm_2d_assemble_2d_to_2d_file)
 ___DEF_M_HLBL(___L18___asm_23_asm_2d_assemble_2d_to_2d_file)
 ___DEF_M_HLBL(___L19___asm_23_asm_2d_assemble_2d_to_2d_file)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L___asm_23_asm_2d_assemble_2d_to_2d_u8vector)
 ___DEF_M_HLBL(___L0___asm_23_asm_2d_assemble_2d_to_2d_u8vector)
 ___DEF_M_HLBL(___L1___asm_23_asm_2d_assemble_2d_to_2d_u8vector)
 ___DEF_M_HLBL(___L2___asm_23_asm_2d_assemble_2d_to_2d_u8vector)
@@ -1603,12 +1666,12 @@ ___DEF_M_HLBL(___L17___asm_23_asm_2d_assemble_2d_to_2d_u8vector)
 ___DEF_M_HLBL(___L18___asm_23_asm_2d_assemble_2d_to_2d_u8vector)
 ___DEF_M_HLBL(___L19___asm_23_asm_2d_assemble_2d_to_2d_u8vector)
 ___DEF_M_HLBL(___L20___asm_23_asm_2d_assemble_2d_to_2d_u8vector)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L___asm_23_asm_2d_make_2d_stream)
 ___DEF_M_HLBL(___L0___asm_23_asm_2d_make_2d_stream)
 ___DEF_M_HLBL(___L1___asm_23_asm_2d_make_2d_stream)
 ___DEF_M_HLBL(___L2___asm_23_asm_2d_make_2d_stream)
 ___DEF_M_HLBL(___L3___asm_23_asm_2d_make_2d_stream)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L___asm_23_asm_2d_code_2d_extend)
 ___DEF_M_HLBL(___L0___asm_23_asm_2d_code_2d_extend)
 ___DEF_M_HLBL(___L1___asm_23_asm_2d_code_2d_extend)
 ___DEF_M_HLBL(___L2___asm_23_asm_2d_code_2d_extend)
@@ -1616,75 +1679,75 @@ ___DEF_M_HLBL(___L3___asm_23_asm_2d_code_2d_extend)
 ___DEF_M_HLBL(___L4___asm_23_asm_2d_code_2d_extend)
 ___DEF_M_HLBL(___L5___asm_23_asm_2d_code_2d_extend)
 ___DEF_M_HLBL(___L6___asm_23_asm_2d_code_2d_extend)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L___asm_23_asm_2d_signed8_3f_)
 ___DEF_M_HLBL(___L0___asm_23_asm_2d_signed8_3f_)
 ___DEF_M_HLBL(___L1___asm_23_asm_2d_signed8_3f_)
 ___DEF_M_HLBL(___L2___asm_23_asm_2d_signed8_3f_)
 ___DEF_M_HLBL(___L3___asm_23_asm_2d_signed8_3f_)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L___asm_23_asm_2d_signed16_3f_)
 ___DEF_M_HLBL(___L0___asm_23_asm_2d_signed16_3f_)
 ___DEF_M_HLBL(___L1___asm_23_asm_2d_signed16_3f_)
 ___DEF_M_HLBL(___L2___asm_23_asm_2d_signed16_3f_)
 ___DEF_M_HLBL(___L3___asm_23_asm_2d_signed16_3f_)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L___asm_23_asm_2d_signed32_3f_)
 ___DEF_M_HLBL(___L0___asm_23_asm_2d_signed32_3f_)
 ___DEF_M_HLBL(___L1___asm_23_asm_2d_signed32_3f_)
 ___DEF_M_HLBL(___L2___asm_23_asm_2d_signed32_3f_)
 ___DEF_M_HLBL(___L3___asm_23_asm_2d_signed32_3f_)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L___asm_23_asm_2d_signed_2d_lo8)
 ___DEF_M_HLBL(___L0___asm_23_asm_2d_signed_2d_lo8)
 ___DEF_M_HLBL(___L1___asm_23_asm_2d_signed_2d_lo8)
 ___DEF_M_HLBL(___L2___asm_23_asm_2d_signed_2d_lo8)
 ___DEF_M_HLBL(___L3___asm_23_asm_2d_signed_2d_lo8)
 ___DEF_M_HLBL(___L4___asm_23_asm_2d_signed_2d_lo8)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L___asm_23_asm_2d_unsigned_2d_lo8)
 ___DEF_M_HLBL(___L0___asm_23_asm_2d_unsigned_2d_lo8)
 ___DEF_M_HLBL(___L1___asm_23_asm_2d_unsigned_2d_lo8)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L___asm_23_asm_2d_signed_2d_lo16)
 ___DEF_M_HLBL(___L0___asm_23_asm_2d_signed_2d_lo16)
 ___DEF_M_HLBL(___L1___asm_23_asm_2d_signed_2d_lo16)
 ___DEF_M_HLBL(___L2___asm_23_asm_2d_signed_2d_lo16)
 ___DEF_M_HLBL(___L3___asm_23_asm_2d_signed_2d_lo16)
 ___DEF_M_HLBL(___L4___asm_23_asm_2d_signed_2d_lo16)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L___asm_23_asm_2d_unsigned_2d_lo16)
 ___DEF_M_HLBL(___L0___asm_23_asm_2d_unsigned_2d_lo16)
 ___DEF_M_HLBL(___L1___asm_23_asm_2d_unsigned_2d_lo16)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L___asm_23_asm_2d_signed_2d_lo32)
 ___DEF_M_HLBL(___L0___asm_23_asm_2d_signed_2d_lo32)
 ___DEF_M_HLBL(___L1___asm_23_asm_2d_signed_2d_lo32)
 ___DEF_M_HLBL(___L2___asm_23_asm_2d_signed_2d_lo32)
 ___DEF_M_HLBL(___L3___asm_23_asm_2d_signed_2d_lo32)
 ___DEF_M_HLBL(___L4___asm_23_asm_2d_signed_2d_lo32)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L___asm_23_asm_2d_unsigned_2d_lo32)
 ___DEF_M_HLBL(___L0___asm_23_asm_2d_unsigned_2d_lo32)
 ___DEF_M_HLBL(___L1___asm_23_asm_2d_unsigned_2d_lo32)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L___asm_23_asm_2d_signed_2d_lo64)
 ___DEF_M_HLBL(___L0___asm_23_asm_2d_signed_2d_lo64)
 ___DEF_M_HLBL(___L1___asm_23_asm_2d_signed_2d_lo64)
 ___DEF_M_HLBL(___L2___asm_23_asm_2d_signed_2d_lo64)
 ___DEF_M_HLBL(___L3___asm_23_asm_2d_signed_2d_lo64)
 ___DEF_M_HLBL(___L4___asm_23_asm_2d_signed_2d_lo64)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L___asm_23_asm_2d_unsigned_2d_lo64)
 ___DEF_M_HLBL(___L0___asm_23_asm_2d_unsigned_2d_lo64)
 ___DEF_M_HLBL(___L1___asm_23_asm_2d_unsigned_2d_lo64)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L___asm_23_asm_2d_signed_2d_lo)
 ___DEF_M_HLBL(___L0___asm_23_asm_2d_signed_2d_lo)
 ___DEF_M_HLBL(___L1___asm_23_asm_2d_signed_2d_lo)
 ___DEF_M_HLBL(___L2___asm_23_asm_2d_signed_2d_lo)
 ___DEF_M_HLBL(___L3___asm_23_asm_2d_signed_2d_lo)
 ___DEF_M_HLBL(___L4___asm_23_asm_2d_signed_2d_lo)
 ___DEF_M_HLBL(___L5___asm_23_asm_2d_signed_2d_lo)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L___asm_23_asm_2d_unsigned_2d_lo)
 ___DEF_M_HLBL(___L0___asm_23_asm_2d_unsigned_2d_lo)
 ___DEF_M_HLBL(___L1___asm_23_asm_2d_unsigned_2d_lo)
 ___DEF_M_HLBL(___L2___asm_23_asm_2d_unsigned_2d_lo)
 ___DEF_M_HLBL(___L3___asm_23_asm_2d_unsigned_2d_lo)
 ___DEF_M_HLBL(___L4___asm_23_asm_2d_unsigned_2d_lo)
 ___DEF_M_HLBL(___L5___asm_23_asm_2d_unsigned_2d_lo)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L___asm_23_asm_2d_bits_2d_0_2d_to_2d_7)
 ___DEF_M_HLBL(___L0___asm_23_asm_2d_bits_2d_0_2d_to_2d_7)
 ___DEF_M_HLBL(___L1___asm_23_asm_2d_bits_2d_0_2d_to_2d_7)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L___asm_23_asm_2d_bits_2d_8_2d_and_2d_up)
 ___DEF_M_HLBL(___L0___asm_23_asm_2d_bits_2d_8_2d_and_2d_up)
 ___DEF_M_HLBL(___L1___asm_23_asm_2d_bits_2d_8_2d_and_2d_up)
 ___DEF_M_HLBL(___L2___asm_23_asm_2d_bits_2d_8_2d_and_2d_up)
@@ -1692,7 +1755,7 @@ ___DEF_M_HLBL(___L3___asm_23_asm_2d_bits_2d_8_2d_and_2d_up)
 ___DEF_M_HLBL(___L4___asm_23_asm_2d_bits_2d_8_2d_and_2d_up)
 ___DEF_M_HLBL(___L5___asm_23_asm_2d_bits_2d_8_2d_and_2d_up)
 ___DEF_M_HLBL(___L6___asm_23_asm_2d_bits_2d_8_2d_and_2d_up)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L___asm_23_asm_2d_bits_2d_16_2d_and_2d_up)
 ___DEF_M_HLBL(___L0___asm_23_asm_2d_bits_2d_16_2d_and_2d_up)
 ___DEF_M_HLBL(___L1___asm_23_asm_2d_bits_2d_16_2d_and_2d_up)
 ___DEF_M_HLBL(___L2___asm_23_asm_2d_bits_2d_16_2d_and_2d_up)
@@ -1700,7 +1763,7 @@ ___DEF_M_HLBL(___L3___asm_23_asm_2d_bits_2d_16_2d_and_2d_up)
 ___DEF_M_HLBL(___L4___asm_23_asm_2d_bits_2d_16_2d_and_2d_up)
 ___DEF_M_HLBL(___L5___asm_23_asm_2d_bits_2d_16_2d_and_2d_up)
 ___DEF_M_HLBL(___L6___asm_23_asm_2d_bits_2d_16_2d_and_2d_up)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L___asm_23_asm_2d_bits_2d_32_2d_and_2d_up)
 ___DEF_M_HLBL(___L0___asm_23_asm_2d_bits_2d_32_2d_and_2d_up)
 ___DEF_M_HLBL(___L1___asm_23_asm_2d_bits_2d_32_2d_and_2d_up)
 ___DEF_M_HLBL(___L2___asm_23_asm_2d_bits_2d_32_2d_and_2d_up)
@@ -1708,7 +1771,7 @@ ___DEF_M_HLBL(___L3___asm_23_asm_2d_bits_2d_32_2d_and_2d_up)
 ___DEF_M_HLBL(___L4___asm_23_asm_2d_bits_2d_32_2d_and_2d_up)
 ___DEF_M_HLBL(___L5___asm_23_asm_2d_bits_2d_32_2d_and_2d_up)
 ___DEF_M_HLBL(___L6___asm_23_asm_2d_bits_2d_32_2d_and_2d_up)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L___asm_23_asm_2d_float_2d__3e_inexact_2d_exponential_2d_format)
 ___DEF_M_HLBL(___L0___asm_23_asm_2d_float_2d__3e_inexact_2d_exponential_2d_format)
 ___DEF_M_HLBL(___L1___asm_23_asm_2d_float_2d__3e_inexact_2d_exponential_2d_format)
 ___DEF_M_HLBL(___L2___asm_23_asm_2d_float_2d__3e_inexact_2d_exponential_2d_format)
@@ -1762,7 +1825,7 @@ ___DEF_M_HLBL(___L49___asm_23_asm_2d_float_2d__3e_inexact_2d_exponential_2d_form
 ___DEF_M_HLBL(___L50___asm_23_asm_2d_float_2d__3e_inexact_2d_exponential_2d_format)
 ___DEF_M_HLBL(___L51___asm_23_asm_2d_float_2d__3e_inexact_2d_exponential_2d_format)
 ___DEF_M_HLBL(___L52___asm_23_asm_2d_float_2d__3e_inexact_2d_exponential_2d_format)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L___asm_23_asm_2d_float_2d__3e_exact_2d_exponential_2d_format)
 ___DEF_M_HLBL(___L0___asm_23_asm_2d_float_2d__3e_exact_2d_exponential_2d_format)
 ___DEF_M_HLBL(___L1___asm_23_asm_2d_float_2d__3e_exact_2d_exponential_2d_format)
 ___DEF_M_HLBL(___L2___asm_23_asm_2d_float_2d__3e_exact_2d_exponential_2d_format)
@@ -1786,7 +1849,7 @@ ___DEF_M_HLBL(___L19___asm_23_asm_2d_float_2d__3e_exact_2d_exponential_2d_format
 ___DEF_M_HLBL(___L20___asm_23_asm_2d_float_2d__3e_exact_2d_exponential_2d_format)
 ___DEF_M_HLBL(___L21___asm_23_asm_2d_float_2d__3e_exact_2d_exponential_2d_format)
 ___DEF_M_HLBL(___L22___asm_23_asm_2d_float_2d__3e_exact_2d_exponential_2d_format)
-___DEF_M_HLBL_INTRO
+___DEF_M_HLBL(___L___asm_23_asm_2d_float_2d__3e_bits)
 ___DEF_M_HLBL(___L0___asm_23_asm_2d_float_2d__3e_bits)
 ___DEF_M_HLBL(___L1___asm_23_asm_2d_float_2d__3e_bits)
 ___DEF_M_HLBL(___L2___asm_23_asm_2d_float_2d__3e_bits)
@@ -1821,9 +1884,15 @@ ___BEGIN_M_SW
 #define ___PR_ALL ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R4
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R4
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R4
+#undef ___PS_ALL
+#define ___PS_ALL ___S_FP ___S_R0 ___S_R1 ___S_R2 ___S_R4
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L___asm_23_)
 ___DEF_P_HLBL(___L0___asm_23_)
 ___DEF_P_HLBL(___L1___asm_23_)
 ___DEF_P_HLBL(___L2___asm_23_)
@@ -1833,6 +1902,7 @@ ___DEF_P_HLBL(___L5___asm_23_)
 ___DEF_P_HLBL(___L6___asm_23_)
 ___DEF_P_HLBL(___L7___asm_23_)
 ___END_P_HLBL
+___FIXED_ENTRY(___L___asm_23_)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0___asm_23_)
    ___IF_NARGS_EQ(0,___NOTHING)
@@ -1887,14 +1957,21 @@ ___END_P_COD
 #define ___PR_ALL ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3 ___W_R4
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3 ___F_R4
+#undef ___PS_ALL
+#define ___PS_ALL ___S_FP ___S_R0 ___S_R1 ___S_R2 ___S_R3 ___S_R4
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L___asm_23_asm_2d_make_2d_code_2d_block)
 ___DEF_P_HLBL(___L0___asm_23_asm_2d_make_2d_code_2d_block)
 ___DEF_P_HLBL(___L1___asm_23_asm_2d_make_2d_code_2d_block)
 ___DEF_P_HLBL(___L2___asm_23_asm_2d_make_2d_code_2d_block)
 ___DEF_P_HLBL(___L3___asm_23_asm_2d_make_2d_code_2d_block)
 ___END_P_HLBL
+___FIXED_ENTRY(___L___asm_23_asm_2d_make_2d_code_2d_block)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0___asm_23_asm_2d_make_2d_code_2d_block)
    ___IF_NARGS_EQ(2,___NOTHING)
@@ -1917,7 +1994,7 @@ ___DEF_SLBL(2,___L2___asm_23_asm_2d_make_2d_code_2d_block)
    ___POLL(3)
 ___DEF_SLBL(3,___L3___asm_23_asm_2d_make_2d_code_2d_block)
    ___ADJFP(-8)
-   ___JUMPINT(___SET_NARGS(3),___PRC(15),___L___asm_23_asm_2d_init_2d_code_2d_block)
+   ___JUMPINTFIXED(___SET_NARGS(3),___PRC(15),___L___asm_23_asm_2d_init_2d_code_2d_block,___H___asm_23_asm_2d_init_2d_code_2d_block)
 ___END_P_SW
 ___END_P_COD
 
@@ -1931,9 +2008,15 @@ ___END_P_COD
 #define ___PR_ALL ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3 ___W_R4
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3 ___F_R4
+#undef ___PS_ALL
+#define ___PS_ALL ___S_FP ___S_R0 ___S_R1 ___S_R2 ___S_R3 ___S_R4
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L___asm_23_asm_2d_init_2d_code_2d_block)
 ___DEF_P_HLBL(___L0___asm_23_asm_2d_init_2d_code_2d_block)
 ___DEF_P_HLBL(___L1___asm_23_asm_2d_init_2d_code_2d_block)
 ___DEF_P_HLBL(___L2___asm_23_asm_2d_init_2d_code_2d_block)
@@ -1941,6 +2024,7 @@ ___DEF_P_HLBL(___L3___asm_23_asm_2d_init_2d_code_2d_block)
 ___DEF_P_HLBL(___L4___asm_23_asm_2d_init_2d_code_2d_block)
 ___DEF_P_HLBL(___L5___asm_23_asm_2d_init_2d_code_2d_block)
 ___END_P_HLBL
+___FIXED_ENTRY(___L___asm_23_asm_2d_init_2d_code_2d_block)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0___asm_23_asm_2d_init_2d_code_2d_block)
    ___IF_NARGS_EQ(3,___NOTHING)
@@ -1964,7 +2048,7 @@ ___DEF_SLBL(2,___L2___asm_23_asm_2d_init_2d_code_2d_block)
    ___JUMPGLONOTSAFE(___SET_NARGS(3),121,___G_vector_2d_set_21_)
 ___DEF_SLBL(3,___L3___asm_23_asm_2d_init_2d_code_2d_block)
    ___SET_R0(___LBL(4))
-   ___JUMPINT(___SET_NARGS(0),___PRC(513),___L___asm_23_asm_2d_make_2d_stream)
+   ___JUMPINTFIXED(___SET_NARGS(0),___PRC(513),___L___asm_23_asm_2d_make_2d_stream,___H___asm_23_asm_2d_make_2d_stream)
 ___DEF_SLBL(4,___L4___asm_23_asm_2d_init_2d_code_2d_block)
    ___SET_R3(___R1)
    ___SET_R1(___STK(-6))
@@ -1988,9 +2072,15 @@ ___END_P_COD
 #define ___PR_ALL ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3 ___W_R4
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3 ___F_R4
+#undef ___PS_ALL
+#define ___PS_ALL ___S_FP ___S_R0 ___S_R1 ___S_R2 ___S_R3 ___S_R4
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L___asm_23_asm_2d_copy_2d_code_2d_block)
 ___DEF_P_HLBL(___L0___asm_23_asm_2d_copy_2d_code_2d_block)
 ___DEF_P_HLBL(___L1___asm_23_asm_2d_copy_2d_code_2d_block)
 ___DEF_P_HLBL(___L2___asm_23_asm_2d_copy_2d_code_2d_block)
@@ -2001,6 +2091,7 @@ ___DEF_P_HLBL(___L6___asm_23_asm_2d_copy_2d_code_2d_block)
 ___DEF_P_HLBL(___L7___asm_23_asm_2d_copy_2d_code_2d_block)
 ___DEF_P_HLBL(___L8___asm_23_asm_2d_copy_2d_code_2d_block)
 ___END_P_HLBL
+___FIXED_ENTRY(___L___asm_23_asm_2d_copy_2d_code_2d_block)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0___asm_23_asm_2d_copy_2d_code_2d_block)
    ___IF_NARGS_EQ(1,___NOTHING)
@@ -2066,14 +2157,21 @@ ___END_P_COD
 #define ___PR_ALL ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R4
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R4
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R4
+#undef ___PS_ALL
+#define ___PS_ALL ___S_FP ___S_R0 ___S_R1 ___S_R2 ___S_R4
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L___asm_23_asm_2d_8)
 ___DEF_P_HLBL(___L0___asm_23_asm_2d_8)
 ___DEF_P_HLBL(___L1___asm_23_asm_2d_8)
 ___DEF_P_HLBL(___L2___asm_23_asm_2d_8)
 ___DEF_P_HLBL(___L3___asm_23_asm_2d_8)
 ___END_P_HLBL
+___FIXED_ENTRY(___L___asm_23_asm_2d_8)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0___asm_23_asm_2d_8)
    ___IF_NARGS_EQ(2,___NOTHING)
@@ -2095,7 +2193,7 @@ ___DEF_SLBL(2,___L2___asm_23_asm_2d_8)
    ___POLL(3)
 ___DEF_SLBL(3,___L3___asm_23_asm_2d_8)
    ___ADJFP(-8)
-   ___JUMPINT(___SET_NARGS(2),___PRC(518),___L___asm_23_asm_2d_code_2d_extend)
+   ___JUMPINTFIXED(___SET_NARGS(2),___PRC(518),___L___asm_23_asm_2d_code_2d_extend,___H___asm_23_asm_2d_code_2d_extend)
 ___END_P_SW
 ___END_P_COD
 
@@ -2109,15 +2207,22 @@ ___END_P_COD
 #define ___PR_ALL ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R4
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R4
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R4
+#undef ___PS_ALL
+#define ___PS_ALL ___S_FP ___S_R0 ___S_R1 ___S_R2 ___S_R4
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L___asm_23_asm_2d_16)
 ___DEF_P_HLBL(___L0___asm_23_asm_2d_16)
 ___DEF_P_HLBL(___L1___asm_23_asm_2d_16)
 ___DEF_P_HLBL(___L2___asm_23_asm_2d_16)
 ___DEF_P_HLBL(___L3___asm_23_asm_2d_16)
 ___DEF_P_HLBL(___L4___asm_23_asm_2d_16)
 ___END_P_HLBL
+___FIXED_ENTRY(___L___asm_23_asm_2d_16)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0___asm_23_asm_2d_16)
    ___IF_NARGS_EQ(2,___NOTHING)
@@ -2142,7 +2247,7 @@ ___DEF_SLBL(2,___L2___asm_23_asm_2d_16)
    ___POLL(3)
 ___DEF_SLBL(3,___L3___asm_23_asm_2d_16)
    ___ADJFP(-8)
-   ___JUMPINT(___SET_NARGS(2),___PRC(43),___L___asm_23_asm_2d_16_2d_be)
+   ___JUMPINTFIXED(___SET_NARGS(2),___PRC(43),___L___asm_23_asm_2d_16_2d_be,___H___asm_23_asm_2d_16_2d_be)
 ___DEF_GLBL(___L5___asm_23_asm_2d_16)
    ___SET_R2(___STK(-5))
    ___SET_R1(___STK(-6))
@@ -2150,7 +2255,7 @@ ___DEF_GLBL(___L5___asm_23_asm_2d_16)
    ___POLL(4)
 ___DEF_SLBL(4,___L4___asm_23_asm_2d_16)
    ___ADJFP(-8)
-   ___JUMPINT(___SET_NARGS(2),___PRC(50),___L___asm_23_asm_2d_16_2d_le)
+   ___JUMPINTFIXED(___SET_NARGS(2),___PRC(50),___L___asm_23_asm_2d_16_2d_le,___H___asm_23_asm_2d_16_2d_le)
 ___END_P_SW
 ___END_P_COD
 
@@ -2164,9 +2269,15 @@ ___END_P_COD
 #define ___PR_ALL ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R4
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R4
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R4
+#undef ___PS_ALL
+#define ___PS_ALL ___S_FP ___S_R0 ___S_R1 ___S_R2 ___S_R4
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L___asm_23_asm_2d_16_2d_be)
 ___DEF_P_HLBL(___L0___asm_23_asm_2d_16_2d_be)
 ___DEF_P_HLBL(___L1___asm_23_asm_2d_16_2d_be)
 ___DEF_P_HLBL(___L2___asm_23_asm_2d_16_2d_be)
@@ -2174,6 +2285,7 @@ ___DEF_P_HLBL(___L3___asm_23_asm_2d_16_2d_be)
 ___DEF_P_HLBL(___L4___asm_23_asm_2d_16_2d_be)
 ___DEF_P_HLBL(___L5___asm_23_asm_2d_16_2d_be)
 ___END_P_HLBL
+___FIXED_ENTRY(___L___asm_23_asm_2d_16_2d_be)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0___asm_23_asm_2d_16_2d_be)
    ___IF_NARGS_EQ(2,___NOTHING)
@@ -2187,7 +2299,7 @@ ___DEF_GLBL(___L___asm_23_asm_2d_16_2d_be)
    ___POLL(1)
 ___DEF_SLBL(1,___L1___asm_23_asm_2d_16_2d_be)
    ___SET_R0(___LBL(2))
-   ___JUMPINT(___SET_NARGS(1),___PRC(594),___L___asm_23_asm_2d_bits_2d_8_2d_and_2d_up)
+   ___JUMPINTFIXED(___SET_NARGS(1),___PRC(594),___L___asm_23_asm_2d_bits_2d_8_2d_and_2d_up,___H___asm_23_asm_2d_bits_2d_8_2d_and_2d_up)
 ___DEF_SLBL(2,___L2___asm_23_asm_2d_16_2d_be)
    ___SET_R2(___FIX(256L))
    ___SET_R0(___LBL(3))
@@ -2196,7 +2308,7 @@ ___DEF_SLBL(3,___L3___asm_23_asm_2d_16_2d_be)
    ___SET_R2(___R1)
    ___SET_R1(___STK(-6))
    ___SET_R0(___LBL(4))
-   ___JUMPINT(___SET_NARGS(2),___PRC(518),___L___asm_23_asm_2d_code_2d_extend)
+   ___JUMPINTFIXED(___SET_NARGS(2),___PRC(518),___L___asm_23_asm_2d_code_2d_extend,___H___asm_23_asm_2d_code_2d_extend)
 ___DEF_SLBL(4,___L4___asm_23_asm_2d_16_2d_be)
    ___SET_R2(___STK(-5))
    ___SET_R1(___STK(-6))
@@ -2204,7 +2316,7 @@ ___DEF_SLBL(4,___L4___asm_23_asm_2d_16_2d_be)
    ___POLL(5)
 ___DEF_SLBL(5,___L5___asm_23_asm_2d_16_2d_be)
    ___ADJFP(-8)
-   ___JUMPINT(___SET_NARGS(2),___PRC(32),___L___asm_23_asm_2d_8)
+   ___JUMPINTFIXED(___SET_NARGS(2),___PRC(32),___L___asm_23_asm_2d_8,___H___asm_23_asm_2d_8)
 ___END_P_SW
 ___END_P_COD
 
@@ -2218,9 +2330,15 @@ ___END_P_COD
 #define ___PR_ALL ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R4
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R4
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R4
+#undef ___PS_ALL
+#define ___PS_ALL ___S_FP ___S_R0 ___S_R1 ___S_R2 ___S_R4
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L___asm_23_asm_2d_16_2d_le)
 ___DEF_P_HLBL(___L0___asm_23_asm_2d_16_2d_le)
 ___DEF_P_HLBL(___L1___asm_23_asm_2d_16_2d_le)
 ___DEF_P_HLBL(___L2___asm_23_asm_2d_16_2d_le)
@@ -2228,6 +2346,7 @@ ___DEF_P_HLBL(___L3___asm_23_asm_2d_16_2d_le)
 ___DEF_P_HLBL(___L4___asm_23_asm_2d_16_2d_le)
 ___DEF_P_HLBL(___L5___asm_23_asm_2d_16_2d_le)
 ___END_P_HLBL
+___FIXED_ENTRY(___L___asm_23_asm_2d_16_2d_le)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0___asm_23_asm_2d_16_2d_le)
    ___IF_NARGS_EQ(2,___NOTHING)
@@ -2240,11 +2359,11 @@ ___DEF_GLBL(___L___asm_23_asm_2d_16_2d_le)
    ___POLL(1)
 ___DEF_SLBL(1,___L1___asm_23_asm_2d_16_2d_le)
    ___SET_R0(___LBL(2))
-   ___JUMPINT(___SET_NARGS(2),___PRC(32),___L___asm_23_asm_2d_8)
+   ___JUMPINTFIXED(___SET_NARGS(2),___PRC(32),___L___asm_23_asm_2d_8,___H___asm_23_asm_2d_8)
 ___DEF_SLBL(2,___L2___asm_23_asm_2d_16_2d_le)
    ___SET_R1(___STK(-5))
    ___SET_R0(___LBL(3))
-   ___JUMPINT(___SET_NARGS(1),___PRC(594),___L___asm_23_asm_2d_bits_2d_8_2d_and_2d_up)
+   ___JUMPINTFIXED(___SET_NARGS(1),___PRC(594),___L___asm_23_asm_2d_bits_2d_8_2d_and_2d_up,___H___asm_23_asm_2d_bits_2d_8_2d_and_2d_up)
 ___DEF_SLBL(3,___L3___asm_23_asm_2d_16_2d_le)
    ___SET_R2(___FIX(256L))
    ___SET_R0(___LBL(4))
@@ -2256,7 +2375,7 @@ ___DEF_SLBL(4,___L4___asm_23_asm_2d_16_2d_le)
    ___POLL(5)
 ___DEF_SLBL(5,___L5___asm_23_asm_2d_16_2d_le)
    ___ADJFP(-8)
-   ___JUMPINT(___SET_NARGS(2),___PRC(518),___L___asm_23_asm_2d_code_2d_extend)
+   ___JUMPINTFIXED(___SET_NARGS(2),___PRC(518),___L___asm_23_asm_2d_code_2d_extend,___H___asm_23_asm_2d_code_2d_extend)
 ___END_P_SW
 ___END_P_COD
 
@@ -2270,15 +2389,22 @@ ___END_P_COD
 #define ___PR_ALL ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R4
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R4
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R4
+#undef ___PS_ALL
+#define ___PS_ALL ___S_FP ___S_R0 ___S_R1 ___S_R2 ___S_R4
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L___asm_23_asm_2d_32)
 ___DEF_P_HLBL(___L0___asm_23_asm_2d_32)
 ___DEF_P_HLBL(___L1___asm_23_asm_2d_32)
 ___DEF_P_HLBL(___L2___asm_23_asm_2d_32)
 ___DEF_P_HLBL(___L3___asm_23_asm_2d_32)
 ___DEF_P_HLBL(___L4___asm_23_asm_2d_32)
 ___END_P_HLBL
+___FIXED_ENTRY(___L___asm_23_asm_2d_32)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0___asm_23_asm_2d_32)
    ___IF_NARGS_EQ(2,___NOTHING)
@@ -2303,7 +2429,7 @@ ___DEF_SLBL(2,___L2___asm_23_asm_2d_32)
    ___POLL(3)
 ___DEF_SLBL(3,___L3___asm_23_asm_2d_32)
    ___ADJFP(-8)
-   ___JUMPINT(___SET_NARGS(2),___PRC(63),___L___asm_23_asm_2d_32_2d_be)
+   ___JUMPINTFIXED(___SET_NARGS(2),___PRC(63),___L___asm_23_asm_2d_32_2d_be,___H___asm_23_asm_2d_32_2d_be)
 ___DEF_GLBL(___L5___asm_23_asm_2d_32)
    ___SET_R2(___STK(-5))
    ___SET_R1(___STK(-6))
@@ -2311,7 +2437,7 @@ ___DEF_GLBL(___L5___asm_23_asm_2d_32)
    ___POLL(4)
 ___DEF_SLBL(4,___L4___asm_23_asm_2d_32)
    ___ADJFP(-8)
-   ___JUMPINT(___SET_NARGS(2),___PRC(69),___L___asm_23_asm_2d_32_2d_le)
+   ___JUMPINTFIXED(___SET_NARGS(2),___PRC(69),___L___asm_23_asm_2d_32_2d_le,___H___asm_23_asm_2d_32_2d_le)
 ___END_P_SW
 ___END_P_COD
 
@@ -2325,15 +2451,22 @@ ___END_P_COD
 #define ___PR_ALL ___R_FP ___R_R0 ___R_R1 ___R_R2
 #undef ___PW_ALL
 #define ___PW_ALL ___W_FP ___W_R0 ___W_R1 ___W_R2
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R0 ___V_R1 ___V_R2
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R0 ___F_R1 ___F_R2
+#undef ___PS_ALL
+#define ___PS_ALL ___S_FP ___S_R0 ___S_R1 ___S_R2
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L___asm_23_asm_2d_32_2d_be)
 ___DEF_P_HLBL(___L0___asm_23_asm_2d_32_2d_be)
 ___DEF_P_HLBL(___L1___asm_23_asm_2d_32_2d_be)
 ___DEF_P_HLBL(___L2___asm_23_asm_2d_32_2d_be)
 ___DEF_P_HLBL(___L3___asm_23_asm_2d_32_2d_be)
 ___DEF_P_HLBL(___L4___asm_23_asm_2d_32_2d_be)
 ___END_P_HLBL
+___FIXED_ENTRY(___L___asm_23_asm_2d_32_2d_be)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0___asm_23_asm_2d_32_2d_be)
    ___IF_NARGS_EQ(2,___NOTHING)
@@ -2347,12 +2480,12 @@ ___DEF_GLBL(___L___asm_23_asm_2d_32_2d_be)
    ___POLL(1)
 ___DEF_SLBL(1,___L1___asm_23_asm_2d_32_2d_be)
    ___SET_R0(___LBL(2))
-   ___JUMPINT(___SET_NARGS(1),___PRC(602),___L___asm_23_asm_2d_bits_2d_16_2d_and_2d_up)
+   ___JUMPINTFIXED(___SET_NARGS(1),___PRC(602),___L___asm_23_asm_2d_bits_2d_16_2d_and_2d_up,___H___asm_23_asm_2d_bits_2d_16_2d_and_2d_up)
 ___DEF_SLBL(2,___L2___asm_23_asm_2d_32_2d_be)
    ___SET_R2(___R1)
    ___SET_R1(___STK(-6))
    ___SET_R0(___LBL(3))
-   ___JUMPINT(___SET_NARGS(2),___PRC(43),___L___asm_23_asm_2d_16_2d_be)
+   ___JUMPINTFIXED(___SET_NARGS(2),___PRC(43),___L___asm_23_asm_2d_16_2d_be,___H___asm_23_asm_2d_16_2d_be)
 ___DEF_SLBL(3,___L3___asm_23_asm_2d_32_2d_be)
    ___SET_R2(___STK(-5))
    ___SET_R1(___STK(-6))
@@ -2360,7 +2493,7 @@ ___DEF_SLBL(3,___L3___asm_23_asm_2d_32_2d_be)
    ___POLL(4)
 ___DEF_SLBL(4,___L4___asm_23_asm_2d_32_2d_be)
    ___ADJFP(-8)
-   ___JUMPINT(___SET_NARGS(2),___PRC(43),___L___asm_23_asm_2d_16_2d_be)
+   ___JUMPINTFIXED(___SET_NARGS(2),___PRC(43),___L___asm_23_asm_2d_16_2d_be,___H___asm_23_asm_2d_16_2d_be)
 ___END_P_SW
 ___END_P_COD
 
@@ -2374,15 +2507,22 @@ ___END_P_COD
 #define ___PR_ALL ___R_FP ___R_R0 ___R_R1 ___R_R2
 #undef ___PW_ALL
 #define ___PW_ALL ___W_FP ___W_R0 ___W_R1 ___W_R2
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R0 ___V_R1 ___V_R2
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R0 ___F_R1 ___F_R2
+#undef ___PS_ALL
+#define ___PS_ALL ___S_FP ___S_R0 ___S_R1 ___S_R2
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L___asm_23_asm_2d_32_2d_le)
 ___DEF_P_HLBL(___L0___asm_23_asm_2d_32_2d_le)
 ___DEF_P_HLBL(___L1___asm_23_asm_2d_32_2d_le)
 ___DEF_P_HLBL(___L2___asm_23_asm_2d_32_2d_le)
 ___DEF_P_HLBL(___L3___asm_23_asm_2d_32_2d_le)
 ___DEF_P_HLBL(___L4___asm_23_asm_2d_32_2d_le)
 ___END_P_HLBL
+___FIXED_ENTRY(___L___asm_23_asm_2d_32_2d_le)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0___asm_23_asm_2d_32_2d_le)
    ___IF_NARGS_EQ(2,___NOTHING)
@@ -2395,11 +2535,11 @@ ___DEF_GLBL(___L___asm_23_asm_2d_32_2d_le)
    ___POLL(1)
 ___DEF_SLBL(1,___L1___asm_23_asm_2d_32_2d_le)
    ___SET_R0(___LBL(2))
-   ___JUMPINT(___SET_NARGS(2),___PRC(50),___L___asm_23_asm_2d_16_2d_le)
+   ___JUMPINTFIXED(___SET_NARGS(2),___PRC(50),___L___asm_23_asm_2d_16_2d_le,___H___asm_23_asm_2d_16_2d_le)
 ___DEF_SLBL(2,___L2___asm_23_asm_2d_32_2d_le)
    ___SET_R1(___STK(-5))
    ___SET_R0(___LBL(3))
-   ___JUMPINT(___SET_NARGS(1),___PRC(602),___L___asm_23_asm_2d_bits_2d_16_2d_and_2d_up)
+   ___JUMPINTFIXED(___SET_NARGS(1),___PRC(602),___L___asm_23_asm_2d_bits_2d_16_2d_and_2d_up,___H___asm_23_asm_2d_bits_2d_16_2d_and_2d_up)
 ___DEF_SLBL(3,___L3___asm_23_asm_2d_32_2d_le)
    ___SET_R2(___R1)
    ___SET_R1(___STK(-6))
@@ -2407,7 +2547,7 @@ ___DEF_SLBL(3,___L3___asm_23_asm_2d_32_2d_le)
    ___POLL(4)
 ___DEF_SLBL(4,___L4___asm_23_asm_2d_32_2d_le)
    ___ADJFP(-8)
-   ___JUMPINT(___SET_NARGS(2),___PRC(50),___L___asm_23_asm_2d_16_2d_le)
+   ___JUMPINTFIXED(___SET_NARGS(2),___PRC(50),___L___asm_23_asm_2d_16_2d_le,___H___asm_23_asm_2d_16_2d_le)
 ___END_P_SW
 ___END_P_COD
 
@@ -2421,15 +2561,22 @@ ___END_P_COD
 #define ___PR_ALL ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R4
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R4
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R4
+#undef ___PS_ALL
+#define ___PS_ALL ___S_FP ___S_R0 ___S_R1 ___S_R2 ___S_R4
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L___asm_23_asm_2d_64)
 ___DEF_P_HLBL(___L0___asm_23_asm_2d_64)
 ___DEF_P_HLBL(___L1___asm_23_asm_2d_64)
 ___DEF_P_HLBL(___L2___asm_23_asm_2d_64)
 ___DEF_P_HLBL(___L3___asm_23_asm_2d_64)
 ___DEF_P_HLBL(___L4___asm_23_asm_2d_64)
 ___END_P_HLBL
+___FIXED_ENTRY(___L___asm_23_asm_2d_64)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0___asm_23_asm_2d_64)
    ___IF_NARGS_EQ(2,___NOTHING)
@@ -2454,7 +2601,7 @@ ___DEF_SLBL(2,___L2___asm_23_asm_2d_64)
    ___POLL(3)
 ___DEF_SLBL(3,___L3___asm_23_asm_2d_64)
    ___ADJFP(-8)
-   ___JUMPINT(___SET_NARGS(2),___PRC(81),___L___asm_23_asm_2d_64_2d_be)
+   ___JUMPINTFIXED(___SET_NARGS(2),___PRC(81),___L___asm_23_asm_2d_64_2d_be,___H___asm_23_asm_2d_64_2d_be)
 ___DEF_GLBL(___L5___asm_23_asm_2d_64)
    ___SET_R2(___STK(-5))
    ___SET_R1(___STK(-6))
@@ -2462,7 +2609,7 @@ ___DEF_GLBL(___L5___asm_23_asm_2d_64)
    ___POLL(4)
 ___DEF_SLBL(4,___L4___asm_23_asm_2d_64)
    ___ADJFP(-8)
-   ___JUMPINT(___SET_NARGS(2),___PRC(87),___L___asm_23_asm_2d_64_2d_le)
+   ___JUMPINTFIXED(___SET_NARGS(2),___PRC(87),___L___asm_23_asm_2d_64_2d_le,___H___asm_23_asm_2d_64_2d_le)
 ___END_P_SW
 ___END_P_COD
 
@@ -2476,15 +2623,22 @@ ___END_P_COD
 #define ___PR_ALL ___R_FP ___R_R0 ___R_R1 ___R_R2
 #undef ___PW_ALL
 #define ___PW_ALL ___W_FP ___W_R0 ___W_R1 ___W_R2
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R0 ___V_R1 ___V_R2
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R0 ___F_R1 ___F_R2
+#undef ___PS_ALL
+#define ___PS_ALL ___S_FP ___S_R0 ___S_R1 ___S_R2
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L___asm_23_asm_2d_64_2d_be)
 ___DEF_P_HLBL(___L0___asm_23_asm_2d_64_2d_be)
 ___DEF_P_HLBL(___L1___asm_23_asm_2d_64_2d_be)
 ___DEF_P_HLBL(___L2___asm_23_asm_2d_64_2d_be)
 ___DEF_P_HLBL(___L3___asm_23_asm_2d_64_2d_be)
 ___DEF_P_HLBL(___L4___asm_23_asm_2d_64_2d_be)
 ___END_P_HLBL
+___FIXED_ENTRY(___L___asm_23_asm_2d_64_2d_be)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0___asm_23_asm_2d_64_2d_be)
    ___IF_NARGS_EQ(2,___NOTHING)
@@ -2498,12 +2652,12 @@ ___DEF_GLBL(___L___asm_23_asm_2d_64_2d_be)
    ___POLL(1)
 ___DEF_SLBL(1,___L1___asm_23_asm_2d_64_2d_be)
    ___SET_R0(___LBL(2))
-   ___JUMPINT(___SET_NARGS(1),___PRC(610),___L___asm_23_asm_2d_bits_2d_32_2d_and_2d_up)
+   ___JUMPINTFIXED(___SET_NARGS(1),___PRC(610),___L___asm_23_asm_2d_bits_2d_32_2d_and_2d_up,___H___asm_23_asm_2d_bits_2d_32_2d_and_2d_up)
 ___DEF_SLBL(2,___L2___asm_23_asm_2d_64_2d_be)
    ___SET_R2(___R1)
    ___SET_R1(___STK(-6))
    ___SET_R0(___LBL(3))
-   ___JUMPINT(___SET_NARGS(2),___PRC(63),___L___asm_23_asm_2d_32_2d_be)
+   ___JUMPINTFIXED(___SET_NARGS(2),___PRC(63),___L___asm_23_asm_2d_32_2d_be,___H___asm_23_asm_2d_32_2d_be)
 ___DEF_SLBL(3,___L3___asm_23_asm_2d_64_2d_be)
    ___SET_R2(___STK(-5))
    ___SET_R1(___STK(-6))
@@ -2511,7 +2665,7 @@ ___DEF_SLBL(3,___L3___asm_23_asm_2d_64_2d_be)
    ___POLL(4)
 ___DEF_SLBL(4,___L4___asm_23_asm_2d_64_2d_be)
    ___ADJFP(-8)
-   ___JUMPINT(___SET_NARGS(2),___PRC(63),___L___asm_23_asm_2d_32_2d_be)
+   ___JUMPINTFIXED(___SET_NARGS(2),___PRC(63),___L___asm_23_asm_2d_32_2d_be,___H___asm_23_asm_2d_32_2d_be)
 ___END_P_SW
 ___END_P_COD
 
@@ -2525,15 +2679,22 @@ ___END_P_COD
 #define ___PR_ALL ___R_FP ___R_R0 ___R_R1 ___R_R2
 #undef ___PW_ALL
 #define ___PW_ALL ___W_FP ___W_R0 ___W_R1 ___W_R2
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R0 ___V_R1 ___V_R2
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R0 ___F_R1 ___F_R2
+#undef ___PS_ALL
+#define ___PS_ALL ___S_FP ___S_R0 ___S_R1 ___S_R2
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L___asm_23_asm_2d_64_2d_le)
 ___DEF_P_HLBL(___L0___asm_23_asm_2d_64_2d_le)
 ___DEF_P_HLBL(___L1___asm_23_asm_2d_64_2d_le)
 ___DEF_P_HLBL(___L2___asm_23_asm_2d_64_2d_le)
 ___DEF_P_HLBL(___L3___asm_23_asm_2d_64_2d_le)
 ___DEF_P_HLBL(___L4___asm_23_asm_2d_64_2d_le)
 ___END_P_HLBL
+___FIXED_ENTRY(___L___asm_23_asm_2d_64_2d_le)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0___asm_23_asm_2d_64_2d_le)
    ___IF_NARGS_EQ(2,___NOTHING)
@@ -2546,11 +2707,11 @@ ___DEF_GLBL(___L___asm_23_asm_2d_64_2d_le)
    ___POLL(1)
 ___DEF_SLBL(1,___L1___asm_23_asm_2d_64_2d_le)
    ___SET_R0(___LBL(2))
-   ___JUMPINT(___SET_NARGS(2),___PRC(69),___L___asm_23_asm_2d_32_2d_le)
+   ___JUMPINTFIXED(___SET_NARGS(2),___PRC(69),___L___asm_23_asm_2d_32_2d_le,___H___asm_23_asm_2d_32_2d_le)
 ___DEF_SLBL(2,___L2___asm_23_asm_2d_64_2d_le)
    ___SET_R1(___STK(-5))
    ___SET_R0(___LBL(3))
-   ___JUMPINT(___SET_NARGS(1),___PRC(610),___L___asm_23_asm_2d_bits_2d_32_2d_and_2d_up)
+   ___JUMPINTFIXED(___SET_NARGS(1),___PRC(610),___L___asm_23_asm_2d_bits_2d_32_2d_and_2d_up,___H___asm_23_asm_2d_bits_2d_32_2d_and_2d_up)
 ___DEF_SLBL(3,___L3___asm_23_asm_2d_64_2d_le)
    ___SET_R2(___R1)
    ___SET_R1(___STK(-6))
@@ -2558,7 +2719,7 @@ ___DEF_SLBL(3,___L3___asm_23_asm_2d_64_2d_le)
    ___POLL(4)
 ___DEF_SLBL(4,___L4___asm_23_asm_2d_64_2d_le)
    ___ADJFP(-8)
-   ___JUMPINT(___SET_NARGS(2),___PRC(69),___L___asm_23_asm_2d_32_2d_le)
+   ___JUMPINTFIXED(___SET_NARGS(2),___PRC(69),___L___asm_23_asm_2d_32_2d_le,___H___asm_23_asm_2d_32_2d_le)
 ___END_P_SW
 ___END_P_COD
 
@@ -2572,15 +2733,22 @@ ___END_P_COD
 #define ___PR_ALL ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3 ___W_R4
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3 ___F_R4
+#undef ___PS_ALL
+#define ___PS_ALL ___S_FP ___S_R0 ___S_R1 ___S_R2 ___S_R3 ___S_R4
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L___asm_23_asm_2d_int)
 ___DEF_P_HLBL(___L0___asm_23_asm_2d_int)
 ___DEF_P_HLBL(___L1___asm_23_asm_2d_int)
 ___DEF_P_HLBL(___L2___asm_23_asm_2d_int)
 ___DEF_P_HLBL(___L3___asm_23_asm_2d_int)
 ___DEF_P_HLBL(___L4___asm_23_asm_2d_int)
 ___END_P_HLBL
+___FIXED_ENTRY(___L___asm_23_asm_2d_int)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0___asm_23_asm_2d_int)
    ___IF_NARGS_EQ(3,___NOTHING)
@@ -2607,7 +2775,7 @@ ___DEF_SLBL(2,___L2___asm_23_asm_2d_int)
    ___POLL(3)
 ___DEF_SLBL(3,___L3___asm_23_asm_2d_int)
    ___ADJFP(-8)
-   ___JUMPINT(___SET_NARGS(3),___PRC(99),___L___asm_23_asm_2d_int_2d_be)
+   ___JUMPINTFIXED(___SET_NARGS(3),___PRC(99),___L___asm_23_asm_2d_int_2d_be,___H___asm_23_asm_2d_int_2d_be)
 ___DEF_GLBL(___L5___asm_23_asm_2d_int)
    ___SET_R3(___STK(-4))
    ___SET_R2(___STK(-5))
@@ -2616,7 +2784,7 @@ ___DEF_GLBL(___L5___asm_23_asm_2d_int)
    ___POLL(4)
 ___DEF_SLBL(4,___L4___asm_23_asm_2d_int)
    ___ADJFP(-8)
-   ___JUMPINT(___SET_NARGS(3),___PRC(110),___L___asm_23_asm_2d_int_2d_le)
+   ___JUMPINTFIXED(___SET_NARGS(3),___PRC(110),___L___asm_23_asm_2d_int_2d_le,___H___asm_23_asm_2d_int_2d_le)
 ___END_P_SW
 ___END_P_COD
 
@@ -2630,9 +2798,15 @@ ___END_P_COD
 #define ___PR_ALL ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R4
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3 ___F_R4
+#undef ___PS_ALL
+#define ___PS_ALL ___S_FP ___S_R0 ___S_R1 ___S_R2 ___S_R4
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L___asm_23_asm_2d_int_2d_be)
 ___DEF_P_HLBL(___L0___asm_23_asm_2d_int_2d_be)
 ___DEF_P_HLBL(___L1___asm_23_asm_2d_int_2d_be)
 ___DEF_P_HLBL(___L2___asm_23_asm_2d_int_2d_be)
@@ -2644,6 +2818,7 @@ ___DEF_P_HLBL(___L7___asm_23_asm_2d_int_2d_be)
 ___DEF_P_HLBL(___L8___asm_23_asm_2d_int_2d_be)
 ___DEF_P_HLBL(___L9___asm_23_asm_2d_int_2d_be)
 ___END_P_HLBL
+___FIXED_ENTRY(___L___asm_23_asm_2d_int_2d_be)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0___asm_23_asm_2d_int_2d_be)
    ___IF_NARGS_EQ(3,___NOTHING)
@@ -2666,13 +2841,13 @@ ___DEF_SLBL(2,___L2___asm_23_asm_2d_int_2d_be)
    ___END_IF
    ___SET_R1(___STK(-5))
    ___SET_R0(___LBL(3))
-   ___JUMPINT(___SET_NARGS(1),___PRC(541),___L___asm_23_asm_2d_signed_2d_lo8)
+   ___JUMPINTFIXED(___SET_NARGS(1),___PRC(541),___L___asm_23_asm_2d_signed_2d_lo8,___H___asm_23_asm_2d_signed_2d_lo8)
 ___DEF_SLBL(3,___L3___asm_23_asm_2d_int_2d_be)
    ___SET_STK(-5,___R1)
    ___SET_R2(___R1)
    ___SET_R1(___STK(-6))
    ___SET_R0(___LBL(4))
-   ___JUMPINT(___SET_NARGS(2),___PRC(32),___L___asm_23_asm_2d_8)
+   ___JUMPINTFIXED(___SET_NARGS(2),___PRC(32),___L___asm_23_asm_2d_8,___H___asm_23_asm_2d_8)
 ___DEF_SLBL(4,___L4___asm_23_asm_2d_int_2d_be)
    ___SET_R1(___STK(-5))
    ___ADJFP(-8)
@@ -2688,13 +2863,13 @@ ___DEF_SLBL(5,___L5___asm_23_asm_2d_int_2d_be)
    ___END_IF
    ___SET_R1(___STK(-5))
    ___SET_R0(___LBL(6))
-   ___JUMPINT(___SET_NARGS(1),___PRC(550),___L___asm_23_asm_2d_signed_2d_lo16)
+   ___JUMPINTFIXED(___SET_NARGS(1),___PRC(550),___L___asm_23_asm_2d_signed_2d_lo16,___H___asm_23_asm_2d_signed_2d_lo16)
 ___DEF_SLBL(6,___L6___asm_23_asm_2d_int_2d_be)
    ___SET_STK(-5,___R1)
    ___SET_R2(___R1)
    ___SET_R1(___STK(-6))
    ___SET_R0(___LBL(4))
-   ___JUMPINT(___SET_NARGS(2),___PRC(43),___L___asm_23_asm_2d_16_2d_be)
+   ___JUMPINTFIXED(___SET_NARGS(2),___PRC(43),___L___asm_23_asm_2d_16_2d_be,___H___asm_23_asm_2d_16_2d_be)
 ___DEF_GLBL(___L11___asm_23_asm_2d_int_2d_be)
    ___SET_R1(___STK(-4))
    ___SET_R2(___FIX(32L))
@@ -2706,23 +2881,23 @@ ___DEF_SLBL(7,___L7___asm_23_asm_2d_int_2d_be)
    ___END_IF
    ___SET_R1(___STK(-5))
    ___SET_R0(___LBL(8))
-   ___JUMPINT(___SET_NARGS(1),___PRC(559),___L___asm_23_asm_2d_signed_2d_lo32)
+   ___JUMPINTFIXED(___SET_NARGS(1),___PRC(559),___L___asm_23_asm_2d_signed_2d_lo32,___H___asm_23_asm_2d_signed_2d_lo32)
 ___DEF_SLBL(8,___L8___asm_23_asm_2d_int_2d_be)
    ___SET_STK(-5,___R1)
    ___SET_R2(___R1)
    ___SET_R1(___STK(-6))
    ___SET_R0(___LBL(4))
-   ___JUMPINT(___SET_NARGS(2),___PRC(63),___L___asm_23_asm_2d_32_2d_be)
+   ___JUMPINTFIXED(___SET_NARGS(2),___PRC(63),___L___asm_23_asm_2d_32_2d_be,___H___asm_23_asm_2d_32_2d_be)
 ___DEF_GLBL(___L12___asm_23_asm_2d_int_2d_be)
    ___SET_R1(___STK(-5))
    ___SET_R0(___LBL(9))
-   ___JUMPINT(___SET_NARGS(1),___PRC(568),___L___asm_23_asm_2d_signed_2d_lo64)
+   ___JUMPINTFIXED(___SET_NARGS(1),___PRC(568),___L___asm_23_asm_2d_signed_2d_lo64,___H___asm_23_asm_2d_signed_2d_lo64)
 ___DEF_SLBL(9,___L9___asm_23_asm_2d_int_2d_be)
    ___SET_STK(-5,___R1)
    ___SET_R2(___R1)
    ___SET_R1(___STK(-6))
    ___SET_R0(___LBL(4))
-   ___JUMPINT(___SET_NARGS(2),___PRC(81),___L___asm_23_asm_2d_64_2d_be)
+   ___JUMPINTFIXED(___SET_NARGS(2),___PRC(81),___L___asm_23_asm_2d_64_2d_be,___H___asm_23_asm_2d_64_2d_be)
 ___END_P_SW
 ___END_P_COD
 
@@ -2736,9 +2911,15 @@ ___END_P_COD
 #define ___PR_ALL ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R4
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3 ___F_R4
+#undef ___PS_ALL
+#define ___PS_ALL ___S_FP ___S_R0 ___S_R1 ___S_R2 ___S_R4
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L___asm_23_asm_2d_int_2d_le)
 ___DEF_P_HLBL(___L0___asm_23_asm_2d_int_2d_le)
 ___DEF_P_HLBL(___L1___asm_23_asm_2d_int_2d_le)
 ___DEF_P_HLBL(___L2___asm_23_asm_2d_int_2d_le)
@@ -2750,6 +2931,7 @@ ___DEF_P_HLBL(___L7___asm_23_asm_2d_int_2d_le)
 ___DEF_P_HLBL(___L8___asm_23_asm_2d_int_2d_le)
 ___DEF_P_HLBL(___L9___asm_23_asm_2d_int_2d_le)
 ___END_P_HLBL
+___FIXED_ENTRY(___L___asm_23_asm_2d_int_2d_le)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0___asm_23_asm_2d_int_2d_le)
    ___IF_NARGS_EQ(3,___NOTHING)
@@ -2772,13 +2954,13 @@ ___DEF_SLBL(2,___L2___asm_23_asm_2d_int_2d_le)
    ___END_IF
    ___SET_R1(___STK(-5))
    ___SET_R0(___LBL(3))
-   ___JUMPINT(___SET_NARGS(1),___PRC(541),___L___asm_23_asm_2d_signed_2d_lo8)
+   ___JUMPINTFIXED(___SET_NARGS(1),___PRC(541),___L___asm_23_asm_2d_signed_2d_lo8,___H___asm_23_asm_2d_signed_2d_lo8)
 ___DEF_SLBL(3,___L3___asm_23_asm_2d_int_2d_le)
    ___SET_STK(-5,___R1)
    ___SET_R2(___R1)
    ___SET_R1(___STK(-6))
    ___SET_R0(___LBL(4))
-   ___JUMPINT(___SET_NARGS(2),___PRC(32),___L___asm_23_asm_2d_8)
+   ___JUMPINTFIXED(___SET_NARGS(2),___PRC(32),___L___asm_23_asm_2d_8,___H___asm_23_asm_2d_8)
 ___DEF_SLBL(4,___L4___asm_23_asm_2d_int_2d_le)
    ___SET_R1(___STK(-5))
    ___ADJFP(-8)
@@ -2794,13 +2976,13 @@ ___DEF_SLBL(5,___L5___asm_23_asm_2d_int_2d_le)
    ___END_IF
    ___SET_R1(___STK(-5))
    ___SET_R0(___LBL(6))
-   ___JUMPINT(___SET_NARGS(1),___PRC(550),___L___asm_23_asm_2d_signed_2d_lo16)
+   ___JUMPINTFIXED(___SET_NARGS(1),___PRC(550),___L___asm_23_asm_2d_signed_2d_lo16,___H___asm_23_asm_2d_signed_2d_lo16)
 ___DEF_SLBL(6,___L6___asm_23_asm_2d_int_2d_le)
    ___SET_STK(-5,___R1)
    ___SET_R2(___R1)
    ___SET_R1(___STK(-6))
    ___SET_R0(___LBL(4))
-   ___JUMPINT(___SET_NARGS(2),___PRC(50),___L___asm_23_asm_2d_16_2d_le)
+   ___JUMPINTFIXED(___SET_NARGS(2),___PRC(50),___L___asm_23_asm_2d_16_2d_le,___H___asm_23_asm_2d_16_2d_le)
 ___DEF_GLBL(___L11___asm_23_asm_2d_int_2d_le)
    ___SET_R1(___STK(-4))
    ___SET_R2(___FIX(32L))
@@ -2812,23 +2994,23 @@ ___DEF_SLBL(7,___L7___asm_23_asm_2d_int_2d_le)
    ___END_IF
    ___SET_R1(___STK(-5))
    ___SET_R0(___LBL(8))
-   ___JUMPINT(___SET_NARGS(1),___PRC(559),___L___asm_23_asm_2d_signed_2d_lo32)
+   ___JUMPINTFIXED(___SET_NARGS(1),___PRC(559),___L___asm_23_asm_2d_signed_2d_lo32,___H___asm_23_asm_2d_signed_2d_lo32)
 ___DEF_SLBL(8,___L8___asm_23_asm_2d_int_2d_le)
    ___SET_STK(-5,___R1)
    ___SET_R2(___R1)
    ___SET_R1(___STK(-6))
    ___SET_R0(___LBL(4))
-   ___JUMPINT(___SET_NARGS(2),___PRC(69),___L___asm_23_asm_2d_32_2d_le)
+   ___JUMPINTFIXED(___SET_NARGS(2),___PRC(69),___L___asm_23_asm_2d_32_2d_le,___H___asm_23_asm_2d_32_2d_le)
 ___DEF_GLBL(___L12___asm_23_asm_2d_int_2d_le)
    ___SET_R1(___STK(-5))
    ___SET_R0(___LBL(9))
-   ___JUMPINT(___SET_NARGS(1),___PRC(568),___L___asm_23_asm_2d_signed_2d_lo64)
+   ___JUMPINTFIXED(___SET_NARGS(1),___PRC(568),___L___asm_23_asm_2d_signed_2d_lo64,___H___asm_23_asm_2d_signed_2d_lo64)
 ___DEF_SLBL(9,___L9___asm_23_asm_2d_int_2d_le)
    ___SET_STK(-5,___R1)
    ___SET_R2(___R1)
    ___SET_R1(___STK(-6))
    ___SET_R0(___LBL(4))
-   ___JUMPINT(___SET_NARGS(2),___PRC(87),___L___asm_23_asm_2d_64_2d_le)
+   ___JUMPINTFIXED(___SET_NARGS(2),___PRC(87),___L___asm_23_asm_2d_64_2d_le,___H___asm_23_asm_2d_64_2d_le)
 ___END_P_SW
 ___END_P_COD
 
@@ -2842,14 +3024,21 @@ ___END_P_COD
 #define ___PR_ALL ___R_FP ___R_R0 ___R_R1 ___R_R2
 #undef ___PW_ALL
 #define ___PW_ALL ___W_FP ___W_R0 ___W_R1 ___W_R2
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R0 ___V_R1 ___V_R2
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R0 ___F_R1 ___F_R2
+#undef ___PS_ALL
+#define ___PS_ALL ___S_FP ___S_R0 ___S_R1 ___S_R2
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L___asm_23_asm_2d_f32)
 ___DEF_P_HLBL(___L0___asm_23_asm_2d_f32)
 ___DEF_P_HLBL(___L1___asm_23_asm_2d_f32)
 ___DEF_P_HLBL(___L2___asm_23_asm_2d_f32)
 ___DEF_P_HLBL(___L3___asm_23_asm_2d_f32)
 ___END_P_HLBL
+___FIXED_ENTRY(___L___asm_23_asm_2d_f32)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0___asm_23_asm_2d_f32)
    ___IF_NARGS_EQ(2,___NOTHING)
@@ -2863,7 +3052,7 @@ ___DEF_GLBL(___L___asm_23_asm_2d_f32)
    ___POLL(1)
 ___DEF_SLBL(1,___L1___asm_23_asm_2d_f32)
    ___SET_R0(___LBL(2))
-   ___JUMPINT(___SET_NARGS(2),___PRC(696),___L___asm_23_asm_2d_float_2d__3e_bits)
+   ___JUMPINTFIXED(___SET_NARGS(2),___PRC(696),___L___asm_23_asm_2d_float_2d__3e_bits,___H___asm_23_asm_2d_float_2d__3e_bits)
 ___DEF_SLBL(2,___L2___asm_23_asm_2d_f32)
    ___SET_R2(___R1)
    ___SET_R1(___STK(-6))
@@ -2871,7 +3060,7 @@ ___DEF_SLBL(2,___L2___asm_23_asm_2d_f32)
    ___POLL(3)
 ___DEF_SLBL(3,___L3___asm_23_asm_2d_f32)
    ___ADJFP(-8)
-   ___JUMPINT(___SET_NARGS(2),___PRC(57),___L___asm_23_asm_2d_32)
+   ___JUMPINTFIXED(___SET_NARGS(2),___PRC(57),___L___asm_23_asm_2d_32,___H___asm_23_asm_2d_32)
 ___END_P_SW
 ___END_P_COD
 
@@ -2885,14 +3074,21 @@ ___END_P_COD
 #define ___PR_ALL ___R_FP ___R_R0 ___R_R1 ___R_R2
 #undef ___PW_ALL
 #define ___PW_ALL ___W_FP ___W_R0 ___W_R1 ___W_R2
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R0 ___V_R1 ___V_R2
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R0 ___F_R1 ___F_R2
+#undef ___PS_ALL
+#define ___PS_ALL ___S_FP ___S_R0 ___S_R1 ___S_R2
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L___asm_23_asm_2d_f64)
 ___DEF_P_HLBL(___L0___asm_23_asm_2d_f64)
 ___DEF_P_HLBL(___L1___asm_23_asm_2d_f64)
 ___DEF_P_HLBL(___L2___asm_23_asm_2d_f64)
 ___DEF_P_HLBL(___L3___asm_23_asm_2d_f64)
 ___END_P_HLBL
+___FIXED_ENTRY(___L___asm_23_asm_2d_f64)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0___asm_23_asm_2d_f64)
    ___IF_NARGS_EQ(2,___NOTHING)
@@ -2906,7 +3102,7 @@ ___DEF_GLBL(___L___asm_23_asm_2d_f64)
    ___POLL(1)
 ___DEF_SLBL(1,___L1___asm_23_asm_2d_f64)
    ___SET_R0(___LBL(2))
-   ___JUMPINT(___SET_NARGS(2),___PRC(696),___L___asm_23_asm_2d_float_2d__3e_bits)
+   ___JUMPINTFIXED(___SET_NARGS(2),___PRC(696),___L___asm_23_asm_2d_float_2d__3e_bits,___H___asm_23_asm_2d_float_2d__3e_bits)
 ___DEF_SLBL(2,___L2___asm_23_asm_2d_f64)
    ___SET_R2(___R1)
    ___SET_R1(___STK(-6))
@@ -2914,7 +3110,7 @@ ___DEF_SLBL(2,___L2___asm_23_asm_2d_f64)
    ___POLL(3)
 ___DEF_SLBL(3,___L3___asm_23_asm_2d_f64)
    ___ADJFP(-8)
-   ___JUMPINT(___SET_NARGS(2),___PRC(75),___L___asm_23_asm_2d_64)
+   ___JUMPINTFIXED(___SET_NARGS(2),___PRC(75),___L___asm_23_asm_2d_64,___H___asm_23_asm_2d_64)
 ___END_P_SW
 ___END_P_COD
 
@@ -2928,9 +3124,15 @@ ___END_P_COD
 #define ___PR_ALL ___R_HEAP ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_HEAP ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3 ___W_R4
+#undef ___PV_ALL
+#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4
+#undef ___PF_ALL
+#define ___PF_ALL ___F_HEAP ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3 ___F_R4
+#undef ___PS_ALL
+#define ___PS_ALL ___S_HEAP ___S_FP ___S_R0 ___S_R1 ___S_R2 ___S_R3 ___S_R4
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L___asm_23_asm_2d_UTF_2d_8_2d_string)
 ___DEF_P_HLBL(___L0___asm_23_asm_2d_UTF_2d_8_2d_string)
 ___DEF_P_HLBL(___L1___asm_23_asm_2d_UTF_2d_8_2d_string)
 ___DEF_P_HLBL(___L2___asm_23_asm_2d_UTF_2d_8_2d_string)
@@ -2948,6 +3150,7 @@ ___DEF_P_HLBL(___L13___asm_23_asm_2d_UTF_2d_8_2d_string)
 ___DEF_P_HLBL(___L14___asm_23_asm_2d_UTF_2d_8_2d_string)
 ___DEF_P_HLBL(___L15___asm_23_asm_2d_UTF_2d_8_2d_string)
 ___END_P_HLBL
+___FIXED_ENTRY(___L___asm_23_asm_2d_UTF_2d_8_2d_string)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0___asm_23_asm_2d_UTF_2d_8_2d_string)
    ___IF_NARGS_EQ(2,___NOTHING)
@@ -3012,7 +3215,7 @@ ___DEF_SLBL(9,___L9___asm_23_asm_2d_UTF_2d_8_2d_string)
    ___POLL(10)
 ___DEF_SLBL(10,___L10___asm_23_asm_2d_UTF_2d_8_2d_string)
    ___ADJFP(-8)
-   ___JUMPINT(___SET_NARGS(2),___PRC(32),___L___asm_23_asm_2d_8)
+   ___JUMPINTFIXED(___SET_NARGS(2),___PRC(32),___L___asm_23_asm_2d_8,___H___asm_23_asm_2d_8)
 ___DEF_GLBL(___L17___asm_23_asm_2d_UTF_2d_8_2d_string)
    ___SET_R2(___STK(-3))
    ___SET_R1(___STK(-5))
@@ -3026,7 +3229,7 @@ ___DEF_SLBL(12,___L12___asm_23_asm_2d_UTF_2d_8_2d_string)
    ___SET_R2(___R1)
    ___SET_R1(___STK(-7))
    ___SET_R0(___LBL(13))
-   ___JUMPINT(___SET_NARGS(2),___PRC(518),___L___asm_23_asm_2d_code_2d_extend)
+   ___JUMPINTFIXED(___SET_NARGS(2),___PRC(518),___L___asm_23_asm_2d_code_2d_extend,___H___asm_23_asm_2d_code_2d_extend)
 ___DEF_SLBL(13,___L13___asm_23_asm_2d_UTF_2d_8_2d_string)
    ___SET_R1(___STK(-3))
    ___SET_R2(___FIX(1L))
@@ -3052,6 +3255,12 @@ ___END_P_COD
 #define ___PR_ALL ___R_FP ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_FP ___W_R1 ___W_R2 ___W_R3 ___W_R4
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R1 ___V_R2 ___V_R3 ___V_R4
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R1 ___F_R2 ___F_R3 ___F_R4
+#undef ___PS_ALL
+#define ___PS_ALL ___S_FP ___S_R1 ___S_R2 ___S_R3 ___S_R4
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
 ___DEF_P_HLBL_INTRO
@@ -3086,9 +3295,15 @@ ___END_P_COD
 #define ___PR_ALL ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R4
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R4
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R4
+#undef ___PS_ALL
+#define ___PS_ALL ___S_FP ___S_R0 ___S_R1 ___S_R2 ___S_R4
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L___asm_23_asm_2d_label_3f_)
 ___DEF_P_HLBL(___L0___asm_23_asm_2d_label_3f_)
 ___DEF_P_HLBL(___L1___asm_23_asm_2d_label_3f_)
 ___DEF_P_HLBL(___L2___asm_23_asm_2d_label_3f_)
@@ -3097,6 +3312,7 @@ ___DEF_P_HLBL(___L4___asm_23_asm_2d_label_3f_)
 ___DEF_P_HLBL(___L5___asm_23_asm_2d_label_3f_)
 ___DEF_P_HLBL(___L6___asm_23_asm_2d_label_3f_)
 ___END_P_HLBL
+___FIXED_ENTRY(___L___asm_23_asm_2d_label_3f_)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0___asm_23_asm_2d_label_3f_)
    ___IF_NARGS_EQ(1,___NOTHING)
@@ -3152,9 +3368,15 @@ ___END_P_COD
 #define ___PR_ALL ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3 ___W_R4
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3 ___F_R4
+#undef ___PS_ALL
+#define ___PS_ALL ___S_FP ___S_R0 ___S_R1 ___S_R2 ___S_R3 ___S_R4
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L___asm_23_asm_2d_label)
 ___DEF_P_HLBL(___L0___asm_23_asm_2d_label)
 ___DEF_P_HLBL(___L1___asm_23_asm_2d_label)
 ___DEF_P_HLBL(___L2___asm_23_asm_2d_label)
@@ -3163,6 +3385,7 @@ ___DEF_P_HLBL(___L4___asm_23_asm_2d_label)
 ___DEF_P_HLBL(___L5___asm_23_asm_2d_label)
 ___DEF_P_HLBL(___L6___asm_23_asm_2d_label)
 ___END_P_HLBL
+___FIXED_ENTRY(___L___asm_23_asm_2d_label)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0___asm_23_asm_2d_label)
    ___IF_NARGS_EQ(2,___NOTHING)
@@ -3194,7 +3417,7 @@ ___DEF_SLBL(3,___L3___asm_23_asm_2d_label)
    ___POLL(4)
 ___DEF_SLBL(4,___L4___asm_23_asm_2d_label)
    ___ADJFP(-8)
-   ___JUMPINT(___SET_NARGS(2),___PRC(518),___L___asm_23_asm_2d_code_2d_extend)
+   ___JUMPINTFIXED(___SET_NARGS(2),___PRC(518),___L___asm_23_asm_2d_code_2d_extend,___H___asm_23_asm_2d_code_2d_extend)
 ___DEF_GLBL(___L7___asm_23_asm_2d_label)
    ___SET_R1(___STK(-5))
    ___SET_R2(___FIX(2L))
@@ -3222,12 +3445,19 @@ ___END_P_COD
 #define ___PR_ALL ___R_FP ___R_R2 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_R2 ___W_R4
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R2 ___V_R4
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R2 ___F_R4
+#undef ___PS_ALL
+#define ___PS_ALL ___S_R2 ___S_R4
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L___asm_23_asm_2d_label_2d_id)
 ___DEF_P_HLBL(___L0___asm_23_asm_2d_label_2d_id)
 ___DEF_P_HLBL(___L1___asm_23_asm_2d_label_2d_id)
 ___END_P_HLBL
+___FIXED_ENTRY(___L___asm_23_asm_2d_label_2d_id)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0___asm_23_asm_2d_label_2d_id)
    ___IF_NARGS_EQ(1,___NOTHING)
@@ -3250,9 +3480,15 @@ ___END_P_COD
 #define ___PR_ALL ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R4
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R4
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R4
+#undef ___PS_ALL
+#define ___PS_ALL ___S_FP ___S_R0 ___S_R1 ___S_R2 ___S_R4
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L___asm_23_asm_2d_label_2d_name)
 ___DEF_P_HLBL(___L0___asm_23_asm_2d_label_2d_name)
 ___DEF_P_HLBL(___L1___asm_23_asm_2d_label_2d_name)
 ___DEF_P_HLBL(___L2___asm_23_asm_2d_label_2d_name)
@@ -3264,6 +3500,7 @@ ___DEF_P_HLBL(___L7___asm_23_asm_2d_label_2d_name)
 ___DEF_P_HLBL(___L8___asm_23_asm_2d_label_2d_name)
 ___DEF_P_HLBL(___L9___asm_23_asm_2d_label_2d_name)
 ___END_P_HLBL
+___FIXED_ENTRY(___L___asm_23_asm_2d_label_2d_name)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0___asm_23_asm_2d_label_2d_name)
    ___IF_NARGS_EQ(1,___NOTHING)
@@ -3343,15 +3580,22 @@ ___END_P_COD
 #define ___PR_ALL ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R4
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R4
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R4
+#undef ___PS_ALL
+#define ___PS_ALL ___S_FP ___S_R0 ___S_R1 ___S_R2 ___S_R4
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L___asm_23_asm_2d_label_2d_pos)
 ___DEF_P_HLBL(___L0___asm_23_asm_2d_label_2d_pos)
 ___DEF_P_HLBL(___L1___asm_23_asm_2d_label_2d_pos)
 ___DEF_P_HLBL(___L2___asm_23_asm_2d_label_2d_pos)
 ___DEF_P_HLBL(___L3___asm_23_asm_2d_label_2d_pos)
 ___DEF_P_HLBL(___L4___asm_23_asm_2d_label_2d_pos)
 ___END_P_HLBL
+___FIXED_ENTRY(___L___asm_23_asm_2d_label_2d_pos)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0___asm_23_asm_2d_label_2d_pos)
    ___IF_NARGS_EQ(1,___NOTHING)
@@ -3398,6 +3642,12 @@ ___END_P_COD
 #define ___PR_ALL ___R_HEAP ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_HEAP ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3 ___W_R4
+#undef ___PV_ALL
+#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4
+#undef ___PF_ALL
+#define ___PF_ALL ___F_HEAP ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3 ___F_R4
+#undef ___PS_ALL
+#define ___PS_ALL ___S_HEAP ___S_FP ___S_R0 ___S_R1 ___S_R2 ___S_R3 ___S_R4
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
 ___DEF_P_HLBL_INTRO
@@ -3570,7 +3820,7 @@ ___DEF_SLBL(21,___L21___asm_23_asm_2d_align)
    ___SET_R2(___R1)
    ___SET_R1(___STK(-5))
    ___SET_R0(___LBL(22))
-   ___JUMPINT(___SET_NARGS(2),___PRC(518),___L___asm_23_asm_2d_code_2d_extend)
+   ___JUMPINTFIXED(___SET_NARGS(2),___PRC(518),___L___asm_23_asm_2d_code_2d_extend,___H___asm_23_asm_2d_code_2d_extend)
 ___DEF_SLBL(22,___L22___asm_23_asm_2d_align)
    ___SET_R1(___STK(-4))
    ___SET_R2(___FIX(1L))
@@ -3593,7 +3843,7 @@ ___DEF_SLBL(25,___L25___asm_23_asm_2d_align)
    ___SET_R2(___R1)
    ___SET_R1(___STK(-5))
    ___SET_R0(___LBL(26))
-   ___JUMPINT(___SET_NARGS(2),___PRC(518),___L___asm_23_asm_2d_code_2d_extend)
+   ___JUMPINTFIXED(___SET_NARGS(2),___PRC(518),___L___asm_23_asm_2d_code_2d_extend,___H___asm_23_asm_2d_code_2d_extend)
 ___DEF_SLBL(26,___L26___asm_23_asm_2d_align)
    ___SET_R1(___STK(-4))
    ___SET_R2(___FIX(1L))
@@ -3641,6 +3891,12 @@ ___END_P_COD
 #define ___PR_ALL ___R_HEAP ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_HEAP ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3 ___W_R4
+#undef ___PV_ALL
+#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4
+#undef ___PF_ALL
+#define ___PF_ALL ___F_HEAP ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3 ___F_R4
+#undef ___PS_ALL
+#define ___PS_ALL ___S_HEAP ___S_FP ___S_R0 ___S_R1 ___S_R2 ___S_R3 ___S_R4
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
 ___DEF_P_HLBL_INTRO
@@ -3808,7 +4064,7 @@ ___DEF_SLBL(21,___L21___asm_23_asm_2d_origin)
    ___SET_R2(___R1)
    ___SET_R1(___STK(-6))
    ___SET_R0(___LBL(22))
-   ___JUMPINT(___SET_NARGS(2),___PRC(518),___L___asm_23_asm_2d_code_2d_extend)
+   ___JUMPINTFIXED(___SET_NARGS(2),___PRC(518),___L___asm_23_asm_2d_code_2d_extend,___H___asm_23_asm_2d_code_2d_extend)
 ___DEF_SLBL(22,___L22___asm_23_asm_2d_origin)
    ___SET_R1(___STK(-4))
    ___SET_R2(___FIX(1L))
@@ -3826,7 +4082,7 @@ ___DEF_SLBL(24,___L24___asm_23_asm_2d_origin)
    ___SET_R2(___STK(-5))
    ___SET_R1(___STK(-6))
    ___SET_R0(___LBL(25))
-   ___JUMPINT(___SET_NARGS(2),___PRC(32),___L___asm_23_asm_2d_8)
+   ___JUMPINTFIXED(___SET_NARGS(2),___PRC(32),___L___asm_23_asm_2d_8,___H___asm_23_asm_2d_8)
 ___DEF_SLBL(25,___L25___asm_23_asm_2d_origin)
    ___SET_R1(___STK(-4))
    ___SET_R2(___FIX(1L))
@@ -3857,6 +4113,12 @@ ___END_P_COD
 #define ___PR_ALL ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3 ___W_R4
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3 ___F_R4
+#undef ___PS_ALL
+#define ___PS_ALL ___S_FP ___S_R0 ___S_R1 ___S_R2 ___S_R3 ___S_R4
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
 ___DEF_P_HLBL_INTRO
@@ -3886,7 +4148,7 @@ ___DEF_SLBL(2,___L2___asm_23_asm_2d_at_2d_assembly)
    ___POLL(3)
 ___DEF_SLBL(3,___L3___asm_23_asm_2d_at_2d_assembly)
    ___ADJFP(-8)
-   ___JUMPINT(___SET_NARGS(2),___PRC(518),___L___asm_23_asm_2d_code_2d_extend)
+   ___JUMPINTFIXED(___SET_NARGS(2),___PRC(518),___L___asm_23_asm_2d_code_2d_extend,___H___asm_23_asm_2d_code_2d_extend)
 ___END_P_SW
 ___END_P_COD
 
@@ -3900,14 +4162,21 @@ ___END_P_COD
 #define ___PR_ALL ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R4
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R4
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R4
+#undef ___PS_ALL
+#define ___PS_ALL ___S_FP ___S_R0 ___S_R1 ___S_R2 ___S_R4
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L___asm_23_asm_2d_listing)
 ___DEF_P_HLBL(___L0___asm_23_asm_2d_listing)
 ___DEF_P_HLBL(___L1___asm_23_asm_2d_listing)
 ___DEF_P_HLBL(___L2___asm_23_asm_2d_listing)
 ___DEF_P_HLBL(___L3___asm_23_asm_2d_listing)
 ___END_P_HLBL
+___FIXED_ENTRY(___L___asm_23_asm_2d_listing)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0___asm_23_asm_2d_listing)
    ___IF_NARGS_EQ(2,___NOTHING)
@@ -3928,7 +4197,7 @@ ___DEF_SLBL(2,___L2___asm_23_asm_2d_listing)
    ___POLL(3)
 ___DEF_SLBL(3,___L3___asm_23_asm_2d_listing)
    ___ADJFP(-8)
-   ___JUMPINT(___SET_NARGS(2),___PRC(518),___L___asm_23_asm_2d_code_2d_extend)
+   ___JUMPINTFIXED(___SET_NARGS(2),___PRC(518),___L___asm_23_asm_2d_code_2d_extend,___H___asm_23_asm_2d_code_2d_extend)
 ___END_P_SW
 ___END_P_COD
 
@@ -3942,9 +4211,15 @@ ___END_P_COD
 #define ___PR_ALL ___R_HEAP ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_HEAP ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R4
+#undef ___PV_ALL
+#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R4
+#undef ___PF_ALL
+#define ___PF_ALL ___F_HEAP ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R4
+#undef ___PS_ALL
+#define ___PS_ALL ___S_HEAP ___S_FP ___S_R0 ___S_R1 ___S_R2 ___S_R4
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L___asm_23_asm_2d_separated_2d_list)
 ___DEF_P_HLBL(___L0___asm_23_asm_2d_separated_2d_list)
 ___DEF_P_HLBL(___L1___asm_23_asm_2d_separated_2d_list)
 ___DEF_P_HLBL(___L2___asm_23_asm_2d_separated_2d_list)
@@ -3956,6 +4231,7 @@ ___DEF_P_HLBL(___L7___asm_23_asm_2d_separated_2d_list)
 ___DEF_P_HLBL(___L8___asm_23_asm_2d_separated_2d_list)
 ___DEF_P_HLBL(___L9___asm_23_asm_2d_separated_2d_list)
 ___END_P_HLBL
+___FIXED_ENTRY(___L___asm_23_asm_2d_separated_2d_list)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0___asm_23_asm_2d_separated_2d_list)
    ___IF_NARGS_EQ(2,___NOTHING)
@@ -4026,6 +4302,12 @@ ___END_P_COD
 #define ___PR_ALL ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3 ___W_R4
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3 ___F_R4
+#undef ___PS_ALL
+#define ___PS_ALL ___S_FP ___S_R0 ___S_R1 ___S_R2 ___S_R3 ___S_R4
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
 ___DEF_P_HLBL_INTRO
@@ -4610,9 +4892,15 @@ ___END_P_COD
 #define ___PR_ALL ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3 ___W_R4
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3 ___F_R4
+#undef ___PS_ALL
+#define ___PS_ALL ___S_FP ___S_R0 ___S_R1 ___S_R2 ___S_R3 ___S_R4
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L___asm_23_asm_2d_assemble)
 ___DEF_P_HLBL(___L0___asm_23_asm_2d_assemble)
 ___DEF_P_HLBL(___L1___asm_23_asm_2d_assemble)
 ___DEF_P_HLBL(___L2___asm_23_asm_2d_assemble)
@@ -4735,6 +5023,7 @@ ___DEF_P_HLBL(___L118___asm_23_asm_2d_assemble)
 ___DEF_P_HLBL(___L119___asm_23_asm_2d_assemble)
 ___DEF_P_HLBL(___L120___asm_23_asm_2d_assemble)
 ___END_P_HLBL
+___FIXED_ENTRY(___L___asm_23_asm_2d_assemble)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0___asm_23_asm_2d_assemble)
    ___IF_NARGS_EQ(1,___NOTHING)
@@ -5387,7 +5676,7 @@ ___DEF_GLBL(___L142___asm_23_asm_2d_assemble)
 ___DEF_SLBL(103,___L103___asm_23_asm_2d_assemble)
    ___SET_STK(-8,___R1)
    ___SET_R0(___LBL(104))
-   ___JUMPINT(___SET_NARGS(0),___PRC(513),___L___asm_23_asm_2d_make_2d_stream)
+   ___JUMPINTFIXED(___SET_NARGS(0),___PRC(513),___L___asm_23_asm_2d_make_2d_stream,___H___asm_23_asm_2d_make_2d_stream)
 ___DEF_SLBL(104,___L104___asm_23_asm_2d_assemble)
    ___SET_R3(___R1)
    ___SET_R1(___STK(-11))
@@ -5491,9 +5780,15 @@ ___END_P_COD
 #define ___PR_ALL ___R_HEAP ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_HEAP ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R4
+#undef ___PV_ALL
+#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R4
+#undef ___PF_ALL
+#define ___PF_ALL ___F_HEAP ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R4
+#undef ___PS_ALL
+#define ___PS_ALL ___S_HEAP ___S_FP ___S_R0 ___S_R1 ___S_R2 ___S_R4
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L___asm_23_asm_2d_assemble_2d_to_2d_file)
 ___DEF_P_HLBL(___L0___asm_23_asm_2d_assemble_2d_to_2d_file)
 ___DEF_P_HLBL(___L1___asm_23_asm_2d_assemble_2d_to_2d_file)
 ___DEF_P_HLBL(___L2___asm_23_asm_2d_assemble_2d_to_2d_file)
@@ -5515,6 +5810,7 @@ ___DEF_P_HLBL(___L17___asm_23_asm_2d_assemble_2d_to_2d_file)
 ___DEF_P_HLBL(___L18___asm_23_asm_2d_assemble_2d_to_2d_file)
 ___DEF_P_HLBL(___L19___asm_23_asm_2d_assemble_2d_to_2d_file)
 ___END_P_HLBL
+___FIXED_ENTRY(___L___asm_23_asm_2d_assemble_2d_to_2d_file)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0___asm_23_asm_2d_assemble_2d_to_2d_file)
    ___IF_NARGS_EQ(2,___NOTHING)
@@ -5527,7 +5823,7 @@ ___DEF_GLBL(___L___asm_23_asm_2d_assemble_2d_to_2d_file)
    ___POLL(1)
 ___DEF_SLBL(1,___L1___asm_23_asm_2d_assemble_2d_to_2d_file)
    ___SET_R0(___LBL(2))
-   ___JUMPINT(___SET_NARGS(1),___PRC(348),___L___asm_23_asm_2d_assemble)
+   ___JUMPINTFIXED(___SET_NARGS(1),___PRC(348),___L___asm_23_asm_2d_assemble,___H___asm_23_asm_2d_assemble)
 ___DEF_SLBL(2,___L2___asm_23_asm_2d_assemble_2d_to_2d_file)
    ___SET_STK(-4,___ALLOC_CLO(1UL))
    ___BEGIN_SETUP_CLO(1,___STK(-4),5)
@@ -5637,9 +5933,15 @@ ___END_P_COD
 #define ___PR_ALL ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3 ___W_R4
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3 ___F_R4
+#undef ___PS_ALL
+#define ___PS_ALL ___S_FP ___S_R0 ___S_R1 ___S_R2 ___S_R3 ___S_R4
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L___asm_23_asm_2d_assemble_2d_to_2d_u8vector)
 ___DEF_P_HLBL(___L0___asm_23_asm_2d_assemble_2d_to_2d_u8vector)
 ___DEF_P_HLBL(___L1___asm_23_asm_2d_assemble_2d_to_2d_u8vector)
 ___DEF_P_HLBL(___L2___asm_23_asm_2d_assemble_2d_to_2d_u8vector)
@@ -5662,6 +5964,7 @@ ___DEF_P_HLBL(___L18___asm_23_asm_2d_assemble_2d_to_2d_u8vector)
 ___DEF_P_HLBL(___L19___asm_23_asm_2d_assemble_2d_to_2d_u8vector)
 ___DEF_P_HLBL(___L20___asm_23_asm_2d_assemble_2d_to_2d_u8vector)
 ___END_P_HLBL
+___FIXED_ENTRY(___L___asm_23_asm_2d_assemble_2d_to_2d_u8vector)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0___asm_23_asm_2d_assemble_2d_to_2d_u8vector)
    ___IF_NARGS_EQ(1,___NOTHING)
@@ -5673,7 +5976,7 @@ ___DEF_GLBL(___L___asm_23_asm_2d_assemble_2d_to_2d_u8vector)
    ___POLL(1)
 ___DEF_SLBL(1,___L1___asm_23_asm_2d_assemble_2d_to_2d_u8vector)
    ___SET_R0(___LBL(2))
-   ___JUMPINT(___SET_NARGS(1),___PRC(348),___L___asm_23_asm_2d_assemble)
+   ___JUMPINTFIXED(___SET_NARGS(1),___PRC(348),___L___asm_23_asm_2d_assemble,___H___asm_23_asm_2d_assemble)
 ___DEF_SLBL(2,___L2___asm_23_asm_2d_assemble_2d_to_2d_u8vector)
    ___SET_R2(___FIX(0L))
    ___SET_R0(___LBL(3))
@@ -5795,14 +6098,21 @@ ___END_P_COD
 #define ___PR_ALL ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R4
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R4
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R4
+#undef ___PS_ALL
+#define ___PS_ALL ___S_FP ___S_R0 ___S_R1 ___S_R2 ___S_R4
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L___asm_23_asm_2d_make_2d_stream)
 ___DEF_P_HLBL(___L0___asm_23_asm_2d_make_2d_stream)
 ___DEF_P_HLBL(___L1___asm_23_asm_2d_make_2d_stream)
 ___DEF_P_HLBL(___L2___asm_23_asm_2d_make_2d_stream)
 ___DEF_P_HLBL(___L3___asm_23_asm_2d_make_2d_stream)
 ___END_P_HLBL
+___FIXED_ENTRY(___L___asm_23_asm_2d_make_2d_stream)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0___asm_23_asm_2d_make_2d_stream)
    ___IF_NARGS_EQ(0,___NOTHING)
@@ -5839,9 +6149,15 @@ ___END_P_COD
 #define ___PR_ALL ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R4
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R4
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R4
+#undef ___PS_ALL
+#define ___PS_ALL ___S_FP ___S_R0 ___S_R1 ___S_R2 ___S_R4
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L___asm_23_asm_2d_code_2d_extend)
 ___DEF_P_HLBL(___L0___asm_23_asm_2d_code_2d_extend)
 ___DEF_P_HLBL(___L1___asm_23_asm_2d_code_2d_extend)
 ___DEF_P_HLBL(___L2___asm_23_asm_2d_code_2d_extend)
@@ -5850,6 +6166,7 @@ ___DEF_P_HLBL(___L4___asm_23_asm_2d_code_2d_extend)
 ___DEF_P_HLBL(___L5___asm_23_asm_2d_code_2d_extend)
 ___DEF_P_HLBL(___L6___asm_23_asm_2d_code_2d_extend)
 ___END_P_HLBL
+___FIXED_ENTRY(___L___asm_23_asm_2d_code_2d_extend)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0___asm_23_asm_2d_code_2d_extend)
    ___IF_NARGS_EQ(2,___NOTHING)
@@ -5900,14 +6217,21 @@ ___END_P_COD
 #define ___PR_ALL ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R4
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R4
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R4
+#undef ___PS_ALL
+#define ___PS_ALL ___S_FP ___S_R0 ___S_R1 ___S_R2 ___S_R4
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L___asm_23_asm_2d_signed8_3f_)
 ___DEF_P_HLBL(___L0___asm_23_asm_2d_signed8_3f_)
 ___DEF_P_HLBL(___L1___asm_23_asm_2d_signed8_3f_)
 ___DEF_P_HLBL(___L2___asm_23_asm_2d_signed8_3f_)
 ___DEF_P_HLBL(___L3___asm_23_asm_2d_signed8_3f_)
 ___END_P_HLBL
+___FIXED_ENTRY(___L___asm_23_asm_2d_signed8_3f_)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0___asm_23_asm_2d_signed8_3f_)
    ___IF_NARGS_EQ(1,___NOTHING)
@@ -5949,14 +6273,21 @@ ___END_P_COD
 #define ___PR_ALL ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R4
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R4
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R4
+#undef ___PS_ALL
+#define ___PS_ALL ___S_FP ___S_R0 ___S_R1 ___S_R2 ___S_R4
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L___asm_23_asm_2d_signed16_3f_)
 ___DEF_P_HLBL(___L0___asm_23_asm_2d_signed16_3f_)
 ___DEF_P_HLBL(___L1___asm_23_asm_2d_signed16_3f_)
 ___DEF_P_HLBL(___L2___asm_23_asm_2d_signed16_3f_)
 ___DEF_P_HLBL(___L3___asm_23_asm_2d_signed16_3f_)
 ___END_P_HLBL
+___FIXED_ENTRY(___L___asm_23_asm_2d_signed16_3f_)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0___asm_23_asm_2d_signed16_3f_)
    ___IF_NARGS_EQ(1,___NOTHING)
@@ -5998,14 +6329,21 @@ ___END_P_COD
 #define ___PR_ALL ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R4
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R4
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R4
+#undef ___PS_ALL
+#define ___PS_ALL ___S_FP ___S_R0 ___S_R1 ___S_R2 ___S_R4
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L___asm_23_asm_2d_signed32_3f_)
 ___DEF_P_HLBL(___L0___asm_23_asm_2d_signed32_3f_)
 ___DEF_P_HLBL(___L1___asm_23_asm_2d_signed32_3f_)
 ___DEF_P_HLBL(___L2___asm_23_asm_2d_signed32_3f_)
 ___DEF_P_HLBL(___L3___asm_23_asm_2d_signed32_3f_)
 ___END_P_HLBL
+___FIXED_ENTRY(___L___asm_23_asm_2d_signed32_3f_)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0___asm_23_asm_2d_signed32_3f_)
    ___IF_NARGS_EQ(1,___NOTHING)
@@ -6047,15 +6385,22 @@ ___END_P_COD
 #define ___PR_ALL ___R_FP ___R_R0 ___R_R2 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_FP ___W_R0 ___W_R2 ___W_R4
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R0 ___V_R2 ___V_R4
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R0 ___F_R2 ___F_R4
+#undef ___PS_ALL
+#define ___PS_ALL ___S_FP ___S_R0 ___S_R2 ___S_R4
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L___asm_23_asm_2d_signed_2d_lo8)
 ___DEF_P_HLBL(___L0___asm_23_asm_2d_signed_2d_lo8)
 ___DEF_P_HLBL(___L1___asm_23_asm_2d_signed_2d_lo8)
 ___DEF_P_HLBL(___L2___asm_23_asm_2d_signed_2d_lo8)
 ___DEF_P_HLBL(___L3___asm_23_asm_2d_signed_2d_lo8)
 ___DEF_P_HLBL(___L4___asm_23_asm_2d_signed_2d_lo8)
 ___END_P_HLBL
+___FIXED_ENTRY(___L___asm_23_asm_2d_signed_2d_lo8)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0___asm_23_asm_2d_signed_2d_lo8)
    ___IF_NARGS_EQ(1,___NOTHING)
@@ -6092,12 +6437,19 @@ ___END_P_COD
 #define ___PR_ALL ___R_FP ___R_R2 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_R2 ___W_R4
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R2 ___V_R4
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R2 ___F_R4
+#undef ___PS_ALL
+#define ___PS_ALL ___S_R2 ___S_R4
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L___asm_23_asm_2d_unsigned_2d_lo8)
 ___DEF_P_HLBL(___L0___asm_23_asm_2d_unsigned_2d_lo8)
 ___DEF_P_HLBL(___L1___asm_23_asm_2d_unsigned_2d_lo8)
 ___END_P_HLBL
+___FIXED_ENTRY(___L___asm_23_asm_2d_unsigned_2d_lo8)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0___asm_23_asm_2d_unsigned_2d_lo8)
    ___IF_NARGS_EQ(1,___NOTHING)
@@ -6120,15 +6472,22 @@ ___END_P_COD
 #define ___PR_ALL ___R_FP ___R_R0 ___R_R2 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_FP ___W_R0 ___W_R2 ___W_R4
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R0 ___V_R2 ___V_R4
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R0 ___F_R2 ___F_R4
+#undef ___PS_ALL
+#define ___PS_ALL ___S_FP ___S_R0 ___S_R2 ___S_R4
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L___asm_23_asm_2d_signed_2d_lo16)
 ___DEF_P_HLBL(___L0___asm_23_asm_2d_signed_2d_lo16)
 ___DEF_P_HLBL(___L1___asm_23_asm_2d_signed_2d_lo16)
 ___DEF_P_HLBL(___L2___asm_23_asm_2d_signed_2d_lo16)
 ___DEF_P_HLBL(___L3___asm_23_asm_2d_signed_2d_lo16)
 ___DEF_P_HLBL(___L4___asm_23_asm_2d_signed_2d_lo16)
 ___END_P_HLBL
+___FIXED_ENTRY(___L___asm_23_asm_2d_signed_2d_lo16)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0___asm_23_asm_2d_signed_2d_lo16)
    ___IF_NARGS_EQ(1,___NOTHING)
@@ -6165,12 +6524,19 @@ ___END_P_COD
 #define ___PR_ALL ___R_FP ___R_R2 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_R2 ___W_R4
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R2 ___V_R4
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R2 ___F_R4
+#undef ___PS_ALL
+#define ___PS_ALL ___S_R2 ___S_R4
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L___asm_23_asm_2d_unsigned_2d_lo16)
 ___DEF_P_HLBL(___L0___asm_23_asm_2d_unsigned_2d_lo16)
 ___DEF_P_HLBL(___L1___asm_23_asm_2d_unsigned_2d_lo16)
 ___END_P_HLBL
+___FIXED_ENTRY(___L___asm_23_asm_2d_unsigned_2d_lo16)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0___asm_23_asm_2d_unsigned_2d_lo16)
    ___IF_NARGS_EQ(1,___NOTHING)
@@ -6193,15 +6559,22 @@ ___END_P_COD
 #define ___PR_ALL ___R_FP ___R_R0 ___R_R2 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_FP ___W_R0 ___W_R2 ___W_R4
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R0 ___V_R2 ___V_R4
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R0 ___F_R2 ___F_R4
+#undef ___PS_ALL
+#define ___PS_ALL ___S_FP ___S_R0 ___S_R2 ___S_R4
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L___asm_23_asm_2d_signed_2d_lo32)
 ___DEF_P_HLBL(___L0___asm_23_asm_2d_signed_2d_lo32)
 ___DEF_P_HLBL(___L1___asm_23_asm_2d_signed_2d_lo32)
 ___DEF_P_HLBL(___L2___asm_23_asm_2d_signed_2d_lo32)
 ___DEF_P_HLBL(___L3___asm_23_asm_2d_signed_2d_lo32)
 ___DEF_P_HLBL(___L4___asm_23_asm_2d_signed_2d_lo32)
 ___END_P_HLBL
+___FIXED_ENTRY(___L___asm_23_asm_2d_signed_2d_lo32)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0___asm_23_asm_2d_signed_2d_lo32)
    ___IF_NARGS_EQ(1,___NOTHING)
@@ -6238,12 +6611,19 @@ ___END_P_COD
 #define ___PR_ALL ___R_FP ___R_R2 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_R2 ___W_R4
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R2 ___V_R4
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R2 ___F_R4
+#undef ___PS_ALL
+#define ___PS_ALL ___S_R2 ___S_R4
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L___asm_23_asm_2d_unsigned_2d_lo32)
 ___DEF_P_HLBL(___L0___asm_23_asm_2d_unsigned_2d_lo32)
 ___DEF_P_HLBL(___L1___asm_23_asm_2d_unsigned_2d_lo32)
 ___END_P_HLBL
+___FIXED_ENTRY(___L___asm_23_asm_2d_unsigned_2d_lo32)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0___asm_23_asm_2d_unsigned_2d_lo32)
    ___IF_NARGS_EQ(1,___NOTHING)
@@ -6266,15 +6646,22 @@ ___END_P_COD
 #define ___PR_ALL ___R_FP ___R_R0 ___R_R2 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_FP ___W_R0 ___W_R2 ___W_R4
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R0 ___V_R2 ___V_R4
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R0 ___F_R2 ___F_R4
+#undef ___PS_ALL
+#define ___PS_ALL ___S_FP ___S_R0 ___S_R2 ___S_R4
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L___asm_23_asm_2d_signed_2d_lo64)
 ___DEF_P_HLBL(___L0___asm_23_asm_2d_signed_2d_lo64)
 ___DEF_P_HLBL(___L1___asm_23_asm_2d_signed_2d_lo64)
 ___DEF_P_HLBL(___L2___asm_23_asm_2d_signed_2d_lo64)
 ___DEF_P_HLBL(___L3___asm_23_asm_2d_signed_2d_lo64)
 ___DEF_P_HLBL(___L4___asm_23_asm_2d_signed_2d_lo64)
 ___END_P_HLBL
+___FIXED_ENTRY(___L___asm_23_asm_2d_signed_2d_lo64)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0___asm_23_asm_2d_signed_2d_lo64)
    ___IF_NARGS_EQ(1,___NOTHING)
@@ -6311,12 +6698,19 @@ ___END_P_COD
 #define ___PR_ALL ___R_FP ___R_R2 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_R2 ___W_R4
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R2 ___V_R4
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R2 ___F_R4
+#undef ___PS_ALL
+#define ___PS_ALL ___S_R2 ___S_R4
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L___asm_23_asm_2d_unsigned_2d_lo64)
 ___DEF_P_HLBL(___L0___asm_23_asm_2d_unsigned_2d_lo64)
 ___DEF_P_HLBL(___L1___asm_23_asm_2d_unsigned_2d_lo64)
 ___END_P_HLBL
+___FIXED_ENTRY(___L___asm_23_asm_2d_unsigned_2d_lo64)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0___asm_23_asm_2d_unsigned_2d_lo64)
    ___IF_NARGS_EQ(1,___NOTHING)
@@ -6339,9 +6733,15 @@ ___END_P_COD
 #define ___PR_ALL ___R_FP ___R_R1 ___R_R2 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_R1 ___W_R4
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R1 ___V_R2 ___V_R4
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R1 ___F_R2 ___F_R4
+#undef ___PS_ALL
+#define ___PS_ALL ___S_R1 ___S_R4
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L___asm_23_asm_2d_signed_2d_lo)
 ___DEF_P_HLBL(___L0___asm_23_asm_2d_signed_2d_lo)
 ___DEF_P_HLBL(___L1___asm_23_asm_2d_signed_2d_lo)
 ___DEF_P_HLBL(___L2___asm_23_asm_2d_signed_2d_lo)
@@ -6349,6 +6749,7 @@ ___DEF_P_HLBL(___L3___asm_23_asm_2d_signed_2d_lo)
 ___DEF_P_HLBL(___L4___asm_23_asm_2d_signed_2d_lo)
 ___DEF_P_HLBL(___L5___asm_23_asm_2d_signed_2d_lo)
 ___END_P_HLBL
+___FIXED_ENTRY(___L___asm_23_asm_2d_signed_2d_lo)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0___asm_23_asm_2d_signed_2d_lo)
    ___IF_NARGS_EQ(2,___NOTHING)
@@ -6367,19 +6768,19 @@ ___DEF_SLBL(1,___L1___asm_23_asm_2d_signed_2d_lo)
 ___DEF_GLBL(___L6___asm_23_asm_2d_signed_2d_lo)
    ___POLL(2)
 ___DEF_SLBL(2,___L2___asm_23_asm_2d_signed_2d_lo)
-   ___JUMPINT(___SET_NARGS(1),___PRC(568),___L___asm_23_asm_2d_signed_2d_lo64)
+   ___JUMPINTFIXED(___SET_NARGS(1),___PRC(568),___L___asm_23_asm_2d_signed_2d_lo64,___H___asm_23_asm_2d_signed_2d_lo64)
 ___DEF_GLBL(___L7___asm_23_asm_2d_signed_2d_lo)
    ___POLL(3)
 ___DEF_SLBL(3,___L3___asm_23_asm_2d_signed_2d_lo)
-   ___JUMPINT(___SET_NARGS(1),___PRC(559),___L___asm_23_asm_2d_signed_2d_lo32)
+   ___JUMPINTFIXED(___SET_NARGS(1),___PRC(559),___L___asm_23_asm_2d_signed_2d_lo32,___H___asm_23_asm_2d_signed_2d_lo32)
 ___DEF_GLBL(___L8___asm_23_asm_2d_signed_2d_lo)
    ___POLL(4)
 ___DEF_SLBL(4,___L4___asm_23_asm_2d_signed_2d_lo)
-   ___JUMPINT(___SET_NARGS(1),___PRC(550),___L___asm_23_asm_2d_signed_2d_lo16)
+   ___JUMPINTFIXED(___SET_NARGS(1),___PRC(550),___L___asm_23_asm_2d_signed_2d_lo16,___H___asm_23_asm_2d_signed_2d_lo16)
 ___DEF_GLBL(___L9___asm_23_asm_2d_signed_2d_lo)
    ___POLL(5)
 ___DEF_SLBL(5,___L5___asm_23_asm_2d_signed_2d_lo)
-   ___JUMPINT(___SET_NARGS(1),___PRC(541),___L___asm_23_asm_2d_signed_2d_lo8)
+   ___JUMPINTFIXED(___SET_NARGS(1),___PRC(541),___L___asm_23_asm_2d_signed_2d_lo8,___H___asm_23_asm_2d_signed_2d_lo8)
 ___END_P_SW
 ___END_P_COD
 
@@ -6393,9 +6794,15 @@ ___END_P_COD
 #define ___PR_ALL ___R_FP ___R_R1 ___R_R2 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_R1 ___W_R2 ___W_R4
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R1 ___V_R2 ___V_R4
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R1 ___F_R2 ___F_R4
+#undef ___PS_ALL
+#define ___PS_ALL ___S_R1 ___S_R2 ___S_R4
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L___asm_23_asm_2d_unsigned_2d_lo)
 ___DEF_P_HLBL(___L0___asm_23_asm_2d_unsigned_2d_lo)
 ___DEF_P_HLBL(___L1___asm_23_asm_2d_unsigned_2d_lo)
 ___DEF_P_HLBL(___L2___asm_23_asm_2d_unsigned_2d_lo)
@@ -6403,6 +6810,7 @@ ___DEF_P_HLBL(___L3___asm_23_asm_2d_unsigned_2d_lo)
 ___DEF_P_HLBL(___L4___asm_23_asm_2d_unsigned_2d_lo)
 ___DEF_P_HLBL(___L5___asm_23_asm_2d_unsigned_2d_lo)
 ___END_P_HLBL
+___FIXED_ENTRY(___L___asm_23_asm_2d_unsigned_2d_lo)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0___asm_23_asm_2d_unsigned_2d_lo)
    ___IF_NARGS_EQ(2,___NOTHING)
@@ -6452,12 +6860,19 @@ ___END_P_COD
 #define ___PR_ALL ___R_FP ___R_R2 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_R2 ___W_R4
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R2 ___V_R4
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R2 ___F_R4
+#undef ___PS_ALL
+#define ___PS_ALL ___S_R2 ___S_R4
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L___asm_23_asm_2d_bits_2d_0_2d_to_2d_7)
 ___DEF_P_HLBL(___L0___asm_23_asm_2d_bits_2d_0_2d_to_2d_7)
 ___DEF_P_HLBL(___L1___asm_23_asm_2d_bits_2d_0_2d_to_2d_7)
 ___END_P_HLBL
+___FIXED_ENTRY(___L___asm_23_asm_2d_bits_2d_0_2d_to_2d_7)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0___asm_23_asm_2d_bits_2d_0_2d_to_2d_7)
    ___IF_NARGS_EQ(1,___NOTHING)
@@ -6480,9 +6895,15 @@ ___END_P_COD
 #define ___PR_ALL ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R4
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R4
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R4
+#undef ___PS_ALL
+#define ___PS_ALL ___S_FP ___S_R0 ___S_R1 ___S_R2 ___S_R4
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L___asm_23_asm_2d_bits_2d_8_2d_and_2d_up)
 ___DEF_P_HLBL(___L0___asm_23_asm_2d_bits_2d_8_2d_and_2d_up)
 ___DEF_P_HLBL(___L1___asm_23_asm_2d_bits_2d_8_2d_and_2d_up)
 ___DEF_P_HLBL(___L2___asm_23_asm_2d_bits_2d_8_2d_and_2d_up)
@@ -6491,6 +6912,7 @@ ___DEF_P_HLBL(___L4___asm_23_asm_2d_bits_2d_8_2d_and_2d_up)
 ___DEF_P_HLBL(___L5___asm_23_asm_2d_bits_2d_8_2d_and_2d_up)
 ___DEF_P_HLBL(___L6___asm_23_asm_2d_bits_2d_8_2d_and_2d_up)
 ___END_P_HLBL
+___FIXED_ENTRY(___L___asm_23_asm_2d_bits_2d_8_2d_and_2d_up)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0___asm_23_asm_2d_bits_2d_8_2d_and_2d_up)
    ___IF_NARGS_EQ(1,___NOTHING)
@@ -6545,9 +6967,15 @@ ___END_P_COD
 #define ___PR_ALL ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R4
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R4
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R4
+#undef ___PS_ALL
+#define ___PS_ALL ___S_FP ___S_R0 ___S_R1 ___S_R2 ___S_R4
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L___asm_23_asm_2d_bits_2d_16_2d_and_2d_up)
 ___DEF_P_HLBL(___L0___asm_23_asm_2d_bits_2d_16_2d_and_2d_up)
 ___DEF_P_HLBL(___L1___asm_23_asm_2d_bits_2d_16_2d_and_2d_up)
 ___DEF_P_HLBL(___L2___asm_23_asm_2d_bits_2d_16_2d_and_2d_up)
@@ -6556,6 +6984,7 @@ ___DEF_P_HLBL(___L4___asm_23_asm_2d_bits_2d_16_2d_and_2d_up)
 ___DEF_P_HLBL(___L5___asm_23_asm_2d_bits_2d_16_2d_and_2d_up)
 ___DEF_P_HLBL(___L6___asm_23_asm_2d_bits_2d_16_2d_and_2d_up)
 ___END_P_HLBL
+___FIXED_ENTRY(___L___asm_23_asm_2d_bits_2d_16_2d_and_2d_up)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0___asm_23_asm_2d_bits_2d_16_2d_and_2d_up)
    ___IF_NARGS_EQ(1,___NOTHING)
@@ -6610,9 +7039,15 @@ ___END_P_COD
 #define ___PR_ALL ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R4
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R4
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R4
+#undef ___PS_ALL
+#define ___PS_ALL ___S_FP ___S_R0 ___S_R1 ___S_R2 ___S_R4
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L___asm_23_asm_2d_bits_2d_32_2d_and_2d_up)
 ___DEF_P_HLBL(___L0___asm_23_asm_2d_bits_2d_32_2d_and_2d_up)
 ___DEF_P_HLBL(___L1___asm_23_asm_2d_bits_2d_32_2d_and_2d_up)
 ___DEF_P_HLBL(___L2___asm_23_asm_2d_bits_2d_32_2d_and_2d_up)
@@ -6621,6 +7056,7 @@ ___DEF_P_HLBL(___L4___asm_23_asm_2d_bits_2d_32_2d_and_2d_up)
 ___DEF_P_HLBL(___L5___asm_23_asm_2d_bits_2d_32_2d_and_2d_up)
 ___DEF_P_HLBL(___L6___asm_23_asm_2d_bits_2d_32_2d_and_2d_up)
 ___END_P_HLBL
+___FIXED_ENTRY(___L___asm_23_asm_2d_bits_2d_32_2d_and_2d_up)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0___asm_23_asm_2d_bits_2d_32_2d_and_2d_up)
    ___IF_NARGS_EQ(1,___NOTHING)
@@ -6675,9 +7111,15 @@ ___END_P_COD
 #define ___PR_ALL ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3 ___W_R4
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3 ___F_R4
+#undef ___PS_ALL
+#define ___PS_ALL ___S_FP ___S_R0 ___S_R1 ___S_R2 ___S_R3 ___S_R4
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L___asm_23_asm_2d_float_2d__3e_inexact_2d_exponential_2d_format)
 ___DEF_P_HLBL(___L0___asm_23_asm_2d_float_2d__3e_inexact_2d_exponential_2d_format)
 ___DEF_P_HLBL(___L1___asm_23_asm_2d_float_2d__3e_inexact_2d_exponential_2d_format)
 ___DEF_P_HLBL(___L2___asm_23_asm_2d_float_2d__3e_inexact_2d_exponential_2d_format)
@@ -6732,6 +7174,7 @@ ___DEF_P_HLBL(___L50___asm_23_asm_2d_float_2d__3e_inexact_2d_exponential_2d_form
 ___DEF_P_HLBL(___L51___asm_23_asm_2d_float_2d__3e_inexact_2d_exponential_2d_format)
 ___DEF_P_HLBL(___L52___asm_23_asm_2d_float_2d__3e_inexact_2d_exponential_2d_format)
 ___END_P_HLBL
+___FIXED_ENTRY(___L___asm_23_asm_2d_float_2d__3e_inexact_2d_exponential_2d_format)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0___asm_23_asm_2d_float_2d__3e_inexact_2d_exponential_2d_format)
    ___IF_NARGS_EQ(2,___NOTHING)
@@ -7119,9 +7562,15 @@ ___END_P_COD
 #define ___PR_ALL ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3 ___W_R4
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3 ___F_R4
+#undef ___PS_ALL
+#define ___PS_ALL ___S_FP ___S_R0 ___S_R1 ___S_R2 ___S_R3 ___S_R4
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L___asm_23_asm_2d_float_2d__3e_exact_2d_exponential_2d_format)
 ___DEF_P_HLBL(___L0___asm_23_asm_2d_float_2d__3e_exact_2d_exponential_2d_format)
 ___DEF_P_HLBL(___L1___asm_23_asm_2d_float_2d__3e_exact_2d_exponential_2d_format)
 ___DEF_P_HLBL(___L2___asm_23_asm_2d_float_2d__3e_exact_2d_exponential_2d_format)
@@ -7146,6 +7595,7 @@ ___DEF_P_HLBL(___L20___asm_23_asm_2d_float_2d__3e_exact_2d_exponential_2d_format
 ___DEF_P_HLBL(___L21___asm_23_asm_2d_float_2d__3e_exact_2d_exponential_2d_format)
 ___DEF_P_HLBL(___L22___asm_23_asm_2d_float_2d__3e_exact_2d_exponential_2d_format)
 ___END_P_HLBL
+___FIXED_ENTRY(___L___asm_23_asm_2d_float_2d__3e_exact_2d_exponential_2d_format)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0___asm_23_asm_2d_float_2d__3e_exact_2d_exponential_2d_format)
    ___IF_NARGS_EQ(2,___NOTHING)
@@ -7157,7 +7607,7 @@ ___DEF_GLBL(___L___asm_23_asm_2d_float_2d__3e_exact_2d_exponential_2d_format)
    ___POLL(1)
 ___DEF_SLBL(1,___L1___asm_23_asm_2d_float_2d__3e_exact_2d_exponential_2d_format)
    ___SET_R0(___LBL(2))
-   ___JUMPINT(___SET_NARGS(2),___PRC(618),___L___asm_23_asm_2d_float_2d__3e_inexact_2d_exponential_2d_format)
+   ___JUMPINTFIXED(___SET_NARGS(2),___PRC(618),___L___asm_23_asm_2d_float_2d__3e_inexact_2d_exponential_2d_format,___H___asm_23_asm_2d_float_2d__3e_inexact_2d_exponential_2d_format)
 ___DEF_SLBL(2,___L2___asm_23_asm_2d_float_2d__3e_exact_2d_exponential_2d_format)
    ___IF(___NOT(___NOTFALSEP(___STK(-6))))
    ___GOTO(___L23___asm_23_asm_2d_float_2d__3e_exact_2d_exponential_2d_format)
@@ -7306,9 +7756,15 @@ ___END_P_COD
 #define ___PR_ALL ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3 ___W_R4
+#undef ___PV_ALL
+#define ___PV_ALL ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4
+#undef ___PF_ALL
+#define ___PF_ALL ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3 ___F_R4
+#undef ___PS_ALL
+#define ___PS_ALL ___S_FP ___S_R0 ___S_R1 ___S_R2 ___S_R3 ___S_R4
 ___BEGIN_P_COD
 ___BEGIN_P_HLBL
-___DEF_P_HLBL_INTRO
+___DEF_P_HLBL(___L___asm_23_asm_2d_float_2d__3e_bits)
 ___DEF_P_HLBL(___L0___asm_23_asm_2d_float_2d__3e_bits)
 ___DEF_P_HLBL(___L1___asm_23_asm_2d_float_2d__3e_bits)
 ___DEF_P_HLBL(___L2___asm_23_asm_2d_float_2d__3e_bits)
@@ -7330,6 +7786,7 @@ ___DEF_P_HLBL(___L17___asm_23_asm_2d_float_2d__3e_bits)
 ___DEF_P_HLBL(___L18___asm_23_asm_2d_float_2d__3e_bits)
 ___DEF_P_HLBL(___L19___asm_23_asm_2d_float_2d__3e_bits)
 ___END_P_HLBL
+___FIXED_ENTRY(___L___asm_23_asm_2d_float_2d__3e_bits)
 ___BEGIN_P_SW
 ___DEF_SLBL(0,___L0___asm_23_asm_2d_float_2d__3e_bits)
    ___IF_NARGS_EQ(2,___NOTHING)
@@ -7358,7 +7815,7 @@ ___DEF_GLBL(___L22___asm_23_asm_2d_float_2d__3e_bits)
    ___POLL(1)
 ___DEF_SLBL(1,___L1___asm_23_asm_2d_float_2d__3e_bits)
    ___SET_R0(___LBL(2))
-   ___JUMPINT(___SET_NARGS(2),___PRC(672),___L___asm_23_asm_2d_float_2d__3e_exact_2d_exponential_2d_format)
+   ___JUMPINTFIXED(___SET_NARGS(2),___PRC(672),___L___asm_23_asm_2d_float_2d__3e_exact_2d_exponential_2d_format,___H___asm_23_asm_2d_float_2d__3e_exact_2d_exponential_2d_format)
 ___DEF_SLBL(2,___L2___asm_23_asm_2d_float_2d__3e_bits)
    ___SET_STK(-4,___R1)
    ___SET_R2(___FIX(0L))
