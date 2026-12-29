@@ -522,9 +522,12 @@
     (let retry ()
       (let ((btq (macro-thread-btq-container thread))
             (toq (macro-thread-toq-container thread)))
-        (let ((need-toq? (and toq (##not (##eq? toq btq)))))
+        ;; Carry the distinct toq lock handle directly (rather than a separate
+        ;; boolean flag) so C compilers can prove toq-lock != #f along every
+        ;; trylock/unlock path without false -Wstringop-overflow diagnostics.
+        (let ((toq-lock (if (and toq (##not (##eq? toq btq))) toq #f)))
           (if (or (##not btq) (macro-trylock-btq! btq))
-              (if (or (##not need-toq?) (macro-trylock-toq! toq))
+              (if (or (##not toq-lock) (macro-trylock-toq! toq-lock))
                   (begin
                     (if (##not (##fl= (macro-effective-priority floats)
                                       (macro-boosted-priority floats)))
@@ -536,7 +539,7 @@
                               (##btq-reposition! thread))
                           (if (and toq (macro-toq-parent thread))
                               (##toq-reposition! thread))))
-                    (if need-toq? (macro-unlock-toq! toq))
+                    (if toq-lock (macro-unlock-toq! toq-lock))
                     (if btq (macro-unlock-btq! btq)))
                   (begin
                     (if btq (macro-unlock-btq! btq))
