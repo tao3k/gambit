@@ -183,7 +183,8 @@ ___virtual_machine_state ___vms;)
           ps->mem.young_weak_alloc_ != 0 ||
           ps->mem.young_still_objs_ != 0 ||
           ps->mem.still_weak_count_ != 0 ||
-          ___UNTAG(ps->mem.nonexecutable_wills_) != 0)
+          ___UNTAG(ps->mem.nonexecutable_wills_) != 0 ||
+          ___UNTAG(ps->mem.executable_wills_) != 0)
         return 0;
     }
 

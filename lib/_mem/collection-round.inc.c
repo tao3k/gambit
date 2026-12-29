@@ -373,6 +373,7 @@ ___SIZE_TS requested_words_still;)
             if (!___sync_processor_active(___vms, k))
               move_continuation (___PSANC(___PSTATE_FROM_PROCESSOR_ID(k, ___vms)));
         }
+      BARRIER();
     }
 
 

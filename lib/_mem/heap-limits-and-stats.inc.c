@@ -119,7 +119,8 @@ ___PSDKR)
       heap_msection->gc_gen == 0 &&
       heap_msection->gc_full_span == 0 &&
       alloc_heap_ptr > alloc_heap_limit - ___MSECTION_FUDGE &&
-      ___UNTAG(nonexecutable_wills) == 0)
+      ___UNTAG(nonexecutable_wills) == 0 &&
+      ___UNTAG(executable_wills) == 0)
     {
       ___ps->mem.gc_local_eligible_ = 1;
       gc_bool_store_relaxed (&gc_triggered_by_limit, 1);

@@ -382,89 +382,16 @@ ___processor_state ___ps;)
           }
       }
 
-    if (phase == ___GC_MAJOR_IDLE &&
-        major_async_should_start_im_ex (___vms, ___vms->processor_count > 1))
-      {
-        if (___ps->mem.local_young_reclaimed_words_ > 0)
-          {
-            ___SIZE_TS flush_w = ___ps->mem.local_young_reclaimed_words_;
-            ___ps->mem.local_young_reclaimed_words_ = 0;
-#ifndef ___SINGLE_THREADED_VMS
-            ___WORD_FETCH_ADD_RELEASE(&___vms->mem.minor_young_words_since_major_,
-                                      ___CAST(___WORD, flush_w));
-#else
-            ___vms->mem.minor_young_words_since_major_ += ___CAST(___WORD, flush_w);
-#endif
-          }
-        (void)major_async_try_initiate_im_ex (___ps, 1, ___vms->processor_count > 1);
-        return 0;
-      }
-
-    /* Single-active fallback pacing (respecting immortal-heap backoff and unified
-     * non-moving Immix / compaction selection in major_gc_piggyback_at_minor_end). */
     {
       int l2_secs = (___vms->mem.l2_sections_ > 0) ? ___vms->mem.l2_sections_ : 1;
       int satb_floor = gc_policy_satb_min_mature_sections (l2_secs);
-      if (phase == ___GC_MAJOR_IDLE &&
-          !gc_policy_allow_concurrent_satb (___vms->processor_count,
-                                            ___sync_active_mutator_count (___vms)))
-        {
-          ___BOOL has_mature_pacing =
-            (___vms->mem.nb_msections_mature_ >= l2_secs &&
-             ___vms->mem.occupied_words_mature_movable_ >=
-               (___CAST(___SIZE_TS, l2_secs) * ___MSECTION_SIZE)) ||
-            (___vms->mem.nb_msections_mature_ >= satb_floor &&
-             ___vms->mem.occupied_words_mature_movable_ > 0);
-          if (has_mature_pacing)
-            {
-              ___SIZE_TS still_w = gc_occupied_words_still_load (___vms);
-              ___SIZE_TS total_mature =
-                ___vms->mem.occupied_words_mature_movable_ + still_w;
-              ___BOOL has_wills = 0;
-              int wp;
-              for (wp = 0; wp < ___vms->processor_count; wp++)
-                if (___UNTAG(___PSTATE_FROM_PROCESSOR_ID(wp, ___vms)->mem.nonexecutable_wills_) != 0)
-                  {
-                    has_wills = 1;
-                    break;
-                  }
-              {
-                unsigned int idle_bk = gc_policy_effective_major_backoff
-                  (___vms->mem.occupied_words_mature_movable_,
-                   still_w,
-                   ___vms->mem.major_confirmed_live_words_,
-                   ___vms->mem.major_confirmed_still_words_,
-                   ___vms->mem.major_idle_backoff_,
-                   has_wills);
-                ___SIZE_TS pacing_thresh = (total_mature << 2) << idle_bk;
-                ___SIZE_TS min_pacing =
-                  gc_policy_major_min_pacing_words (l2_secs, 0) << idle_bk;
-                ___SIZE_TS total_churn =
-                  ___CAST(___SIZE_TS, ___WORD_LOAD_ACQUIRE(&___vms->mem.minor_young_words_since_major_)) +
-                  ___ps->mem.local_young_reclaimed_words_;
-                if (pacing_thresh < min_pacing)
-                  pacing_thresh = min_pacing;
-                if (total_churn >= pacing_thresh)
-                  {
-                    ___SIZE_TS flush_w = ___ps->mem.local_young_reclaimed_words_;
-                    ___ps->mem.local_young_reclaimed_words_ = 0;
-#ifndef ___SINGLE_THREADED_VMS
-                    ___WORD_FETCH_ADD_RELEASE(&___vms->mem.minor_young_words_since_major_,
-                                              ___CAST(___WORD, flush_w));
-#else
-                    ___vms->mem.minor_young_words_since_major_ += ___CAST(___WORD, flush_w);
-#endif
-                    return 1;
-                  }
-              }
-            }
-        }
+      ___BOOL allow_single_async =
+        (___vms->processor_count > 1 && ___GSTATE->setup_params.max_heap == 0);
 
-      /* Idle-heap contraction & cooldown anti-starvation: every 2 sections of
-       * zero-STW local churn, yield once whenever an active K-step contraction
-       * cooldown (`low_water_streak_ > 0`), a freshly collapsed sweep, or idle
-       * bloat (`total > 2 * active + 2 * satb_floor`, without double-counting
-       * `satb_floor`) requires `resize_heap` to make progress. */
+      /* Idle-heap contraction & cooldown anti-starvation: evaluate BEFORE
+       * major_async_should_start_im_ex so small-L2 platforms (l2_secs == 1,
+       * min_pacing == 2 sections) never preempt K-step resize_heap contraction
+       * with non-shrinking asynchronous SATB cycles. */
       if (phase == ___GC_MAJOR_IDLE &&
           !___GSTATE->mem.min_heap_explicit &&
           ___vms->mem.the_msections_ != 0 &&
@@ -497,6 +424,85 @@ ___processor_state ___ps;)
 #endif
                 }
               return 1;
+            }
+        }
+
+      if (phase == ___GC_MAJOR_IDLE &&
+          major_async_should_start_im_ex (___vms, allow_single_async))
+        {
+          if (___ps->mem.local_young_reclaimed_words_ > 0)
+            {
+              ___SIZE_TS flush_w = ___ps->mem.local_young_reclaimed_words_;
+              ___ps->mem.local_young_reclaimed_words_ = 0;
+#ifndef ___SINGLE_THREADED_VMS
+              ___WORD_FETCH_ADD_RELEASE(&___vms->mem.minor_young_words_since_major_,
+                                        ___CAST(___WORD, flush_w));
+#else
+              ___vms->mem.minor_young_words_since_major_ += ___CAST(___WORD, flush_w);
+#endif
+            }
+          (void)major_async_try_initiate_im_ex (___ps, 1, allow_single_async);
+          return 0;
+        }
+
+      /* Single-active fallback pacing (respecting immortal-heap backoff and unified
+       * non-moving Immix / compaction selection in major_gc_piggyback_at_minor_end). */
+      if (phase == ___GC_MAJOR_IDLE &&
+          !gc_policy_allow_concurrent_satb (___vms->processor_count,
+                                            ___sync_active_mutator_count (___vms)))
+        {
+          ___BOOL has_mature_pacing =
+            (___vms->mem.nb_msections_mature_ >= l2_secs &&
+             ___vms->mem.occupied_words_mature_movable_ >=
+               (___CAST(___SIZE_TS, l2_secs) * ___MSECTION_SIZE)) ||
+            (___vms->mem.nb_msections_mature_ >= satb_floor &&
+             ___vms->mem.occupied_words_mature_movable_ > 0);
+          if (has_mature_pacing)
+            {
+              ___SIZE_TS still_w = gc_occupied_words_still_load (___vms);
+              ___SIZE_TS total_mature =
+                ___vms->mem.occupied_words_mature_movable_ + still_w;
+              ___BOOL has_wills = 0;
+              int wp;
+              for (wp = 0; wp < ___vms->processor_count; wp++)
+                {
+                  ___processor_state wps = ___PSTATE_FROM_PROCESSOR_ID(wp, ___vms);
+                  if (___UNTAG(wps->mem.nonexecutable_wills_) != 0 ||
+                      ___UNTAG(wps->mem.executable_wills_) != 0)
+                    {
+                      has_wills = 1;
+                      break;
+                    }
+                }
+              {
+                unsigned int idle_bk = gc_policy_effective_major_backoff
+                  (___vms->mem.occupied_words_mature_movable_,
+                   still_w,
+                   ___vms->mem.major_confirmed_live_words_,
+                   ___vms->mem.major_confirmed_still_words_,
+                   ___vms->mem.major_idle_backoff_,
+                   has_wills);
+                ___SIZE_TS pacing_thresh = (total_mature << 2) << idle_bk;
+                ___SIZE_TS min_pacing =
+                  gc_policy_major_min_pacing_words (l2_secs, 0) << idle_bk;
+                ___SIZE_TS total_churn =
+                  ___CAST(___SIZE_TS, ___WORD_LOAD_ACQUIRE(&___vms->mem.minor_young_words_since_major_)) +
+                  ___ps->mem.local_young_reclaimed_words_;
+                if (pacing_thresh < min_pacing)
+                  pacing_thresh = min_pacing;
+                if (total_churn >= pacing_thresh)
+                  {
+                    ___SIZE_TS flush_w = ___ps->mem.local_young_reclaimed_words_;
+                    ___ps->mem.local_young_reclaimed_words_ = 0;
+#ifndef ___SINGLE_THREADED_VMS
+                    ___WORD_FETCH_ADD_RELEASE(&___vms->mem.minor_young_words_since_major_,
+                                              ___CAST(___WORD, flush_w));
+#else
+                    ___vms->mem.minor_young_words_since_major_ += ___CAST(___WORD, flush_w);
+#endif
+                    return 1;
+                  }
+              }
             }
         }
     }
@@ -567,7 +573,8 @@ ___processor_state ___ps;)
       sec == stack_msection ||
       sec->gc_gen != 0 ||
       sec->gc_full_span != 0 ||
-      ___UNTAG(nonexecutable_wills) != 0)
+      ___UNTAG(nonexecutable_wills) != 0 ||
+      ___UNTAG(executable_wills) != 0)
     return 0;
 
   /* Reject if break frame next link is an uncopied raw stack pointer (below

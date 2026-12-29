@@ -891,11 +891,15 @@ ___BOOL force_contract;)
         int wnp = ___vms->processor_count;
         unsigned char any_w = 0u;
         for (wp = 0; wp < wnp; wp++)
-          if (___UNTAG(___PSTATE_FROM_PROCESSOR_ID(wp, ___vms)->mem.nonexecutable_wills_) != 0)
-            {
-              any_w = 1u;
-              break;
-            }
+          {
+            ___processor_state wps = ___PSTATE_FROM_PROCESSOR_ID(wp, ___vms);
+            if (___UNTAG(wps->mem.nonexecutable_wills_) != 0 ||
+                ___UNTAG(wps->mem.executable_wills_) != 0)
+              {
+                any_w = 1u;
+                break;
+              }
+          }
         ___vms->mem.gc_any_wills_ = any_w;
       }
       gc_commit_plab_sections_stw (___vms);

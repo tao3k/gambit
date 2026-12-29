@@ -452,7 +452,8 @@ ___msection *ms;)
       ___ps->mem.local_window_high_surv_ != 0 ||
       ___ps->mem.young_still_has_ptrs_ != 0 ||
       words_still_objs_deferred > (___MSECTION_SIZE >> 1) ||
-      ___UNTAG(nonexecutable_wills) != 0)
+      ___UNTAG(nonexecutable_wills) != 0 ||
+      ___UNTAG(executable_wills) != 0)
     return 0;
 
   total_secs = (___vms->mem.the_msections_ != 0) ? ___vms->mem.the_msections_->nb_sections : 0;
