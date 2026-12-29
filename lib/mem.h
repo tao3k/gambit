@@ -63,7 +63,11 @@
 #define ___MAX_NB_PARMS         1024
 #define ___MAX_NB_ARGS          8192
 #define ___MAX_NB_FRAME_SLOTS   8192
+#if ___GENERATIONAL_GC
+#define ___MSECTION_SIZE (___GC_MSECTION_ALIGN_WORDS - ___GC_MSECTION_META_WORDS)
+#else
 #define ___MSECTION_SIZE        131072
+#endif
 #define ___MSECTION_FUDGE       (___MAX_NB_FRAME_SLOTS+1+___SUBTYPED_BODY)
 #define ___MSECTION_WASTE       (___MSECTION_FUDGE/16)
 #define ___MSECTION_BIGGEST     255

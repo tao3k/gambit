@@ -21,6 +21,44 @@
 #include <string.h>
 
 
+#if ___GENERATIONAL_GC
+
+#include "_mem/configuration.inc.c"
+#include "_mem/heap-parameters.inc.c"
+#include "_mem/adaptive-scaling.inc.c"
+#include "_mem/aligned-and-rc-allocation.inc.c"
+#include "_mem/movable-sections.inc.c"
+#include "_mem/section-radix.inc.c"
+#include "_mem/hint-tables.inc.c"
+#include "_mem/write-barrier.inc.c"
+#include "_mem/gc-bounded-budget.inc.c"
+#include "_mem/immix-pacing.inc.c"
+#include "_mem/gc-policy-controller.inc.c"
+#include "_mem/immix-holes.inc.c"
+#include "_mem/permanent-allocation.inc.c"
+#include "_mem/still-and-object-allocation.inc.c"
+#include "_mem/symbols-and-keywords.inc.c"
+#include "_mem/diagnostics.inc.c"
+#include "_mem/heap-sections.inc.c"
+#include "_mem/generational-survivor.inc.c"
+#include "_mem/gc-roots-and-marking.inc.c"
+#include "_mem/gc-stack-and-obj-scan.inc.c"
+#include "_mem/object-scanning.inc.c"
+#include "_mem/generational-minor-order.inc.c"
+#include "_mem/generational-minor.inc.c"
+#include "_mem/generational-minor-finalize.inc.c"
+#include "_mem/generational-card-scan.inc.c"
+#include "_mem/mem-setup-cleanup.inc.c"
+#include "_mem/wills-and-weak-tables.inc.c"
+#include "_mem/weak-table-sweep.inc.c"
+#include "_mem/hash-table-ops.inc.c"
+#include "_mem/continuation-and-resize.inc.c"
+#include "_mem/heap-verify.inc.c"
+#include "_mem/collection-round.inc.c"
+#include "_mem/heap-limits-and-stats.inc.c"
+
+#else
+
 /*---------------------------------------------------------------------------*/
 
 #ifdef ___DEBUG_GARBAGE_COLLECT
@@ -7525,3 +7563,5 @@ ___PSDKR)
 
 
 /*---------------------------------------------------------------------------*/
+
+#endif /* ___GENERATIONAL_GC */

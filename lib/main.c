@@ -41,6 +41,7 @@ int debug_settings;)
         "The -: flag sets options for the Gambit runtime system. OPTION is one of:\n"
         "  min-heap=SIZE      set minimum heap size, shorthand: mSIZE\n"
         "  max-heap=SIZE      set maximum heap size, shorthand: hSIZE\n"
+        "  nursery=SIZE       set Eden floor for generational GC only, shorthand: nSIZE\n"
         "                     the heap SIZE may end with G, M or K (default)\n"
         "  live-ratio=RATIO   set heap live ratio after GC in percent, shorthand: lRATIO\n"
 #ifndef ___SINGLE_THREADED_VMS
@@ -473,9 +474,12 @@ ___mod_or_lnk (*linker)();)
   ___SCMOBJ e;
   ___setup_params_struct setup_params;
 
+  ___setup_params_reset (&setup_params);
+
   /* handle arguments to runtime */
 
   argv = ___program_startup_info.argv;
+  current_argv = argv;
   contract_argv = 0;
   gambitdir = 0;
   gambitdir_map = 0;
@@ -592,8 +596,6 @@ ___mod_or_lnk (*linker)();)
         }
     }
 
-  current_argv = argv;
-
   for (options_source = options_source_min;
        options_source <= options_source_max;
        options_source++)
@@ -637,16 +639,18 @@ ___mod_or_lnk (*linker)();)
                 {
                   arg++;
                   if (starts_with (s, "min-heap"))
-                    goto mhlp_options;
+                    goto numeric_options;
                   else if (starts_with (s, "max-heap"))
                     {
                       s += 4; /* point to the 'h' */
-                      goto mhlp_options;
+                      goto numeric_options;
                     }
+                  else if (starts_with (s, "nursery="))
+                    goto numeric_options;
                   else if (starts_with (s, "live-ratio"))
-                    goto mhlp_options;
+                    goto numeric_options;
                   else if (starts_with (s, "parallelism"))
-                    goto mhlp_options;
+                    goto numeric_options;
                   else if (starts_with (s, "debug"))
                     goto debug_option;
                   else if (starts_with (s, "stdio-settings"))
@@ -788,16 +792,22 @@ ___mod_or_lnk (*linker)();)
 
           switch (*s)
             {
+            case 'n':
             case 'm':
             case 'h':
             case 'l':
             case 'p':
-            mhlp_options:
+            numeric_options:
               {
                 unsigned long argval = 0;
                 int neg = *arg == '-';
                 if (neg && *s == 'p' && is_digit (arg[1]))
                   arg++;
+                if (!is_digit (*arg))
+                  {
+                    e = usage_err (debug_settings);
+                    goto after_setup;
+                  }
                 while (is_digit (*arg))
                   {
                     unsigned int n = *arg - '0';
@@ -811,13 +821,9 @@ ___mod_or_lnk (*linker)();)
                     argval = argval*10 + n;
                     arg++;
                   }
-                if (arg == s+1)
-                  {
-                    e = usage_err (debug_settings);
-                    goto after_setup;
-                  }
                 switch (*s)
                   {
+                  case 'n':
                   case 'm':
                   case 'h':
                     {
@@ -842,6 +848,19 @@ ___mod_or_lnk (*linker)();)
                         {
                           e = usage_err (debug_settings);
                           goto after_setup;
+                        }
+                      if (*s == 'n')
+                        {
+                          unsigned long kib = argval >> 10;
+                          if (___CAST(___U32, kib) != kib)
+                            {
+                              e = usage_err (debug_settings);
+                              goto after_setup;
+                            }
+#if ___GENERATIONAL_GC
+                          setup_params.nursery_kib = kib;
+#endif
+                          break;
                         }
                       if (*s == 'm')
                         min_heap_len = argval;
@@ -1334,8 +1353,6 @@ ___mod_or_lnk (*linker)();)
 #endif
 
   /* Setup program, run it and perform any cleanup necessary. */
-
-  ___setup_params_reset (&setup_params);
 
   setup_params.version             = ___VERSION;
   setup_params.argv                = current_argv;

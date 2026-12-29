@@ -935,6 +935,7 @@ C_COMP_LLVM
 C_COMP_CLANG
 C_COMP_GNUC
 CONF_MAX_PROCESSORS
+CONF_GENERATIONAL_GC
 CONF_SINGLE_MULTIPLE_THREADED_VMS
 CONF_SINGLE_MULTIPLE_VMS
 CONF_BOOL
@@ -1105,6 +1106,7 @@ enable_high_res_timing
 enable_multiple_vms
 enable_multiple_threaded_vms
 enable_smp
+enable_generational_gc
 enable_max_processors
 enable_thread_system
 enable_dynamic_tls
@@ -1896,6 +1898,9 @@ Optional Features:
                           support multiple OS threads per Gambit VM instance
                           (default is NO)
   --enable-smp            support SMP Scheme thread scheduler (default is NO)
+  --enable-generational-gc
+                          experimental single-processor generational collector
+                          (default is NO)
   --enable-max-processors=N
                           Max number of processors per Gambit VM instance
                           (default is 64)
@@ -6549,6 +6554,24 @@ if test "$ENABLE_SMP" = yes; then
 else
   RTLIB_COND_EXPAND_FEATURES="$RTLIB_COND_EXPAND_FEATURES(define-cond-expand-feature|disable-smp|)"
 fi
+
+# Check whether --enable-generational-gc was given.
+if test "${enable_generational_gc+set}" = set; then :
+  enableval=$enable_generational_gc; case "$enableval" in
+                 yes) CONF_GENERATIONAL_GC=1 ;;
+                 no)  CONF_GENERATIONAL_GC=0 ;;
+                 *) as_fn_error $? "--enable-generational-gc expects yes or no" "$LINENO" 5 ;;
+               esac
+else
+  CONF_GENERATIONAL_GC=0
+fi
+
+if test "$CONF_GENERATIONAL_GC" = 1; then
+  if test "$ENABLE_SMP" = yes || test "$ENABLE_MULTIPLE_THREADED_VMS" = yes || test "$ENABLE_MULTIPLE_VMS" = yes; then
+    as_fn_error $? "--enable-generational-gc requires a single VM and a single processor" "$LINENO" 5
+  fi
+fi
+
 
 ###############################################################################
 #

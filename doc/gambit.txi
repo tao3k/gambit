@@ -2079,6 +2079,9 @@ Set minimum heap size.
 @item @code{@b{max-heap=}}@var{SIZE} or the shorthand @code{@b{h}}@var{SIZE}
 Set maximum heap size.
 
+@item @code{@b{nursery=}}@var{SIZE} or the shorthand @code{@b{n}}@var{SIZE}
+Set the usable nursery floor for generational collection.
+
 @item @code{@b{live-ratio=}}@var{RATIO} or the shorthand @code{@b{l}}@var{RATIO}
 Set the ratio of heap that is live after a garbage collection.
 
@@ -2147,6 +2150,19 @@ integer that may be followed by @code{@b{G}} (gigabytes), @code{@b{M}}
 not shrink lower than the minimum heap size which defaults to 0.  The
 heap will not grow larger than the maximum heap size if it is set (by
 default the heap may grow until the virtual memory is exhausted).
+
+@opindex -:nursery=@var{SIZE}
+@opindex -:n@var{SIZE}
+With generational collection, @code{@b{nursery=}}@var{SIZE} sets the
+minimum usable allocation space in Eden after an automatic collection.
+The units are the same as for @code{min-heap}.  The default is @code{8M}.
+For example, @code{-:m128M,n16M} requests a minimum heap of 128 MiB and
+at least 16 MiB for new objects within that heap.  The collector also
+reserves copying space and can grow the heap to accommodate live data.
+
+@code{-:n0} disables this nursery floor.  Startup, explicit contraction,
+a heap cap, an explicit live ratio or a positive GC pause budget bypass
+the floor.  The legacy collector accepts the option and ignores its value.
 
 @opindex -:live-ratio=@var{RATIO}
 @opindex -:l@var{RATIO}

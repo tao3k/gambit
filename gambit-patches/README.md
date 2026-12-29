@@ -3,6 +3,11 @@
 This branch carries changes for Gerbil. The table tracks fixes submitted to
 Gambit and the changes we maintain in this fork.
 
+The [experimental generational collector](generational-gc.md) is available
+with `--enable-generational-gc` on a single processor in a single VM.
+The default collector is unchanged. Switching collectors requires a clean
+build of Gambit and all native modules, including dynamically loaded code.
+
 | Commit | Change | Upstream |
 |---|---|---|
 | [`aac2800b`](https://git.cons.io/mighty-gerbils/gambit/commit/aac2800ba03e4909b124e2a1962be70672ec2f54) | [js] Make flexpt return 1 in the same special cases as pow in C | [#1075](https://github.com/gambit/gambit/pull/1075) (merged) |

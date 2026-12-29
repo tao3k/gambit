@@ -88009,7 +88009,7 @@ ___DEF_GLBL(___L__23__23_subvector_2d_move_21_)
 { ___SCMOBJ ___RESULT;
 {  void *src = ___CAST(void*,&___VECTORELEM(___ARG1,___INT(___ARG2)));
   void *dst = ___CAST(void*,&___VECTORELEM(___ARG4,___INT(___ARG5)));
-  ___SIZE_TS len = ___INT(___FIXSUB(___ARG3,___ARG2)) * ___WS;  memmove (dst, src, len);
+  ___SIZE_TS len = ___INT(___FIXSUB(___ARG3,___ARG2)) * ___WS;  ___GC_WRITE_BARRIER_RANGE(___ps, ___ARG4, ___CAST(___WORD*, dst), len / ___WS);  memmove (dst, src, len);
   ___RESULT = ___ARG4;
 }
    ___SET_R1(___RESULT)
@@ -126861,7 +126861,7 @@ ___DEF_SLBL(1,___L1__23__23_values_2d_copy)
 { ___SCMOBJ ___RESULT;
 {  void *src = ___CAST(void*,&___FIELD(BOXVALUES,___ARG1,___INT(___ARG2)));
   void *dst = ___CAST(void*,&___FIELD(BOXVALUES,___ARG4,___INT(___ARG5)));
-  ___SIZE_TS len = ___INT(___FIXSUB(___ARG3,___ARG2)) * ___WS;  memmove (dst, src, len);
+  ___SIZE_TS len = ___INT(___FIXSUB(___ARG3,___ARG2)) * ___WS;  ___GC_WRITE_BARRIER_RANGE(___ps, ___ARG4, ___CAST(___WORD*, dst), len / ___WS);  memmove (dst, src, len);
   ___RESULT = ___ARG4;
 }
    ___SET_R1(___RESULT)
@@ -126915,7 +126915,7 @@ ___DEF_SLBL(1,___L1__23__23_values_2d_delete)
 { ___SCMOBJ ___RESULT;
 {  void *src = ___CAST(void*,&___FIELD(BOXVALUES,___ARG1,___INT(___ARG2)));
   void *dst = ___CAST(void*,&___FIELD(BOXVALUES,___ARG4,___INT(___ARG5)));
-  ___SIZE_TS len = ___INT(___FIXSUB(___ARG3,___ARG2)) * ___WS;  memmove (dst, src, len);
+  ___SIZE_TS len = ___INT(___FIXSUB(___ARG3,___ARG2)) * ___WS;  ___GC_WRITE_BARRIER_RANGE(___ps, ___ARG4, ___CAST(___WORD*, dst), len / ___WS);  memmove (dst, src, len);
   ___RESULT = ___ARG4;
 }
 }
@@ -126933,7 +126933,7 @@ ___DEF_SLBL(1,___L1__23__23_values_2d_delete)
 { ___SCMOBJ ___RESULT;
 {  void *src = ___CAST(void*,&___FIELD(BOXVALUES,___ARG1,___INT(___ARG2)));
   void *dst = ___CAST(void*,&___FIELD(BOXVALUES,___ARG4,___INT(___ARG5)));
-  ___SIZE_TS len = ___INT(___FIXSUB(___ARG3,___ARG2)) * ___WS;  memmove (dst, src, len);
+  ___SIZE_TS len = ___INT(___FIXSUB(___ARG3,___ARG2)) * ___WS;  ___GC_WRITE_BARRIER_RANGE(___ps, ___ARG4, ___CAST(___WORD*, dst), len / ___WS);  memmove (dst, src, len);
   ___RESULT = ___ARG4;
 }
 }
@@ -127014,7 +127014,7 @@ ___DEF_SLBL(1,___L1__23__23_values_2d_insert)
 { ___SCMOBJ ___RESULT;
 {  void *src = ___CAST(void*,&___FIELD(BOXVALUES,___ARG1,___INT(___ARG2)));
   void *dst = ___CAST(void*,&___FIELD(BOXVALUES,___ARG4,___INT(___ARG5)));
-  ___SIZE_TS len = ___INT(___FIXSUB(___ARG3,___ARG2)) * ___WS;  memmove (dst, src, len);
+  ___SIZE_TS len = ___INT(___FIXSUB(___ARG3,___ARG2)) * ___WS;  ___GC_WRITE_BARRIER_RANGE(___ps, ___ARG4, ___CAST(___WORD*, dst), len / ___WS);  memmove (dst, src, len);
   ___RESULT = ___ARG4;
 }
 }
@@ -127032,7 +127032,7 @@ ___DEF_SLBL(1,___L1__23__23_values_2d_insert)
 { ___SCMOBJ ___RESULT;
 {  void *src = ___CAST(void*,&___FIELD(BOXVALUES,___ARG1,___INT(___ARG2)));
   void *dst = ___CAST(void*,&___FIELD(BOXVALUES,___ARG4,___INT(___ARG5)));
-  ___SIZE_TS len = ___INT(___FIXSUB(___ARG3,___ARG2)) * ___WS;  memmove (dst, src, len);
+  ___SIZE_TS len = ___INT(___FIXSUB(___ARG3,___ARG2)) * ___WS;  ___GC_WRITE_BARRIER_RANGE(___ps, ___ARG4, ___CAST(___WORD*, dst), len / ___WS);  memmove (dst, src, len);
   ___RESULT = ___ARG4;
 }
 }
@@ -127102,7 +127102,7 @@ ___DEF_GLBL(___L__23__23_subvalues_2d_move_21_)
 { ___SCMOBJ ___RESULT;
 {  void *src = ___CAST(void*,&___FIELD(BOXVALUES,___ARG1,___INT(___ARG2)));
   void *dst = ___CAST(void*,&___FIELD(BOXVALUES,___ARG4,___INT(___ARG5)));
-  ___SIZE_TS len = ___INT(___FIXSUB(___ARG3,___ARG2)) * ___WS;  memmove (dst, src, len);
+  ___SIZE_TS len = ___INT(___FIXSUB(___ARG3,___ARG2)) * ___WS;  ___GC_WRITE_BARRIER_RANGE(___ps, ___ARG4, ___CAST(___WORD*, dst), len / ___WS);  memmove (dst, src, len);
   ___RESULT = ___ARG4;
 }
    ___SET_R1(___RESULT)

@@ -271,12 +271,12 @@ ___SCMOBJ intr;)
 
   ___FIELD(VECTOR,intr,0) = ___NUL;
 
-  ___PROCESSOR_INTERRUPTS_TAIL_FIELD(ps) = intr;
+  ___NAMED_FIELD_SET(___PROCESSOR_INTERRUPTS_TAIL_FIELD,ps,intr);
 
   if (tail == ___NUL)
-    ___PROCESSOR_INTERRUPTS_HEAD_FIELD(ps) = intr;
+    ___NAMED_FIELD_SET(___PROCESSOR_INTERRUPTS_HEAD_FIELD,ps,intr);
   else
-    ___FIELD(VECTOR,tail,0) = intr;
+    ___VECTORSET(tail,___FIX(0),intr)
 
   ___SHARED_MEMORY_BARRIER(); /* make sure write happens promptly */
 
@@ -302,7 +302,7 @@ ___processor_state ___ps;)
     {
       ___SCMOBJ next = ___VECTORELEM(intr, 0);
 
-      ___PROCESSOR_INTERRUPTS_HEAD_FIELD(ps) = next;
+      ___NAMED_FIELD_SET(___PROCESSOR_INTERRUPTS_HEAD_FIELD,ps,next);
 
       if (next == ___NUL)
         ___PROCESSOR_INTERRUPTS_TAIL_FIELD(ps) = ___NUL;
@@ -4939,6 +4939,9 @@ ___setup_params_struct *setup_params;)
 {
   int index;
   setup_params->version             = 0;
+#if ___GENERATIONAL_GC
+  setup_params->nursery_kib         = 8 * 1024;
+#endif
   setup_params->argv                = setup_params->reset_argv;
   setup_params->min_heap            = 0;
   setup_params->max_heap            = 0;
@@ -4980,6 +4983,9 @@ ___EXP_FUNC(void,___set_min_heap)
 ___SIZE_T bytes;)
 {
   ___GSTATE->setup_params.min_heap = bytes;
+#if ___GENERATIONAL_GC
+  ___GSTATE->mem.min_heap_explicit = (bytes != 0);
+#endif
 }
 
 
@@ -5010,6 +5016,9 @@ ___EXP_FUNC(void,___set_live_percent)
 int percent;)
 {
   ___GSTATE->setup_params.live_percent = percent;
+#if ___GENERATIONAL_GC
+  ___GSTATE->mem.live_percent_explicit = (percent > 0 && percent <= 100);
+#endif
 }
 
 
@@ -5991,6 +6000,19 @@ ___HIDDEN void setup_dynamic_linking ___PVOID
   ___GSTATE->___gc_hash_table_ref
     = ___gc_hash_table_ref;
 
+#if ___GENERATIONAL_GC
+  ___GSTATE->___gc_hash_table_ref_ps = ___gc_hash_table_ref_ps;
+  ___GSTATE->___gc_write_barrier_slow_val = ___gc_write_barrier_slow_val;
+  ___GSTATE->___gc_store_barrier_trap = ___gc_store_barrier_trap;
+  ___GSTATE->___gc_always_barrier_trap = ___gc_always_barrier_trap;
+  ___GSTATE->___gc_store_same3_trap = ___gc_store_same3_trap;
+  ___GSTATE->___gc_write_barrier_slow = ___gc_write_barrier_slow;
+  ___GSTATE->___gc_write_barrier_range = ___gc_write_barrier_range;
+  ___GSTATE->___gc_shrink_object_slow = ___gc_shrink_object_slow;
+  ___GSTATE->___gc_hash_table_set_ps = ___gc_hash_table_set_ps;
+  ___GSTATE->___gc_hash_table_rehash_ps = ___gc_hash_table_rehash_ps;
+  ___GSTATE->___gc_hash_table_union_find_ps = ___gc_hash_table_union_find_ps;
+#endif
   ___GSTATE->___gc_hash_table_set
     = ___gc_hash_table_set;
 

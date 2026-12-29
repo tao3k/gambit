@@ -20540,7 +20540,7 @@ ___DEF_GLBL(___L__23__23_frame_2d_set_21_)
    else
      ___RETN_GET_FS_LINK(ra,fs,link)
 
-   ___BODY_AS(___ARG1,___tFRAME)[fs-i+1] = ___ARG3;  /* what if i==link and frame is first in section???? */
+   ___GC_STORE_SLOT_ALWAYS(___ps, ___ARG1, &___BODY_AS(___ARG1,___tFRAME)[fs-i+1], ___ARG3);  /* what if i==link and frame is first in section???? */
 
    ___RESULT = ___VOID;
 
@@ -20669,7 +20669,7 @@ ___DEF_GLBL(___L__23__23_continuation_2d_set_21_)
        else
          ___RETN_GET_FS_LINK(ra,fs,link)
 
-       ___BODY_AS(frame,___tFRAME)[fs-i+1] = val;  /* what if i==link and frame is first in section???? */
+       ___GC_STORE_SLOT_ALWAYS(___ps, frame, &___BODY_AS(frame,___tFRAME)[fs-i+1], val);
      }
    else
      {
@@ -20898,8 +20898,8 @@ ___DEF_GLBL(___L__23__23_continuation_2d_next_21_)
          ___RESULT = ___FAL;
        else
          {
-           ___CONTINUATION_FRAME_FIELD(cont) = next_frame;
-           ___CONTINUATION_DENV_FIELD(cont) = denv;
+           ___CONTINUATIONFRAMESET(cont,next_frame)
+           ___CONTINUATIONDENVSET(cont,denv)
            ___RESULT = cont;
          }
      }
@@ -20938,8 +20938,8 @@ ___DEF_GLBL(___L__23__23_continuation_2d_next_21_)
          ___RESULT = ___FAL;
        else
          {
-           ___CONTINUATION_FRAME_FIELD(cont) = next_frame;
-           ___CONTINUATION_DENV_FIELD(cont) = denv;
+           ___CONTINUATIONFRAMESET(cont,next_frame)
+           ___CONTINUATIONDENVSET(cont,denv)
            ___RESULT = cont;
          }
      }
