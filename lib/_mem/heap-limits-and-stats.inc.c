@@ -1,3 +1,56 @@
+/* Hardware-parameterized multi-mutator L2 nursery section cap: prevents warm
+ * leftover tail sections from accumulating 30-50 MiB of multi-core Eden that
+ * would pause all active mutators for > 1 ms during high-survival copying. */
+static inline ___BOOL gc_multi_mutator_young_budget_reached
+   ___P((___virtual_machine_state ___vms),
+        (___vms)
+___virtual_machine_state ___vms;)
+{
+  int active_muts;
+  int l2_unit;
+  int max_young_secs;
+  int assigned_young;
+
+  if (___vms->processor_count <= 1 ||
+      ___vms->mem.gc_tier_ == ___GC_TIER_FLAT_COPY ||
+      ___GSTATE->mem.min_heap_explicit ||
+      ___GSTATE->setup_params.nursery_kib > 8 * 1024)
+    return 0;
+
+  active_muts = ___sync_active_mutator_count (___vms);
+  if (active_muts <= 1)
+    return 0;
+
+  l2_unit = (___vms->mem.l2_sections_ > 1) ? ___vms->mem.l2_sections_ : 2;
+  max_young_secs =
+    (___vms->mem.minor_surv_rate_ema_ >= 250u)
+    ? (l2_unit << 1)
+    : (l2_unit * active_muts);
+  if (max_young_secs < (active_muts << 1))
+    max_young_secs = active_muts << 1;
+
+  if (___vms->mem.gc_pause_budget_us_ > 0 &&
+      ___vms->mem.gc_copy_rate_wpus_ewma_ > 0)
+    {
+      int sla_secs = gc_policy_pause_sla_nursery_cap_secs
+        (___vms->mem.gc_pause_budget_us_,
+         ___vms->mem.gc_root_overhead_us_ewma_,
+         ___vms->mem.gc_copy_rate_wpus_ewma_,
+         ___vms->mem.minor_surv_rate_ema_,
+         active_muts);
+      if (sla_secs > 0 && sla_secs < max_young_secs)
+        max_young_secs = sla_secs;
+    }
+
+  assigned_young =
+    ___vms->mem.nb_msections_assigned_ -
+    ___vms->mem.nb_msections_mature_ -
+    ___vms->mem.nb_msections_survivor_ -
+    ___vms->mem.nb_msections_stacks_;
+  return (assigned_young >= max_young_secs);
+}
+
+
 #ifdef ___DEBUG_HEAP_LIMIT
 
 ___BOOL ___heap_limit_debug
@@ -99,6 +152,7 @@ ___PSDKR)
 #ifdef CALL_GC_FREQUENTLY
             --___gc_calls_to_punt >= 0 &&
 #endif
+            !gc_multi_mutator_young_budget_reached (___VMSTATE_FROM_PSTATE(___ps)) &&
             compute_free_msection_pool_words() >= ___MSECTION_SIZE &&
             compute_free_heap_space_approximately() >= ___MSECTION_SIZE)
           {

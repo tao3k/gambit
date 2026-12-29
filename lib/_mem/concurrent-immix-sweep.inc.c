@@ -791,9 +791,18 @@ ___virtual_machine_state ___vms;)
       (___GSTATE->setup_params.max_heap != 0)
       ? 1u
       : (total_live_mature >> 3);
+    ___BOOL tracked_ready =
+      (___GC_ATOMIC_LOAD_ACQUIRE(&___vms->mem.evac_tracked_state_) == 2);
+    ___BOOL defer_for_tracking =
+      (!tracked_ready &&
+       ___GSTATE->setup_params.max_heap == 0 &&
+       ___vms->mem.custom_msection_alloc_ == 0 &&
+       ___WORD_LOAD_ACQUIRE(&___vms->mem.evac_cand_hint_overflow_) == 0 &&
+       total_live_mature * 16u >=
+         ___CAST(___SIZE_TS, ___vms->mem.nb_msections_mature_) * ___MSECTION_SIZE);
     ___vms->mem.major_evac_pending_ =
-      ((queued_reclaim > 0 && queued_reclaim >= min_reclaim) ||
-       ___GC_ATOMIC_LOAD_ACQUIRE(&___vms->mem.evac_tracked_state_) == 2) ? 1 : 0;
+      (tracked_ready ||
+       (!defer_for_tracking && queued_reclaim > 0 && queued_reclaim >= min_reclaim)) ? 1 : 0;
   }
   ___vms->mem.nb_msections_assigned_ =
     ___vms->mem.nb_msections_mature_ +
