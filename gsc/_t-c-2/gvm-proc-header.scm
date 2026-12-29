@@ -77,7 +77,8 @@
                       info
                       targ-proc-max-stk-cache-vars
                       targ-proc-code-length
-                      targ-proc-uses-c-code?))
+                      targ-proc-uses-c-code?
+                      #f))
             (let loop3 ((l ord-lbls) (i i))
               (if (pair? l)
                 (let ((x (car l)))

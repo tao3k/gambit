@@ -1960,9 +1960,17 @@ targ-c-id-glo2
 targ-c-id-host
 targ-c-unsigned-long
 targ-cell-set!
+targ-cell-val
 targ-closure-space
 targ-continuation-space
+targ-count-hot-entry-labels
 targ-cpxnum-space
+targ-emit-proc-resources
+targ-extract-goto-targets
+targ-fixed-glbl-item?
+targ-item-has-jump?
+targ-proc-segments
+targ-unconditional-terminator?
 targ-delay-promise-space
 targ-flonum-space
 targ-frame-alignment
@@ -2031,6 +2039,7 @@ targ-lbl-goto?
 targ-lbl-num
 targ-lbl-val?
 targ-make-glbl
+targ-nb-non-reg-res
 targ-proc-max-stk-cache-vars
 targ-proc-uses-c-code?
 targ-res-op
