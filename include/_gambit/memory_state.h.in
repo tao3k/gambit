@@ -507,7 +507,8 @@ unsigned char wb_sticky_lease_[___GC_WB_STICKY_CARDS_SIZE];
 ___UWORD gc_m0_loc_cache_[___GC_M0_LOC_CACHE_SIZE];
 ___UWORD gc_m0_cache_epoch_;
 
-/* Exact mature still-object subtype counters for O(1) leaf/weak skip. */
+/* Exact mature still-object subtype counters & Initial-Mark snapshot head. */
+___WORD snap_still_head_;
 ___WORD still_ptr_count_;
 ___WORD still_weak_count_;
 

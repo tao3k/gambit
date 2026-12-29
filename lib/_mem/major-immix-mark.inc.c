@@ -898,6 +898,7 @@ ___virtual_machine_state ___vms;)
           ___processor_state ps = ___PSTATE_FROM_PROCESSOR_ID(p, ___vms);
           ___WORD *base = ___CAST(___WORD*, ps->mem.still_objs_);
           ___BOOL clear_stale = (ps->mem.still_major_bits_clean_ == 0);
+          ps->mem.snap_still_head_ = ps->mem.still_objs_;
           while (base != 0)
             {
               ___UWORD ba = ___CAST(___UWORD, base);

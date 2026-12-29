@@ -486,6 +486,7 @@ ___virtual_machine_state ___vms;)
     {
       ___processor_state ps = ___PSTATE_FROM_PROCESSOR_ID(p, ___vms);
       ps->mem.major_mark_local_idx_ = 0;
+      ps->mem.snap_still_head_ = 0;
       ps->mem.still_major_bits_clean_ = 0;
     }
 

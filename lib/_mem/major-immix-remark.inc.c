@@ -241,6 +241,80 @@ ___PSDKR)
 
 
 /*
+ * Scan post-snapshot promoted mature stills (`still_objs_ .. snap_still_head_`),
+ * stills newly pinned via `___still_obj_refcount_inc` (`0 -> MAJOR_MARK_BIT`),
+ * deferred raw-stack continuation stills, or all marked stills on overflow.
+ * Already-marked snapshotted stills were pushed to the mark stack on first mark
+ * and are skipped in O(1) without rescanning large mature still vectors in STW.
+ */
+static void major_remark_scan_stills_for_ps
+   ___P((___virtual_machine_state ___vms,
+         ___processor_state dst_ps,
+         ___processor_state src_ps,
+         ___BOOL any_overflow),
+        (___vms,
+         dst_ps,
+         src_ps,
+         any_overflow)
+___virtual_machine_state ___vms;
+___processor_state dst_ps;
+___processor_state src_ps;
+___BOOL any_overflow;)
+{
+  ___WORD *base;
+  ___WORD snap_head;
+  ___BOOL in_post_snap = 1;
+  ___BOOL saw_stack_cont;
+
+  if (src_ps->mem.still_ptr_count_ == 0)
+    return;
+
+  saw_stack_cont =
+    (___WORD_LOAD_ACQUIRE(&___vms->mem.major_saw_stack_cont_) != 0);
+  snap_head = src_ps->mem.snap_still_head_;
+  base = ___CAST(___WORD*, src_ps->mem.still_objs_);
+  while (base != 0)
+    {
+      ___WORD refcnt;
+      ___VOLATILE ___WORD *mp;
+      ___WORD cur;
+      ___BOOL newly_marked = 0;
+
+      if (___CAST(___WORD, base) == snap_head)
+        in_post_snap = 0;
+
+      refcnt =
+#ifndef ___SINGLE_THREADED_VMS
+        ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, &base[___STILL_REFCOUNT]));
+#else
+        base[___STILL_REFCOUNT];
+#endif
+      mp = ___CAST(___VOLATILE ___WORD*, &base[___STILL_MARK]);
+      cur = ___WORD_LOAD_ACQUIRE(mp);
+      if (refcnt > 0 && (cur & ___STILL_MAJOR_MARK_BIT) == 0)
+        {
+          newly_marked =
+            ((___WORD_FETCH_OR_RELEASE(mp, ___STILL_MAJOR_MARK_BIT) &
+              ___STILL_MAJOR_MARK_BIT) == 0);
+          cur |= ___STILL_MAJOR_MARK_BIT;
+        }
+      if ((cur & ___STILL_MAJOR_MARK_BIT) != 0)
+        {
+          int ssub = ___HD_SUBTYPE(base[___STILL_HEADER]);
+          if (___subtype_has_scmobj_ptrs(ssub) &&
+              (in_post_snap || newly_marked || any_overflow ||
+               (saw_stack_cont && ssub == ___sCONTINUATION)))
+            major_scan_obj (___vms, dst_ps,
+                            ___TAG(base + ___STILL_BODY - ___REFERENCE_TO_BODY,
+                                   ___tSUBTYPED),
+                            0);
+        }
+      base = ___CAST(___WORD*, base[___STILL_LINK]);
+    }
+}
+
+
+/*
  * STW Remark Phase A (parallel): flush SATB & local mark buffers, re-seed all
  * live roots and post-snapshot mature sections/stills, and drain mark stack
  * up to `drain_budget` items per processor (0 = full drain).
@@ -378,79 +452,24 @@ unsigned int drain_budget;)
   /* 3b. Scan live Survivor sections (gc_gen == 2) as Major roots. */
   major_scan_survivor_sections_parallel (___PSPNC);
 
-  /* 4. Mark and scan externally-refcounted (refcount > 0) or newly-promoted
-   *    black mature stills (including stills pinned via ___still_obj_refcount_inc
-   *    after Initial Mark). Fast-skip O(1) when still_ptr_count_ == 0 (all stills
-   *    on this core are non-pointer leaf buffers; refcnt > 0 already preserves
-   *    them in major_sweep_stills_for_ps within the same STW Remark pause). */
-  if (___ps->mem.still_ptr_count_ != 0)
-    {
-      ___WORD *base = ___CAST(___WORD*, ___ps->mem.still_objs_);
-      while (base != 0)
-        {
-          ___WORD refcnt =
-#ifndef ___SINGLE_THREADED_VMS
-            ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, &base[___STILL_REFCOUNT]));
-#else
-            base[___STILL_REFCOUNT];
-#endif
-          {
-            ___VOLATILE ___WORD *mp =
-              ___CAST(___VOLATILE ___WORD*, &base[___STILL_MARK]);
-            ___WORD cur = ___WORD_LOAD_ACQUIRE(mp);
-            if (refcnt > 0 && (cur & ___STILL_MAJOR_MARK_BIT) == 0)
-              cur = ___WORD_FETCH_OR_RELEASE(mp, ___STILL_MAJOR_MARK_BIT) | ___STILL_MAJOR_MARK_BIT;
-            if ((cur & ___STILL_MAJOR_MARK_BIT) != 0 &&
-                ___subtype_has_scmobj_ptrs(___HD_SUBTYPE(base[___STILL_HEADER])))
-              major_scan_obj (___vms, ___ps,
-                              ___TAG(base + ___STILL_BODY - ___REFERENCE_TO_BODY, ___tSUBTYPED),
-                              0);
-          }
-          base = ___CAST(___WORD*, base[___STILL_LINK]);
-        }
-    }
-  if (is_coord)
-    {
-      int k;
-      int np = ___vms->processor_count;
-      for (k = 0; k < np; k++)
-        if (!___sync_processor_active(___vms, k))
-          {
-            ___processor_state pk = ___PSTATE_FROM_PROCESSOR_ID(k, ___vms);
-            ___WORD *base;
-            if (pk->mem.still_ptr_count_ == 0)
-              continue;
-            base = ___CAST(___WORD*, pk->mem.still_objs_);
-            while (base != 0)
-              {
-                ___WORD refcnt =
-#ifndef ___SINGLE_THREADED_VMS
-                  ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, &base[___STILL_REFCOUNT]));
-#else
-                  base[___STILL_REFCOUNT];
-#endif
-                {
-                  ___VOLATILE ___WORD *mp =
-                    ___CAST(___VOLATILE ___WORD*, &base[___STILL_MARK]);
-                  ___WORD cur = ___WORD_LOAD_ACQUIRE(mp);
-                  if (refcnt > 0 && (cur & ___STILL_MAJOR_MARK_BIT) == 0)
-                    cur = ___WORD_FETCH_OR_RELEASE(mp, ___STILL_MAJOR_MARK_BIT) | ___STILL_MAJOR_MARK_BIT;
-                  if ((cur & ___STILL_MAJOR_MARK_BIT) != 0 &&
-                      ___subtype_has_scmobj_ptrs(___HD_SUBTYPE(base[___STILL_HEADER])))
-                    major_scan_obj (___vms, ___ps,
-                                    ___TAG(base + ___STILL_BODY - ___REFERENCE_TO_BODY, ___tSUBTYPED),
-                                    0);
-                }
-                base = ___CAST(___WORD*, base[___STILL_LINK]);
-              }
-          }
-    }
-
-  /* 4b. Parallel SATB overflow recovery across active cores (with O(1) leaf-section skip)
-   *     so overflow rescans scale as O(M/P) instead of stalling single-threaded in Phase B. */
+  /* 4. Mark and scan post-snapshot or newly-pinned mature stills; 4b. parallel
+   *    overflow recovery across active cores (with O(1) leaf-section skip). */
   {
     ___BOOL any_overflow =
       (___WORD_LOAD_ACQUIRE(&___vms->mem.major_mark_overflow_) != 0);
+
+    major_remark_scan_stills_for_ps (___vms, ___ps, ___ps, any_overflow);
+    if (is_coord)
+      {
+        int k;
+        int np = ___vms->processor_count;
+        for (k = 0; k < np; k++)
+          if (!___sync_processor_active(___vms, k))
+            major_remark_scan_stills_for_ps (___vms, ___ps,
+                                             ___PSTATE_FROM_PROCESSOR_ID(k, ___vms),
+                                             any_overflow);
+      }
+
     if (any_overflow)
       {
         if (___vms->mem.the_msections_ != 0 && active_n > 0 && active_rank >= 0)
@@ -600,6 +619,8 @@ ___PSDKR)
   }
 
   /* Disarm SATB on all processors and invalidate epoch-keyed SATB seen caches. */
+  for (p = 0; p < np; p++)
+    ___PSTATE_FROM_PROCESSOR_ID(p, ___vms)->mem.snap_still_head_ = 0;
   ___WORD_STORE_RELEASE(&___vms->mem.post_snap_sec_hint_count_, 0);
   ___WORD_STORE_RELEASE(&___vms->mem.post_snap_sec_hint_overflow_, 0);
   ___WORD_STORE_RELEASE(&___vms->mem.major_saw_stack_cont_, 0);

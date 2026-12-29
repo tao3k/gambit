@@ -278,6 +278,7 @@ ___processor_state ___ps;)
      ___VMSTATE_FROM_PSTATE(___ps)->mem.nb_msections_survivor_ == 0) ? 1 : 0;
   ___GC_SYNC_WB_FLAGS (___ps);
   ___ps->mem.major_mark_local_idx_ = 0;
+  ___ps->mem.snap_still_head_ = 0;
   ___ps->mem.still_major_bits_clean_ = 1;
   ___ps->mem.young_weak_alloc_ = 0;
   words_mature_still_objs = 0;
@@ -690,6 +691,8 @@ ___processor_state src_ps;)
   src_ps->mem.still_ptr_count_ = 0;
   dst_ps->mem.still_weak_count_ += src_ps->mem.still_weak_count_;
   src_ps->mem.still_weak_count_ = 0;
+  dst_ps->mem.snap_still_head_ = 0;
+  src_ps->mem.snap_still_head_ = 0;
 
   GLOBAL_MEM_LOCK();
   if (src_ps->mem.rc_head_.next != &src_ps->mem.rc_head_)
