@@ -12,6 +12,11 @@
 ;;; unwind hooks coherent whenever an uncaught exception escapes through an
 ;;; enclosing `with-exception-catcher` or `with-exception-handler`.
 
+(define (%mc-dw-parent d)
+  (if (eq? (macro-dynwind-after d) '##mutex-guard)
+      (macro-dynwind-cont d)
+      (macro-denv-dynwind (##continuation-denv (macro-dynwind-cont d)))))
+
 ;; Return #t iff winding from `cur-dw` to `sub-dw` will execute at least one
 ;; target `dynamic-wind` before-thunk (i.e., `sub-dw` is NOT an ancestor of
 ;; `cur-dw`). O(1) `#f` whenever `(macro-dynwind-level sub-dw) == 0`.
@@ -27,8 +32,7 @@
                   ((eq? c sub-dw) #f)
                   ((fx<= cl sub-lvl) #t)
                   (else
-                   (let ((nc (macro-denv-dynwind
-                              (##continuation-denv (macro-dynwind-cont c)))))
+                   (let ((nc (%mc-dw-parent c)))
                      (loop nc (macro-dynwind-level nc)))))))))))
 
 ;; Compute the lowest common ancestor (LCA) of two dynamic-wind chains
@@ -39,15 +43,15 @@
     (cond
       ((eq? c s) c)
       ((fx> cl sl)
-       (let ((nc (macro-denv-dynwind (##continuation-denv (macro-dynwind-cont c)))))
+       (let ((nc (%mc-dw-parent c)))
          (loop nc (macro-dynwind-level nc) s sl)))
       ((fx> sl cl)
-       (let ((ns (macro-denv-dynwind (##continuation-denv (macro-dynwind-cont s)))))
+       (let ((ns (%mc-dw-parent s)))
          (loop c cl ns (macro-dynwind-level ns))))
       ((fx= cl 0) c)
       (else
-       (let ((nc (macro-denv-dynwind (##continuation-denv (macro-dynwind-cont c))))
-             (ns (macro-denv-dynwind (##continuation-denv (macro-dynwind-cont s)))))
+       (let ((nc (%mc-dw-parent c))
+             (ns (%mc-dw-parent s)))
          (loop nc (macro-dynwind-level nc) ns (macro-dynwind-level ns)))))))
 
 ;; Two-phase split winding graft:
@@ -68,7 +72,7 @@
           (let collect ((d sub-dw) (acc '()))
             (if (or (eq? d lca) (fx= (macro-dynwind-level d) 0))
                 acc
-                (collect (macro-denv-dynwind (##continuation-denv (macro-dynwind-cont d)))
+                (collect (%mc-dw-parent d)
                          (cons d acc))))))
     (define (phase2-wind!)
       (if (null? before-chain)
@@ -90,33 +94,46 @@
                      (landing-thunk)))
                   (let ((d (car bs))
                         (rest-bs (cdr bs)))
-                    (##continuation-graft-no-winding
-                     (macro-dynwind-cont d)
-                     (lambda ()
-                       ((macro-dynwind-before d))
-                       (wind-loop rest-bs)))))))))
+                    (if (eq? (macro-dynwind-after d) '##mutex-guard)
+                        (begin
+                          (##mutex-lock-defer! (macro-dynwind-before d))
+                          (wind-loop rest-bs))
+                        (##continuation-graft-no-winding
+                         (macro-dynwind-cont d)
+                         (lambda ()
+                           ((macro-dynwind-before d))
+                           (wind-loop rest-bs))))))))))
     (let unwind-loop ((c cur-dw))
       (if (or (eq? c lca) (fx= (macro-dynwind-level c) 0))
           (phase2-wind!)
           (let ((c-cont (macro-dynwind-cont c))
                 (c-after (macro-dynwind-after c)))
-            (##continuation-graft-no-winding
-             c-cont
-             (lambda ()
-               (if on-caller-abort
-                   (let ((ok? #f))
-                     (##dynamic-wind
-                       (lambda () #!void)
-                       (lambda ()
-                         (c-after)
-                         (set! ok? #t))
-                       (lambda ()
-                         (if (and (not ok?)
-                                  (not (%tc-rewind-suspending?
-                                        (macro-thread-control-state (macro-current-thread)))))
-                             (on-caller-abort)))))
-                   (c-after))
-               (unwind-loop (macro-denv-dynwind (##continuation-denv c-cont))))))))))
+            (if (eq? c-after '##mutex-guard)
+                (begin
+                  (##dynamic-env-bind
+                   (macro-denv-set (macro-thread-denv (macro-current-thread))
+                                   dynwind
+                                   c-cont)
+                   (lambda ()
+                     (##mutex-unlock-defer! (macro-dynwind-before c))))
+                  (unwind-loop c-cont))
+                (##continuation-graft-no-winding
+                 c-cont
+                 (lambda ()
+                   (if on-caller-abort
+                       (let ((ok? #f))
+                         (##dynamic-wind
+                           (lambda () #!void)
+                           (lambda ()
+                             (c-after)
+                             (set! ok? #t))
+                           (lambda ()
+                             (if (and (not ok?)
+                                      (not (%tc-rewind-suspending?
+                                            (macro-thread-control-state (macro-current-thread)))))
+                                 (on-caller-abort)))))
+                       (c-after))
+                   (unwind-loop (macro-denv-dynwind (##continuation-denv c-cont)))))))))))
 
 ;; Return #t iff the current thread is actively unwinding a suspending
 ;; `perform`/yield whose target `escape-k` dynwind level is <= the current
@@ -150,11 +167,20 @@
           (continue-thunk)
           (let ((c-cont (macro-dynwind-cont c))
                 (c-after (macro-dynwind-after c)))
-            (##continuation-graft-no-winding
-             c-cont
-             (lambda ()
-               (c-after)
-               (loop (macro-denv-dynwind (##continuation-denv c-cont))))))))))
+            (if (eq? c-after '##mutex-guard)
+                (begin
+                  (##dynamic-env-bind
+                   (macro-denv-set (macro-thread-denv (macro-current-thread))
+                                   dynwind
+                                   c-cont)
+                   (lambda ()
+                     (##mutex-unlock-defer! (macro-dynwind-before c))))
+                  (loop c-cont))
+                (##continuation-graft-no-winding
+                 c-cont
+                 (lambda ()
+                   (c-after)
+                   (loop (macro-denv-dynwind (##continuation-denv c-cont)))))))))))
 
 ;; Closure code of Gambit's built-in ##with-exception-catcher handler.
 (define %gambit-catcher-eh-code

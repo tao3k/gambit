@@ -18989,11 +18989,11 @@ ___virtual_machine_state ___vms = ___VMSTATE_FROM_PSTATE(___ps);
    ___IF(___EQP(___STK(-7),___GLO__23__23_primordial_2d_thread))
    ___GOTO(___L12__23__23_thread_2d_end_2d_locked_21_)
    ___END_IF
-   ___SET_R3(___PRC(863))
+   ___SET_R3(___PRC(867))
    ___SET_R2(___TRU)
    ___SET_R1(___GLO__23__23_primordial_2d_thread)
    ___SET_R0(___LBL(4))
-   ___JUMPINTFIXED(___SET_NARGS(0),___PRC(867),___L__23__23_gc_2d_interrupt_2d_drain_2d_pending_21_,___H__23__23_gc_2d_interrupt_2d_drain_2d_pending_21_)
+   ___JUMPINTFIXED(___SET_NARGS(3),___PRC(516),___L__23__23_thread_2d_intr_21_,___H__23__23_thread_2d_intr_21_)
 ___DEF_SLBL(4,___L4__23__23_thread_2d_end_2d_locked_21_)
 ___DEF_GLBL(___L12__23__23_thread_2d_end_2d_locked_21_)
    ___SET_R1(___VOID)
@@ -22968,6 +22968,9 @@ ___virtual_machine_state ___vms = ___VMSTATE_FROM_PSTATE(___ps);
    ___END_IF
    ___SET_R2(___UNCHECKEDSTRUCTUREREF(___R1,___FIX(2L),___FAL,___FAL))
    ___IF(___NOT(___EQP(___R2,___R1)))
+   ___GOTO(___L9__23__23_thread_2d_drain_2d_interrupts_21_)
+   ___END_IF
+   ___IF(___NOT(___NOTFALSEP(___UNCHECKEDSTRUCTUREREF(___R1,___FIX(24L),___SUB(17),___FAL))))
    ___GOTO(___L9__23__23_thread_2d_drain_2d_interrupts_21_)
    ___END_IF
    ___JUMPINTFIXED(___SET_NARGS(0),___PRC(867),___L__23__23_gc_2d_interrupt_2d_drain_2d_pending_21_,___H__23__23_gc_2d_interrupt_2d_drain_2d_pending_21_)
