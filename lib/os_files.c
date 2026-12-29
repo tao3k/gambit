@@ -2190,6 +2190,85 @@ ___SCMOBJ path;)
 }
 
 
+#ifdef USE_MoveFileEx
+#ifdef _UNICODE
+
+/*
+ * Replace a file as on POSIX systems, also when it is open.  MoveFileEx
+ * fails then, even if all of its users share the deletion of the file.
+ * This needs Windows 10 (1607) and a file system such as NTFS.
+ */
+
+typedef struct ___rename_info_struct /* FILE_RENAME_INFO of recent SDKs */
+  {
+    DWORD Flags;
+    HANDLE RootDirectory;
+    DWORD FileNameLength;
+    WCHAR FileName[1];
+  } ___rename_info;
+
+#define ___FileRenameInfoEx ___CAST(FILE_INFO_BY_HANDLE_CLASS,22)
+#define ___RENAME_REPLACE_IF_EXISTS 1
+#define ___RENAME_POSIX_SEMANTICS   2
+
+
+___HIDDEN BOOL replace_file_posix
+   ___P((WCHAR *path1,
+         WCHAR *path2),
+        (path1,
+         path2)
+WCHAR *path1;
+WCHAR *path2;)
+{
+  BOOL ok = FALSE;
+  DWORD len = GetFullPathNameW (path2, 0, NULL, NULL); /* counts the null */
+
+  if (len != 0)
+    {
+      DWORD size = sizeof (___rename_info) + len * sizeof (WCHAR);
+      ___rename_info *info = ___CAST(___rename_info*,___ALLOC_MEM(size));
+
+      if (info != NULL)
+        {
+          DWORD n = GetFullPathNameW (path2, len, info->FileName, NULL);
+
+          if (n != 0 && n < len)
+            {
+              HANDLE h = CreateFileW (path1,
+                                      DELETE | SYNCHRONIZE,
+                                      FILE_SHARE_READ | FILE_SHARE_WRITE |
+                                      FILE_SHARE_DELETE,
+                                      NULL,
+                                      OPEN_EXISTING,
+                                      FILE_FLAG_BACKUP_SEMANTICS |
+                                      FILE_FLAG_OPEN_REPARSE_POINT,
+                                      NULL);
+
+              if (h != INVALID_HANDLE_VALUE)
+                {
+                  info->Flags = ___RENAME_REPLACE_IF_EXISTS |
+                                ___RENAME_POSIX_SEMANTICS;
+                  info->RootDirectory = NULL;
+                  info->FileNameLength = n * sizeof (WCHAR);
+                  ok = SetFileInformationByHandle (h,
+                                                   ___FileRenameInfoEx,
+                                                   info,
+                                                   size);
+                  CloseHandle (h);
+                }
+            }
+
+          ___FREE_MEM(info);
+        }
+    }
+
+  return ok;
+}
+
+#endif
+#endif
+
+
 ___SCMOBJ ___os_rename_file
    ___P((___SCMOBJ path1,
          ___SCMOBJ path2,
@@ -2229,6 +2308,11 @@ ___SCMOBJ replace;)
 #ifdef USE_MoveFileEx
           DWORD flags = MOVEFILE_COPY_ALLOWED;
           if (___NOTFALSEP(replace)) flags |= MOVEFILE_REPLACE_EXISTING;
+#ifdef _UNICODE
+          if (___FALSEP(replace) ||
+              !replace_file_posix (___CAST(WCHAR*,cpath1),
+                                   ___CAST(WCHAR*,cpath2)))
+#endif
           if (!MoveFileEx
                 (___CAST(___STRING_TYPE(___RENAME_FILE_PATH_CE_SELECT),
                          cpath1),

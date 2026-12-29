@@ -45,6 +45,7 @@ Gambit and the changes we maintain in this fork.
 | [Characters above U+FFFF](#characters-above-uffff) | Don't damage them in the arguments of a program, and on Windows in the environment and the names of files | no PR yet |
 | [Split UTF-16 characters](#characters-above-uffff-in-utf-16) | Wait for the second half of a UTF-16 surrogate pair | no PR yet |
 | [Windows console](#characters-above-uffff-in-utf-16) | Write and read all characters on a Windows console | no PR yet |
+| [Replacing an open file](#replacing-an-open-file-on-windows) | Let `rename-file` replace a file on Windows while a process has it open | no PR yet |
 | [C UTF-8 results](#c-utf-8-results) | Preserve the suffix after malformed bytes in UTF-8 strings returned from C | Gerbil fork only |
 | [I/O waiters](#io-waiters) | Grow the scheduler's scratch arrays for large wait sets | Gerbil fork only |
 
@@ -285,6 +286,27 @@ On a Windows console:
 There is no unit test for the console, as Gambit can't start a program with
 a console of its own on Windows. To see it, type or paste such a character
 in `gsi`.
+
+## Replacing an open file on Windows
+
+`rename-file` replaces the target unless its third argument is `#f`. On
+Windows it called `MoveFileEx`, which can't replace a file that a process
+has open. It fails with "Permission denied", even when the process only
+reads the file and shares its deletion, as Gambit does. So a program that
+writes a new version under a temporary name and renames it failed whenever
+another one was reading.
+
+When it may replace the target, it now tries the rename with POSIX semantics
+first, which Windows 10 (1607) and later have on NTFS. Readers keep the file
+that they opened. If that fails, `MoveFileEx` is called as before: for
+another file system, another volume, or an older Windows.
+
+Two cases still fail, and leave the target as it was: a file that a program
+opened without sharing its deletion, as `fopen` of the C library does, and
+an object file that is loaded. When several processes replace the same file
+all the time, a reader can now and then get an error as it opens the file.
+
+`make ut` runs `tests/unit-tests/12-os/rename_file.scm`.
 
 ## I/O waiters
 
