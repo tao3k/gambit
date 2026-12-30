@@ -12,6 +12,7 @@
 
 ;; Split an exact integer (signed 64-bit two's complement) into (hi32 . lo32).
 (define (mir-int64->hi-lo n)
+  (declare (generic))
   (let* ((lo (modulo n mir-two32))
          (q (quotient (- n lo) mir-two32))
          (hi (modulo q mir-two32)))
@@ -61,6 +62,7 @@
 ;; Encode a Gambit static heap reference (identical to ___REF_* macros in
 ;; object_tags.h.in) as a 64-bit (hi32 . lo32) integer token for fixrefs().
 (define (mir-dyn-heap-ref-hi-lo obj layout subcount)
+  (declare (generic))
   (let* ((tb (mir-abi-tb layout))
          (tb-scale (expt 2 tb))
          (tb-fx-scale (expt 2 (mir-abi-tb-fixnum layout)))
@@ -525,9 +527,11 @@
                                 (begin
                                   (emit-ofd-word!
                                    (mir-int64->hi-lo
-                                    (+ (* link 65536)
-                                       (* fs 4)
-                                       (frame-kind-code kind))))
+                                    (let ()
+                                      (declare (generic))
+                                      (+ (* link 65536)
+                                         (* fs 4)
+                                         (frame-kind-code kind)))))
                                   (let loop-c ((chunks (targ-gc-map-chunks gc-map kind fs)))
                                     (cond ((null? chunks) #f)
                                           ((null? (cdr chunks))
@@ -629,10 +633,12 @@
                                   (kc (frame-kind-code kind))
                                   (frm-val (if (targ-out-of-line-frame? kind fs)
                                                kc
-                                               (+ (* gc-map 4096)
-                                                  (* link 128)
-                                                  (* fs 4)
-                                                  kc)))
+                                               (let ()
+                                                 (declare (generic))
+                                                 (+ (* gc-map 4096)
+                                                    (* link 128)
+                                                    (* fs 4)
+                                                    kc))))
                                   (ret-hd (mir-perm-header-hi-lo
                                            layout 0 (mir-abi-s-return layout)))
                                   (frm-hl (mir-int64->hi-lo frm-val)))
