@@ -7592,7 +7592,7 @@ ___BEGIN_CNS
 ___END_CNS
 
 ___DEF_SUB_STR(___X0,8UL)
-               ___STR8(56,102,48,97,101,49,98,56)
+               ___STR8(102,57,53,51,49,53,102,48)
                ___STR0
 ___DEF_SUB_STRUCTURE(___X1,6UL)
                ___VEC1(___REF_SUB(1))
@@ -39868,6 +39868,10 @@ ___DEF_SLBL(0,___L0__23__23_exit_2d_with_2d_err_2d_code_2d_no_2d_cleanup)
 ___DEF_GLBL(___L__23__23_exit_2d_with_2d_err_2d_code_2d_no_2d_cleanup)
    ___SET_R2(___VECTORCAS(___GLO__23__23_exiting_2d_box,___FIX(0L),___TRU,___FAL))
    ___IF(___EQP(___R2,___FAL))
+   ___GOTO(___L11__23__23_exit_2d_with_2d_err_2d_code_2d_no_2d_cleanup)
+   ___END_IF
+   ___SET_R1(___CURRENTTHREAD)
+   ___IF(___NOT(___NOTFALSEP(___R1)))
    ___GOTO(___L10__23__23_exit_2d_with_2d_err_2d_code_2d_no_2d_cleanup)
    ___END_IF
    ___SET_STK(1,___R0)
@@ -39914,6 +39918,9 @@ ___DEF_SLBL(8,___L8__23__23_exit_2d_with_2d_err_2d_code_2d_no_2d_cleanup)
    ___SET_R0(___LBL(5))
    ___JUMPGLONOTSAFE(___SET_NARGS(3),815,___G__23__23_mutex_2d_signal_2d_and_2d_condvar_2d_wait_21_)
 ___DEF_GLBL(___L10__23__23_exit_2d_with_2d_err_2d_code_2d_no_2d_cleanup)
+   ___SET_R1(___VOID)
+   ___JUMPRET(___R0)
+___DEF_GLBL(___L11__23__23_exit_2d_with_2d_err_2d_code_2d_no_2d_cleanup)
 #define ___ARG1 ___R1
 { ___SCMOBJ ___RESULT;
 
@@ -40126,6 +40133,10 @@ ___DEF_SLBL(0,___L0__23__23_exit_2d_cleanup)
    ___IF_NARGS_EQ(0,___NOTHING)
    ___WRONG_NARGS(0,0,0,0)
 ___DEF_GLBL(___L__23__23_exit_2d_cleanup)
+   ___SET_R1(___CURRENTTHREAD)
+   ___IF(___NOT(___NOTFALSEP(___R1)))
+   ___GOTO(___L35__23__23_exit_2d_cleanup)
+   ___END_IF
    ___IF(___NOT(___VECTORP(___GLO__23__23_exit_2d_cleanup_2d_sync_2d_box)))
    ___GOTO(___L35__23__23_exit_2d_cleanup)
    ___END_IF

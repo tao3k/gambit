@@ -21,7 +21,10 @@
 
 (define-prim (##mutex-lock! mutex)
   (##declare (not interrupts-enabled))
-  (macro-mutex-lock! mutex #f (macro-current-thread)))
+  (let ((ct (macro-current-thread)))
+    (if ct
+        (macro-mutex-lock! mutex #f ct)
+        (macro-mutex-lock-anonymously! mutex #f))))
 
 (define-prim (##mutex-unlock! mutex)
   (##declare (not interrupts-enabled))
