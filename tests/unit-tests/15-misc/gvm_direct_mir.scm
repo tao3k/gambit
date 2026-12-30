@@ -225,6 +225,24 @@
                 (display "        (f (##fxmin y x))\n" p)
                 (display "        (g (##fxmodulo x y)))\n" p)
                 (display "    (list a b c d e f g)))\n" p)
+                ;; Static immutable scalar subtyped data (offloaded to MIR u64 data items).
+                (display "(define (static-data-kernel)\n" p)
+                (display "  (list '#u8(0 1 2 127 128 254 255 17 42 99)\n" p)
+                (display "        '#s8(-128 -1 0 1 127 -42 19)\n" p)
+                (display "        '#u16(0 1 255 65535 12345)\n" p)
+                (display "        '#s16(-32768 -1 0 32767 -999)\n" p)
+                (display "        '#u32(0 1 4294967295 305419896)\n" p)
+                (display "        '#s32(-2147483648 -1 0 2147483647)\n" p)
+                (display "        '#u64(0 1 18446744073709551615 81985529216486895)\n" p)
+                (display "        '#s64(-9223372036854775808 -1 0 9223372036854775807)\n" p)
+                (display "        '#f32(-1.5 0.0 3.25)\n" p)
+                (display "        '#f64(-2.75 0.0 1.73833895195875e-310 3.141592653589793)\n" p)
+                (display "        \"Direct-MIR static data!\"\n" p)
+                (display "        1234567890123456789012345678901234567890\n" p)
+                (display "        -9876543210987654321098765432109876543210))\n" p)
+                ;; Mutual recursion exercising intra-cluster sibling calls & returns.
+                (display "(define (even-rec? n) (if (##fx= n 0) #t (odd-rec? (##fx- n 1))))\n" p)
+                (display "(define (odd-rec? n) (if (##fx= n 0) #f (even-rec? (##fx- n 1))))\n" p)
                 ;; Inline C / FFI procedure in the SAME module -> must fall back to Shard 0 C.
                 (display "(define (ffi-mix x)\n" p)
                 (display "  (##c-code \"___RESULT = ___FIX(___INT(___ARG1) * 3 + 7);\" x))\n" p)
@@ -236,7 +254,8 @@
                 (display "         (v (vector (fib-tail 20 0 1) (car t) (cdr t) (f 5 6 7)\n" p)
                 (display "                    (flo-kernel 40 2.0) (ffi-mix 11)\n" p)
                 (display "                    (core-ops-kernel) (homovec-kernel) (bignum-kernel)\n" p)
-                (display "                    sw (alias-kernel -7 3))))\n" p)
+                (display "                    sw (alias-kernel -7 3) (static-data-kernel)\n" p)
+                (display "                    (list (even-rec? 100) (odd-rec? 100) (even-rec? 99) (odd-rec? 99)))))\n" p)
                 (display "    v))\n" p)
                 (display "(write (run-all))\n(newline)\n" p)))
 
@@ -256,17 +275,28 @@
                   (mir-txt (read-text-file src-mir)))
               ;; Linker metadata records direct-mir admission ratio.
               (test-assert (not (not (string-contains-sub c-txt "direct-mir"))))
-              ;; Pure-GVM procedures (including all 5 Stage 5 families) are admitted to .mir.
-              (test-assert (not (not (string-contains-sub mir-txt "fib_2d_tail: func i64:___ps"))))
-              (test-assert (not (not (string-contains-sub mir-txt "tree_2d_sum: func i64:___ps"))))
-              (test-assert (not (not (string-contains-sub mir-txt "make_2d_adder: func i64:___ps"))))
-              (test-assert (not (not (string-contains-sub mir-txt "flo_2d_kernel: func i64:___ps"))))
-              (test-assert (not (not (string-contains-sub mir-txt "core_2d_ops_2d_kernel: func i64:___ps"))))
-              (test-assert (not (not (string-contains-sub mir-txt "homovec_2d_kernel: func i64:___ps"))))
-              (test-assert (not (not (string-contains-sub mir-txt "bignum_2d_kernel: func i64:___ps"))))
-              (test-assert (not (not (string-contains-sub mir-txt "symkey_2d_switch: func i64:___ps"))))
-              (test-assert (not (not (string-contains-sub mir-txt "alias_2d_kernel: func i64:___ps"))))
+              ;; Pure-GVM procedures are clustered into bounded MIR host functions
+              ;; and mapped via #define ___H_<proc> ___MIR{C,H}_... in Shard 0 C.
+              (test-assert (not (not (string-contains-sub mir-txt "MIRC_"))))
+              (test-assert (not (not (string-contains-sub c-txt "extern void ___MIRC_"))))
+              (test-assert (not (not (string-contains-sub c-txt "#define ___H_fib_2d_tail ___MIR"))))
+              (test-assert (not (not (string-contains-sub c-txt "#define ___H_tree_2d_sum ___MIR"))))
+              (test-assert (not (not (string-contains-sub c-txt "#define ___H_make_2d_adder ___MIR"))))
+              (test-assert (not (not (string-contains-sub c-txt "#define ___H_flo_2d_kernel ___MIR"))))
+              (test-assert (not (not (string-contains-sub c-txt "#define ___H_core_2d_ops_2d_kernel ___MIR"))))
+              (test-assert (not (not (string-contains-sub c-txt "#define ___H_homovec_2d_kernel ___MIR"))))
+              (test-assert (not (not (string-contains-sub c-txt "#define ___H_bignum_2d_kernel ___MIR"))))
+              (test-assert (not (not (string-contains-sub c-txt "#define ___H_symkey_2d_switch ___MIR"))))
+              (test-assert (not (not (string-contains-sub c-txt "#define ___H_alias_2d_kernel ___MIR"))))
+              (test-assert (not (not (string-contains-sub c-txt "#define ___H_static_2d_data_2d_kernel ___MIR"))))
+              (test-assert (not (not (string-contains-sub c-txt "#define ___H_even_2d_rec_3f_ ___MIR"))))
+              (test-assert (not (not (string-contains-sub c-txt "#define ___H_odd_2d_rec_3f_ ___MIR"))))
+              ;; Static scalar subtyped constants are offloaded to native MIR u64 data items.
+              (test-assert (not (not (string-contains-sub mir-txt "MIRX_"))))
+              (test-assert (not (not (string-contains-sub mir-txt ": u64 "))))
+              (test-assert (not (not (string-contains-sub c-txt "extern ___WORD ___MIRX_"))))
               ;; Inline C procedure ffi-mix is gated out of .mir and stays in Shard 0 C.
+              (test-assert (not (string-contains-sub c-txt "#define ___H_ffi_2d_mix ___MIR")))
               (test-assert (not (string-contains-sub mir-txt "ffi_2d_mix: func")))
               (test-assert (not (not (string-contains-sub c-txt "___MIR_ANCHOR_"))))
 
