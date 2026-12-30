@@ -6,25 +6,11 @@ on:
       - gerbil-patches
       - modular-base
       - llvm-codegen
-      - build-pch-lpt
-      - gvm-stk-clean-copy
-      - gvm-host-sharding
-      - c-entries-zero-clone
-      - toolchain-pipe-lto
-      - gvm-cross-module-direct
-      - gvm-direct-mir
   pull_request:
     branches:
       - gerbil-patches
       - modular-base
       - llvm-codegen
-      - build-pch-lpt
-      - gvm-stk-clean-copy
-      - gvm-host-sharding
-      - c-entries-zero-clone
-      - toolchain-pipe-lto
-      - gvm-cross-module-direct
-      - gvm-direct-mir
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -186,9 +172,11 @@ jobs:
           GAMBIT_DIRECT_MIR=1 ./gsc/gsc -:=. -f -no-c-entries -no-host-shards -c -o /tmp/c2m_dmir_wl.c bench/host-abi-workload.scm
           ./gsc/gsc -:=. -f -link -o /tmp/c2m_dmir_wl_.c /tmp/c2m_dmir_wl.c
           /tmp/mir/c2m -c /tmp/c2m_dmir_wl.mir -o /tmp/c2m_dmir_wl.mir.bmir
-          LD_LIBRARY_PATH="$PWD/lib" GAMBIT_BENCH_QUICK=1 /tmp/mir/c2m -w -O2 -Iinclude \
-            -DHAVE_CONFIG_H -D___GAMBIT_DIRECT_MIR -D__GCC_HAVE_SYNC_COMPARE_AND_SWAP_8=1 \
-            /tmp/c2m_dmir_wl.c /tmp/c2m_dmir_wl.mir /tmp/c2m_dmir_wl_.c -L"$PWD/lib" -lgambit -eg /tmp/c2m_dmir_wl
+          for opt in -O0 -O1 -O2; do
+            LD_LIBRARY_PATH="$PWD/lib" GAMBIT_BENCH_QUICK=1 /tmp/mir/c2m -w "$opt" -p2 -Iinclude \
+              -DHAVE_CONFIG_H -D___GAMBIT_DIRECT_MIR -D__GCC_HAVE_SYNC_COMPARE_AND_SWAP_8=1 \
+              /tmp/c2m_dmir_wl.c /tmp/c2m_dmir_wl.mir /tmp/c2m_dmir_wl_.c -L"$PWD/lib" -lgambit -eg /tmp/c2m_dmir_wl
+          done
           rm -rf /tmp/_num.bmir /tmp/c2m_wl* /tmp/c2m_dmir_wl*
       - name: Run regression, benchmark, and unit test gates under heap cap
         env:
