@@ -306,7 +306,7 @@ if (___TESTTYPE(___temp=___ps->temp2,___tSUBTYPED)&&___SUBTYPE(___temp)==___FIX(
 
 #define ___GSTATE ___local_gstate
 
-#define ___GSTATEDECL ___LOCAL ___global_state ___local_gstate;
+#define ___GSTATEDECL ___SHARD_DATA ___global_state ___local_gstate;
 #define ___SET_LOCAL_GSTATE(gs) ___local_gstate = gs;
 
 #else
