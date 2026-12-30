@@ -663,13 +663,16 @@
          (module-meta-info
           (vector-ref module-descr 2))
          (anchor-weight
-          (+ (length sym-list)
-             (length key-list)
-             (length glo-list)
-             (length cns-list)
-             (targ-sub-list-weight sub-list)
-             targ-lbl-alloc
-             ofd-count))
+          (let ((cns-len (length cns-list)))
+            (+ (length sym-list)
+               (length key-list)
+               (length glo-list)
+               (if (>= cns-len targ-packed-cns-threshold)
+                   (quotient (+ cns-len 7) 8)
+                   cns-len)
+               (targ-sub-list-weight sub-list)
+               targ-lbl-alloc
+               ofd-count)))
          (mir-dyn-layout
           (targ-direct-mir-dyn-layout module-meta-info))
          (mir-dyn-eligible
@@ -814,6 +817,8 @@
           (targ-define-count "GLOCOUNT" (length glo-list))
           (targ-define-count "SUPCOUNT" (length (keep targ-glo-supplied? glo-list)))
           (targ-define-count "CNSCOUNT" (length cns-list))
+          (if (>= (length cns-list) targ-packed-cns-threshold)
+              (targ-define-count "CNS_PACKED" 1))
           (targ-define-count "SUBCOUNT" (length sub-list))
           (targ-define-count "LBLCOUNT" targ-lbl-alloc)
           (targ-define-count "OFDCOUNT" ofd-count)

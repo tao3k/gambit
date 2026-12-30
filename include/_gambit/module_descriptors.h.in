@@ -24,6 +24,11 @@ ___SHARD_DEF ___WORD ___cnstbl[]={
 #define ___DEF_CNS(car,cdr)___MAKE_HD((___PAIR_SIZE<<___LWS),___sPAIR,___PERM),cdr,car
 #define ___END_CNS ___PADDING};
 
+#define ___BEGIN_CNS_PACKED \
+___LOCAL const ___U32 ___cnstbl_packed[]={
+#define ___END_CNS_PACKED }; \
+___SHARD_DEF ___WORD ___cnstbl[(___PAIR_BODY+___PAIR_SIZE)*___CNSCOUNT+___PADDING_SIZE];
+
 #define ___BEGIN_SUB \
 ___SHARD_DEF ___FAKEWORD ___subtbl[]={
 #define ___DEF_SUB(id)___CAST_WORDPTR_TO_FAKEWORD(id)
@@ -485,10 +490,14 @@ ___MAKE_HD(((nbclosed+1)<<___NBPARMS_WIDTH)+nbparms,___sPROCEDURE,___PERM)
 #endif
 
 #ifdef ___CNSCOUNT
-#define ___CNSTBL ___cnstbl,___CNSCOUNT
+#ifdef ___CNS_PACKED
+#define ___CNSTBL ___cnstbl,___CNSCOUNT,___cnstbl_packed
+#else
+#define ___CNSTBL ___cnstbl,___CNSCOUNT,0
+#endif
 #else
 #define ___CNSCOUNT 0
-#define ___CNSTBL 0,0
+#define ___CNSTBL 0,0,0
 #endif
 
 #ifdef ___SUBCOUNT
