@@ -381,6 +381,149 @@ ___glo_struct **glo;)
 }
 
 
+/*
+ * Portable packed pair-table decoder.
+ * Decodes the architecture- and endianness-independent ___U32 varint stream
+ * emitted by gsc into the module's zero-initialized .bss ___cnstbl before
+ * fixrefs() resolves symbolic references.
+ */
+
+___HIDDEN ___U8 cns_packed_next_u8
+   ___P((const ___U32 *packed,
+         ___SIZE_TS *pos),
+        (packed,
+         pos)
+const ___U32 *packed;
+___SIZE_TS *pos;)
+{
+  ___SIZE_TS p = (*pos)++;
+  return ___CAST(___U8, (packed[p >> 2] >> ((p & 3) << 3)) & 0xffU);
+}
+
+___HIDDEN ___U64 cns_packed_read_uleb
+   ___P((const ___U32 *packed,
+         ___SIZE_TS *pos,
+         ___U64 acc,
+         unsigned int shift),
+        (packed,
+         pos,
+         acc,
+         shift)
+const ___U32 *packed;
+___SIZE_TS *pos;
+___U64 acc;
+unsigned int shift;)
+{
+  for (;;)
+    {
+      ___U8 b = cns_packed_next_u8 (packed, pos);
+      acc |= ___CAST(___U64, b & 0x7fU) << shift;
+      if ((b & 0x80U) == 0)
+        return acc;
+      shift += 7;
+    }
+}
+
+___HIDDEN ___S64 cns_packed_zigzag_s64
+   ___P((___U64 u),
+        (u)
+___U64 u;)
+{
+  if ((u & 1) != 0)
+    return -___CAST(___S64, (u >> 1) + 1);
+  return ___CAST(___S64, u >> 1);
+}
+
+___HIDDEN ___SCMOBJ cns_packed_decode_ref
+   ___P((const ___U32 *packed,
+         ___SIZE_TS *pos,
+         int pair_idx),
+        (packed,
+         pos,
+         pair_idx)
+const ___U32 *packed;
+___SIZE_TS *pos;
+int pair_idx;)
+{
+  ___U8 h = cns_packed_next_u8 (packed, pos);
+  unsigned int tag = h & 7U;
+  ___U64 val = ___CAST(___U64, (h >> 3) & 0x0fU);
+
+  if (tag == 7U)
+    {
+      switch ((unsigned int)val)
+        {
+        case 0:  return ___REF_FAL;
+        case 1:  return ___REF_TRU;
+        case 2:  return ___REF_NUL;
+        case 3:  return ___REF_ABSENT;
+        case 4:  return ___REF_UNUSED;
+        case 5:  return ___REF_DELETED;
+        case 6:  return ___REF_VOID;
+        case 7:  return ___REF_UNB1;
+        case 8:  return ___REF_UNB2;
+        case 9:  return ___REF_EOF;
+        case 10: return ___REF_OPTIONAL;
+        case 11: return ___REF_KEYOBJ;
+        case 12: return ___REF_REST;
+        case 13: return ___REF_MISSING;
+        case 14:
+          {
+            ___U64 idx = cns_packed_read_uleb (packed, pos, 0, 0);
+            ___S64 sval = cns_packed_zigzag_s64 (cns_packed_read_uleb (packed, pos, 0, 0));
+#if ___FIX_WIDTH == 30
+            (void)sval;
+            return ___REF_SUB(___CAST(___WORD, idx));
+#else
+            if (sval >= ___MIN_FIX && sval <= ___MAX_FIX)
+              return ___REF_FIX(___CAST(___WORD, sval));
+            return ___REF_SUB(___CAST(___WORD, idx));
+#endif
+          }
+        default: /* 15: shorthand for next cons cell */
+          return ___REF_CNS(___CAST(___WORD, pair_idx + 1));
+        }
+    }
+
+  if ((h & 0x80U) != 0)
+    val = cns_packed_read_uleb (packed, pos, val, 4);
+
+  switch (tag)
+    {
+    case 0:  return ___REF_CNS(___CAST(___WORD, val));
+    case 1:  return ___REF_SYM(___CAST(___WORD, val), 0);
+    case 2:  return ___REF_KEY(___CAST(___WORD, val), 0);
+    case 3:  return ___REF_SUB(___CAST(___WORD, val));
+    case 4:  return ___REF_PRC(___CAST(___WORD, val));
+    case 5:  return ___REF_FIX(___CAST(___WORD, cns_packed_zigzag_s64 (val)));
+    default: return ___REF_CHR(___CAST(___WORD, val));
+    }
+}
+
+___HIDDEN void decode_packed_cnstbl
+   ___P((___SCMOBJ *cnstbl,
+         int cnscount,
+         const ___U32 *packed),
+        (cnstbl,
+         cnscount,
+         packed)
+___SCMOBJ *cnstbl;
+int cnscount;
+const ___U32 *packed;)
+{
+  ___SIZE_TS pos = 0;
+  ___SCMOBJ hd = ___MAKE_HD((___PAIR_SIZE << ___LWS), ___sPAIR, ___PERM);
+  int i;
+
+  for (i = 0; i < cnscount; i++)
+    {
+      ___SCMOBJ *cell = cnstbl + i * (___PAIR_BODY + ___PAIR_SIZE);
+      cell[0] = hd;
+      cell[___PAIR_BODY + ___PAIR_CAR] = cns_packed_decode_ref (packed, &pos, i);
+      cell[___PAIR_BODY + ___PAIR_CDR] = cns_packed_decode_ref (packed, &pos, i);
+    }
+}
+
 ___HIDDEN ___SCMOBJ setup_module_fixup
    ___P((fem_context *ctx,
          ___module_struct *module),
@@ -495,8 +638,17 @@ ___module_struct *module;)
 
   /* Align pair table */
 
-  cnstbl = align (cnstbl, (___PAIR_BODY+___PAIR_SIZE)*cnscount, 0);
-  module->cnstbl = cnstbl;
+  if (module->cns_packed != 0)
+    {
+      cnstbl = ___ALIGNUP(cnstbl, ___WS);
+      module->cnstbl = cnstbl;
+      decode_packed_cnstbl (cnstbl, cnscount, module->cns_packed);
+    }
+  else
+    {
+      cnstbl = align (cnstbl, (___PAIR_BODY+___PAIR_SIZE)*cnscount, 0);
+      module->cnstbl = cnstbl;
+    }
 
   /* Setup module's global variable table */
 

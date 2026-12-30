@@ -20,6 +20,7 @@ typedef struct ___module_struct
     ___label_struct *lbltbl; int lblcount;
     ___WORD *ofdtbl; int ofd_length;
     ___WORD *cnstbl; int cnscount;
+    const ___U32 *cns_packed;
     ___FAKEWORD *subtbl; int subcount;
     ___WORD (*setup_mod) ___PVOID;
     ___WORD (*init_mod) ___P((___PSDNC),());
