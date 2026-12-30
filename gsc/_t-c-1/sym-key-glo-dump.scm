@@ -439,48 +439,99 @@
                           (targ-heap-ref-obj (car obj))
                           (targ-heap-ref-obj (cdr obj))))))))
 
-(define (targ-dump-sub objs)
+(define (targ-dump-sub objs linker-name mir-data-sub-tbl)
   (if (not (null? objs))
     (begin
       (targ-line)
-      (for-each (lambda (x)
-                  (let ((obj (car x)) (id (targ-sub-name (caddr x))))
-                    (let ((subtype (targ-obj-subtype obj)))
-                      (case subtype
-                        ((symbol)
-                         (targ-dump-symbol obj id))
-                        ((keyword)
-                         (targ-dump-keyword obj id))
-                        ((string)
-                         (targ-dump-string obj id))
-                        ((bignum)
-                         (targ-dump-bignum obj id))
-                        ((bigfixnum)
-                         (targ-dump-bigfixnum obj id))
-                        ((ratnum)
-                         (targ-dump-ratnum obj id))
-                        ((flonum)
-                         (targ-dump-flonum obj id))
-                        ((cpxnum)
-                         (targ-dump-cpxnum obj id))
-                        ((vector
-                          s8vector
-                          u8vector
-                          s16vector
-                          u16vector
-                          s32vector
-                          u32vector
-                          s64vector
-                          u64vector
-                          f32vector
-                          f64vector
-                          structure
-                          box)
-                         (targ-dump-vector subtype obj id))
-                        (else
-                         (compiler-internal-error
-                           "targ-dump, unknown subtype" subtype))))))
-                objs)
+      (if mir-data-sub-tbl
+          (begin
+            (targ-display "#ifdef ")
+            (targ-display-no-line-info c-id-prefix)
+            (targ-display-no-line-info "GAMBIT_DIRECT_MIR")
+            (targ-line)
+            (for-each
+             (lambda (x)
+               (if (table-ref mir-data-sub-tbl x #f)
+                   (let* ((idx (targ-cell-val (caddr x)))
+                          (local-id (string-append c-id-prefix "X" (number->string idx)))
+                          (mir-id (targ-mir-sub-id linker-name idx)))
+                     (targ-display "extern ")
+                     (targ-display-no-line-info c-id-prefix)
+                     (targ-display-no-line-info "WORD ")
+                     (targ-display-no-line-info mir-id)
+                     (targ-display-no-line-info "[];")
+                     (targ-line)
+                     (targ-display "#define ")
+                     (targ-display-no-line-info local-id)
+                     (targ-display-no-line-info " ")
+                     (targ-display-no-line-info mir-id)
+                     (targ-line))))
+             objs)
+            (targ-display "#endif /* ")
+            (targ-display-no-line-info c-id-prefix)
+            (targ-display-no-line-info "GAMBIT_DIRECT_MIR */")
+            (targ-line)))
+      (let sub-loop ((lst objs) (in-mir-skip? #f))
+        (if (pair? lst)
+            (let* ((x (car lst))
+                   (skip? (and mir-data-sub-tbl
+                               (table-ref mir-data-sub-tbl x #f)))
+                   (obj (car x))
+                   (id (targ-sub-name (caddr x)))
+                   (subtype (targ-obj-subtype obj)))
+              (if (and skip? (not in-mir-skip?))
+                  (begin
+                    (targ-display "#ifndef ")
+                    (targ-display-no-line-info c-id-prefix)
+                    (targ-display-no-line-info "GAMBIT_DIRECT_MIR")
+                    (targ-line)))
+              (if (and (not skip?) in-mir-skip?)
+                  (begin
+                    (targ-display "#endif /* !")
+                    (targ-display-no-line-info c-id-prefix)
+                    (targ-display-no-line-info "GAMBIT_DIRECT_MIR */")
+                    (targ-line)))
+              (case subtype
+                ((symbol)
+                 (targ-dump-symbol obj id))
+                ((keyword)
+                 (targ-dump-keyword obj id))
+                ((string)
+                 (targ-dump-string obj id))
+                ((bignum)
+                 (targ-dump-bignum obj id))
+                ((bigfixnum)
+                 (targ-dump-bigfixnum obj id))
+                ((ratnum)
+                 (targ-dump-ratnum obj id))
+                ((flonum)
+                 (targ-dump-flonum obj id))
+                ((cpxnum)
+                 (targ-dump-cpxnum obj id))
+                ((vector
+                  s8vector
+                  u8vector
+                  s16vector
+                  u16vector
+                  s32vector
+                  u32vector
+                  s64vector
+                  u64vector
+                  f32vector
+                  f64vector
+                  structure
+                  box)
+                 (targ-dump-vector subtype obj id))
+                (else
+                 (compiler-internal-error
+                   "targ-dump, unknown subtype" subtype)))
+              (sub-loop (cdr lst) skip?))
+            (if in-mir-skip?
+                (begin
+                  (targ-display "#endif /* !")
+                  (targ-display-no-line-info c-id-prefix)
+                  (targ-display-no-line-info "GAMBIT_DIRECT_MIR */")
+                  (targ-line)))))
       (targ-dump-section "BEGIN_SUB" "END_SUB" #t objs
         (lambda (i x)
           (let ((id (targ-sub-name (caddr x))))

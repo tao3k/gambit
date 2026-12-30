@@ -896,7 +896,7 @@
 
 ;; Emit a single Direct-MIR module file (<base>.mir) for all MIR-eligible
 ;; procedures in the Scheme module.
-(define (targ-dump-mir-module mir-filename linker-name eligible-objs layout)
+(define (targ-dump-mir-module mir-filename linker-name eligible-objs mir-data-subs layout)
   (let ((port (open-output-file-preserving-case mir-filename))
         (mod-id (targ-mir-module-id linker-name))
         (anchor-id (targ-mir-anchor-id linker-name))
@@ -1044,6 +1044,11 @@
                   (begin
                     (newline port)
                     (loop (cdr l))))))))
+
+    (if (pair? mir-data-subs)
+        (begin
+          (mir-dump-sub-data-exports! port linker-name mir-data-subs)
+          (mir-dump-sub-data-items! port linker-name mir-data-subs layout)))
 
     ;; Emit each eligible host function.
     (for-each

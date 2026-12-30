@@ -24,6 +24,7 @@
 (##include "_t-c-1/mir/emit-ctx.scm")
 (##include "_t-c-1/mir/emit-f64-cond.scm")
 (##include "_t-c-1/mir/emit-expr.scm")
+(##include "_t-c-1/mir/emit-data.scm")
 (##include "_t-c-1/mir/emit-module.scm")
 (##include "_t-c-1/module-dump-core.scm")
 (##include "_t-c-1/sym-key-glo-dump.scm")

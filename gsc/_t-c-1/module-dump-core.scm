@@ -677,12 +677,22 @@
               (keep (lambda (obj) (targ-proc-mir-eligible? obj mir-layout))
                     prc-list)
               '()))
+         (mir-data-subs
+          (if (and mir-layout (pair? mir-eligible))
+              (keep (lambda (x) (targ-sub-mir-data-eligible? x mir-layout))
+                    sub-list)
+              '()))
          (mir-active?
           (pair? mir-eligible))
          (mir-eligible-tbl
           (and mir-active?
                (let ((tbl (make-table 'test: eq?)))
                  (for-each (lambda (obj) (table-set! tbl obj #t)) mir-eligible)
+                 tbl)))
+         (mir-data-sub-tbl
+          (and (pair? mir-data-subs)
+               (let ((tbl (make-table 'test: eq?)))
+                 (for-each (lambda (x) (table-set! tbl x #t)) mir-data-subs)
                  tbl)))
          (prc-shards
           (if mir-active?
@@ -775,10 +785,11 @@
                (string-append (path-strip-extension filename) ".mir")
                linker-name
                mir-eligible
+               mir-data-subs
                mir-layout))
           (if sharded? (targ-begin-shard-guard 0))
           (targ-dump-cns cns-list)
-          (targ-dump-sub sub-list)
+          (targ-dump-sub sub-list linker-name mir-data-sub-tbl)
           (targ-dump-zero-gc-c99-decls)
           (if sharded? (targ-end-shard-guard))
           (targ-dump-prc prc-list prc-shards c-objs c-decls ofd-count linker-name mir-eligible-tbl)

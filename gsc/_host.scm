@@ -1243,7 +1243,7 @@ ___RESULT = ___FAL;
       (let ((v
              (cond-expand
                ((compilation-target C)
-                (let ((vec (##make-vector 118 #f)))
+                (let ((vec (##make-vector 119 #f)))
                   (if (##c-code "
 #if ___WORD_WIDTH == 64 && ___FIXWORD_WIDTH == 64 \
     && !defined(___NAN_BOXING) && !defined(___USE_HANDLES) \
@@ -1376,6 +1376,7 @@ ___RESULT = ___FAL;
   ___VECTORSET(v, ___FIX(116), ___FIX(0))
 #endif
   ___VECTORSET(v, ___FIX(117), ___FIX(___tSTRING))
+  ___VECTORSET(v, ___FIX(118), ___FIX(___PADDING_SIZE))
   ___RESULT = ___TRU;
 }
 #else
