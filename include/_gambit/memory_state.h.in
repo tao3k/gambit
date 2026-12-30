@@ -470,6 +470,7 @@ unsigned char local_window_high_surv_;
 unsigned char plab_acquired_this_round_;
 unsigned char plab_retired_count_;
 unsigned char young_still_has_ptrs_;
+unsigned char local_private_dirty_;
 ___UWORD still_bloom_lo_;
 ___UWORD still_bloom_hi_;
 ___SIZE_TS local_young_reclaimed_words_;
@@ -477,6 +478,7 @@ ___msection *plab_msection_;
 ___msection *plab_retired_[___GC_MAX_LOCAL_PLABS_PER_ROUND];
 ___WORD *plab_ptr_;
 ___WORD *plab_limit_;
+___SCMOBJ local_private_tc_;
 
 /* Two-phase Minor GC stack watermark promotion scratch (consumed in move_continuation) */
 ___WORD *gc_wm_cut_fp_;
@@ -857,6 +859,12 @@ int soft_cap_sections_;
 ___SIZE_TS major_confirmed_live_words_;
 ___SIZE_TS major_confirmed_still_words_;
 unsigned int major_idle_backoff_;
+/* Runtime-registered core-private control-state layout metadata (populated
+ * dynamically from Scheme define-type layout; zero hardcoded offsets in C). */
+#define ___GC_MAX_TC_PRIVATE_SLOTS 4
+___VOLATILE ___WORD thread_control_state_slot_;
+___WORD tc_private_vec_slots_[___GC_MAX_TC_PRIVATE_SLOTS];
+___VOLATILE ___WORD tc_private_vec_slot_count_;
 #ifndef ___SINGLE_THREADED_VMS
 ___SPINLOCK_DECL(major_mark_lock_)
 #endif

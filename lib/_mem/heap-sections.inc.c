@@ -451,9 +451,7 @@ ___msection *ms;)
       ms == stack_msection ||
       ___ps->mem.local_window_high_surv_ != 0 ||
       ___ps->mem.young_still_has_ptrs_ != 0 ||
-      words_still_objs_deferred > (___MSECTION_SIZE >> 1) ||
-      ___UNTAG(nonexecutable_wills) != 0 ||
-      ___UNTAG(executable_wills) != 0)
+      words_still_objs_deferred > (___MSECTION_SIZE >> 1))
     return 0;
 
   total_secs = (___vms->mem.the_msections_ != 0) ? ___vms->mem.the_msections_->nb_sections : 0;
@@ -525,6 +523,8 @@ ___msection *ms;)
           memset (___ps->mem.wb_card_cache_, 0, sizeof (___ps->mem.wb_card_cache_));
           ___GC_CLEAR_WB_HOT_CARDS (___ps);
           ___ps->mem.wb_last_glo_slot_ = 0;
+          ___ps->mem.local_private_dirty_ = 0;
+          ___ps->mem.local_private_tc_ = 0;
           ___WORD_STORE_RELAXED(&___ps->mem.local_young_escaped_, 0);
         }
       else

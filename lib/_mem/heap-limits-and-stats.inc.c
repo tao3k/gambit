@@ -119,8 +119,15 @@ ___PSDKR)
       heap_msection->gc_gen == 0 &&
       heap_msection->gc_full_span == 0 &&
       alloc_heap_ptr > alloc_heap_limit - ___MSECTION_FUDGE &&
-      ___UNTAG(nonexecutable_wills) == 0 &&
-      ___UNTAG(executable_wills) == 0)
+      alloc_heap_ptr <= alloc_heap_start + (___MSECTION_SIZE >> 1) &&
+      local_nursery_stack_chain_valid (___ps) &&
+      (___UNTAG(nonexecutable_wills) == 0 ||
+       ___UNTAG(nonexecutable_wills) < alloc_heap_start ||
+       ___UNTAG(nonexecutable_wills) >= alloc_heap_ptr) &&
+      (___UNTAG(executable_wills) == 0 ||
+       ___UNTAG(executable_wills) < alloc_heap_start ||
+       ___UNTAG(executable_wills) >= alloc_heap_ptr) &&
+      local_nursery_private_roots_valid (___ps))
     {
       ___ps->mem.gc_local_eligible_ = 1;
       gc_bool_store_relaxed (&gc_triggered_by_limit, 1);

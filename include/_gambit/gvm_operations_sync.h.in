@@ -1,3 +1,14 @@
+#if ___GENERATIONAL_GC
+#define ___MAKEWILL(testator,action) \
+(___BEGIN_ALLOC_SUBTYPED(___MAKE_HD_WORDS(___WILL_SIZE,___sWEAK)), \
+___ADD_SUBTYPED_ELEM(___WILL_NEXT,___ps->mem.nonexecutable_wills_), \
+___ADD_SUBTYPED_ELEM(___WILL_TESTATOR,testator), \
+___ADD_SUBTYPED_ELEM(___WILL_ACTION,action), \
+___ps->mem.nonexecutable_wills_=___TAG(___hp,0), \
+___WORD_STORE_RELAXED(&___ps->mem.local_young_escaped_,1), \
+___END_ALLOC_SUBTYPED(___WILL_SIZE), \
+___GET_SUBTYPED(___WILL_SIZE))
+#else
 #define ___MAKEWILL(testator,action) \
 (___BEGIN_ALLOC_SUBTYPED(___MAKE_HD_WORDS(___WILL_SIZE,___sWEAK)), \
 ___ADD_SUBTYPED_ELEM(___WILL_NEXT,___ps->mem.nonexecutable_wills_), \
@@ -6,6 +17,7 @@ ___ADD_SUBTYPED_ELEM(___WILL_ACTION,action), \
 ___ps->mem.nonexecutable_wills_=___TAG(___hp,0), \
 ___END_ALLOC_SUBTYPED(___WILL_SIZE), \
 ___GET_SUBTYPED(___WILL_SIZE))
+#endif
 
 #define ___WILLTESTATOR(will)___gc_weak_read_barrier(___ps,___WILL_TESTATOR_FIELD(will),___EXT(___gc_satb_barrier_val))
 #define ___WILLTESTATORSET(will,val) ___GC_STORE_SLOT(___ps,(will),&___WILL_TESTATOR_FIELD((will)),(val));
@@ -110,7 +122,15 @@ ___GCHASHTABLE_HASH_STEP_MULT(hash,step,obj,size)
 
 
 #define ___CURRENTTHREAD ___PROCESSOR_CURRENT_THREAD_FIELD(___CURRENTPROCESSOR)
+#if ___GENERATIONAL_GC
+#define ___CURRENTTHREADSET(thread) \
+do { \
+  ___GC_STORE_SLOT(___ps,___CURRENTPROCESSOR,&___CURRENTTHREAD,(thread)); \
+  ___WORD_STORE_RELAXED(&___ps->mem.local_young_escaped_,1); \
+} while (0);
+#else
 #define ___CURRENTTHREADSET(thread) ___GC_STORE_SLOT(___ps,___CURRENTPROCESSOR,&___CURRENTTHREAD,(thread));
+#endif
 
 #define ___PROCESSOR_SCMOBJ(ps) \
 ___SUBTYPED_FROM_START(___ALIGNUP((ps)->processor_scmobj,___WS))
@@ -596,8 +616,7 @@ ___SET_STK(-2,___THREAD_DENV_FIELD(___CURRENTTHREAD)) \
 cont = ___SUBTYPED_FROM_START(&___STK(0)); \
 ___ADJFP(___BREAK_FRAME_SPACE) \
 ___SET_STK(-___BREAK_FRAME_NEXT,frame) \
-___ps->stack_break = ___fp; \
-___WORD_STORE_RELAXED(&___ps->mem.local_young_escaped_, 1);
+___ps->stack_break = ___fp;
 
 #define ___JUMP_CONTINUATION_CAPTURE1(jump) \
 { ___SCMOBJ proc; \

@@ -426,6 +426,135 @@ ___BOOL satb_on;)
 }
 
 
+static inline ___BOOL local_nursery_stack_chain_valid
+   ___P((___processor_state ___ps),
+        (___ps)
+___processor_state ___ps;)
+{
+  ___WORD *cur_sb = ___ps->stack_break;
+  for (;;)
+    {
+      ___WORD next_frame = ___FP_STK(cur_sb, -___BREAK_FRAME_NEXT);
+      if (next_frame == ___END_OF_CONT_MARKER || ___MEM_ALLOCATED(next_frame))
+        return 1;
+      {
+        ___WORD *fp = ___CAST(___WORD*, next_frame);
+        ___WORD ra1;
+        if (fp < alloc_stack_limit || fp > alloc_stack_start)
+          return 0;
+        ra1 = ___FP_STK(fp, -___FRAME_STACK_RA);
+        for (;;)
+          {
+            int fs, link;
+            ___WORD gcmap;
+            ___WORD *nextgcmap = 0;
+            ___WORD ra2;
+            if (ra1 == ___GSTATE->internal_return)
+              {
+                ___WORD actual_ra = ___FP_STK(fp, ___RETI_RA);
+                ___RETI_GET_FS_LINK_GCMAP(actual_ra, fs, link, gcmap, nextgcmap)
+              }
+            else
+              {
+                ___RETN_GET_FS_LINK_GCMAP(ra1, fs, link, gcmap, nextgcmap)
+              }
+            ___FP_ADJFP(fp, -___FRAME_SPACE(fs))
+            if (fp < alloc_stack_limit || fp > alloc_stack_start)
+              return 0;
+            ra2 = ___FP_STK(fp, link + 1);
+            if (ra2 == ___ps->handler_break)
+              {
+                cur_sb = fp;
+                break;
+              }
+            ra1 = ra2;
+          }
+      }
+    }
+}
+
+static inline ___BOOL local_nursery_private_roots_valid
+   ___P((___processor_state ___ps),
+        (___ps)
+___processor_state ___ps;)
+{
+  if (___ps->mem.local_private_dirty_ == 0)
+    return 1;
+  if (___ps->mem.satb_active_ != 0 ||
+      ___GC_ATOMIC_LOAD_ACQUIRE(&___VMSTATE_FROM_PSTATE(___ps)->mem.major_phase_) == ___GC_MAJOR_CONCURRENT_MARK)
+    return 0;
+  if (___ps->mem.local_private_tc_ != 0)
+    {
+      ___virtual_machine_state vms = ___VMSTATE_FROM_PSTATE(___ps);
+      ___WORD cs_slot = ___WORD_LOAD_ACQUIRE(&vms->mem.thread_control_state_slot_);
+      ___SCMOBJ cur = ___CURRENTTHREAD;
+      if (cs_slot <= 0 || !___MEM_ALLOCATED(cur) ||
+          ___CAST(___SIZE_TS, cs_slot) >= ___HD_WORDS(___HEADER(cur)))
+        return 0;
+      if (___WORD_LOAD_ACQUIRE(
+            ___CAST(___VOLATILE ___WORD*, &___FIELD(STRUCTURE, cur, cs_slot))) !=
+          ___ps->mem.local_private_tc_)
+        return 0;
+    }
+  return 1;
+}
+
+static inline void local_plab_scan_private_roots
+   ___P((___processor_state ___ps,
+         ___msection *plab_sec,
+         ___WORD *src_lo,
+         ___WORD *src_hi,
+         ___WORD **plab_ptr_p),
+        (___ps, plab_sec, src_lo, src_hi, plab_ptr_p)
+___processor_state ___ps;
+___msection *plab_sec;
+___WORD *src_lo;
+___WORD *src_hi;
+___WORD **plab_ptr_p;)
+{
+  ___SCMOBJ cur;
+  ___SCMOBJ tc;
+  if (___ps->mem.local_private_dirty_ == 0)
+    return;
+  cur = ___CURRENTTHREAD;
+  if (___MEM_ALLOCATED(cur) && ___HD_TYP(___HEADER(cur)) == ___MOVABLE1)
+    local_plab_scan_range (___ps, plab_sec, &___THREAD_DENV_FIELD(cur),
+                           ___THREAD_DENV_CACHE3 - ___THREAD_DENV + 1,
+                           src_lo, src_hi, plab_ptr_p, 0, 0);
+  tc = ___ps->mem.local_private_tc_;
+  if (tc != 0 && ___MEM_ALLOCATED(tc))
+    {
+      ___WORD tch = ___HEADER(tc);
+      if (___HD_TYP(tch) == ___MOVABLE1 &&
+          ___HD_SUBTYPE(tch) == ___sSTRUCTURE)
+        {
+          ___virtual_machine_state vms = ___VMSTATE_FROM_PSTATE(___ps);
+          ___SIZE_TS tc_words = ___HD_WORDS(tch);
+          ___WORD nslots = ___WORD_LOAD_ACQUIRE(&vms->mem.tc_private_vec_slot_count_);
+          ___WORD k;
+          if (tc_words > 1)
+            local_plab_scan_range (___ps, plab_sec, &___FIELD(STRUCTURE, tc, 1),
+                                   tc_words - 1,
+                                   src_lo, src_hi, plab_ptr_p, 0, 0);
+          for (k = 0; k < nslots; k++)
+            {
+              ___WORD vslot = vms->mem.tc_private_vec_slots_[k];
+              if (vslot > 0 && ___CAST(___SIZE_TS, vslot) < tc_words)
+                {
+                  ___SCMOBJ child = ___FIELD(STRUCTURE, tc, vslot);
+                  if (___MEM_ALLOCATED(child) &&
+                      ___HD_TYP(___HEADER(child)) == ___MOVABLE1 &&
+                      ___HD_SUBTYPE(___HEADER(child)) == ___sVECTOR)
+                    local_plab_scan_range (___ps, plab_sec, ___BODY_AS(child, ___tVECTOR),
+                                           ___HD_WORDS(___HEADER(child)),
+                                           src_lo, src_hi, plab_ptr_p, 0, 0);
+                }
+            }
+        }
+    }
+}
+
+
 /*
  * Promote all live local nursery survivors in `[src_lo, src_hi)` directly into
  * core P's private Mature PLAB (`gc_role == 9`, `___MOVABLE1`) with ZERO global
@@ -491,12 +620,15 @@ ___SIZE_TS surv_words;)
   local_plab_scan_range (___ps, plab_sec, ___ps->type_cache,
                          sizeof(___ps->type_cache) / sizeof(*___ps->type_cache),
                          src_lo, src_hi, &plab_ptr, 0, 0);
+  local_plab_scan_private_roots (___ps, plab_sec, src_lo, src_hi, &plab_ptr);
   local_plab_scan_stack (___ps, plab_sec, src_lo, src_hi, &plab_ptr);
   local_plab_cheney_drain (___ps, plab_sec, plab_start, src_lo, src_hi, &plab_ptr, satb_on);
 
   /* Release fence guarantees all promoted ___MOVABLE1 headers, cycle links,
    * card starts, and SATB child shades are visible before any shared publish. */
   ___SHARED_MEMORY_BARRIER();
+  ___ps->mem.local_private_dirty_ = 0;
+  ___ps->mem.local_private_tc_ = 0;
   ___ps->mem.plab_ptr_ = plab_ptr;
   plab_sec->mature_words = ___CAST(___SIZE_TS, plab_ptr - plab_sec->base);
   plab_sec->mature_obj_words = plab_sec->mature_words;
@@ -550,6 +682,8 @@ ___virtual_machine_state ___vms;)
       ps->mem.plab_acquired_this_round_ = 0;
       ps->mem.plab_retired_count_ = 0;
       ps->mem.local_high_surv_streak_ = 0;
+      ps->mem.local_private_dirty_ = 0;
+      ps->mem.local_private_tc_ = 0;
     }
 
   if (___vms->mem.the_msections_ == 0)
@@ -559,7 +693,7 @@ ___virtual_machine_state ___vms;)
   while (s != 0)
     {
       ___msection *next = s->next;
-      if (___U8_LOAD_ACQUIRE(&s->gc_role) == 9)
+      if (___U8_LOAD_ACQUIRE(&s->gc_role) == ___GC_ROLE_PLAB)
         {
           if (s->mature_words > 0)
             {

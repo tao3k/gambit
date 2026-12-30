@@ -488,7 +488,7 @@ static void gc_write_barrier_slow_ex
    ___P((___processor_state ___ps,
          ___SCMOBJ obj,
          ___WORD *slot_ptr,
-         ___BOOL mark_local_escaped),
+         int mark_local_escaped),
         (___ps,
          obj,
          slot_ptr,
@@ -496,7 +496,7 @@ static void gc_write_barrier_slow_ex
 ___processor_state ___ps;
 ___SCMOBJ obj;
 ___WORD *slot_ptr;
-___BOOL mark_local_escaped;)
+int mark_local_escaped;)
 {
   ___virtual_machine_state ___vms = ___VMSTATE_FROM_PSTATE(___ps);
 
@@ -543,7 +543,10 @@ ___BOOL mark_local_escaped;)
           ___msection *sec = gc_radix_lookup_msection (___vms, slot_ptr);
           if (sec == 0 && ___vms->mem.custom_msection_alloc_ == 0)
             sec = ___CAST(___msection*, ___CAST(___UWORD, slot_ptr) & ~___GC_MSECTION_ALIGN_MASK);
-          if (mark_local_escaped)
+          if (mark_local_escaped > 1 ||
+              (mark_local_escaped == 1 &&
+               !(___WORD_LOAD_RELAXED(&___ps->mem.local_young_escaped_) == 0 &&
+                 ___gc_is_core_private_slot (___ps, obj, slot_ptr))))
             ___WORD_STORE_RELAXED(&___ps->mem.local_young_escaped_, 1);
           if (sec != 0 && sec->gc_gen == 1)
             {
@@ -646,6 +649,8 @@ ___SCMOBJ val;)
             gc_write_barrier_slow_ex (___ps, obj, slot_ptr, 0);
             return;
           }
+        gc_write_barrier_slow_ex (___ps, obj, slot_ptr, 2);
+        return;
       }
   }
 

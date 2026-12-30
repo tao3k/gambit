@@ -353,6 +353,8 @@ ___virtual_machine_state ___vms;)
             np);
         ___WORD_STORE_RELAXED(&ps->mem.local_young_escaped_, allow_local ? 0 : 1);
       }
+      ps->mem.local_private_dirty_ = 0;
+      ps->mem.local_private_tc_ = 0;
       ps->mem.gc_local_eligible_ = 0;
       ps->mem.satb_seen_epoch_ = 0;
       ps->mem.young_weak_alloc_ = 0;

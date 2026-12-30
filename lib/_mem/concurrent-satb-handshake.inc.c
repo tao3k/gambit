@@ -762,6 +762,8 @@ int regs_flushed;)
           ___ps->mem.satb_seen_epoch_ = 0;
           ___ps->mem.major_mark_local_idx_ = 0;
           ___ps->mem.satb_active_ = 2;
+          if (___ps->mem.local_private_dirty_ != 0)
+            ___WORD_STORE_RELAXED(&___ps->mem.local_young_escaped_, 1);
           ___GC_SYNC_WB_FLAGS (___ps);
           if (___ps->mem.still_objs_ != 0 &&
               ___GC_ATOMIC_LOAD_ACQUIRE(&___vms->mem.major_phase_) == ___GC_MAJOR_IM_SYNC1)
@@ -782,6 +784,8 @@ int regs_flushed;)
           if (___ps->mem.satb_active_ < 2)
             {
               ___ps->mem.satb_active_ = 2;
+              if (___ps->mem.local_private_dirty_ != 0)
+                ___WORD_STORE_RELAXED(&___ps->mem.local_young_escaped_, 1);
               ___GC_SYNC_WB_FLAGS (___ps);
               ___SHARED_MEMORY_BARRIER();
             }

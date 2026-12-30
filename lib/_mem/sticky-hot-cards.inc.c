@@ -116,7 +116,11 @@ ___BOOL already_dirtied;)
   if (___ps->mem.wb_sticky_hits_[sidx] >= ___GC_WB_STICKY_HIT_THRESHOLD)
     {
 #ifndef ___SINGLE_THREADED_VMS
-      ___WORD_STORE_RELAXED(&___ps->mem.local_young_escaped_, 1);
+      /* On SMP, never poison a pure-local processor out of zero-STW local
+       * nursery just to cache a mature->mature write barrier. */
+      if (___vms->processor_count > 1 &&
+          ___WORD_LOAD_RELAXED(&___ps->mem.local_young_escaped_) == 0)
+        return;
 #endif
       gc_card_mark_in_section (___ps, sec, slot_ptr);
       ___ps->mem.wb_card_cache_[cidx] = card;

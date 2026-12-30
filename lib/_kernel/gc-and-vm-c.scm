@@ -321,6 +321,61 @@ end-of-code
 end-of-code
 ))
 
+(define-prim (##gc-register-thread-control-state-slot! slot-idx)
+  (##declare (not interrupts-enabled))
+  (##c-code #<<end-of-code
+
+#if ___GENERATIONAL_GC
+  ___WORD idx = ___INT(___ARG1);
+  if (idx > 0)
+    ___WORD_STORE_RELEASE(&___VMSTATE_FROM_PSTATE(___ps)->mem.thread_control_state_slot_, idx);
+#endif
+  ___RESULT = ___VOID;
+
+end-of-code
+   slot-idx))
+
+(define-prim (##gc-register-tc-private-slot! slot-idx)
+  (##declare (not interrupts-enabled))
+  (##c-code #<<end-of-code
+
+#if ___GENERATIONAL_GC
+  ___virtual_machine_state vm = ___VMSTATE_FROM_PSTATE(___ps);
+  ___WORD idx = ___INT(___ARG1);
+  if (idx > 0)
+    {
+#ifndef ___SINGLE_THREADED_VMS
+      static ___TICKETLOCK tc_slot_reg_lock = ___TICKETLOCK_INIT_STATIC;
+      ___TICKETLOCK_LOCK(tc_slot_reg_lock);
+#endif
+      {
+        ___WORD cnt = ___WORD_LOAD_ACQUIRE(&vm->mem.tc_private_vec_slot_count_);
+        ___WORD k;
+        int found = 0;
+        for (k = 0; k < cnt; k++)
+          {
+            if (vm->mem.tc_private_vec_slots_[k] == idx)
+              {
+                found = 1;
+                break;
+              }
+          }
+        if (!found && cnt < ___GC_MAX_TC_PRIVATE_SLOTS)
+          {
+            vm->mem.tc_private_vec_slots_[cnt] = idx;
+            ___WORD_STORE_RELEASE(&vm->mem.tc_private_vec_slot_count_, cnt + 1);
+          }
+      }
+#ifndef ___SINGLE_THREADED_VMS
+      ___TICKETLOCK_UNLOCK(tc_slot_reg_lock);
+#endif
+    }
+#endif
+  ___RESULT = ___VOID;
+
+end-of-code
+   slot-idx))
+
 (define-prim (##gc-has-executable-wills?)
   (##declare (not interrupts-enabled))
   (##c-code #<<end-of-code

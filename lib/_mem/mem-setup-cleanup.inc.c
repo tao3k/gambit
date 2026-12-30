@@ -262,6 +262,8 @@ ___processor_state ___ps;)
   ___ps->mem.plab_acquired_this_round_ = 0;
   ___ps->mem.plab_retired_count_ = 0;
   ___ps->mem.young_still_has_ptrs_ = 0;
+  ___ps->mem.local_private_dirty_ = 0;
+  ___ps->mem.local_private_tc_ = 0;
   ___ps->mem.still_bloom_lo_ = ~___CAST(___UWORD, 0);
   ___ps->mem.still_bloom_hi_ = 0;
   ___ps->mem.local_young_reclaimed_words_ = 0;
@@ -499,6 +501,9 @@ ___virtual_machine_state ___vms;)
   ___vms->mem.pre_gc_nb_sections_ = 0;
   ___vms->mem.major_wills_last_sig_ = 0;
   ___vms->mem.major_wills_idle_streak_ = 0;
+  ___WORD_STORE_RELAXED(&___vms->mem.thread_control_state_slot_, 0);
+  memset (___vms->mem.tc_private_vec_slots_, 0, sizeof (___vms->mem.tc_private_vec_slots_));
+  ___WORD_STORE_RELAXED(&___vms->mem.tc_private_vec_slot_count_, 0);
   ___vms->mem.gc_is_single_worker_ = 0;
   ___vms->mem.full_compact_radix_dirty_ = 0;
   ___vms->mem.major_deferred_compact_pending_ = 0;
@@ -825,8 +830,11 @@ ___processor_state src_ps;)
   dst_ps->mem.words_prev_msections_ += src_ps->mem.words_prev_msections_;
   src_ps->mem.words_prev_msections_ = 0;
   if (___WORD_LOAD_RELAXED(&src_ps->mem.local_young_escaped_) != 0 ||
+      src_ps->mem.local_private_dirty_ != 0 ||
       src_ps->mem.alloc_heap_ptr_ > src_ps->mem.alloc_heap_start_)
     ___WORD_STORE_RELAXED(&dst_ps->mem.local_young_escaped_, 1);
+  src_ps->mem.local_private_dirty_ = 0;
+  src_ps->mem.local_private_tc_ = 0;
   if (src_ps->mem.still_surv_retained_ != 0)
     dst_ps->mem.still_surv_retained_ = 1;
   if (src_ps->mem.gc_saw_surv_ != 0)

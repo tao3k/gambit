@@ -49,10 +49,35 @@ ___WORD **to_ptr_p;)
   hdr_ptr = body - 1;
 
   /* Only copy objects residing strictly inside this processor's old nursery half.
+   * Stack-resident ___sCONTINUATION objects on stack_msection_ do not move during
+   * a local half-flip, but their denv/frame fields may point into [old_lo, old_hi)
+   * and must be forwarded in place (non-recursively, since [old_lo, old_hi) is
+   * disjoint from stack_msection_).
    * When concurrent SATB marking is active, shade any external Mature/Still target
    * retained by a live local object so local half-flips never hide snapshot edges. */
   if (hdr_ptr < old_lo || hdr_ptr >= old_hi)
     {
+      if (hdr_ptr >= alloc_stack_limit && hdr_ptr < alloc_stack_start &&
+          ___HD_SUBTYPE(*hdr_ptr) == ___sCONTINUATION)
+        {
+          ___SCMOBJ c_denv = ___CONTINUATION_DENV_FIELD(obj);
+          ___SCMOBJ c_frame = ___CONTINUATION_FRAME_FIELD(obj);
+          if (___MEM_ALLOCATED(c_denv))
+            {
+              ___WORD *dh = ___BODY0(c_denv) - 1;
+              if (dh >= old_lo && dh < old_hi)
+                local_nursery_copy_slot (___ps, &___CONTINUATION_DENV_FIELD(obj),
+                                         old_lo, old_hi, to_ptr_p);
+            }
+          if (___MEM_ALLOCATED(c_frame))
+            {
+              ___WORD *fh = ___BODY0(c_frame) - 1;
+              if (fh >= old_lo && fh < old_hi)
+                local_nursery_copy_slot (___ps, &___CONTINUATION_FRAME_FIELD(obj),
+                                         old_lo, old_hi, to_ptr_p);
+            }
+          return;
+        }
       if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0))
         ___gc_satb_barrier_val (___ps, obj);
       return;
@@ -136,54 +161,113 @@ ___WORD *old_hi;
 ___WORD **to_ptr_p;)
 {
   ___WORD *fp = ___ps->fp;
-  ___WORD *stack_break = ___ps->stack_break;
+  ___WORD *cur_sb = ___ps->stack_break;
 
-  if (fp == stack_break)
-    return;
+  if (fp != cur_sb)
+    {
+      ___WORD ra1 = ___FP_STK(fp, -___FRAME_STACK_RA);
 
-  {
-    ___WORD ra1 = ___FP_STK(fp, -___FRAME_STACK_RA);
+      for (;;)
+        {
+          int fs, link;
+          ___WORD gcmap;
+          ___WORD *nextgcmap = 0;
+          ___WORD ra2;
+          int idx = 1;
 
-    for (;;)
+          if (ra1 == ___GSTATE->internal_return)
+            {
+              ___WORD actual_ra = ___FP_STK(fp, ___RETI_RA);
+              ___RETI_GET_FS_LINK_GCMAP(actual_ra, fs, link, gcmap, nextgcmap)
+            }
+          else
+            {
+              ___RETN_GET_FS_LINK_GCMAP(ra1, fs, link, gcmap, nextgcmap)
+            }
+
+          ___FP_ADJFP(fp, -___FRAME_SPACE(fs))
+          ra2 = ___FP_STK(fp, link + 1);
+
+          for (;;)
+            {
+              if (gcmap & 1)
+                local_nursery_copy_slot (___ps, &___FP_STK(fp, idx), old_lo, old_hi, to_ptr_p);
+              if (idx == fs)
+                break;
+              if ((idx & (___WORD_WIDTH - 1)) == 0)
+                gcmap = *nextgcmap++;
+              else
+                gcmap >>= 1;
+              idx++;
+            }
+
+          if (fp == cur_sb)
+            break;
+
+          ra1 = ra2;
+        }
+    }
+
+  /* Walk any captured stack-frame chain below stack_break inside stack_msection_. */
+  for (;;)
+    {
+      ___WORD next_frame = ___FP_STK(cur_sb, -___BREAK_FRAME_NEXT);
+      if (next_frame == ___END_OF_CONT_MARKER)
+        break;
+      if (___MEM_ALLOCATED(next_frame))
+        {
+          local_nursery_copy_slot (___ps,
+                                   &___FP_STK(cur_sb, -___BREAK_FRAME_NEXT),
+                                   old_lo, old_hi, to_ptr_p);
+          break;
+        }
+      fp = ___CAST(___WORD*, next_frame);
       {
-        int fs, link;
-        ___WORD gcmap;
-        ___WORD *nextgcmap = 0;
-        ___WORD ra2;
-        int idx = 1;
-
-        if (ra1 == ___GSTATE->internal_return)
-          {
-            ___WORD actual_ra = ___FP_STK(fp, ___RETI_RA);
-            ___RETI_GET_FS_LINK_GCMAP(actual_ra, fs, link, gcmap, nextgcmap)
-          }
-        else
-          {
-            ___RETN_GET_FS_LINK_GCMAP(ra1, fs, link, gcmap, nextgcmap)
-          }
-
-        ___FP_ADJFP(fp, -___FRAME_SPACE(fs))
-        ra2 = ___FP_STK(fp, link + 1);
-
+        ___WORD ra1 = ___FP_STK(fp, -___FRAME_STACK_RA);
         for (;;)
           {
-            if (gcmap & 1)
-              local_nursery_copy_slot (___ps, &___FP_STK(fp, idx), old_lo, old_hi, to_ptr_p);
-            if (idx == fs)
-              break;
-            if ((idx & (___WORD_WIDTH - 1)) == 0)
-              gcmap = *nextgcmap++;
+            int fs, link;
+            ___WORD gcmap;
+            ___WORD *nextgcmap = 0;
+            ___WORD ra2;
+            int idx = 1;
+
+            if (ra1 == ___GSTATE->internal_return)
+              {
+                ___WORD actual_ra = ___FP_STK(fp, ___RETI_RA);
+                ___RETI_GET_FS_LINK_GCMAP(actual_ra, fs, link, gcmap, nextgcmap)
+              }
             else
-              gcmap >>= 1;
-            idx++;
+              {
+                ___RETN_GET_FS_LINK_GCMAP(ra1, fs, link, gcmap, nextgcmap)
+              }
+
+            ___FP_ADJFP(fp, -___FRAME_SPACE(fs))
+            ra2 = ___FP_STK(fp, link + 1);
+
+            for (;;)
+              {
+                if (gcmap & 1)
+                  local_nursery_copy_slot (___ps, &___FP_STK(fp, idx), old_lo, old_hi, to_ptr_p);
+                if (idx == fs)
+                  break;
+                if ((idx & (___WORD_WIDTH - 1)) == 0)
+                  gcmap = *nextgcmap++;
+                else
+                  gcmap >>= 1;
+                idx++;
+              }
+
+            if (ra2 == ___ps->handler_break)
+              {
+                cur_sb = fp;
+                break;
+              }
+
+            ra1 = ra2;
           }
-
-        if (fp == stack_break)
-          break;
-
-        ra1 = ra2;
       }
-  }
+    }
 }
 
 
@@ -192,17 +276,20 @@ ___HIDDEN void local_nursery_cheney_drain
          ___WORD *scan,
          ___WORD *old_lo,
          ___WORD *old_hi,
-         ___WORD **to_ptr_p),
+         ___WORD **to_ptr_p,
+         ___BOOL *saw_special_p),
         (___ps,
          scan,
          old_lo,
          old_hi,
-         to_ptr_p)
+         to_ptr_p,
+         saw_special_p)
 ___processor_state ___ps;
 ___WORD *scan;
 ___WORD *old_lo;
 ___WORD *old_hi;
-___WORD **to_ptr_p;)
+___WORD **to_ptr_p;
+___BOOL *saw_special_p;)
 {
   while (scan < *to_ptr_p)
     {
@@ -238,6 +325,7 @@ ___WORD **to_ptr_p;)
 
         case ___sWEAK:
           /* Conservatively preserve all local weak slots and force promotion next GC. */
+          *saw_special_p = 1;
           ___WORD_STORE_RELAXED(&___ps->mem.local_young_escaped_, 1);
           if (words == ___WILL_SIZE)
             {
@@ -261,7 +349,9 @@ ___WORD **to_ptr_p;)
           break;
 
         case ___sCONTINUATION:
-          ___WORD_STORE_RELAXED(&___ps->mem.local_young_escaped_, 1);
+          /* Pure-local SRFI-226 continuations stay eligible for zero-STW local
+           * recycling; only mark saw_special so PLAB promotion skips them. */
+          *saw_special_p = 1;
           local_nursery_copy_slot (___ps, body + ___CONTINUATION_FRAME, old_lo, old_hi, to_ptr_p);
           if (words > 1)
             local_nursery_scan_range (___ps, body + 1, words - 1, old_lo, old_hi, to_ptr_p);
@@ -276,7 +366,7 @@ ___WORD **to_ptr_p;)
             ___WORD *nextgcmap = 0;
             int idx = 1;
 
-            ___WORD_STORE_RELAXED(&___ps->mem.local_young_escaped_, 1);
+            *saw_special_p = 1;
             if (ra == ___GSTATE->internal_return)
               {
                 ___WORD actual_ra = body[___FRAME_RETI_RA];
@@ -534,6 +624,7 @@ ___processor_state ___ps;)
   ___SIZE_TS before_words;
   ___SIZE_TS surv_words;
   ___SIZE_TS reclaimed_words;
+  ___BOOL saw_special = 0;
 
   if (!___ps->mem.gc_local_eligible_)
     {
@@ -572,35 +663,48 @@ ___processor_state ___ps;)
       sec == 0 ||
       sec == stack_msection ||
       sec->gc_gen != 0 ||
-      sec->gc_full_span != 0 ||
-      ___UNTAG(nonexecutable_wills) != 0 ||
-      ___UNTAG(executable_wills) != 0)
+      sec->gc_full_span != 0)
     return 0;
 
-  /* Reject if break frame next link is an uncopied raw stack pointer (below
-   * stack_break) or a heap-allocated ___sFRAME inside this local nursery half. */
+  if (!local_nursery_private_roots_valid (___ps))
+    {
+      ___WORD_STORE_RELAXED(&___ps->mem.local_young_escaped_, 1);
+      return 0;
+    }
+
+  /* Reject if local nursery bounds are invalid, if any will head sits inside
+   * [old_lo, old_hi), or if break frame next link is an uncopied raw stack
+   * pointer (below stack_break). Heap-allocated ___sFRAME break links inside
+   * [old_lo, old_hi) are copied and updated safely in place below. */
   old_lo = alloc_heap_start;
   old_hi = ___ps->hp;
   if (old_hi <= old_lo)
     return 0;
 
-  {
-    ___WORD next_frame = ___FP_STK(___ps->stack_break, -___BREAK_FRAME_NEXT);
-    if (next_frame != ___END_OF_CONT_MARKER)
-      {
-        if (!___MEM_ALLOCATED(next_frame))
-          return 0;
-        {
-          ___WORD *nf_hdr = ___BODY0(next_frame) - 1;
-          if (nf_hdr >= old_lo && nf_hdr < old_hi)
-            return 0;
-        }
-      }
-  }
+  if ((___UNTAG(nonexecutable_wills) != 0 &&
+       ___UNTAG(nonexecutable_wills) >= old_lo &&
+       ___UNTAG(nonexecutable_wills) < old_hi) ||
+      (___UNTAG(executable_wills) != 0 &&
+       ___UNTAG(executable_wills) >= old_lo &&
+       ___UNTAG(executable_wills) < old_hi))
+    return 0;
+
+  if (!local_nursery_stack_chain_valid (___ps))
+    return 0;
 
   /* Yield for a single global cut whenever Major GC pacing or phase completion is due. */
   if (local_nursery_must_yield_for_major (___ps))
     return 0;
+
+  /* Re-verify after ___gc_poll_async_major_handshake inside must_yield_for_major:
+   * an async IM_SYNC1/IM_SYNC2 transition may have just armed SATB and escaped
+   * dirty core-private roots! */
+  if (___WORD_LOAD_RELAXED(&___ps->mem.local_young_escaped_) != 0 ||
+      !local_nursery_private_roots_valid (___ps))
+    {
+      ___WORD_STORE_RELAXED(&___ps->mem.local_young_escaped_, 1);
+      return 0;
+    }
 
   /* Execute lock-free, core-private half-flip Cheney collection! */
   before_words = ___CAST(___SIZE_TS, old_hi - old_lo);
@@ -621,9 +725,53 @@ ___processor_state ___ps;)
   /* Do not scan ___PROCESSOR_SCMOBJ(___ps) here: sibling SMP processors may
    * concurrently mutate its queue/lock/interrupt slots, and local_young_escaped_==0
    * guarantees no pointer to [old_lo, old_hi) was published into any off-nursery
-   * or processor root slot (including ___CURRENTTHREADSET and ___GLOBALVARSET). */
+   * or processor root slot (including ___CURRENTTHREADSET and ___GLOBALVARSET).
+   * Core-private execution slots on ___CURRENTTHREAD (denv/cache1..3) and its
+   * pinned mature SRFI-226 control-state (tc, win_slots, mark_slots) are scanned
+   * explicitly below when local_private_dirty_ != 0. */
+  if (___ps->stack_break != alloc_stack_start - ___FIRST_BREAK_FRAME_SPACE)
+    saw_special = 1;
+
+  if (___ps->mem.local_private_dirty_ != 0)
+    {
+      ___SCMOBJ cur = ___CURRENTTHREAD;
+      ___SCMOBJ tc = ___ps->mem.local_private_tc_;
+      if (___MEM_ALLOCATED(cur) && ___HD_TYP(___HEADER(cur)) == ___MOVABLE1)
+        local_nursery_scan_range (___ps, &___THREAD_DENV_FIELD(cur),
+                                  ___THREAD_DENV_CACHE3 - ___THREAD_DENV + 1,
+                                  old_lo, old_hi, &to_ptr);
+      if (tc != 0 && ___MEM_ALLOCATED(tc))
+        {
+          ___WORD tch = ___HEADER(tc);
+          if (___HD_TYP(tch) == ___MOVABLE1 &&
+              ___HD_SUBTYPE(tch) == ___sSTRUCTURE)
+            {
+              ___SIZE_TS tc_words = ___HD_WORDS(tch);
+              ___WORD nslots = ___WORD_LOAD_ACQUIRE(&___vms->mem.tc_private_vec_slot_count_);
+              ___WORD k;
+              if (tc_words > 1)
+                local_nursery_scan_range (___ps, &___FIELD(STRUCTURE, tc, 1),
+                                          tc_words - 1,
+                                          old_lo, old_hi, &to_ptr);
+              for (k = 0; k < nslots; k++)
+                {
+                  ___WORD vslot = ___vms->mem.tc_private_vec_slots_[k];
+                  if (vslot > 0 && ___CAST(___SIZE_TS, vslot) < tc_words)
+                    {
+                      ___SCMOBJ child = ___FIELD(STRUCTURE, tc, vslot);
+                      if (___MEM_ALLOCATED(child) &&
+                          ___HD_TYP(___HEADER(child)) == ___MOVABLE1 &&
+                          ___HD_SUBTYPE(___HEADER(child)) == ___sVECTOR)
+                        local_nursery_scan_range (___ps, ___BODY_AS(child, ___tVECTOR),
+                                                  ___HD_WORDS(___HEADER(child)),
+                                                  old_lo, old_hi, &to_ptr);
+                    }
+                }
+            }
+        }
+    }
   local_nursery_scan_stack (___ps, old_lo, old_hi, &to_ptr);
-  local_nursery_cheney_drain (___ps, new_lo, old_lo, old_hi, &to_ptr);
+  local_nursery_cheney_drain (___ps, new_lo, old_lo, old_hi, &to_ptr, &saw_special);
 
   surv_words = ___CAST(___SIZE_TS, to_ptr - new_lo);
   reclaimed_words = (before_words > surv_words) ? (before_words - surv_words) : 0;
@@ -669,7 +817,8 @@ ___processor_state ___ps;)
 
       if (must_promote)
         {
-          if (words_prev_msections == 0 &&
+          if (!saw_special &&
+              words_prev_msections == 0 &&
               ___WORD_LOAD_RELAXED(&___ps->mem.local_young_escaped_) == 0 &&
               local_nursery_try_promote_to_plab (___ps, new_lo, to_ptr, surv_words))
             {
