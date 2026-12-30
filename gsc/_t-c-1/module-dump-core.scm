@@ -689,6 +689,20 @@
                (let ((tbl (make-table 'test: eq?)))
                  (for-each (lambda (obj) (table-set! tbl obj #t)) mir-eligible)
                  tbl)))
+         (mir-clusters
+          (if mir-active?
+              (targ-partition-mir-clusters prc-list mir-eligible-tbl linker-name)
+              '()))
+         (mir-host-map-tbl
+          (and mir-active?
+               (let ((tbl (make-table 'test: eq?)))
+                 (for-each
+                  (lambda (cl)
+                    (let ((fn-id (car cl)))
+                      (for-each (lambda (obj) (table-set! tbl obj fn-id))
+                                (cdr cl))))
+                  mir-clusters)
+                 tbl)))
          (mir-data-sub-tbl
           (and (pair? mir-data-subs)
                (let ((tbl (make-table 'test: eq?)))
@@ -781,14 +795,14 @@
         (targ-dump-mir-module
          (string-append (path-strip-extension filename) ".mir")
          linker-name
-         mir-eligible
+         mir-clusters
          mir-data-subs
          mir-layout))
     (if sharded? (targ-begin-shard-guard 0))
     (targ-dump-cns cns-list)
     (targ-dump-sub sub-list linker-name mir-data-sub-tbl)
     (if sharded? (targ-end-shard-guard))
-    (targ-dump-prc prc-list prc-shards c-objs c-decls ofd-count linker-name mir-eligible-tbl)
+    (targ-dump-prc prc-list prc-shards c-objs c-decls ofd-count linker-name mir-host-map-tbl)
     (if mir-active?
         (begin
           (targ-line)

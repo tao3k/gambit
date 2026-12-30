@@ -27,9 +27,7 @@
          (box-size (mir-abi-box-size layout))
          (clo-fvars (mir-abi-clo-freevars layout))
          (lbl-entry (mir-abi-lbl-entry layout))
-         (cur-local-host (mir-ctx-cur-local-host ctx))
          (l-fixed (mir-ctx-l-fixed ctx))
-         (l-exit (mir-ctx-l-exit ctx))
          (self-reg (mir-ctx-self-reg ctx)))
 
   (cond ((not x) #f)
@@ -47,7 +45,6 @@
                     (mir-emit-lbl-def! ctx
                      (string-append lpfx "g" (number->string n))))))))
         ((eq? (car x) 'append)
-         (mir-ctx-has-fixed-glbl?-set! ctx #t)
          (mir-emit-lbl-def! ctx l-fixed))
         ((eq? (car x) 'seq)
          (for-each
@@ -56,14 +53,17 @@
           (cdr x)))
         ((eq? (car x) 'set-r)
          (let ((dst (mir-gvm-reg-var ctx (cadr x))))
-           (mir-eval-expr ctx (caddr x) dst)))
+           (mir-mark-reg-dirty! ctx (cadr x))
+           (mir-eval-expr ctx (caddr x) dst)
+           (mir-reset-temps! ctx)))
         (else
          (let ((h (car x))
                (args (cdr x)))
            (cond ((or (string=? h "NOTHING")
-                      (string=? h "END_SETUP_CLO")
-                      (string=? h "END_ALLOC_LIST"))
+                      (string=? h "END_SETUP_CLO"))
                   #f)
+                 ((string=? h "END_ALLOC_LIST")
+                  (mir-flush-list-alloc! ctx))
                  ((or (string=? h "END_SWITCH")
                       (string=? h "END_SWITCH_FIXNUM")
                       (string=? h "END_SWITCH_CHAR"))
@@ -73,10 +73,7 @@
                     (mir-emit-lbl-def! ctx (cadr info))
                     (set-car! sw-reg-box #f)))
                  ((string=? h "DEF_GLBL")
-                  (let ((gl (targ-mir-glbl-label lpfx (car args))))
-                    (if (string=? gl l-fixed)
-                        (mir-ctx-has-fixed-glbl?-set! ctx #t))
-                    (mir-emit-lbl-def! ctx gl)))
+                  (mir-emit-lbl-def! ctx (targ-mir-glbl-label lpfx (car args))))
                  ((string=? h "GOTO")
                   (mir-emit-op! ctx "jmp" (targ-mir-glbl-label lpfx (car args))))
                  ((string=? h "IF")
@@ -92,15 +89,18 @@
                                      #t
                                      (targ-mir-glbl-label lpfx (cadr args))))
                  ((string=? h "IF_NARGS_EQ")
-                  (let* ((l-done (or (car nargs-end-box)
-                                     (let ((l (mir-fresh-lbl! ctx)))
-                                       (set-car! nargs-end-box l)
-                                       l)))
-                         (l-next (mir-fresh-lbl! ctx))
-                         (tna (mir-fresh-t! ctx)))
-                    (mir-emit-op! ctx "mov"
-                              tna
-                              (mir-mem-i64 "___ps" (mir-abi-ps-na layout)))
+                  (let* ((entry (or (car nargs-end-box)
+                                    (let ((l (mir-fresh-lbl! ctx))
+                                          (tna (mir-reg-i64! ctx "v_na")))
+                                      (mir-emit-op! ctx "mov"
+                                                tna
+                                                (mir-mem-i64 "___ps" (mir-abi-ps-na layout)))
+                                      (let ((p (cons l tna)))
+                                        (set-car! nargs-end-box p)
+                                        p))))
+                         (l-done (car entry))
+                         (tna (cdr entry))
+                         (l-next (mir-fresh-lbl! ctx)))
                     (mir-emit-op! ctx "bne"
                               l-next
                               tna
@@ -122,15 +122,19 @@
                      (mir-mem-i64 "___ps" (mir-abi-ps-h-wrong-nargs layout)))
                     (if (car nargs-end-box)
                         (begin
-                          (mir-emit-lbl-def! ctx (car nargs-end-box))
+                          (mir-emit-lbl-def! ctx (caar nargs-end-box))
                           (set-car! nargs-end-box #f)))))
                  ((string=? h "GET_REST")
-                  (let ((tna (mir-fresh-t! ctx))
-                        (tl (mir-fresh-t! ctx))
-                        (l-skip (mir-fresh-lbl! ctx)))
-                    (mir-emit-op! ctx "mov"
-                              tna
-                              (mir-mem-i64 "___ps" (mir-abi-ps-na layout)))
+                  (let* ((entry (car nargs-end-box))
+                         (tna (if entry
+                                  (cdr entry)
+                                  (let ((t (mir-reg-i64! ctx "v_na")))
+                                    (mir-emit-op! ctx "mov"
+                                              t
+                                              (mir-mem-i64 "___ps" (mir-abi-ps-na layout)))
+                                    t)))
+                         (tl (mir-fresh-t! ctx))
+                         (l-skip (mir-fresh-lbl! ctx)))
                     (mir-emit-op! ctx "blt" l-skip tna "0")
                     (mir-lbl-addr-into! ctx tl (targ-mir-unwrap-int (car args)))
                     (mir-emit-op! ctx "mov"
@@ -139,20 +143,24 @@
                     (mir-emit-jump-pc! ctx
                      (mir-mem-i64 "___ps" (mir-abi-ps-h-get-rest layout)))
                     (mir-emit-lbl-def! ctx l-skip)
-                    (if (car nargs-end-box)
+                    (if entry
                         (begin
-                          (mir-emit-lbl-def! ctx (car nargs-end-box))
+                          (mir-emit-lbl-def! ctx (car entry))
                           (set-car! nargs-end-box #f)))))
                  ((or (string=? h "GET_KEY")
                       (string=? h "GET_REST_KEY")
                       (string=? h "GET_KEY_REST"))
-                  (let ((tna (mir-fresh-t! ctx))
-                        (tl (mir-fresh-t! ctx))
-                        (l-skip (mir-fresh-lbl! ctx))
-                        (nb-req-opt (+ (cadr args) (caddr args))))
-                    (mir-emit-op! ctx "mov"
-                              tna
-                              (mir-mem-i64 "___ps" (mir-abi-ps-na layout)))
+                  (let* ((entry (car nargs-end-box))
+                         (tna (if entry
+                                  (cdr entry)
+                                  (let ((t (mir-reg-i64! ctx "v_na")))
+                                    (mir-emit-op! ctx "mov"
+                                              t
+                                              (mir-mem-i64 "___ps" (mir-abi-ps-na layout)))
+                                    t)))
+                         (tl (mir-fresh-t! ctx))
+                         (l-skip (mir-fresh-lbl! ctx))
+                         (nb-req-opt (+ (cadr args) (caddr args))))
                     (mir-emit-op! ctx "blt" l-skip tna "0")
                     (let ((rk (mir-eval-expr-opnd ctx (list-ref args 4))))
                       (mir-lbl-addr-into! ctx tl (targ-mir-unwrap-int (car args)))
@@ -176,16 +184,16 @@
                              (mir-mem-i64 "___ps"
                                       (mir-abi-ps-h-get-key-rest layout))))))
                     (mir-emit-lbl-def! ctx l-skip)
-                    (if (car nargs-end-box)
+                    (if entry
                         (begin
-                          (mir-emit-lbl-def! ctx (car nargs-end-box))
+                          (mir-emit-lbl-def! ctx (car entry))
                           (set-car! nargs-end-box #f)))))
                  ((string=? h "SET_NARGS")
                   (mir-emit-op! ctx "mov"
                             (mir-mem-i64 "___ps" (mir-abi-ps-na layout))
                             (number->string (car args))))
                  ((string=? h "ADJFP")
-                  (mir-reg-i64! ctx "v_fp")
+                  (mir-touch-fp-rw! ctx)
                   (let ((delta-bytes (* (car args) ws)))
                     (cond ((> delta-bytes 0)
                            (mir-emit-op! ctx "sub"
@@ -198,7 +206,7 @@
                                      "v_fp"
                                      (number->string (- delta-bytes)))))))
                  ((string=? h "PUSH")
-                  (mir-reg-i64! ctx "v_fp")
+                  (mir-touch-fp-rw! ctx)
                   (let ((rv (mir-eval-expr-opnd ctx (car args))))
                     (mir-emit-op! ctx "sub" "v_fp" "v_fp" (number->string ws))
                     (mir-emit-op! ctx "mov" (mir-mem-i64 "v_fp" 0) rv)))
@@ -223,8 +231,7 @@
                     (mir-eval-f64 ctx (cadr args) fv)))
                  ((string=? h "SET_GLO")
                   (let ((rv (mir-eval-expr-opnd ctx (caddr args)))
-                        (ga (mir-fresh-t! ctx)))
-                    (mir-emit-op! ctx "mov" ga (targ-mir-glo-c-id (cdadr args)))
+                        (ga (mir-glo-addr-reg ctx (cdadr args))))
                     (mir-emit-op! ctx "mov"
                               (mir-mem-i64 ga (mir-abi-glo-val layout))
                               rv)))
@@ -248,6 +255,7 @@
                     (mir-emit-lbl-def! ctx l-ok)))
                  ((or (string=? h "CHECK_HEAP")
                       (string=? h "CHECK_HEAP_FLO"))
+                  (mir-flush-list-alloc! ctx)
                   (mir-reg-i64! ctx "v_hp")
                   (let ((thl (mir-fresh-t! ctx))
                         (tl (mir-fresh-t! ctx))
@@ -284,11 +292,12 @@
                               (mir-mem-i64 cp (* (+ (car args) clo-fvars) ws))
                               rv)))
                  ((string=? h "BEGIN_ALLOC_LIST")
-                  (mir-reg-i64! ctx "v_hp")
+                  (mir-touch-hp-rw! ctx)
                   (let ((rl (mir-eval-expr-opnd ctx (cadr args)))
                         (hd (mir-make-hd-words-str layout
                              pair-size
-                             (mir-abi-s-pair layout))))
+                             (mir-abi-s-pair layout)))
+                        (stride (* (+ pair-body pair-size) ws)))
                     (mir-emit-op! ctx "mov" (mir-mem-i64 "v_hp" 0) hd)
                     (mir-emit-op! ctx "mov"
                               (mir-mem-i64 "v_hp" (* (+ pair-body pair-cdr) ws))
@@ -296,31 +305,29 @@
                     (mir-emit-op! ctx "mov"
                               (mir-mem-i64 "v_hp" (* (+ pair-body pair-car) ws))
                               rl)
-                    (mir-emit-op! ctx "add"
-                              "v_hp"
-                              "v_hp"
-                              (number->string (* (+ pair-body pair-size) ws)))))
+                    (mir-ctx-list-alloc-off-set! ctx stride)))
                  ((string=? h "ADD_LIST_ELEM")
-                  (mir-reg-i64! ctx "v_hp")
-                  (let ((re (mir-eval-expr-opnd ctx (cadr args)))
-                        (tp (mir-fresh-t! ctx))
-                        (hd (mir-make-hd-words-str layout
-                             pair-size
-                             (mir-abi-s-pair layout)))
-                        (prev-off (- (mir-abi-t-pair layout)
-                                     (* (+ ref-body pair-size) ws))))
+                  (let* ((re (mir-eval-expr-opnd ctx (cadr args)))
+                         (off (mir-ctx-list-alloc-off ctx))
+                         (tp (mir-fresh-t! ctx))
+                         (hd (mir-make-hd-words-str layout
+                              pair-size
+                              (mir-abi-s-pair layout)))
+                         (stride (* (+ pair-body pair-size) ws))
+                         (prev-off (+ (- off stride)
+                                      (mir-abi-t-pair layout)
+                                      (* (- pair-body ref-body) ws))))
+                    (mir-reg-i64! ctx "v_hp")
+                    (mir-ctx-dirty-hp?-set! ctx #t)
                     (mir-emit-op! ctx "add" tp "v_hp" (number->string prev-off))
-                    (mir-emit-op! ctx "mov" (mir-mem-i64 "v_hp" 0) hd)
+                    (mir-emit-op! ctx "mov" (mir-mem-i64 "v_hp" off) hd)
                     (mir-emit-op! ctx "mov"
-                              (mir-mem-i64 "v_hp" (* (+ pair-body pair-cdr) ws))
+                              (mir-mem-i64 "v_hp" (+ off (* (+ pair-body pair-cdr) ws)))
                               tp)
                     (mir-emit-op! ctx "mov"
-                              (mir-mem-i64 "v_hp" (* (+ pair-body pair-car) ws))
+                              (mir-mem-i64 "v_hp" (+ off (* (+ pair-body pair-car) ws)))
                               re)
-                    (mir-emit-op! ctx "add"
-                              "v_hp"
-                              "v_hp"
-                              (number->string (* (+ pair-body pair-size) ws)))))
+                    (mir-ctx-list-alloc-off-set! ctx (+ off stride))))
                  ((or (string=? h "BEGIN_ALLOC_VECTOR")
                       (string=? h "BEGIN_ALLOC_VALUES")
                       (string=? h "BEGIN_ALLOC_STRUCTURE"))
@@ -333,7 +340,6 @@
                                     (else
                                      (mir-abi-s-boxvalues layout))))
                          (hd (mir-make-hd-words-str layout n sub)))
-                    (mir-ctx-cur-alloc-vec-len-set! ctx n)
                     (mir-emit-op! ctx "mov" (mir-mem-i64 "v_hp" 0) hd)))
                  ((or (string=? h "ADD_VECTOR_ELEM")
                       (string=? h "ADD_VALUES_ELEM")
@@ -349,7 +355,7 @@
                  ((or (string=? h "END_ALLOC_VECTOR")
                       (string=? h "END_ALLOC_VALUES")
                       (string=? h "END_ALLOC_STRUCTURE"))
-                  (mir-reg-i64! ctx "v_hp")
+                  (mir-touch-hp-rw! ctx)
                   (let* ((n (targ-mir-unwrap-int (car args)))
                          (bwords (if (string=? h "END_ALLOC_VECTOR")
                                      vec-body
@@ -394,7 +400,7 @@
                  ((targ-mir-homovec-alloc-end-spec h layout)
                   =>
                   (lambda (sp)
-                    (mir-reg-i64! ctx "v_hp")
+                    (mir-touch-hp-rw! ctx)
                     (let* ((n (targ-mir-unwrap-int (car args)))
                            (bytes (* n (expt 2 (mir-hv-shift sp))))
                            (words (quotient (+ bytes (- ws 1)) ws)))
@@ -405,7 +411,7 @@
                  ((targ-mir-homovec-small-alloc-spec h layout)
                   =>
                   (lambda (sh)
-                    (mir-reg-i64! ctx "v_hp")
+                    (mir-touch-hp-rw! ctx)
                     (let* ((sp (car sh))
                            (has-fill? (cdr sh))
                            (esh (mir-hv-shift sp))
@@ -493,7 +499,7 @@
                       (mir-emit-op! ctx "add" "v_hp" "v_hp" tw))))
                  ((or (string=? h "MAKEVECTORSMALL1")
                       (string=? h "MAKEVECTORSMALL2"))
-                  (mir-reg-i64! ctx "v_hp")
+                  (mir-touch-hp-rw! ctx)
                   (let* ((rsz (mir-eval-expr-reg ctx (car args)))
                          (rfl (if (string=? h "MAKEVECTORSMALL2")
                                   (mir-eval-expr-opnd ctx (cadr args))
@@ -555,46 +561,27 @@
                     (mir-emit-op! ctx "mov" (mir-mem-i64 rb off) rv)))
                  ((string=? h "CLOSURESET")
                   (let* ((rb (mir-eval-expr-reg ctx (car args)))
-                         (ri (mir-eval-expr-reg ctx (cadr args)))
                          (rv (mir-eval-expr-opnd ctx (caddr args)))
-                         (tp (mir-fresh-t! ctx))
                          (base-off (- (* (+ ref-body (- clo-fvars 1)) ws)
-                                      (mir-abi-t-subtyped layout))))
-                    (if (= tb-fx lws)
-                        (mir-emit-op! ctx "add" tp rb ri)
-                        (let ((ts (mir-fresh-t! ctx)))
-                          (mir-emit-op! ctx "rsh" ts ri (number->string tb-fx))
-                          (mir-emit-op! ctx "lsh" ts ts (number->string lws))
-                          (mir-emit-op! ctx "add" tp rb ts)))
-                    (mir-emit-op! ctx "mov" (mir-mem-i64 tp base-off) rv)))
+                                      (mir-abi-t-subtyped layout)))
+                         (mem (mir-emit-fx-elem-mem-expr ctx "i64" rb (cadr args) lws base-off)))
+                    (mir-emit-op! ctx "mov" mem rv)))
                  ((or (string=? h "VECTORSET") (string=? h "VALUESSET"))
                   (let* ((rv (mir-eval-expr-reg ctx (car args)))
-                         (ri (mir-eval-expr-reg ctx (cadr args)))
                          (rval (mir-eval-expr-opnd ctx (caddr args)))
-                         (tp (mir-fresh-t! ctx))
                          (tag (if (string=? h "VECTORSET")
                                   (mir-abi-t-vector layout)
-                                  (mir-abi-t-boxvalues layout))))
-                    (if (= tb-fx lws)
-                        (mir-emit-op! ctx "add" tp rv ri)
-                        (let ((ts (mir-fresh-t! ctx)))
-                          (mir-emit-op! ctx "rsh" ts ri (number->string tb-fx))
-                          (mir-emit-op! ctx "lsh" ts ts (number->string lws))
-                          (mir-emit-op! ctx "add" tp rv ts)))
-                    (mir-emit-op! ctx "mov" (mir-mem-i64 tp (- (* ref-body ws) tag)) rval)))
+                                  (mir-abi-t-boxvalues layout)))
+                         (mem (mir-emit-fx-elem-mem-expr ctx "i64" rv (cadr args) lws
+                                                         (- (* ref-body ws) tag))))
+                    (mir-emit-op! ctx "mov" mem rval)))
                  ((string=? h "UNCHECKEDSTRUCTURESET")
                   (let* ((rs (mir-eval-expr-reg ctx (car args)))
                          (rval (mir-eval-expr-opnd ctx (cadr args)))
-                         (ri (mir-eval-expr-reg ctx (caddr args)))
-                         (tp (mir-fresh-t! ctx))
-                         (tag (mir-abi-t-structure layout)))
-                    (if (= tb-fx lws)
-                        (mir-emit-op! ctx "add" tp rs ri)
-                        (let ((ts (mir-fresh-t! ctx)))
-                          (mir-emit-op! ctx "rsh" ts ri (number->string tb-fx))
-                          (mir-emit-op! ctx "lsh" ts ts (number->string lws))
-                          (mir-emit-op! ctx "add" tp rs ts)))
-                    (mir-emit-op! ctx "mov" (mir-mem-i64 tp (- (* ref-body ws) tag)) rval)))
+                         (tag (mir-abi-t-structure layout))
+                         (mem (mir-emit-fx-elem-mem-expr ctx "i64" rs (caddr args) lws
+                                                         (- (* ref-body ws) tag))))
+                    (mir-emit-op! ctx "mov" mem rval)))
                  ((string=? h "VECTORSHRINK")
                   (let* ((rv (mir-eval-expr-reg ctx (car args)))
                          (ri (mir-eval-expr-reg ctx (cadr args)))
@@ -629,25 +616,26 @@
                     (let* ((sp (car sp-fix))
                            (fix-only? (cdr sp-fix))
                            (rv (mir-eval-expr-reg ctx (car args)))
-                           (ri (mir-eval-expr-reg ctx (cadr args)))
                            (rval (mir-eval-expr-reg ctx (caddr args)))
-                           (tp (mir-emit-fx-elem-ptr! ctx rv ri (mir-hv-shift sp)))
                            (tu (mir-emit-unbox-int! ctx rval (mir-hv-vkind sp) fix-only?))
-                           (off (- (* ref-body ws) (mir-hv-tag sp))))
-                      (mir-emit-op! ctx "mov" (mir-mem-typed (mir-hv-ty sp) tp off) tu))))
+                           (off (- (* ref-body ws) (mir-hv-tag sp)))
+                           (mem (mir-emit-fx-elem-mem-expr ctx (mir-hv-ty sp) rv (cadr args)
+                                                           (mir-hv-shift sp) off)))
+                      (mir-emit-op! ctx "mov" mem tu))))
                  ((targ-mir-homovec-floset-spec h layout)
                   =>
                   (lambda (sp)
                     (let* ((rv (mir-eval-expr-reg ctx (car args)))
-                           (ri (mir-eval-expr-reg ctx (cadr args)))
                            (fv (mir-eval-f64 ctx (caddr args) #f))
-                           (tp (mir-emit-fx-elem-ptr! ctx rv ri (mir-hv-shift sp)))
-                           (off (- (* ref-body ws) (mir-hv-tag sp))))
+                           (off (- (* ref-body ws) (mir-hv-tag sp)))
+                           (ty (if (eq? (mir-hv-vkind sp) 'f32) "f" "d"))
+                           (mem (mir-emit-fx-elem-mem-expr ctx ty rv (cadr args)
+                                                           (mir-hv-shift sp) off)))
                       (if (eq? (mir-hv-vkind sp) 'f32)
                           (let ((sf (mir-fresh-f32t! ctx)))
                             (mir-emit-op! ctx "d2f" sf fv)
-                            (mir-emit-op! ctx "fmov" (mir-mem-f tp off) sf))
-                          (mir-emit-op! ctx "dmov" (mir-mem-d tp off) fv)))))
+                            (mir-emit-op! ctx "fmov" mem sf))
+                          (mir-emit-op! ctx "dmov" mem fv)))))
                  ((or (string=? h "BIGMSET") (string=? h "BIGFSET"))
                   (let* ((rres (mir-eval-expr-reg ctx (car args)))
                          (ri   (mir-eval-expr-reg ctx (cadr args)))
@@ -734,7 +722,8 @@
                  ((or (string=? h "BEGIN_SWITCH")
                       (string=? h "BEGIN_SWITCH_FIXNUM")
                       (string=? h "BEGIN_SWITCH_CHAR"))
-                  (let ((rsw (mir-eval-expr-reg ctx (car args))))
+                  (let ((rsw (mir-reg-i64! ctx "v_sw")))
+                    (mir-eval-expr ctx (car args) rsw)
                     (set-car! sw-reg-box rsw)))
                  ((or (string=? h "SWITCH_CASE_GOTO")
                       (string=? h "SWITCH_FIXNUM_CASE_GOTO")
@@ -744,13 +733,14 @@
                             (car sw-reg-box)
                             (mir-imm-const-str layout (car args))))
                  ((string=? h "BEGIN_SWITCH_SYMKEY")
-                  (let* ((rsw (mir-eval-expr-reg ctx (car args)))
+                  (let* ((rsw (mir-reg-i64! ctx "v_sw"))
                          (mod (cadr args))
                          (guard (caaddr args))
                          (l-end (mir-fresh-lbl! ctx))
                          (bkt-pfx (mir-fresh-lbl! ctx))
                          (t-sub (mir-abi-t-subtyped layout))
                          (th (mir-fresh-t! ctx)))
+                    (mir-eval-expr ctx (car args) rsw)
                     (set-car! sw-reg-box (list rsw l-end bkt-pfx))
                     (cond ((string=? guard "SYMBOLP")
                            (mir-emit-mem-isa-branch! ctx t-sub (mir-abi-s-symbol layout) rsw #f l-end))
@@ -781,11 +771,11 @@
                                                   t-sub)))
                     (mir-emit-op! ctx "rsh" th th (number->string tb-fx))
                     (mir-emit-op! ctx "and" th th (number->string (- mod 1)))
-                    (let loop ((j 0) (acc (string-append "  switch " th)))
-                      (if (< j mod)
-                          (loop (+ j 1)
-                                (string-append acc ", " bkt-pfx "_" (number->string j)))
-                          (mir-emit-ln! ctx acc)))))
+                    (let loop ((j (- mod 1)) (lbls '()))
+                      (if (>= j 0)
+                          (loop (- j 1)
+                                (cons (string-append bkt-pfx "_" (number->string j)) lbls))
+                          (apply mir-emit-op! ctx "switch" th lbls)))))
                  ((string=? h "SWITCH_SYMKEY_CASE")
                   (let ((bkt-pfx (caddr (car sw-reg-box))))
                     (mir-emit-lbl-def! ctx
@@ -799,7 +789,7 @@
                               robj)))
                  ((string=? h "JUMPRET")
                   (let ((rd (mir-eval-expr-opnd ctx (car args))))
-                    (mir-emit-jump-pc! ctx rd)))
+                    (mir-emit-cluster-jump-pc! ctx rd)))
                  ((or (string=? h "JUMPPRM")
                       (string=? h "JUMPPRMFIXED")
                       (string=? h "JUMPPRMFIXED_DIRECT")
@@ -810,27 +800,46 @@
                  ((or (string=? h "JUMPINT")
                       (string=? h "JUMPINTHOST")
                       (string=? h "JUMPINTFIXED"))
-                  (let ((self-fixed?
+                  (let ((fixed-tgt
                          (and (string=? h "JUMPINTFIXED")
                               (= (length args) 4)
                               (pair? (list-ref args 3))
                               (eq? (car (list-ref args 3)) 'c-id-host)
-                              (string=?
-                               (targ-mir-local-host-c-id
-                                (cdr (list-ref args 3)))
-                               cur-local-host))))
-                    (if self-fixed?
-                        (mir-emit-op! ctx "jmp" l-fixed)
-                        (begin
+                              (table-ref (mir-ctx-cluster-fixed-tbl ctx)
+                                         (targ-mir-local-host-c-id
+                                          (cdr (list-ref args 3)))
+                                         #f))))
+                    (if fixed-tgt
+                        (mir-emit-op! ctx "jmp" fixed-tgt)
+                        (let* ((dest-expr (cadr args))
+                               (static-idx
+                                (cond ((and (pair? dest-expr)
+                                            (equal? (car dest-expr) "LBL")
+                                            (pair? (cdr dest-expr)))
+                                       (let ((n (targ-mir-unwrap-int (cadr dest-expr))))
+                                         (and n (+ (mir-ctx-ph-lbl0 ctx) n))))
+                                      ((and (pair? dest-expr)
+                                            (eq? (car dest-expr) 'prc)
+                                            (pair? (cdr dest-expr)))
+                                       (targ-mir-unwrap-int (cadr dest-expr)))
+                                      (else #f)))
+                               (local-lbl
+                                (and static-idx
+                                     (table-ref (mir-ctx-cluster-lbl-tbl ctx)
+                                                static-idx
+                                                #f))))
                           (mir-emit-nargs-arg! ctx (car args))
-                          (let ((rd (mir-eval-expr-opnd ctx (cadr args))))
-                            (mir-emit-jump-pc! ctx rd))))))
+                          (if local-lbl
+                              (mir-emit-op! ctx "jmp" local-lbl)
+                              (let ((rd (mir-eval-expr-opnd ctx dest-expr)))
+                                (mir-emit-jump-pc! ctx rd)))))))
                  ((string=? h "JUMPGENNOTSAFE")
                   (mir-emit-nargs-arg! ctx (car args))
                   (let ((ts (mir-eval-expr-reg ctx (cadr args)))
                         (sr (mir-gvm-reg-var ctx self-reg)))
+                    (mir-mark-reg-dirty! ctx self-reg)
                     (mir-emit-op! ctx "mov" sr ts)
-                    (mir-emit-jump-pc! ctx
+                    (mir-emit-cluster-jump-pc! ctx
                      (mir-mem-i64 ts (- (* (+ ref-body lbl-entry) ws)
                                     (mir-abi-t-subtyped layout))))))
                  ((string=? h "JUMPGENSAFE")
@@ -838,11 +847,12 @@
                   (let ((ts (mir-eval-expr-reg ctx (cadr args)))
                         (sr (mir-gvm-reg-var ctx self-reg))
                         (l-bad (mir-fresh-lbl! ctx)))
+                    (mir-mark-reg-dirty! ctx self-reg)
                     (mir-emit-op! ctx "mov" sr ts)
                     (mir-emit-mem-isa-branch! ctx (mir-abi-t-subtyped layout)
                                           (mir-abi-s-procedure layout)
                                           ts #f l-bad)
-                    (mir-emit-jump-pc! ctx
+                    (mir-emit-cluster-jump-pc! ctx
                      (mir-mem-i64 ts (- (* (+ ref-body lbl-entry) ws)
                                     (mir-abi-t-subtyped layout))))
                     (mir-emit-lbl-def! ctx l-bad)
@@ -853,25 +863,25 @@
                      (mir-mem-i64 "___ps" (mir-abi-ps-h-not-proc layout)))))
                  ((string=? h "JUMPGLONOTSAFE")
                   (mir-emit-nargs-arg! ctx (car args))
-                  (let ((ga (mir-fresh-t! ctx))
+                  (let ((ga (mir-glo-addr-reg ctx (cdaddr args)))
                         (ts (mir-fresh-t! ctx))
                         (sr (mir-gvm-reg-var ctx self-reg)))
-                    (mir-emit-op! ctx "mov" ga (targ-mir-glo-c-id (cdaddr args)))
+                    (mir-mark-reg-dirty! ctx self-reg)
                     (mir-emit-op! ctx "mov"
                               ts
                               (mir-mem-i64 ga (mir-abi-glo-val layout)))
                     (mir-emit-op! ctx "mov" sr ts)
-                    (mir-emit-jump-pc! ctx
+                    (mir-emit-cluster-jump-pc! ctx
                      (mir-mem-i64 ts (- (* (+ ref-body lbl-entry) ws)
                                     (mir-abi-t-subtyped layout))))))
                  ((or (string=? h "JUMPGLOSAFE")
                       (string=? h "JUMPGLOFIXED"))
                   (mir-emit-nargs-arg! ctx (car args))
-                  (let ((ga (mir-fresh-t! ctx))
+                  (let ((ga (mir-glo-addr-reg ctx (cdaddr args)))
                         (ts (mir-fresh-t! ctx))
                         (sr (mir-gvm-reg-var ctx self-reg))
                         (l-bad (mir-fresh-lbl! ctx)))
-                    (mir-emit-op! ctx "mov" ga (targ-mir-glo-c-id (cdaddr args)))
+                    (mir-mark-reg-dirty! ctx self-reg)
                     (mir-emit-op! ctx "mov"
                               ts
                               (mir-mem-i64 ga (mir-abi-glo-val layout)))
@@ -879,7 +889,7 @@
                     (mir-emit-mem-isa-branch! ctx (mir-abi-t-subtyped layout)
                                           (mir-abi-s-procedure layout)
                                           ts #f l-bad)
-                    (mir-emit-jump-pc! ctx
+                    (mir-emit-cluster-jump-pc! ctx
                      (mir-mem-i64 ts (- (* (+ ref-body lbl-entry) ws)
                                     (mir-abi-t-subtyped layout))))
                     (mir-emit-lbl-def! ctx l-bad)
@@ -891,12 +901,196 @@
                               (mir-abi-ps-h-not-proc-glo layout)))))
                  (else
                   (compiler-internal-error
-                   "targ-dump-mir-module, unexpected stmt" x)))))))
+                   "targ-dump-mir-module, unexpected stmt" x)))
+           (mir-reset-temps! ctx)))))
 )
 
-;; Emit a single Direct-MIR module file (<base>.mir) for all MIR-eligible
-;; procedures in the Scheme module.
-(define (targ-dump-mir-module mir-filename linker-name eligible-objs mir-data-subs layout)
+;; Pass-1 linear pre-analysis over a MIR host cluster:
+;; - detects which procedures define a fixed-arity entry label
+;; - builds cluster-fixed-tbl (local host C-id -> fixed MIR label)
+;; - builds cluster-lbl-tbl (global ___lbltbl index -> MIR label) and [lo, hi]
+;; - counts global-cell frequencies to hoist top <= 4 immutable ___G_* pointers
+;; - computes union of GVM read/write resources and max clean-copy stack vars.
+(define (mir-analyze-cluster cluster-objs nb-gvm-regs)
+  (let ((glo-cnt (make-table 'test: equal?))
+        (glo-keys '())
+        (cluster-fixed-tbl (make-table 'test: equal?))
+        (cluster-lbl-tbl (make-table))
+        (lo-lbl #f)
+        (hi-lbl #f)
+        (union-rd-hp? #f)
+        (union-wr-hp? #f)
+        (union-rd-fp? #f)
+        (union-wr-fp? #f)
+        (union-rd-r (make-vector nb-gvm-regs #f))
+        (union-wr-r (make-vector nb-gvm-regs #f))
+        (max-wvars 0))
+    (define (record-lbl! idx lbl-name)
+      (table-set! cluster-lbl-tbl idx lbl-name)
+      (if (or (not lo-lbl) (< idx lo-lbl)) (set! lo-lbl idx))
+      (if (or (not hi-lbl) (> idx hi-lbl)) (set! hi-lbl idx)))
+    (define (bump-glo! name-str)
+      (let* ((gid (targ-mir-glo-c-id name-str))
+             (old (table-ref glo-cnt gid 0)))
+        (if (= old 0)
+            (set! glo-keys (cons gid glo-keys)))
+        (table-set! glo-cnt gid (+ old 1))))
+    (for-each
+     (lambda (obj)
+       (let* ((proc (car obj))
+              (p (cdr obj))
+              (info (car p))
+              (code (vector-ref info 0))
+              (val-lbls (vector-ref info 1))
+              (rd-res (vector-ref info 2))
+              (wr-res (vector-ref info 3))
+              (mw (vector-ref info 5))
+              (code-len (vector-ref info 6))
+              (uname (targ-unique-name proc))
+              (local-host (targ-mir-local-host-c-id uname))
+              (ph-lbl0 (targ-cell-val (caddr p)))
+              (lpfx (string-append "L" (number->string ph-lbl0) "_"))
+              (l-fixed (string-append lpfx "fixed"))
+              (arity (targ-fixed-arity proc))
+              (nb-val-lbls (length val-lbls))
+              (has-fixed-glbl? #f))
+         (if (stretchable-vector-ref rd-res 0) (set! union-rd-hp? #t))
+         (if (stretchable-vector-ref wr-res 0) (set! union-wr-hp? #t))
+         (if (stretchable-vector-ref rd-res 1) (set! union-rd-fp? #t))
+         (if (stretchable-vector-ref wr-res 1) (set! union-wr-fp? #t))
+         (if (> mw max-wvars) (set! max-wvars mw))
+         (let loop-r ((k 0))
+           (if (< k nb-gvm-regs)
+               (begin
+                 (if (stretchable-vector-ref rd-res (+ k 2))
+                     (vector-set! union-rd-r k #t))
+                 (if (stretchable-vector-ref wr-res (+ k 2))
+                     (vector-set! union-wr-r k #t))
+                 (loop-r (+ k 1)))))
+         (letrec ((walk
+                   (lambda (x)
+                     (if (pair? x)
+                         (cond ((eq? (car x) 'append)
+                                (set! has-fixed-glbl? #t))
+                               ((and (string? (car x)) (string=? (car x) "DEF_GLBL"))
+                                (if (string=? (targ-mir-glbl-label lpfx (cadr x)) l-fixed)
+                                    (set! has-fixed-glbl? #t)))
+                               ((or (eq? (car x) 'c-id-glo)
+                                    (eq? (car x) 'c-id-glo2)
+                                    (eq? (car x) 'c-id-prm2))
+                                (bump-glo! (cdr x)))
+                               (else
+                                (walk (car x))
+                                (walk (cdr x))))))))
+           (let loop ((i 0))
+             (if (< i code-len)
+                 (begin
+                   (walk (stretchable-vector-ref code i))
+                   (loop (+ i 1))))))
+         (if (and arity has-fixed-glbl?)
+             (begin
+               (table-set! cluster-fixed-tbl local-host l-fixed)
+               (record-lbl! (- ph-lbl0 1) l-fixed)))
+         (let loop-v ((j 0))
+           (if (< j nb-val-lbls)
+               (begin
+                 (record-lbl! (+ ph-lbl0 j)
+                              (string-append lpfx "sw" (number->string j)))
+                 (loop-v (+ j 1)))))))
+     cluster-objs)
+    (let ((cands '()))
+      (for-each
+       (lambda (gid)
+         (let ((c (table-ref glo-cnt gid 0)))
+           (if (>= c 2)
+               (set! cands (cons (cons gid c) cands)))))
+       glo-keys)
+      (let ((glo-tbl (make-table 'test: equal?))
+            (hoisted '()))
+        (let pick ((k 0) (rem cands))
+          (if (and (< k 4) (pair? rem))
+              (let best-loop ((l (cdr rem)) (best (car rem)))
+                (if (null? l)
+                    (let ((vname (string-append "v_ga" (number->string k))))
+                      (table-set! glo-tbl (car best) vname)
+                      (set! hoisted (cons (cons vname (car best)) hoisted))
+                      (pick (+ k 1)
+                            (let del ((xs rem))
+                              (cond ((null? xs) '())
+                                    ((eq? (car xs) best) (cdr xs))
+                                    (else (cons (car xs) (del (cdr xs))))))))
+                    (best-loop (cdr l)
+                               (if (> (cdar l) (cdr best)) (car l) best))))))
+        (vector glo-tbl (reverse hoisted)
+                cluster-fixed-tbl cluster-lbl-tbl
+                (or lo-lbl 0) (or hi-lbl 0)
+                union-rd-hp? union-wr-hp? union-rd-fp? union-wr-fp?
+                union-rd-r union-wr-r max-wvars)))))
+
+;; Identify basic blocks in a lowered MIR cluster body that have any incoming
+;; edge other than the cluster entry switch (fallthrough from a non-terminator
+;; or any intra-cluster branch/jump target).  Consecutive label definitions are
+;; mapped to the same canonical BB representative so alias labels (e.g.
+;; L<n>_m<k> / L<n>_sw<j> / L<n>_g<j>) share incoming-edge status accurately.
+;; Splitting critical edges out of the cluster dispatch switch prevents
+;; mir-gen -O2 make_conventional_ssa from hoisting all target PHI copies into
+;; the switch predecessor block.
+(define (mir-branch-op? op)
+  (or (string=? op "jmp")
+      (string=? op "bf")   (string=? op "bt")
+      (string=? op "bo")   (string=? op "bno")
+      (string=? op "ubo")  (string=? op "ubno")
+      (string=? op "beq")  (string=? op "bne")
+      (string=? op "blt")  (string=? op "ble")
+      (string=? op "bgt")  (string=? op "bge")
+      (string=? op "ubeq") (string=? op "ubne")
+      (string=? op "ublt") (string=? op "uble")
+      (string=? op "ubgt") (string=? op "ubge")
+      (string=? op "dbeq") (string=? op "dbne")
+      (string=? op "dblt") (string=? op "dble")
+      (string=? op "dbgt") (string=? op "dbge")
+      (string=? op "fbeq") (string=? op "fbne")
+      (string=? op "fblt") (string=? op "fble")
+      (string=? op "fbgt") (string=? op "fbge")))
+
+(define (mir-compute-multi-in-bbs insns-fwd)
+  (let ((lbl->bb (make-table 'test: equal?))
+        (multi-in-bb (make-table 'test: equal?))
+        (ref-lbls '())
+        (prev-term? #t)
+        (cur-bb #f))
+    (for-each
+     (lambda (item)
+       (cond ((and (pair? item) (eq? (car item) 'lbl))
+              (let ((lbl (cdr item)))
+                (if (not cur-bb)
+                    (begin
+                      (set! cur-bb lbl)
+                      (if (not prev-term?)
+                          (table-set! multi-in-bb cur-bb #t))))
+                (table-set! lbl->bb lbl cur-bb)))
+             ((pair? item)
+              (let ((op (car item)))
+                (set! cur-bb #f)
+                (if (and (mir-branch-op? op) (pair? (cdr item)))
+                    (set! ref-lbls (cons (cadr item) ref-lbls)))
+                (set! prev-term?
+                      (or (string=? op "jmp")
+                          (string=? op "ret")
+                          (string=? op "switch")))))
+             (else
+              (set! cur-bb #f)
+              (set! prev-term? #f))))
+     insns-fwd)
+    (for-each
+     (lambda (r)
+       (table-set! multi-in-bb (table-ref lbl->bb r r) #t))
+     ref-lbls)
+    (cons lbl->bb multi-in-bb)))
+
+;; Emit a single Direct-MIR module file (<base>.mir) for all MIR host clusters
+;; and offloaded static scalar subtyped constants in the module.
+(define (targ-dump-mir-module mir-filename linker-name mir-clusters mir-data-subs layout)
   (let ((port (open-output-file-preserving-case mir-filename))
         (mod-id (targ-mir-module-id linker-name))
         (anchor-id (targ-mir-anchor-id linker-name))
@@ -988,18 +1182,22 @@
                  (scan-imports-any! (car x))
                  (scan-imports-any! (cdr x))))))
 
-    (add-import! anchor-id)
+    (if (pair? mir-clusters)
+        (add-import! anchor-id))
     (for-each
-     (lambda (obj)
-       (let* ((info (cadr obj))
-              (code (vector-ref info 0))
-              (len (vector-ref info 6)))
-         (let loop ((i 0))
-           (if (< i len)
-               (begin
-                 (scan-imports-any! (stretchable-vector-ref code i))
-                 (loop (+ i 1)))))))
-     eligible-objs)
+     (lambda (cl)
+       (for-each
+        (lambda (obj)
+          (let* ((info (cadr obj))
+                 (code (vector-ref info 0))
+                 (len (vector-ref info 6)))
+            (let loop ((i 0))
+              (if (< i len)
+                  (begin
+                    (scan-imports-any! (stretchable-vector-ref code i))
+                    (loop (+ i 1)))))))
+        (cdr cl)))
+     mir-clusters)
 
     (display mod-id port)
     (display ": module\n" port)
@@ -1028,15 +1226,13 @@
     (if need-proto-if?
         (display "  p_i_f64: proto i32, d:x\n" port))
 
-    ;; Emit chunked export declarations.
-    (let loop ((lst eligible-objs))
+    ;; Emit chunked export declarations for MIR host clusters.
+    (let loop ((lst mir-clusters))
       (if (pair? lst)
           (begin
             (display "  export " port)
             (let chunk ((k 0) (l lst))
-              (let* ((proc (caar l))
-                     (uname (targ-unique-name proc)))
-                (display (targ-mir-host-id linker-name uname) port))
+              (display (caar l) port)
               (if (and (pair? (cdr l)) (< k 5))
                   (begin
                     (display ", " port)
@@ -1045,268 +1241,376 @@
                     (newline port)
                     (loop (cdr l))))))))
 
+    ;; Emit chunked export declarations for MIR-offloaded static data items.
     (if (pair? mir-data-subs)
-        (begin
-          (mir-dump-sub-data-exports! port linker-name mir-data-subs)
-          (mir-dump-sub-data-items! port linker-name mir-data-subs layout)))
+        (mir-dump-sub-data-exports! port linker-name mir-data-subs))
 
-    ;; Emit each eligible host function.
-    (for-each
-     (lambda (obj)
-       (let* ((proc (car obj))
-              (p (cdr obj))
-              (info (car p))
-              (code (vector-ref info 0))
-              (val-lbls (vector-ref info 1))
-              (rd-res (vector-ref info 2))
-              (wr-res (vector-ref info 3))
-              (max-wvars (vector-ref info 5))
-              (code-len (vector-ref info 6))
-              (uname (targ-unique-name proc))
-              (cur-local-host (targ-mir-local-host-c-id uname))
-              (fn-id (targ-mir-host-id linker-name uname))
-              (ph-lbl0 (targ-cell-val (caddr p)))
-              (lpfx (string-append "L" (number->string ph-lbl0) "_"))
-              (l-fixed (string-append lpfx "fixed"))
-              (l-exit (string-append lpfx "exit"))
-              (arity (targ-fixed-arity proc))
-              (nb-val-lbls (length val-lbls))
-              (ctx (make-mir-ctx layout lpfx ph-lbl0 cur-local-host l-fixed l-exit self-reg)))
+    ;; Emit static scalar subtyped constants as native MIR u64 data blocks.
+    (if (pair? mir-data-subs)
+        (mir-dump-sub-data-items! port linker-name mir-data-subs layout))
 
+    ;; Emit each bounded MIR host cluster.
+    (let ((nb-gvm-regs (targ-nb-gvm-regs))
+          (cl-num 0))
+      (for-each
+       (lambda (cl)
+         (let* ((fn-id (car cl))
+                (cluster-objs (cdr cl))
+                (cpfx (string-append "C" (number->string cl-num) "_"))
+                (l-exit (string-append cpfx "exit"))
+                (l-cdisp (string-append cpfx "cdisp"))
+                (analysis (mir-analyze-cluster cluster-objs nb-gvm-regs))
+                (glo-addr-tbl (vector-ref analysis 0))
+                (hoisted-glos (vector-ref analysis 1))
+                (cluster-fixed-tbl (vector-ref analysis 2))
+                (cluster-lbl-tbl (vector-ref analysis 3))
+                (lo-lbl (vector-ref analysis 4))
+                (hi-lbl (vector-ref analysis 5))
+                (union-rd-hp? (vector-ref analysis 6))
+                (union-wr-hp? (vector-ref analysis 7))
+                (union-rd-fp? (vector-ref analysis 8))
+                (union-wr-fp? (vector-ref analysis 9))
+                (union-rd-r (vector-ref analysis 10))
+                (union-wr-r (vector-ref analysis 11))
+                (max-wvars (vector-ref analysis 12))
+                (span-lbls (+ (- hi-lbl lo-lbl) 1))
+                (can-cdisp? (> span-lbls 1))
+                (ctx (make-mir-ctx layout "" 0 "" l-exit self-reg
+                                   glo-addr-tbl l-cdisp cluster-fixed-tbl
+                                   cluster-lbl-tbl can-cdisp? nb-gvm-regs)))
+           (set! cl-num (+ cl-num 1))
 
-         ;; Pre-register procedure resources declared by rd-res and wr-res so
-         ;; entry loads and exit writebacks cover every accessed GVM register.
-         (mir-reg-i64! ctx "v_pc")
-         (mir-reg-i64! ctx "v_idx")
-         (mir-reg-i64! ctx "v_anc")
-         (if (or (stretchable-vector-ref rd-res 0)
-                 (stretchable-vector-ref wr-res 0))
-             (mir-reg-i64! ctx "v_hp"))
-         (if (or (stretchable-vector-ref rd-res 1)
-                 (stretchable-vector-ref wr-res 1))
-             (mir-reg-i64! ctx "v_fp"))
-         (let loop-r ((k 0))
-           (if (< k (targ-nb-gvm-regs))
-               (begin
-                 (if (or (stretchable-vector-ref rd-res (+ k 2))
-                         (stretchable-vector-ref wr-res (+ k 2)))
-                     (mir-gvm-reg-var ctx k))
-                 (loop-r (+ k 1)))))
-         (let loop-w ((k 0))
-           (if (< k max-wvars)
-               (begin
-                 (mir-reg-i64! ctx (string-append "v_w" (number->string k)))
-                 (loop-w (+ k 1)))))
+           ;; Pre-register hoisted global address clean-copy registers.
+           (for-each (lambda (p) (mir-reg-i64! ctx (car p))) hoisted-glos)
 
-         ;; Lower body statements into (mir-ctx-insns-rev ctx).
-         (let ((if-stack (list '()))
-               (sw-reg-box (list #f))
-               (nargs-end-box (list #f)))
-           (let loop ((i 0))
-             (if (< i code-len)
+           ;; Pre-register union of GVM resources across the cluster.
+           (if (or union-rd-hp? union-wr-hp?) (mir-reg-i64! ctx "v_hp"))
+           (if (or union-rd-fp? union-wr-fp?) (mir-reg-i64! ctx "v_fp"))
+           (let loop-r ((k 0))
+             (if (< k nb-gvm-regs)
                  (begin
-                   (mir-emit-stmt! ctx (stretchable-vector-ref code i)
-                               if-stack
-                               sw-reg-box
-                               nargs-end-box)
-                   (loop (+ i 1))))))
-
-         (if (mir-ctx-need-lp? ctx)  (mir-reg-i64! ctx "v_lp"))
-         (if (mir-ctx-need-cns? ctx) (mir-reg-i64! ctx "v_cns"))
-         (if (mir-ctx-need-sub? ctx) (mir-reg-i64! ctx "v_sub"))
-         (if (mir-ctx-need-sym? ctx) (mir-reg-i64! ctx "v_sym"))
-         (if (mir-ctx-need-key? ctx) (mir-reg-i64! ctx "v_key"))
-
-         ;; Write complete MIR function header, prologue, body, and epilogue.
-         (display fn-id port)
-         (display ": func i64:___ps\n" port)
-
-         ;; Emit chunked i64 local declarations.
-         (let loop ((lst (reverse (mir-ctx-i64-locals-rev ctx))))
-           (if (pair? lst)
-               (begin
-                 (display "  local " port)
-                 (let chunk ((k 0) (l lst))
-                   (display "i64:" port)
-                   (display (car l) port)
-                   (if (and (pair? (cdr l)) (< k 7))
-                       (begin
-                         (display ", " port)
-                         (chunk (+ k 1) (cdr l)))
-                       (begin
-                         (newline port)
-                         (loop (cdr l))))))))
-
-         ;; Emit chunked d (double) local declarations.
-         (let loop ((lst (reverse (mir-ctx-f64-locals-rev ctx))))
-           (if (pair? lst)
-               (begin
-                 (display "  local " port)
-                 (let chunk ((k 0) (l lst))
-                   (display "d:" port)
-                   (display (car l) port)
-                   (if (and (pair? (cdr l)) (< k 7))
-                       (begin
-                         (display ", " port)
-                         (chunk (+ k 1) (cdr l)))
-                       (begin
-                         (newline port)
-                         (loop (cdr l))))))))
-
-         ;; Emit chunked f (float32) local declarations.
-         (let loop ((lst (reverse (mir-ctx-f32-locals-rev ctx))))
-           (if (pair? lst)
-               (begin
-                 (display "  local " port)
-                 (let chunk ((k 0) (l lst))
-                   (display "f:" port)
-                   (display (car l) port)
-                   (if (and (pair? (cdr l)) (< k 7))
-                       (begin
-                         (display ", " port)
-                         (chunk (+ k 1) (cdr l)))
-                       (begin
-                         (newline port)
-                         (loop (cdr l))))))))
-
-         ;; Prologue: load demanded module table pointers from anchor and hot
-         ;; GVM state from ___ps.
-         (display "  mov v_anc, " port)
-         (display anchor-id port)
-         (newline port)
-         (if (mir-ctx-need-lp? ctx)
-             (begin
-               (display "  mov v_lp, " port)
-               (display (mir-mem-i64 "v_anc" 0) port)
-               (newline port)
-               (display "  mov v_lp, " port)
-               (display (mir-mem-i64 "v_lp" 0) port)
-               (newline port)))
-         (if (mir-ctx-need-cns? ctx)
-             (begin
-               (display "  mov v_cns, " port)
-               (display (mir-mem-i64 "v_anc" ws) port)
-               (newline port)))
-         (if (mir-ctx-need-sub? ctx)
-             (begin
-               (display "  mov v_sub, " port)
-               (display (mir-mem-i64 "v_anc" (* 2 ws)) port)
-               (newline port)))
-         (if (mir-ctx-need-sym? ctx)
-             (begin
-               (display "  mov v_sym, " port)
-               (display (mir-mem-i64 "v_anc" (* 3 ws)) port)
-               (newline port)))
-         (if (mir-ctx-need-key? ctx)
-             (begin
-               (display "  mov v_key, " port)
-               (display (mir-mem-i64 "v_anc" (* 4 ws)) port)
-               (newline port)))
-
-         (display "  mov v_pc, " port)
-         (display (mir-mem-i64 "___ps" (mir-abi-ps-pc layout)) port)
-         (newline port)
-         (if (table-ref (mir-ctx-i64-locals-tbl ctx) "v_hp" #f)
-             (begin
-               (display "  mov v_hp, " port)
-               (display (mir-mem-i64 "___ps" (mir-abi-ps-hp layout)) port)
-               (newline port)))
-         (if (table-ref (mir-ctx-i64-locals-tbl ctx) "v_fp" #f)
-             (begin
-               (display "  mov v_fp, " port)
-               (display (mir-mem-i64 "___ps" (mir-abi-ps-fp layout)) port)
-               (newline port)))
-         (let loop-ld ((k 0))
-           (if (< k (targ-nb-gvm-regs))
-               (let ((rn (string-append "v_r" (number->string k))))
-                 (if (table-ref (mir-ctx-i64-locals-tbl ctx) rn #f)
-                     (begin
-                       (display "  mov " port)
-                       (display rn port)
-                       (display ", " port)
-                       (display (mir-mem-i64 "___ps"
-                                         (+ (mir-abi-ps-r0 layout) (* k ws)))
-                                port)
-                       (newline port)))
-                 (loop-ld (+ k 1)))))
-
-         ;; O(1) MIR switch dispatch over procedure entry/return value labels.
-         (let ((base-off (* (- ph-lbl0 1) lbl-bytes)))
-           (display "  sub v_idx, v_pc, v_lp\n" port)
-           (if (not (= base-off 0))
-               (begin
-                 (display "  sub v_idx, v_idx, " port)
-                 (display (number->string base-off) port)
-                 (newline port)))
-           (if lbl-shift
-               (begin
-                 (display "  ursh v_idx, v_idx, " port)
-                 (display (number->string lbl-shift) port)
-                 (newline port))
-               (begin
-                 (display "  udiv v_idx, v_idx, " port)
-                 (display (number->string lbl-bytes) port)
-                 (newline port)))
-           (display "  ubgt " port)
-           (display l-exit port)
-           (display ", v_idx, " port)
-           (display (number->string nb-val-lbls) port)
-           (newline port)
-           (display "  switch v_idx, " port)
-           (display (if (and arity (mir-ctx-has-fixed-glbl? ctx)) l-fixed l-exit) port)
-           (let loop-sw ((j 0))
-             (if (< j nb-val-lbls)
+                   (if (or (vector-ref union-rd-r k)
+                           (vector-ref union-wr-r k))
+                       (mir-gvm-reg-var ctx k))
+                   (loop-r (+ k 1)))))
+           (let loop-w ((k 0))
+             (if (< k max-wvars)
                  (begin
-                   (display ", " port)
-                   (display lpfx port)
-                   (display "sw" port)
-                   (display (number->string j) port)
-                   (loop-sw (+ j 1)))))
-           (newline port))
+                   (mir-reg-i64! ctx (string-append "v_w" (number->string k)))
+                   (loop-w (+ k 1)))))
 
-         ;; Lowered GVM body.
-         (for-each
-          (lambda (ln)
-            (display ln port)
-            (newline port))
-          (reverse (mir-ctx-insns-rev ctx)))
+           ;; Lower every procedure in this cluster into the shared insn buffer.
+           (for-each
+            (lambda (obj)
+              (let* ((proc (car obj))
+                     (p (cdr obj))
+                     (info (car p))
+                     (code (vector-ref info 0))
+                     (val-lbls (vector-ref info 1))
+                     (code-len (vector-ref info 6))
+                     (ph-lbl0 (targ-cell-val (caddr p)))
+                     (lpfx (string-append "L" (number->string ph-lbl0) "_"))
+                     (l-fixed (string-append lpfx "fixed")))
+                (mir-ctx-lpfx-set! ctx lpfx)
+                (mir-ctx-ph-lbl0-set! ctx ph-lbl0)
+                (mir-ctx-l-fixed-set! ctx l-fixed)
+                (let ((if-stack (list '()))
+                      (sw-reg-box (list #f))
+                      (nargs-end-box (list #f)))
+                  (let loop ((i 0))
+                    (if (< i code-len)
+                        (begin
+                          (mir-emit-stmt! ctx (stretchable-vector-ref code i)
+                                      if-stack
+                                      sw-reg-box
+                                      nargs-end-box)
+                          (loop (+ i 1))))))
+                (mir-flush-list-alloc! ctx)
+                (mir-reset-temps! ctx)))
+            cluster-objs)
 
-         ;; Epilogue: write back modified GVM state + v_pc to ___ps and return
-         ;; to the centralized trampoline.
-         (display l-exit port)
-         (display ":\n" port)
-         (display "  mov " port)
-         (display (mir-mem-i64 "___ps" (mir-abi-ps-pc layout)) port)
-         (display ", v_pc\n" port)
-         (if (or (stretchable-vector-ref wr-res 0)
-                 (table-ref (mir-ctx-i64-locals-tbl ctx) "v_hp" #f))
-             (begin
-               (display "  mov " port)
-               (display (mir-mem-i64 "___ps" (mir-abi-ps-hp layout)) port)
-               (display ", v_hp\n" port)))
-         (if (or (stretchable-vector-ref wr-res 1)
-                 (table-ref (mir-ctx-i64-locals-tbl ctx) "v_fp" #f))
-             (begin
-               (display "  mov " port)
-               (display (mir-mem-i64 "___ps" (mir-abi-ps-fp layout)) port)
-               (display ", v_fp\n" port)))
-         (let loop-st ((k 0))
-           (if (< k (targ-nb-gvm-regs))
-               (let ((rn (string-append "v_r" (number->string k))))
-                 (if (or (stretchable-vector-ref wr-res (+ k 2))
-                         (and (= k self-reg)
-                              (table-ref (mir-ctx-i64-locals-tbl ctx) rn #f)))
+           (let* ((need-entry-disp? can-cdisp?)
+                  (use-sw-table? (> span-lbls 4)))
+             (if need-entry-disp?
+                 (begin
+                   (mir-ctx-need-lp?-set! ctx #t)
+                   (mir-reg-i64! ctx "v_pc")
+                   (mir-reg-i64! ctx "v_idx")))
+             (let ((need-anc? (or (mir-ctx-need-lp? ctx)
+                                  (mir-ctx-need-cns? ctx)
+                                  (mir-ctx-need-sub? ctx)
+                                  (mir-ctx-need-sym? ctx)
+                                  (mir-ctx-need-key? ctx))))
+               (if need-anc?              (mir-reg-i64! ctx "v_anc"))
+               (if (mir-ctx-need-lp? ctx) (mir-reg-i64! ctx "v_lp"))
+               (if (mir-ctx-need-cns? ctx)(mir-reg-i64! ctx "v_cns"))
+               (if (mir-ctx-need-sub? ctx)(mir-reg-i64! ctx "v_sub"))
+               (if (mir-ctx-need-sym? ctx)(mir-reg-i64! ctx "v_sym"))
+               (if (mir-ctx-need-key? ctx)(mir-reg-i64! ctx "v_key"))
+
+               ;; Write complete MIR function header, prologue, dispatch, body, and epilogue.
+               (display fn-id port)
+               (display ": func i64:___ps\n" port)
+
+               ;; Emit chunked i64 local declarations.
+               (let loop ((lst (reverse (mir-ctx-i64-locals-rev ctx))))
+                 (if (pair? lst)
                      (begin
-                       (display "  mov " port)
-                       (display (mir-mem-i64 "___ps"
-                                         (+ (mir-abi-ps-r0 layout) (* k ws)))
-                                port)
-                       (display ", " port)
-                       (display rn port)
-                       (newline port)))
-                 (loop-st (+ k 1)))))
-         (display "  ret\n  endfunc\n" port)))
-     eligible-objs)
+                       (display "  local " port)
+                       (let chunk ((k 0) (l lst))
+                         (display "i64:" port)
+                         (display (car l) port)
+                         (if (and (pair? (cdr l)) (< k 7))
+                             (begin
+                               (display ", " port)
+                               (chunk (+ k 1) (cdr l)))
+                             (begin
+                               (newline port)
+                               (loop (cdr l))))))))
+
+               ;; Emit chunked d (double) local declarations.
+               (let loop ((lst (reverse (mir-ctx-f64-locals-rev ctx))))
+                 (if (pair? lst)
+                     (begin
+                       (display "  local " port)
+                       (let chunk ((k 0) (l lst))
+                         (display "d:" port)
+                         (display (car l) port)
+                         (if (and (pair? (cdr l)) (< k 7))
+                             (begin
+                               (display ", " port)
+                               (chunk (+ k 1) (cdr l)))
+                             (begin
+                               (newline port)
+                               (loop (cdr l))))))))
+
+               ;; Emit chunked f (float32) local declarations.
+               (let loop ((lst (reverse (mir-ctx-f32-locals-rev ctx))))
+                 (if (pair? lst)
+                     (begin
+                       (display "  local " port)
+                       (let chunk ((k 0) (l lst))
+                         (display "f:" port)
+                         (display (car l) port)
+                         (if (and (pair? (cdr l)) (< k 7))
+                             (begin
+                               (display ", " port)
+                               (chunk (+ k 1) (cdr l)))
+                             (begin
+                               (newline port)
+                               (loop (cdr l))))))))
+
+               ;; Prologue: load only demanded module table pointers from anchor
+               ;; and hot GVM state from ___ps.
+               (if need-anc?
+                   (begin
+                     (display "  mov v_anc, " port)
+                     (display anchor-id port)
+                     (newline port)))
+               (if (mir-ctx-need-lp? ctx)
+                   (begin
+                     (display "  mov v_lp, " port)
+                     (display (mir-mem-i64 "v_anc" 0) port)
+                     (newline port)
+                     (display "  mov v_lp, " port)
+                     (display (mir-mem-i64 "v_lp" 0) port)
+                     (newline port)))
+               (if (mir-ctx-need-cns? ctx)
+                   (begin
+                     (display "  mov v_cns, " port)
+                     (display (mir-mem-i64 "v_anc" ws) port)
+                     (newline port)))
+               (if (mir-ctx-need-sub? ctx)
+                   (begin
+                     (display "  mov v_sub, " port)
+                     (display (mir-mem-i64 "v_anc" (* 2 ws)) port)
+                     (newline port)))
+               (if (mir-ctx-need-sym? ctx)
+                   (begin
+                     (display "  mov v_sym, " port)
+                     (display (mir-mem-i64 "v_anc" (* 3 ws)) port)
+                     (newline port)))
+               (if (mir-ctx-need-key? ctx)
+                   (begin
+                     (display "  mov v_key, " port)
+                     (display (mir-mem-i64 "v_anc" (* 4 ws)) port)
+                     (newline port)))
+               (for-each
+                (lambda (p)
+                  (display "  mov " port)
+                  (display (car p) port)
+                  (display ", " port)
+                  (display (cdr p) port)
+                  (newline port))
+                hoisted-glos)
+
+               (if need-entry-disp?
+                   (begin
+                     (display "  mov v_pc, " port)
+                     (display (mir-mem-i64 "___ps" (mir-abi-ps-pc layout)) port)
+                     (newline port)))
+               (if (table-ref (mir-ctx-i64-locals-tbl ctx) "v_hp" #f)
+                   (begin
+                     (display "  mov v_hp, " port)
+                     (display (mir-mem-i64 "___ps" (mir-abi-ps-hp layout)) port)
+                     (newline port)))
+               (if (table-ref (mir-ctx-i64-locals-tbl ctx) "v_fp" #f)
+                   (begin
+                     (display "  mov v_fp, " port)
+                     (display (mir-mem-i64 "___ps" (mir-abi-ps-fp layout)) port)
+                     (newline port)))
+               (let loop-ld ((k 0))
+                 (if (< k nb-gvm-regs)
+                     (let ((rn (string-append "v_r" (number->string k))))
+                       (if (table-ref (mir-ctx-i64-locals-tbl ctx) rn #f)
+                           (begin
+                             (display "  mov " port)
+                             (display rn port)
+                             (display ", " port)
+                             (display (mir-mem-i64 "___ps"
+                                               (+ (mir-abi-ps-r0 layout) (* k ws)))
+                                      port)
+                             (newline port)))
+                       (loop-ld (+ k 1)))))
+
+               ;; Unified entry + in-cluster indirect call/return dispatch hub.
+               ;; External entries fall straight in; in-cluster JUMPRET /
+               ;; JUMPGEN* / JUMPGLO* jump to l-cdisp with zero ___ps spill.
+               ;; Bounds check uses ublt + dedicated fallthrough jmp l-exit, and
+               ;; switch targets with any other incoming edge route through
+               ;; single-predecessor critical-edge landing stubs (ce<k>) so
+               ;; mir-gen -O2 never hoists target PHI copies before switch.
+               (let* ((insns-fwd (reverse (mir-ctx-insns-rev ctx)))
+                      (ce-stubs-rev '()))
+                 (if need-entry-disp?
+                     (let ((base-off (* lo-lbl lbl-bytes)))
+                       (display l-cdisp port)
+                       (display ":\n" port)
+                       (display "  sub v_idx, v_pc, v_lp\n" port)
+                       (if (not (= base-off 0))
+                           (begin
+                             (display "  sub v_idx, v_idx, " port)
+                             (display (number->string base-off) port)
+                             (newline port)))
+                       (if (not use-sw-table?)
+                           (begin
+                             (let loop-b ((k 0))
+                               (if (< k span-lbls)
+                                   (let ((tgt (table-ref cluster-lbl-tbl (+ lo-lbl k) #f)))
+                                     (if tgt
+                                         (if (= k 0)
+                                             (begin
+                                               (display "  bf " port)
+                                               (display tgt port)
+                                               (display ", v_idx\n" port))
+                                             (begin
+                                               (display "  beq " port)
+                                               (display tgt port)
+                                               (display ", v_idx, " port)
+                                               (display (number->string (* k lbl-bytes)) port)
+                                               (newline port))))
+                                     (loop-b (+ k 1)))))
+                             (display "  jmp " port)
+                             (display l-exit port)
+                             (newline port))
+                           (let* ((l-cdisp-in (string-append cpfx "cdisp_in"))
+                                  (bb-info (mir-compute-multi-in-bbs insns-fwd))
+                                  (lbl->bb (car bb-info))
+                                  (multi-in-bb (cdr bb-info))
+                                  (ce-idx 0))
+                             (display "  ublt " port)
+                             (display l-cdisp-in port)
+                             (display ", v_idx, " port)
+                             (display (number->string (* span-lbls lbl-bytes)) port)
+                             (newline port)
+                             (display "  jmp " port)
+                             (display l-exit port)
+                             (newline port)
+                             (display l-cdisp-in port)
+                             (display ":\n" port)
+                             (if lbl-shift
+                                 (begin
+                                   (display "  ursh v_idx, v_idx, " port)
+                                   (display (number->string lbl-shift) port)
+                                   (newline port))
+                                 (begin
+                                   (display "  udiv v_idx, v_idx, " port)
+                                   (display (number->string lbl-bytes) port)
+                                   (newline port)))
+                             (display "  switch v_idx" port)
+                             (let loop-sw ((k 0))
+                               (if (< k span-lbls)
+                                   (let* ((raw (table-ref cluster-lbl-tbl (+ lo-lbl k) l-exit))
+                                          (crit? (or (string=? raw l-exit)
+                                                     (table-ref multi-in-bb
+                                                                (table-ref lbl->bb raw raw)
+                                                                #f)))
+                                          (tgt (if crit?
+                                                   (let ((sl (string-append cpfx "ce"
+                                                                            (number->string ce-idx))))
+                                                     (set! ce-idx (+ ce-idx 1))
+                                                     (set! ce-stubs-rev
+                                                           (cons (cons sl raw) ce-stubs-rev))
+                                                     sl)
+                                                   raw)))
+                                     (display ", " port)
+                                     (display tgt port)
+                                     (loop-sw (+ k 1)))))
+                             (newline port)))))
+
+                 ;; Lowered GVM body (streamed directly with zero string-append churn).
+                 (for-each
+                  (lambda (item) (mir-write-insn! port item))
+                  insns-fwd)
+
+                 ;; Critical-edge landing stubs (placed before l-exit so l-exit
+                 ;; remains the sole ret block and mir-gen clone_bbs stays off them).
+                 (for-each
+                  (lambda (st)
+                    (display (car st) port)
+                    (display ":\n  jmp " port)
+                    (display (cdr st) port)
+                    (newline port))
+                  (reverse ce-stubs-rev)))
+
+               ;; Epilogue: write back only modified GVM state + v_pc to ___ps
+               ;; and return to the centralized trampoline.
+               (display l-exit port)
+               (display ":\n" port)
+               (if (table-ref (mir-ctx-i64-locals-tbl ctx) "v_pc" #f)
+                   (begin
+                     (display "  mov " port)
+                     (display (mir-mem-i64 "___ps" (mir-abi-ps-pc layout)) port)
+                     (display ", v_pc\n" port)))
+               (if (or union-wr-hp? (mir-ctx-dirty-hp? ctx))
+                   (begin
+                     (display "  mov " port)
+                     (display (mir-mem-i64 "___ps" (mir-abi-ps-hp layout)) port)
+                     (display ", v_hp\n" port)))
+               (if (or union-wr-fp? (mir-ctx-dirty-fp? ctx))
+                   (begin
+                     (display "  mov " port)
+                     (display (mir-mem-i64 "___ps" (mir-abi-ps-fp layout)) port)
+                     (display ", v_fp\n" port)))
+               (let ((dirty-r (mir-ctx-dirty-regs-vec ctx)))
+                 (let loop-st ((k 0))
+                   (if (< k nb-gvm-regs)
+                       (let ((rn (string-append "v_r" (number->string k))))
+                         (if (and (table-ref (mir-ctx-i64-locals-tbl ctx) rn #f)
+                                  (or (vector-ref union-wr-r k)
+                                      (vector-ref dirty-r k)
+                                      (= k self-reg)))
+                             (begin
+                               (display "  mov " port)
+                               (display (mir-mem-i64 "___ps"
+                                                 (+ (mir-abi-ps-r0 layout) (* k ws)))
+                                        port)
+                               (display ", " port)
+                               (display rn port)
+                               (newline port)))
+                         (loop-st (+ k 1))))))
+               (display "  ret\n  endfunc\n" port)))))
+       mir-clusters))
 
     (display "endmodule\n" port)
     (close-output-port port)))

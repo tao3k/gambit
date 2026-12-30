@@ -33,6 +33,66 @@
                  "_"
                  (number->string idx)))
 
+(define (targ-mir-cluster-id linker-name cluster-idx)
+  (string-append c-id-prefix
+                 "MIRC_"
+                 (scheme-id->c-id linker-name)
+                 "_"
+                 (number->string cluster-idx)))
+
+;; Bounded MIR host cluster budgets: keep per-function MIR size small so
+;; mir-gen SSA/RA remains fast while eliminating trampoline round-trips across
+;; contiguous intra-module procedures and indirect calls.
+(define mir-cluster-max-procs 16)
+(define mir-cluster-max-stmts 1024)
+(define mir-cluster-max-lbls  64)
+
+;; Partition prc-list into contiguous MIR clusters, breaking strictly at any
+;; non-MIR (Shard-0 C) procedure so no C label can fall inside a cluster's
+;; [lo-lbl, hi-lbl] range. Returns a list of (fn-id . cluster-objs) pairs.
+(define (targ-partition-mir-clusters prc-list mir-eligible-tbl linker-name)
+  (let ((clusters-rev '())
+        (cluster-idx 0))
+    (define (flush! cur-rev)
+      (if (pair? cur-rev)
+          (let* ((objs (reverse cur-rev))
+                 (fn-id (if (null? (cdr objs))
+                            (targ-mir-host-id linker-name
+                                              (targ-unique-name (caar objs)))
+                            (let ((id (targ-mir-cluster-id linker-name cluster-idx)))
+                              (set! cluster-idx (+ cluster-idx 1))
+                              id))))
+            (set! clusters-rev (cons (cons fn-id objs) clusters-rev)))))
+    (let loop ((lst prc-list)
+               (cur-rev '())
+               (cur-procs 0)
+               (cur-stmts 0)
+               (cur-lbls 0))
+      (if (null? lst)
+          (begin
+            (flush! cur-rev)
+            (reverse clusters-rev))
+          (let ((obj (car lst)))
+            (if (not (table-ref mir-eligible-tbl obj #f))
+                (begin
+                  (flush! cur-rev)
+                  (loop (cdr lst) '() 0 0 0))
+                (let* ((info (cadr obj))
+                       (stmts (vector-ref info 6))
+                       (lbls (+ (length (vector-ref info 1)) 1)))
+                  (if (and (pair? cur-rev)
+                           (or (> (+ cur-procs 1) mir-cluster-max-procs)
+                               (> (+ cur-stmts stmts) mir-cluster-max-stmts)
+                               (> (+ cur-lbls lbls) mir-cluster-max-lbls)))
+                      (begin
+                        (flush! cur-rev)
+                        (loop (cdr lst) (list obj) 1 stmts lbls))
+                      (loop (cdr lst)
+                            (cons obj cur-rev)
+                            (+ cur-procs 1)
+                            (+ cur-stmts stmts)
+                            (+ cur-lbls lbls))))))))))
+
 (define (targ-mir-glo-c-id name-str)
   (string-append c-id-prefix targ-glo-tag (scheme-id->c-id name-str)))
 
