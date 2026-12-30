@@ -191,15 +191,22 @@ ___virtual_machine_state ___vms;)
               full_cap,
               req_w,
               np);
+            int up_immix_floor =
+              gc_policy_satb_min_mature_sections (___vms->mem.l2_sections_) << 2;
+            if (___vms->mem.soft_cap_sections_ > up_immix_floor)
+              up_immix_floor = ___vms->mem.soft_cap_sections_;
             if (!can_defer_fc ||
                 mat_s <= gc_policy_satb_min_mature_sections (___vms->mem.l2_sections_) ||
-                gc_policy_should_prefer_inplace_immix_major
-                  (mat_s,
-                   ___vms->mem.occupied_words_mature_movable_,
-                   dest_cap,
-                   ___vms->mem.soft_cap_sections_,
-                   ___vms->mem.l2_sections_,
-                   0))
+                ((___vms->processor_count > 1 ||
+                  ___vms->mem.gc_pause_budget_us_ > 0 ||
+                  (___vms->mem.high_survival_streak_ == 0u && mat_s >= up_immix_floor)) &&
+                 gc_policy_should_prefer_inplace_immix_major
+                   (mat_s,
+                    ___vms->mem.occupied_words_mature_movable_,
+                    dest_cap,
+                    ___vms->mem.soft_cap_sections_,
+                    ___vms->mem.l2_sections_,
+                    0)))
               ___vms->mem.major_sync_immix_pending_ = 1;
             else
               ___vms->mem.major_deferred_compact_pending_ = 1;

@@ -435,7 +435,13 @@ ___BOOL force_contract;)
              ___vms->mem.occupied_words_mature_movable_,
              sla_max_copy);
         }
+      int up_immix_floor = gc_policy_satb_min_mature_sections (___vms->mem.l2_sections_) << 2;
+      if (___vms->mem.soft_cap_sections_ > up_immix_floor)
+        up_immix_floor = ___vms->mem.soft_cap_sections_;
       ___BOOL prefer_inplace_immix =
+        (___vms->processor_count > 1 ||
+         ___vms->mem.gc_pause_budget_us_ > 0 ||
+         (___vms->mem.high_survival_streak_ == 0u && mature_sec >= up_immix_floor)) &&
         gc_policy_should_prefer_inplace_immix_major
           (mature_sec,
            ___vms->mem.occupied_words_mature_movable_,

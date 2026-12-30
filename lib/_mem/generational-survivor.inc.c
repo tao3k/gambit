@@ -977,11 +977,12 @@ ___SIZE_TS evac_removed_words;)
   else
     {
       /* Anti-Lock-In Lyapunov EMA Feedback:
-       * whenever FULL_COMPACT finishes with mature sections strictly below
-       * major_trigger (either dead garbage shrank or predictive crossover was
+       * whenever FULL_COMPACT or FULL_IMMIX finishes with mature sections strictly
+       * below major_trigger (either dead garbage shrank or predictive crossover was
        * a false positive), unconditionally halve minor_surv_rate_ema_ so
        * stale survival estimates can never lock out generational Minor GC. */
-      if (___vms->mem.gc_is_minor_ == ___GC_MODE_FULL &&
+      if ((___vms->mem.gc_is_minor_ == ___GC_MODE_FULL ||
+           ___vms->mem.gc_is_minor_ == ___GC_MODE_FULL_IMMIX) &&
           (___vms->mem.major_trigger_mature_sections_ <= 0 ||
            ___vms->mem.nb_msections_mature_ < ___vms->mem.major_trigger_mature_sections_))
         ___vms->mem.minor_surv_rate_ema_ >>= 1;

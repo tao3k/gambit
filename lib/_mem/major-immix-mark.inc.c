@@ -54,7 +54,9 @@ ___SCMOBJ obj;)
 
             if (___vms->mem.custom_msection_alloc_ == 0)
               {
-                head = ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, hdr_ptr));
+                head = (___vms->processor_count <= 1)
+                  ? *hdr_ptr
+                  : ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, hdr_ptr));
                 have_head = 1;
                 if (___TESTTYPE(head, ___FORW))
                   return;
@@ -97,7 +99,9 @@ ___SCMOBJ obj;)
                   }
 
                 if (!have_head)
-                  head = ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, hdr_ptr));
+                  head = (___vms->processor_count <= 1)
+                    ? *hdr_ptr
+                    : ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, hdr_ptr));
                 if (!___TESTTYPE(head, ___FORW) &&
                     ___HD_TYP(head) == ___MOVABLE1)
                   {
@@ -126,7 +130,9 @@ ___SCMOBJ obj;)
       }
   }
 
-  head = ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, hdr_ptr));
+  head = (___vms->processor_count <= 1)
+    ? *hdr_ptr
+    : ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, hdr_ptr));
   if (___TESTTYPE(head, ___FORW))
     return;
 
