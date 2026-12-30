@@ -3595,14 +3595,14 @@ _ACEOF
      $C_COMPILER $FLAGS_OPT $FLAGS_OBJ $DEFS -Iconftest_pch_dir -include-pch conftest_pch_dir/conftest.h.pch -D___LIBRARY -c conftest_pch_dir/conftest.c -o conftest_pch_dir/conftest.o >/dev/null 2>&1; then
     AC_MSG_RESULT([yes (-include-pch)])
     GAMBIT_PCH_MODE="include-pch"
-    GAMBIT_PCH_TARGETS="gambit-build.h.pch gambit.h.pch"
+    GAMBIT_PCH_TARGETS="gambit-build.h.pch gambit.h.pch gambit-dyn.h.pch"
     GAMBIT_BUILD_PCH_DEP="\$(rootfromhere)/include/gambit-build.h.pch"
     FLAGS_PCH_BUILD="-include-pch \"\${GAMBITDIR_INCLUDE}/gambit-build.h.pch\""
   elif $C_COMPILER $FLAGS_OPT $FLAGS_OBJ $DEFS -Iconftest_pch_dir -x c-header conftest_pch_dir/conftest_pch.h -o conftest_pch_dir/conftest_pch.h.gch >/dev/null 2>&1 && \
        $C_COMPILER $FLAGS_OPT $FLAGS_OBJ $DEFS -Iconftest_pch_dir -Werror=invalid-pch -Winvalid-pch -include conftest_pch_dir/conftest_pch.h -D___LIBRARY -c conftest_pch_dir/conftest.c -o conftest_pch_dir/conftest.o >/dev/null 2>&1; then
     AC_MSG_RESULT([yes (-include .gch)])
     GAMBIT_PCH_MODE="include-gch"
-    GAMBIT_PCH_TARGETS="gambit-build-pch.h.gch gambit-pch.h.gch"
+    GAMBIT_PCH_TARGETS="gambit-build-pch.h.gch gambit-pch.h.gch gambit-dyn-pch.h.gch"
     GAMBIT_BUILD_PCH_DEP="\$(rootfromhere)/include/gambit-build-pch.h.gch"
     FLAGS_PCH_BUILD="-include \"\${GAMBITDIR_INCLUDE}/gambit-build-pch.h\""
   else

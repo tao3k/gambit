@@ -16855,7 +16855,7 @@ _ACEOF
     { printf '%s\n' "$as_me:${as_lineno-$LINENO}: result: yes (-include-pch)" >&5
 printf '%s\n' "yes (-include-pch)" >&6; }
     GAMBIT_PCH_MODE="include-pch"
-    GAMBIT_PCH_TARGETS="gambit-build.h.pch gambit.h.pch"
+    GAMBIT_PCH_TARGETS="gambit-build.h.pch gambit.h.pch gambit-dyn.h.pch"
     GAMBIT_BUILD_PCH_DEP="\$(rootfromhere)/include/gambit-build.h.pch"
     FLAGS_PCH_BUILD="-include-pch \"\${GAMBITDIR_INCLUDE}/gambit-build.h.pch\""
   elif $C_COMPILER $FLAGS_OPT $FLAGS_OBJ $DEFS -Iconftest_pch_dir -x c-header conftest_pch_dir/conftest_pch.h -o conftest_pch_dir/conftest_pch.h.gch >/dev/null 2>&1 && \
@@ -16863,7 +16863,7 @@ printf '%s\n' "yes (-include-pch)" >&6; }
     { printf '%s\n' "$as_me:${as_lineno-$LINENO}: result: yes (-include .gch)" >&5
 printf '%s\n' "yes (-include .gch)" >&6; }
     GAMBIT_PCH_MODE="include-gch"
-    GAMBIT_PCH_TARGETS="gambit-build-pch.h.gch gambit-pch.h.gch"
+    GAMBIT_PCH_TARGETS="gambit-build-pch.h.gch gambit-pch.h.gch gambit-dyn-pch.h.gch"
     GAMBIT_BUILD_PCH_DEP="\$(rootfromhere)/include/gambit-build-pch.h.gch"
     FLAGS_PCH_BUILD="-include \"\${GAMBITDIR_INCLUDE}/gambit-build-pch.h\""
   else

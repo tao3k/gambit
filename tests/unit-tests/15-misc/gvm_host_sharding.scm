@@ -175,6 +175,20 @@
             (run-process-checked gsc-bin (list gsc-rt-opt "-exe" "-o" hybrid-exe hybrid-a-o mod-b-o main-o link-o))
             (test-equal "SHARD_UT_OK\n" (run-process-checked hybrid-exe '("-:dq"))))
 
+          ;; 6. Verify dyn (.o1) two-phase PCH (default and -g) and dyn host sharding
+          ;;    produce loadable, executable dynamic modules cleanly.
+          (let ((dyn-o1   (path-expand "mod_a_dyn.o1" tmpdir))
+                (dyn-g-o1 (path-expand "mod_b_dyn_g.o1" tmpdir)))
+            (run-process-checked gsc-bin (list gsc-rt-opt "-f" "-o" dyn-o1 "-host-shard-weight" "64" mod-a-scm))
+            (test-assert (file-exists? dyn-o1))
+            (run-process-checked gsc-bin (list gsc-rt-opt "-f" "-cc-options" "-g" "-o" dyn-g-o1 "-host-shard-weight" "64" mod-b-scm))
+            (test-assert (file-exists? dyn-g-o1))
+            (let ((v1 (load dyn-o1)))
+              (test-assert (string? v1))
+              (test-equal '(105 112 440 200001) (eval '(run-mod-a))))
+            (let ((v2 (load dyn-g-o1)))
+              (test-assert (string? v2))
+              (test-equal '(205 212 440 200001) (eval '(run-mod-b)))))
           ;; Clean up temporary directory.
           (delete-file-or-directory tmpdir #t)))
       (test-eqv 42 (+ 20 22))))
