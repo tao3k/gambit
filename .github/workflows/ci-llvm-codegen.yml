@@ -46,6 +46,7 @@ jobs:
         run: apt-get update && apt-get install -y --no-install-recommends clang-19 make git binutils ca-certificates
       - name: Configure and 3-stage self-hosted build
         run: |
+          git config --global --add safe.directory "${GITHUB_WORKSPACE}"
           touch configure
           touch $(ls lib/_*.c gsi/_*.c gsc/_*.c | grep -vE '(_gambit|_gambitgsi|_gsi_|_gambitgsc|_gsc_)\.c$')
           sleep 1
