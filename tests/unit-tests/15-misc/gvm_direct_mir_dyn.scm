@@ -204,6 +204,14 @@
                 (display "          (mir-lock-next lk) (mir-lock-current lk) (mir-lock-val lk)\n" p)
                 (display "          (and (##structure? p0) (eq? p0 (##processor 0)))\n" p)
                 (display "          subs)))\n" p)
+                (display "(define (bigfixnum-boundary-test)\n" p)
+                (display "  (let ((v '#(268435456 536870912 4294967296 8589934592\n" p)
+                (display "              576460752303423488 1152921504606846975 1152921504606846976\n" p)
+                (display "              -1152921504606846976 -1152921504606846977\n" p)
+                (display "              2305843009213693952 4611686018427387904\n" p)
+                (display "              9223372036854775808 18446744073709551616))\n" p)
+                (display "        (c '(1152921504606846976 . -1152921504606846976)))\n" p)
+                (display "    (list (vector->list v) c)))\n" p)
                 (display "(define (run-all)\n" p)
                 (display "  (list (fib-tail 30 0 1) (tree-sum 10)\n" p)
                 (display "        ((make-adder 10 1 2 3) 4)\n" p)
@@ -218,7 +226,8 @@
                 (display "        (mir-pt-x (list-ref consts 6))\n" p)
                 (display "        (uninterned-symbol? (list-ref consts 7))\n" p)
                 (display "        (shift-and-force-test 7 3)\n" p)
-                (display "        (sync-and-64vec-test)))\n" p)))
+                (display "        (sync-and-64vec-test)\n" p)
+                (display "        (bigfixnum-boundary-test)))\n" p)))
 
             ;; Malformed #!GMIR1 and #!GMIRB files must always raise clean Scheme
             ;; exceptions (never abort or crash), whether libmir is available or not.
