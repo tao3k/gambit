@@ -670,31 +670,47 @@
              (targ-sub-list-weight sub-list)
              targ-lbl-alloc
              ofd-count))
-         (mir-layout
-          (targ-direct-mir-layout module-meta-info))
-         (mir-eligible
-          (if mir-layout
-              (keep (lambda (obj) (targ-proc-mir-eligible? obj mir-layout))
+         (mir-dyn-layout
+          (targ-direct-mir-dyn-layout module-meta-info))
+         (mir-dyn-eligible
+          (if mir-dyn-layout
+              (keep (lambda (obj) (targ-proc-mir-eligible? obj mir-dyn-layout))
                     prc-list)
               '()))
+         (mir-dyn-active?
+          (and mir-dyn-layout
+               (targ-module-mir-dyn-eligible?
+                mir-dyn-layout module-meta-info
+                prc-list mir-dyn-eligible sub-list
+                c-decls c-inits c-objs)))
+         (mir-layout
+          (if mir-dyn-active?
+              #f
+              (targ-direct-mir-layout module-meta-info)))
+         (mir-eligible
+          (cond (mir-dyn-active? mir-dyn-eligible)
+                (mir-layout
+                 (keep (lambda (obj) (targ-proc-mir-eligible? obj mir-layout))
+                       prc-list))
+                (else '())))
          (mir-data-subs
           (if (and mir-layout (pair? mir-eligible))
               (keep (lambda (x) (targ-sub-mir-data-eligible? x mir-layout))
                     sub-list)
               '()))
          (mir-active?
-          (pair? mir-eligible))
+          (and mir-layout (pair? mir-eligible)))
          (mir-eligible-tbl
-          (and mir-active?
+          (and (or mir-dyn-active? mir-active?)
                (let ((tbl (make-table 'test: eq?)))
                  (for-each (lambda (obj) (table-set! tbl obj #t)) mir-eligible)
                  tbl)))
          (mir-clusters
-          (if mir-active?
+          (if (or mir-dyn-active? mir-active?)
               (targ-partition-mir-clusters prc-list mir-eligible-tbl linker-name)
               '()))
          (mir-host-map-tbl
-          (and mir-active?
+          (and (or mir-dyn-active? mir-active?)
                (let ((tbl (make-table 'test: eq?)))
                  (for-each
                   (lambda (cl)
@@ -753,93 +769,114 @@
                                    (number->string (length prc-list))))))
               meta-with-dfixed)))
 
-    (targ-start-dump
-     filename
-     module-name
-     (map symbol->string (vector->list supply-modules))
-     (map symbol->string (vector->list demand-modules))
-     (list (cons module-name ;; module name
-                 '()))       ;; flags
-     sym-rsrc
-     key-rsrc
-     glo-rsrc
-     dump-meta-info)
-
-    (targ-dump-module-info
-     module-name
-     linker-name
-     #f
-     #f
-     module-meta-info)
-
-    (targ-define-count "SYMCOUNT" (length sym-list))
-    (targ-define-count "KEYCOUNT" (length key-list))
-    (targ-define-count "GLOCOUNT" (length glo-list))
-    (targ-define-count "SUPCOUNT" (length (keep targ-glo-supplied? glo-list)))
-    (targ-define-count "CNSCOUNT" (length cns-list))
-    (targ-define-count "SUBCOUNT" (length sub-list))
-    (targ-define-count "LBLCOUNT" targ-lbl-alloc)
-    (targ-define-count "OFDCOUNT" ofd-count)
-    (targ-macro-definition '("MODDESCR") (targ-heap-ref-obj module-descr))
-    (if targ-c-entries? (targ-define-count "C_ENTRIES" 1))
-    (targ-display "#include \"gambit.h\"")
-    (targ-line)
-    (if (pair? targ-demanded-gfixed-list)
-        (for-each
-         (lambda (gfn)
-           (targ-code* (list "DECL_GFIXED" gfn)))
-         (reverse targ-demanded-gfixed-list)))
-
-    (targ-dump-sym-key-glo-comp sym-list key-list glo-list sharded?)
-    (if mir-active?
-        (targ-dump-mir-module
-         (string-append (path-strip-extension filename) ".mir")
-         linker-name
-         mir-clusters
-         mir-data-subs
-         mir-layout))
-    (if sharded? (targ-begin-shard-guard 0))
-    (targ-dump-cns cns-list)
-    (targ-dump-sub sub-list linker-name mir-data-sub-tbl)
-    (if sharded? (targ-end-shard-guard))
-    (targ-dump-prc prc-list prc-shards c-objs c-decls ofd-count linker-name mir-host-map-tbl)
-    (if mir-active?
+    (if mir-dyn-active?
         (begin
+          (targ-dump-mir-dyn-o1
+           targ-direct-mir-dyn-output
+           module-name
+           linker-name
+           module-descr
+           module-meta-info
+           sym-list
+           key-list
+           glo-list
+           cns-list
+           sub-list
+           prc-list
+           prm-list
+           mir-clusters
+           mir-host-map-tbl
+           ofd-count
+           mir-dyn-layout)
+          (set! targ-direct-mir-dyn-emitted? #t))
+        (begin
+          (targ-start-dump
+           filename
+           module-name
+           (map symbol->string (vector->list supply-modules))
+           (map symbol->string (vector->list demand-modules))
+           (list (cons module-name ;; module name
+                       '()))       ;; flags
+           sym-rsrc
+           key-rsrc
+           glo-rsrc
+           dump-meta-info)
+
+          (targ-dump-module-info
+           module-name
+           linker-name
+           #f
+           #f
+           module-meta-info)
+
+          (targ-define-count "SYMCOUNT" (length sym-list))
+          (targ-define-count "KEYCOUNT" (length key-list))
+          (targ-define-count "GLOCOUNT" (length glo-list))
+          (targ-define-count "SUPCOUNT" (length (keep targ-glo-supplied? glo-list)))
+          (targ-define-count "CNSCOUNT" (length cns-list))
+          (targ-define-count "SUBCOUNT" (length sub-list))
+          (targ-define-count "LBLCOUNT" targ-lbl-alloc)
+          (targ-define-count "OFDCOUNT" ofd-count)
+          (targ-macro-definition '("MODDESCR") (targ-heap-ref-obj module-descr))
+          (if targ-c-entries? (targ-define-count "C_ENTRIES" 1))
+          (targ-display "#include \"gambit.h\"")
           (targ-line)
-          (targ-display "#ifdef ")
-          (targ-display-no-line-info c-id-prefix)
-          (targ-display-no-line-info "GAMBIT_DIRECT_MIR")
-          (targ-line)
-          (targ-display "void *")
-          (targ-display-no-line-info (targ-mir-anchor-id linker-name))
-          (targ-display-no-line-info "[5] = { (void *)&")
-          (targ-display-no-line-info c-id-prefix)
-          (targ-display-no-line-info "lp, ")
-          (targ-display-no-line-info
-           (if (pair? cns-list)
-               (string-append "(void *)" c-id-prefix "cnstbl, ")
-               "0, "))
-          (targ-display-no-line-info
-           (if (pair? sub-list)
-               (string-append "(void *)" c-id-prefix "subtbl, ")
-               "0, "))
-          (targ-display-no-line-info
-           (if (pair? sym-list)
-               (string-append "(void *)" c-id-prefix "symtbl, ")
-               "0, "))
-          (targ-display-no-line-info
-           (if (pair? key-list)
-               (string-append "(void *)" c-id-prefix "keytbl };")
-               "0 };"))
-          (targ-line)
-          (targ-display "#endif /* ")
-          (targ-display-no-line-info c-id-prefix)
-          (targ-display-no-line-info "GAMBIT_DIRECT_MIR */")
-          (targ-line)))
-    (if sharded? (targ-begin-shard-guard 0))
-    (targ-dump-mod prm-list c-inits sym-list key-list)
-    (if sharded? (targ-end-shard-guard))
-    (targ-end-dump)))
+          (if (pair? targ-demanded-gfixed-list)
+              (for-each
+               (lambda (gfn)
+                 (targ-code* (list "DECL_GFIXED" gfn)))
+               (reverse targ-demanded-gfixed-list)))
+
+          (targ-dump-sym-key-glo-comp sym-list key-list glo-list sharded?)
+          (if mir-active?
+              (targ-dump-mir-module
+               (string-append (path-strip-extension filename) ".mir")
+               linker-name
+               mir-clusters
+               mir-data-subs
+               mir-layout))
+          (if sharded? (targ-begin-shard-guard 0))
+          (targ-dump-cns cns-list)
+          (targ-dump-sub sub-list linker-name mir-data-sub-tbl)
+          (if sharded? (targ-end-shard-guard))
+          (targ-dump-prc prc-list prc-shards c-objs c-decls ofd-count linker-name mir-host-map-tbl)
+          (if mir-active?
+              (begin
+                (targ-line)
+                (targ-display "#ifdef ")
+                (targ-display-no-line-info c-id-prefix)
+                (targ-display-no-line-info "GAMBIT_DIRECT_MIR")
+                (targ-line)
+                (targ-display "void *")
+                (targ-display-no-line-info (targ-mir-anchor-id linker-name))
+                (targ-display-no-line-info "[5] = { (void *)&")
+                (targ-display-no-line-info c-id-prefix)
+                (targ-display-no-line-info "lp, ")
+                (targ-display-no-line-info
+                 (if (pair? cns-list)
+                     (string-append "(void *)" c-id-prefix "cnstbl, ")
+                     "0, "))
+                (targ-display-no-line-info
+                 (if (pair? sub-list)
+                     (string-append "(void *)" c-id-prefix "subtbl, ")
+                     "0, "))
+                (targ-display-no-line-info
+                 (if (pair? sym-list)
+                     (string-append "(void *)" c-id-prefix "symtbl, ")
+                     "0, "))
+                (targ-display-no-line-info
+                 (if (pair? key-list)
+                     (string-append "(void *)" c-id-prefix "keytbl };")
+                     "0 };"))
+                (targ-line)
+                (targ-display "#endif /* ")
+                (targ-display-no-line-info c-id-prefix)
+                (targ-display-no-line-info "GAMBIT_DIRECT_MIR */")
+                (targ-line)))
+          (if sharded? (targ-begin-shard-guard 0))
+          (targ-dump-mod prm-list c-inits sym-list key-list)
+          (if sharded? (targ-end-shard-guard))
+          (targ-end-dump)))))
 
 (define (targ-link-aux
           extension?

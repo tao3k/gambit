@@ -1235,6 +1235,24 @@ ___RESULT = ___FAL;
         (else #f))
       (equal? (##getenv "GAMBIT_DIRECT_MIR" #f) "1")))
 
+(define (**mir-loader-available?)
+  (cond-expand
+    ((compilation-target C)
+     (##c-code "
+#ifdef ___HAS_MIR_DYN_LOADER
+___RESULT = ___mir_loader_available () ? ___TRU : ___FAL;
+#else
+___RESULT = ___FAL;
+#endif
+"))
+    (else #f)))
+
+(define (**direct-mir-dyn-enabled?)
+  (let ((env (##getenv "GAMBIT_DIRECT_MIR" #f)))
+    (and (or (equal? env "1")
+             (equal? env "dyn"))
+         (**mir-loader-available?))))
+
 (define **cached-host-mir-abi-layout 'uninitialized)
 
 (define (**host-mir-abi-layout)
@@ -1243,7 +1261,7 @@ ___RESULT = ___FAL;
       (let ((v
              (cond-expand
                ((compilation-target C)
-                (let ((vec (##make-vector 119 #f)))
+                (let ((vec (##make-vector 126 #f)))
                   (if (##c-code "
 #if ___WORD_WIDTH == 64 && ___FIXWORD_WIDTH == 64 \
     && !defined(___NAN_BOXING) && !defined(___USE_HANDLES) \
@@ -1377,6 +1395,25 @@ ___RESULT = ___FAL;
 #endif
   ___VECTORSET(v, ___FIX(117), ___FIX(___tSTRING))
   ___VECTORSET(v, ___FIX(118), ___FIX(___PADDING_SIZE))
+  ___VECTORSET(v, ___FIX(119), ___FIX(___VERSION))
+  ___VECTORSET(v, ___FIX(120), ___FIX(___LABEL_SIZE))
+  {
+    ___WORD mir_flags = 0;
+#ifdef ___SUPPORT_LABEL_VALUES
+    mir_flags |= 1;
+#endif
+#if ___HOST_PROC_PARAMS_IN_REGS > 1 || defined(___USE_PROPER_TAIL_CALL_EXCLUSIVELY_TO_EXIT_HOST)
+    mir_flags |= 2;
+#endif
+#if defined(___GENERATIONAL_GC) && ___GENERATIONAL_GC
+    mir_flags |= 4;
+#endif
+    ___VECTORSET(v, ___FIX(121), ___FIX(mir_flags))
+  }
+  ___VECTORSET(v, ___FIX(122), ___FIX(___tMEM1))
+  ___VECTORSET(v, ___FIX(123), ___FIX(___tMEM2))
+  ___VECTORSET(v, ___FIX(124), ___FIX(___SYMBOL_SIZE))
+  ___VECTORSET(v, ___FIX(125), ___FIX(___KEYWORD_SIZE))
   ___RESULT = ___TRU;
 }
 #else

@@ -104,9 +104,14 @@ jobs:
           ./gsc/gsc -:=. -f -exe -o "$dir/check" "$dir/grouped.scm" "$dir/separate.scm"
           "$dir/check" -:dq
           rm -rf "$dir"
+      - name: Build libmir.so for Direct-MIR dynamic .o1 loader verification
+        run: |
+          git clone --depth 1 https://github.com/vnmakarov/mir.git /tmp/mir
+          "$CLANG_BIN" -shared -fPIC -O2 -DMIR_PARALLEL_GEN=1 -I/tmp/mir /tmp/mir/mir.c /tmp/mir/mir-gen.c -o /tmp/mir/libmir.so -lpthread -lm
       - name: Run regression, benchmark, and unit test gates under heap cap
         env:
           GAMBOPT: "h262144"
+          GAMBIT_LIBMIR: "/tmp/mir/libmir.so"
         run: |
           make -C tests core test2 test3 test5 test6 test7 test8 test9
           rm -f tests/mix.c tests/mix_.c tests/mix.o tests/mix_.o tests/mix tests/test6.out
@@ -114,6 +119,7 @@ jobs:
           cd tests
           ../gsi/gsi -:=.. run-unit-tests.scm unit-tests/00-test unit-tests/01-fixnum unit-tests/04-list unit-tests/05-char unit-tests/06-thread unit-tests/08-symkey unit-tests/10-tables unit-tests/15-misc
           ../gsi/gsi -:=.. run-unit-tests.scm -gsc unit-tests/15-misc
+          rm -rf /tmp/mir
 
   llvm-x86_64-triple-zero-c2mir:
     name: LLVM Clang x86-64 Triple-Zero Track (--disable-trust-c-tco + c2mir JIT Gate)
@@ -160,6 +166,7 @@ jobs:
           git clone --depth 1 https://github.com/vnmakarov/mir.git /tmp/mir
           sed -i 's/const char \*\*fun_argv = VARR_ADDR (char_ptr_t, exec_argv);/VARR_PUSH (char_ptr_t, exec_argv, NULL); const char **fun_argv = VARR_ADDR (char_ptr_t, exec_argv);/' /tmp/mir/c2mir/c2mir-driver.c
           make -C /tmp/mir -j$(nproc) c2m
+          clang -shared -fPIC -O2 -DMIR_PARALLEL_GEN=1 -I/tmp/mir /tmp/mir/mir.c /tmp/mir/mir-gen.c -o /tmp/mir/libmir.so -lpthread -lm
           /tmp/mir/c2m -w -Iinclude -Ilib -DHAVE_CONFIG_H \
             -D___GAMBITDIR="\"/usr/local/Gambit\"" -D___GAMBITDIR_USERLIB="\"~/.gambit_userlib\"" \
             -D___GAMBITDIR_INSTLIB="\"~~userlib\"" -D___SYS_TYPE_CPU="\"x86_64\"" \
@@ -186,6 +193,7 @@ jobs:
         env:
           GAMBOPT: "h262144"
           C2M_CC: "/tmp/mir/c2m"
+          GAMBIT_LIBMIR: "/tmp/mir/libmir.so"
           LD_LIBRARY_PATH: "${{ github.workspace }}/lib"
         run: |
           make -C tests core test2 test3 test7 test8 test9

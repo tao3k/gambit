@@ -26,6 +26,7 @@
 (##include "_t-c-1/mir/emit-expr.scm")
 (##include "_t-c-1/mir/emit-data.scm")
 (##include "_t-c-1/mir/emit-module.scm")
+(##include "_t-c-1/mir/emit-dyn-o1.scm")
 (##include "_t-c-1/module-dump-core.scm")
 (##include "_t-c-1/sym-key-glo-dump.scm")
 (##include "_t-c-1/link-file-gen.scm")
