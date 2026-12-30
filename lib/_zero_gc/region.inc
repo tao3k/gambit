@@ -518,7 +518,9 @@ ___BOOL allow_leaf_export;)
   hot_ps->hp = enc->hot_arena;
   hot_ps->heap_limit = enc->hot_arena + scratch_words;
   hot_ps->zero_gc_arena_base_ = enc->hot_arena;
-  hot_ps->zero_gc_arena_end_ = enc->hot_arena + scratch_words;
+  hot_ps->zero_gc_arena_end_ =
+    enc->hot_arena +
+    ((scratch_words > 0) ? (scratch_words + ___ZERO_GC_TRAP_FUDGE_WORDS) : 0);
 
   /* Arm write-barrier trap on external pointer stores (zero cost on normal mutators). */
   hot_ps->zero_gc_region_active_ = 1;
@@ -565,7 +567,9 @@ ___BOOL allow_leaf_export;)
             {
               ___WORD *body = ___BODY(result);
               ___WORD *arena_lo = enc->hot_arena;
-              ___WORD *arena_cap = enc->hot_arena + scratch_words;
+              ___WORD *arena_cap =
+                enc->hot_arena +
+                ((scratch_words > 0) ? (scratch_words + ___ZERO_GC_TRAP_FUDGE_WORDS) : 0);
               ___WORD *alloc_end =
                 (hot_ps->hp >= arena_lo && hot_ps->hp <= arena_cap)
                 ? hot_ps->hp
@@ -643,6 +647,8 @@ ___BOOL allow_leaf_export;)
           ___WORD *hdr_ptr = outer_ps->hp;
           ___WORD *body = hdr_ptr + 1;
           *hdr_ptr = ___MAKE_HD(staged_bytes, staged_subtype, ___MOVABLE0);
+          if (nwords > 0)
+            body[nwords - 1] = 0;
           if (staged_bytes > 0)
             memcpy (___CAST(void*, body), stage_inline, staged_bytes);
           outer_ps->hp = body + nwords;
