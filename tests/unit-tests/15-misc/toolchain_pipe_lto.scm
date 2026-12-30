@@ -104,7 +104,24 @@
                                   (try-lto (cdr cands)))))
                         (if (string=? fl "")
                             (error "compile failed" (cdr o1) (cdr o2))
-                            (try-lto (cdr cands))))))))
+                            (try-lto (cdr cands)))))))
+
+            ;; Verify direct compiler exec fast path for default unsharded obj & dyn
+            ;; (.o1) builds and clean fallback under -verbose / -g.
+            (let ((d-o1 (path-expand "lto_m1_fast.o1" tmp-dir))
+                  (d-o  (path-expand "lto_m1_fast.o" tmp-dir))
+                  (d-g  (path-expand "lto_m1_fast_g.o1" tmp-dir)))
+              (let ((r-o (run-process-status gsc-bin (list gsc-rt-opt "-f" "-no-host-shards" "-obj" "-o" d-o m1-scm)))
+                    (r-d (run-process-status gsc-bin (list gsc-rt-opt "-f" "-no-host-shards" "-o" d-o1 m1-scm)))
+                    (r-g (run-process-status gsc-bin (list gsc-rt-opt "-f" "-no-host-shards" "-cc-options" "-g" "-o" d-g m1-scm))))
+                (test-eqv 0 (car r-o))
+                (test-eqv 0 (car r-d))
+                (test-eqv 0 (car r-g))
+                (test-assert (file-exists? d-o))
+                (test-assert (file-exists? d-o1))
+                (test-assert (file-exists? d-g))
+                (load d-o1)
+                (test-eqv 1094 (eval '(lto-chain 6 2))))))
           (lambda ()
             (with-exception-catcher
              (lambda (e) #f)
