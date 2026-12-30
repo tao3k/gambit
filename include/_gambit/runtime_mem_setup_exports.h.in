@@ -503,6 +503,8 @@ static inline void ___gc_mark_section_dirty_pstate
 ___processor_state ps;
 ___msection *sec;)
 {
+  if (___EXPECT_FALSE(___U8_LOAD_RELAXED(&sec->card_bytes_clean) != 0))
+    ___U8_STORE_RELAXED(&sec->card_bytes_clean, 0);
   if (___EXPECT_FALSE(___WORD_LOAD_RELAXED(&sec->card_dirty_any) == 0))
     {
       ___BOOL won;

@@ -95,7 +95,7 @@ ___SIZE_TS *freed_words_out;)
 
   if (freed_any)
     {
-      pps->mem.still_retained_overflow_ = 1u;
+      ___U8_STORE_RELEASE(&pps->mem.still_retained_overflow_, 1u);
       if (!is_concurrent)
         {
           pps->mem.wb_hot_still_obj_ = ___FAL;

@@ -112,7 +112,8 @@ typedef struct ___msect
     unsigned short immix_hole_lines;  /* total available recyclable 64-word hole lines */
     unsigned short immix_line_cursor; /* next relative line index for lock-free multi-hole bump */
     unsigned char gc_gen;        /* 0 = young/free, 1 = mature, 2 = survivor */
-    unsigned char gc_role;       /* 0 = young/free, 1 = mature, 2 = evac_queued, 3 = hole_dest, 4 = dead, 5 = evac_active, 6 = surv_from, 7 = surv_dest */
+#define ___GC_ROLE_PLAB 9
+    unsigned char gc_role;       /* 0 = young/free, 1 = mature, 2 = evac_queued, 3 = hole_dest, 4 = dead, 5 = evac_active, 6 = surv_from, 7 = surv_dest, 9 = local_plab */
     unsigned char gc_flags;      /* bit 0 = static_gen, bit 1 = has_weak, bit 2 = virgin_empty */
     unsigned char gc_full_span;  /* 1 = full ___MSECTION_SIZE mature span, 0 = half span */
     unsigned char immix_has_shrunk;  /* 1 = ##vector-shrink! mutated an object header since last sweep */

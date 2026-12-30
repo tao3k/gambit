@@ -669,6 +669,14 @@ ___SIZE_TS words;)
 {
   ___virtual_machine_state ___vms = ___VMSTATE_FROM_PSTATE(___ps);
 
+  if (___EXPECT_FALSE(___ps->zero_gc_region_active_ != 0))
+    {
+      if (start_ptr < ___ps->zero_gc_arena_base_ ||
+          start_ptr + words > ___ps->zero_gc_arena_end_)
+        ___EXT(___zero_gc_region_trap) (___ps, ___ZERO_GC_VIOLATION_WRITE_BARRIER);
+      return;
+    }
+
   if (words <= 0 || !___MEM_ALLOCATED(obj))
     return;
 

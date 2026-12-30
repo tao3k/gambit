@@ -296,6 +296,10 @@ end-of-code
          }
      }
    ___TICKETLOCK_UNLOCK(exec_will_lock);
+#if ___GENERATIONAL_GC
+   if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0) && will_res != ___FAL)
+     ___gc_satb_barrier_val (___ps, will_res);
+#endif
    ___RESULT = will_res;
 #else
    ___WORD exec_wills = ___ps->mem.executable_wills_;
@@ -306,6 +310,10 @@ end-of-code
      {
        ___WORD will = ___SUBTYPED_FROM_START(___UNTAG(exec_wills));
        ___ps->mem.executable_wills_ = ___WILL_NEXT_FIELD(will);
+#if ___GENERATIONAL_GC
+       if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0))
+         ___gc_satb_barrier_val (___ps, will);
+#endif
        ___RESULT = will;
      }
 #endif

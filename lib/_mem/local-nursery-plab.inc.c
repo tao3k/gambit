@@ -102,6 +102,23 @@ ___processor_state ___ps;)
               scan_cap--;
             }
         }
+      if (cand != 0)
+        {
+          /* Claim and initialize all PLAB metadata strictly inside ALLOC_MEM_LOCK()
+           * before publishing gc_role == 9 (release), so no sibling core can
+           * double-claim the same tail virgin-empty section or observe partial metadata. */
+          gc_msection_reset_ephemeral_metadata (cand);
+          cand->active_offset = 0;
+          cand->gc_gen = 1;
+          cand->gc_full_span = 1;
+          cand->gc_flags =
+            (cand->gc_flags & ~(___GC_SEC_VIRGIN_EMPTY | ___GC_SEC_HAS_WEAK | ___GC_SEC_POST_SNAP_SCANNED)) |
+            ___GC_SEC_HAS_PTRS;
+          cand->major_mark_epoch = 0;
+          gc_section_reset_cards (cand);
+          gc_section_reset_card_starts (cand);
+          ___U8_STORE_RELEASE(&cand->gc_role, ___GC_ROLE_PLAB);
+        }
     }
   }
   ALLOC_MEM_UNLOCK();
@@ -128,18 +145,6 @@ ___processor_state ___ps;)
       else
         ___WORD_STORE_RELEASE(&___vms->mem.major_hs_saw_prev_young_, 1);
     }
-
-  gc_msection_reset_ephemeral_metadata (cand);
-  cand->active_offset = 0;
-  cand->gc_gen = 1;
-  ___U8_STORE_RELEASE(&cand->gc_role, 9);
-  cand->gc_full_span = 1;
-  cand->gc_flags =
-    (cand->gc_flags & ~(___GC_SEC_VIRGIN_EMPTY | ___GC_SEC_HAS_WEAK | ___GC_SEC_POST_SNAP_SCANNED)) |
-    ___GC_SEC_HAS_PTRS;
-  cand->major_mark_epoch = 0;
-  gc_section_reset_cards (cand);
-  gc_section_reset_card_starts (cand);
 
   ___ps->mem.plab_msection_ = cand;
   ___ps->mem.plab_ptr_ = cand->base;
