@@ -139,6 +139,32 @@
     (macro-thread-control-state-set! (macro-current-thread) fresh)
     fresh))
 
+;; Dynamically discover and register thread->control-state and %tc-state
+;; thread-private shadow-vector slot indices with the generational GC runtime
+;; (zero hardcoded struct sizes or field offsets in C or Scheme).
+(let* ((thr (macro-current-thread))
+       (prev (macro-thread-control-state thr))
+       (probe (##make-vector 1 #f))
+       (tn (##structure-length thr)))
+  (macro-thread-control-state-set! thr probe)
+  (let lp ((i 1))
+    (if (##fx< i tn)
+        (if (##eq? (##unchecked-structure-ref thr i #f #f) probe)
+            (##gc-register-thread-control-state-slot! i)
+            (lp (##fx+ i 1)))))
+  (macro-thread-control-state-set! thr prev)
+  (let* ((win-tag (##make-vector 1 'win))
+         (mark-tag (##make-vector 1 'mark))
+         (proto (%make-tc-state '() '() '() '() #f #f #f #f #f #f #f #f
+                                win-tag 0 0 mark-tag 0))
+         (pn (##structure-length proto)))
+    (let lp2 ((j 1))
+      (if (##fx< j pn)
+          (let ((v (##unchecked-structure-ref proto j #f #f)))
+            (if (or (##eq? v win-tag) (##eq? v mark-tag))
+                (##gc-register-tc-private-slot! j))
+            (lp2 (##fx+ j 1)))))))
+
 ;; Barrier-free raw clear of the mutable shadow mark window `mark-slots[0..mark_sp*3-1]`
 ;; to `___FAL` (zero SATB barriers, zero zombie references).
 (define (%tc-clear-marks! st)
