@@ -1440,6 +1440,8 @@
 "##gc-interrupt-drain-pending!"
 "##gc-interrupt-run-or-defer!"
 "##gc-pop-executable-will!"
+"##gc-register-tc-private-slot!"
+"##gc-register-thread-control-state-slot!"
 "##gc-report-set!"
 "##gc-without-exceptions"
 "##gcd"
@@ -17841,6 +17843,8 @@
 "##gc-hash-table-set!"
 "##gc-hash-table-union!"
 "##gc-hash-table?"
+"##gc-register-tc-private-slot!"
+"##gc-register-thread-control-state-slot!"
 "##get-bytes-allocated!"
 "##get-debug-settings"
 "##get-gambitdir"
@@ -21819,6 +21823,8 @@ ___DEF_OLD_SYM_GLO(___S__23__23_gc_2d_interrupt_2d_drain_2d_pending_21_,___G__23
 ___DEF_OLD_SYM_GLO(___S__23__23_gc_2d_interrupt_2d_jobs,___G__23__23_gc_2d_interrupt_2d_jobs)
 ___DEF_OLD_SYM_GLO(___S__23__23_gc_2d_interrupt_2d_run_2d_or_2d_defer_21_,___G__23__23_gc_2d_interrupt_2d_run_2d_or_2d_defer_21_)
 ___DEF_OLD_SYM_GLO(___S__23__23_gc_2d_pop_2d_executable_2d_will_21_,___G__23__23_gc_2d_pop_2d_executable_2d_will_21_)
+___DEF_OLD_SYM_GLO(___S__23__23_gc_2d_register_2d_tc_2d_private_2d_slot_21_,___G__23__23_gc_2d_register_2d_tc_2d_private_2d_slot_21_)
+___DEF_OLD_SYM_GLO(___S__23__23_gc_2d_register_2d_thread_2d_control_2d_state_2d_slot_21_,___G__23__23_gc_2d_register_2d_thread_2d_control_2d_state_2d_slot_21_)
 ___DEF_OLD_SYM_GLO(___S__23__23_gc_2d_report_2d_set_21_,___G__23__23_gc_2d_report_2d_set_21_)
 ___DEF_OLD_SYM_GLO(___S__23__23_gc_2d_report_3f_,___G__23__23_gc_2d_report_3f_)
 ___DEF_OLD_SYM_GLO(___S__23__23_gc_2d_without_2d_exceptions,___G__23__23_gc_2d_without_2d_exceptions)
