@@ -1280,7 +1280,7 @@ ___RESULT = ___FAL;
       (let ((v
              (cond-expand
                ((compilation-target C)
-                (let ((vec (##make-vector 126 #f)))
+                (let ((vec (##make-vector 134 #f)))
                   (if (##c-code "
 #if ___WORD_WIDTH == 64 && ___FIXWORD_WIDTH == 64 \
     && !defined(___NAN_BOXING) && !defined(___USE_HANDLES) \
@@ -1433,6 +1433,14 @@ ___RESULT = ___FAL;
   ___VECTORSET(v, ___FIX(123), ___FIX(___tMEM2))
   ___VECTORSET(v, ___FIX(124), ___FIX(___SYMBOL_SIZE))
   ___VECTORSET(v, ___FIX(125), ___FIX(___KEYWORD_SIZE))
+  ___VECTORSET(v, ___FIX(126), ___FIX(offsetof(___processor_state_struct, handler_force)))
+  ___VECTORSET(v, ___FIX(127), ___FIX(___PROMISE_STATE))
+  ___VECTORSET(v, ___FIX(128), ___FIX(___FOREIGN_TAGS))
+  ___VECTORSET(v, ___FIX(129), ___FIX(offsetof(___processor_state_struct, type_cache[___CHAR_INPUT_PORT_TYPE_CACHE])))
+  ___VECTORSET(v, ___FIX(130), ___FIX(offsetof(___processor_state_struct, type_cache[___CHAR_OUTPUT_PORT_TYPE_CACHE])))
+  ___VECTORSET(v, ___FIX(131), ___FIX(___SYMBOL_GLOBAL))
+  ___VECTORSET(v, ___FIX(132), ___FIX(___PROMISE_SIZE))
+  ___VECTORSET(v, ___FIX(133), ___FIX(___PROMISE_STATE_SIZE))
   ___RESULT = ___TRU;
 }
 #else
