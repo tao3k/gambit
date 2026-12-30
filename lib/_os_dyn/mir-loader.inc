@@ -147,6 +147,14 @@ ___HIDDEN void *gmir_import_resolver (const char *name)
     return (void *)&___round;
   if (strcmp (name, "___copysign") == 0)
     return (void *)&___copysign;
+  if (strcmp (name, "___mir_vector_cas") == 0)
+    return (void *)&___mir_vector_cas;
+  if (strcmp (name, "___mir_processor") == 0)
+    return (void *)&___mir_processor;
+  if (strcmp (name, "___mir_primitive_lock") == 0)
+    return (void *)&___mir_primitive_lock;
+  if (strcmp (name, "___mir_primitive_unlock") == 0)
+    return (void *)&___mir_primitive_unlock;
 
   for (i = 0; libm_syms[i] != 0; i++)
     if (strcmp (name, libm_syms[i]) == 0)
@@ -171,7 +179,6 @@ ___HIDDEN int gmir_try_load_file (const char *cpath,
   volatile int gen_active = 0;
   void **mod_list;
   void *mod;
-  void *target_item;
   ___SCMOBJ e;
 
   f = fopen (cpath, "rb");
@@ -299,15 +306,6 @@ ___HIDDEN int gmir_try_load_file (const char *cpath,
                  (___PSTATE, "Direct-MIR module file contains no MIR module",
                   result, ___RETURN_POS)) != ___FIX(___NO_ERR))
         *result = e;
-      return 1;
-    }
-
-  target_item = gmir_api.get_module_item (ctx, mod, clinkername);
-  if (target_item == 0)
-    {
-      gmir_api.finish_ctx (ctx);
-      GMIR_UNLOCK ();
-      *result = ___FIX(___DYNAMIC_LOADING_LOOKUP_ERR);
       return 1;
     }
 

@@ -42,7 +42,6 @@ typedef struct ___gmir_api_struct
     void (*write_bin) (void *, FILE *);
     void (*read_bin) (void *, FILE *);
     void **(*get_module_list) (void *);
-    void *(*get_module_item) (void *, void *, const char *);
     const char *(*item_name) (void *, void *);
     void (*load_module) (void *, void *);
     void (*load_external) (void *, const char *, void *);
@@ -158,7 +157,6 @@ ___HIDDEN int gmir_ensure_libmir_locked ___PVOID
   gmir_api.write_bin = (void (*)(void *, FILE *))dlsym (h, "MIR_write");
   gmir_api.read_bin = (void (*)(void *, FILE *))dlsym (h, "MIR_read");
   gmir_api.get_module_list = (void **(*)(void *))dlsym (h, "MIR_get_module_list");
-  gmir_api.get_module_item = (void *(*)(void *, void *, const char *))dlsym (h, "MIR_get_module_item");
   gmir_api.item_name = (const char *(*)(void *, void *))dlsym (h, "MIR_item_name");
   gmir_api.load_module = (void (*)(void *, void *))dlsym (h, "MIR_load_module");
   gmir_api.load_external = (void (*)(void *, const char *, void *))dlsym (h, "MIR_load_external");
@@ -175,7 +173,6 @@ ___HIDDEN int gmir_ensure_libmir_locked ___PVOID
       gmir_api.set_error_func == 0 ||
       gmir_api.scan_string == 0 ||
       gmir_api.get_module_list == 0 ||
-      gmir_api.get_module_item == 0 ||
       gmir_api.item_name == 0 ||
       gmir_api.load_module == 0 ||
       gmir_api.load_external == 0 ||

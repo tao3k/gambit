@@ -329,10 +329,6 @@
 
     (let* ((scan (mir-scan-clusters-imports mir-clusters #f #f))
            (math-imports (vector-ref scan 0))
-           (need-proto-f1? (vector-ref scan 1))
-           (need-proto-f2? (vector-ref scan 2))
-           (need-proto-fi? (vector-ref scan 3))
-           (need-proto-if? (vector-ref scan 4))
            (port (open-output-file-preserving-case out-filename)))
 
       (define (write-u64-line! hl)
@@ -405,10 +401,7 @@
 
       ;; 3. Prototypes & sole exported linker entry symbol.
       (display "  p_gmir_entry: proto i64, i64:gs, i64:hdr\n" port)
-      (if need-proto-f1? (display "  p_f64_1: proto d, d:x\n" port))
-      (if need-proto-f2? (display "  p_f64_2: proto d, d:x, d:y\n" port))
-      (if need-proto-fi? (display "  p_f64_i: proto d, d:x, i32:n\n" port))
-      (if need-proto-if? (display "  p_i_f64: proto i32, d:x\n" port))
+      (mir-emit-extra-protos! port scan)
       (display "  export " port)
       (display linker-c-id port)
       (newline port)

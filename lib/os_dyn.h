@@ -100,6 +100,37 @@ extern void ___mir_register_module_labels
    ___P((___module_struct *module),
         ());
 
+#if ___WORD_WIDTH == 64
+
+extern ___SCMOBJ ___mir_vector_cas
+   ___P((___processor_state ___ps,
+         ___SCMOBJ v,
+         ___SCMOBJ i,
+         ___SCMOBJ val,
+         ___SCMOBJ oldval),
+        ());
+
+extern ___SCMOBJ ___mir_processor
+   ___P((___processor_state ___ps,
+         ___SCMOBJ id),
+        ());
+
+extern void ___mir_primitive_lock
+   ___P((___processor_state ___ps,
+         ___SCMOBJ obj,
+         ___SCMOBJ next,
+         ___SCMOBJ current),
+        ());
+
+extern void ___mir_primitive_unlock
+   ___P((___processor_state ___ps,
+         ___SCMOBJ obj,
+         ___SCMOBJ next,
+         ___SCMOBJ current),
+        ());
+
+#endif
+
 
 /*---------------------------------------------------------------------------*/
 

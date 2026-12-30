@@ -168,6 +168,42 @@
                 (display "        1234567890123456789012345678901234567890\n" p)
                 (display "        3/7 1+2i 'foo: (box 'boxed-val)\n" p)
                 (display "        (make-mir-pt 3 4) '#:unint-mir-sym))\n" p)
+                (display "(define-type mir-lock next current val)\n" p)
+                (display "(define (sync-and-64vec-test)\n" p)
+                (display "  (let* ((s64 (s64vector 0 -1 1 2305843009213693951 -2305843009213693952\n" p)
+                (display "                         2305843009213693952 -2305843009213693953\n" p)
+                (display "                         9223372036854775807 -9223372036854775808))\n" p)
+                (display "         (u64 (u64vector 0 1 2305843009213693951 2305843009213693952\n" p)
+                (display "                         9223372036854775807 9223372036854775808\n" p)
+                (display "                         18446744073709551615))\n" p)
+                (display "         (s64-vals (let loop ((i 0) (acc '()))\n" p)
+                (display "                     (if (= i (##s64vector-length s64)) (reverse acc)\n" p)
+                (display "                         (loop (+ i 1) (cons (##s64vector-ref s64 i) acc)))))\n" p)
+                (display "         (u64-vals (let loop ((i 0) (acc '()))\n" p)
+                (display "                     (if (= i (##u64vector-length u64)) (reverse acc)\n" p)
+                (display "                         (loop (+ i 1) (cons (##u64vector-ref u64 i) acc)))))\n" p)
+                (display "         (v (vector 'a 'b 'c))\n" p)
+                (display "         (cas1 (##vector-cas! v 1 'b2 'b))\n" p)
+                (display "         (cas2 (##vector-cas! v 1 'b3 'b))\n" p)
+                (display "         (cas3 (##vector-cas! v 1 'b4 'b2))\n" p)
+                (display "         (lk (make-mir-lock 0 0 42))\n" p)
+                (display "         (_1 (##primitive-lock! lk 1 2))\n" p)
+                (display "         (_2 (mir-lock-val-set! lk (+ (mir-lock-val lk) 1)))\n" p)
+                (display "         (_3 (##primitive-unlock! lk 1 2))\n" p)
+                (display "         (p0 (##processor 0))\n" p)
+                (display "         (subs (list (##subtype (cons 1 2))\n" p)
+                (display "                     (##subtype v)\n" p)
+                (display "                     (##subtype \"abc\")\n" p)
+                (display "                     (##subtype s64)\n" p)
+                (display "                     (##subtype u64)\n" p)
+                (display "                     (##subtype lk)\n" p)
+                (display "                     (##subtype 1.5))))\n" p)
+                (display "    (##gc)\n" p)
+                (display "    (list s64-vals u64-vals\n" p)
+                (display "          cas1 cas2 cas3 (vector-ref v 1)\n" p)
+                (display "          (mir-lock-next lk) (mir-lock-current lk) (mir-lock-val lk)\n" p)
+                (display "          (and (##structure? p0) (eq? p0 (##processor 0)))\n" p)
+                (display "          subs)))\n" p)
                 (display "(define (run-all)\n" p)
                 (display "  (list (fib-tail 30 0 1) (tree-sum 10)\n" p)
                 (display "        ((make-adder 10 1 2 3) 4)\n" p)
@@ -181,7 +217,8 @@
                 (display "        (cadr consts) (caddr consts) (cadddr consts)\n" p)
                 (display "        (mir-pt-x (list-ref consts 6))\n" p)
                 (display "        (uninterned-symbol? (list-ref consts 7))\n" p)
-                (display "        (shift-and-force-test 7 3)))\n" p)))
+                (display "        (shift-and-force-test 7 3)\n" p)
+                (display "        (sync-and-64vec-test)))\n" p)))
 
             ;; Malformed #!GMIR1 and #!GMIRB files must always raise clean Scheme
             ;; exceptions (never abort or crash), whether libmir is available or not.
@@ -255,6 +292,18 @@
                          (list gsc-rt-opt "-f" "-o" pure-mir-o1 pure-scm)))
                       (lambda () (setenv "GAMBIT_DIRECT_MIR")))
                     (test-assert (starts-with-gmirb? pure-mir-o1))
+
+                    ;; 1b. Mismatched linker symbol must return 2-elem lookup-error vector cleanly.
+                    (let ((miss-out
+                           (extract-after-sentinel
+                            (run-process-checked
+                             gsi-bin
+                             (list "-e"
+                                   (string-append
+                                    "(let ((r (##os-load-object-file \"" pure-mir-o1 "\" \"nonexistent_lnk\"))) "
+                                    "(display \"===GMIR_OUT===\") (write (and (vector? r) (= (vector-length r) 2))))")))
+                            "===GMIR_OUT===")))
+                      (test-equal "#t" miss-out))
 
                     ;; 2. Bit-exact differential parity across GAMBIT_MIR_OPT=0, 1, 2.
                     (for-each
