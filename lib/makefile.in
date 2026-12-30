@@ -92,6 +92,7 @@ OS_IO_SOURCES = _os_io/device-close-and-select.inc _os_io/device-groups.inc _os_
   _os_io/process-exec-helpers.inc _os_io/process-sigchld-and-pty.inc _os_io/process-spawn.inc _os_io/process-streams.inc \
   _os_io/select-reactor.inc _os_io/serial-streams.inc _os_io/tcp-server-and-udp.inc \
   _os_io/tcp-stream-connect.inc _os_io/tcp-streams.inc _os_io/timer-and-byte-streams.inc _os_io/tls-streams.inc
+OS_DYN_SOURCES = _os_dyn/mir-api.inc _os_dyn/mir-bridge.inc _os_dyn/mir-loader.inc
 MEMORY_LEGACY_SOURCES = _mem_legacy/configuration.inc.c _mem_legacy/heap-parameters.inc.c \
   _mem_legacy/aligned-and-rc-allocation.inc.c _mem_legacy/movable-sections.inc.c \
   _mem_legacy/permanent-allocation.inc.c _mem_legacy/still-and-object-allocation.inc.c \
@@ -129,7 +130,7 @@ ZERO_GC_SOURCES = _zero_gc/broadcast-wait.inc _zero_gc/broadcast.inc _zero_gc/mp
   _zero_gc/shm-attach.inc _zero_gc/shm-broadcast-slab.inc _zero_gc/shm-broadcast-typed.inc \
   _zero_gc/shm-slab-typed.inc _zero_gc/slab-fd-io.inc _zero_gc/slab-fd-iov.inc \
   _zero_gc/slab-io.inc _zero_gc/slab.inc _zero_gc/wait.inc
-NORMAL_INC = $(OS_IO_SOURCES) $(MEMORY_LEGACY_SOURCES) $(MEMORY_GEN_SOURCES) $(SETUP_SOURCES) $(OS_THREAD_SOURCES) $(ZERO_GC_SOURCES)
+NORMAL_INC = $(OS_IO_SOURCES) $(OS_DYN_SOURCES) $(MEMORY_LEGACY_SOURCES) $(MEMORY_GEN_SOURCES) $(SETUP_SOURCES) $(OS_THREAD_SOURCES) $(ZERO_GC_SOURCES)
 NORMAL_H = setup.h mem.h os.h os_setup.h os_base.h os_thread.h os_time.h os_shell.h os_files.h os_dyn.h os_tty.h os_io.h c_intf.h actlog.h dead.h conc_primitives.h _conc/prologue.h _conc/os_futex.h _conc/futex.h _conc/srfi230.h
 NORMAL_O = main@obj@ setup@obj@ mem@obj@ c_intf@obj@ actlog@obj@ os_setup@obj@ os_base@obj@ os_thread@obj@ os_time@obj@ os_shell@obj@ os_files@obj@ os_dyn@obj@ os_tty@obj@ os_io@obj@
 NORMAL_O_PLUS = +main@obj@ +setup@obj@ +mem@obj@ +c_intf@obj@ +actlog@obj@ +os_setup@obj@ +os_base@obj@ +os_thread@obj@ +os_time@obj@ +os_shell@obj@ +os_files@obj@ +os_dyn@obj@ +os_tty@obj@ +os_io@obj@
@@ -448,7 +449,7 @@ os_shell@obj@: os_shell.c os.h os_setup.h os_base.h os_shell.h os_files.h
 os_files@obj@: os_files.c os.h os_base.h os_shell.h os_files.h setup.h
 	@BUILD_OBJ_RTS@ -D___LIBRARY
 
-os_dyn@obj@: os_dyn.c os.h os_base.h os_shell.h os_files.h os_dyn.h
+os_dyn@obj@: os_dyn.c $(OS_DYN_SOURCES) os.h os_base.h os_shell.h os_files.h os_dyn.h
 	@BUILD_OBJ_RTS@ -D___LIBRARY
 
 os_tty@obj@: os_tty.c os.h os_setup.h os_thread.h os_base.h os_tty.h os_shell.h os_io.h mem.h c_intf.h
