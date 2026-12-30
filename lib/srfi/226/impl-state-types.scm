@@ -178,7 +178,7 @@
              ___SCMOBJ ___mv = ___tcf[16];
              ___WORD *___sb = ___BODY_AS(___mv, ___tVECTOR);
              ___WORD ___nw = ___sp * 3;
-             ___tcf[17] = ___FIX(0);
+             ___WORD_STORE_RELAXED(&___tcf[17], ___FIX(0));
              for (___WORD ___i = 0; ___i < ___nw; ___i++)
                ___srfi226_slot_store(___ps, ___mv, &___sb[___i], ___FAL);
            }
@@ -239,7 +239,7 @@
                  ___srfi226_slot_store(___ps, ___mv, &___sb[___k], ___sb[___k + 24]);
                  ___srfi226_slot_store(___ps, ___mv, &___sb[___k + 24], ___FAL);
                }
-               ___tcf[17] = ___FIX(8);
+               ___WORD_STORE_RELAXED(&___tcf[17], ___FIX(8));
                ___RESULT = ___VOID;"
               st)
              (begin
@@ -264,7 +264,7 @@
      ___srfi226_slot_store(___ps, ___mv, &___sb[0], ___ARG2);
      ___srfi226_slot_store(___ps, ___mv, &___sb[1], ___ARG3);
      ___srfi226_slot_store(___ps, ___mv, &___sb[2], ___ARG4);
-     ___tcf[17] = ___FIX(___sp + 1);
+     ___WORD_STORE_RELAXED(&___tcf[17], ___FIX(___sp + 1));
      ___RESULT = ___VOID;"
     st key val extra)
    (let* ((sp (%st-mark-sp st))
@@ -283,7 +283,7 @@
      ___WORD ___sp = ___INT(___tcf[17]) - 1;
      ___SCMOBJ ___mv = ___tcf[16];
      ___WORD *___sb = ___BODY_AS(___mv, ___tVECTOR) + (___sp * 3);
-     ___tcf[17] = ___FIX(___sp);
+     ___WORD_STORE_RELAXED(&___tcf[17], ___FIX(___sp));
      ___srfi226_slot_store(___ps, ___mv, &___sb[0], ___FAL);
      ___srfi226_slot_store(___ps, ___mv, &___sb[1], ___FAL);
      ___srfi226_slot_store(___ps, ___mv, &___sb[2], ___FAL);
@@ -367,7 +367,7 @@
              ___WORD ___nw = ___sp * 9;
              for (___WORD ___i = 0; ___i < ___nw; ___i++)
                ___WORD_STORE_RELAXED(&___sb[___i], ___FAL);
-             ___tcf[14] = ___FIX(0);
+             ___WORD_STORE_RELAXED(&___tcf[14], ___FIX(0));
            }
            ___RESULT = ___VOID;"
           st)
