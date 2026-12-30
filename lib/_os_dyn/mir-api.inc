@@ -22,6 +22,7 @@
 #endif
 
 #define ___GMIR_FILE_MAGIC "#!GMIR1\n"
+#define ___GMIR_BIN_MAGIC  "#!GMIRB\n"
 #define ___GMIR_FILE_MAGIC_LEN 8
 #define ___GMIR_HDR_MAGIC ((___WORD)0x474d495230303031LL)
 
@@ -38,6 +39,8 @@ typedef struct ___gmir_api_struct
     void (*finish_ctx) (void *);
     void (*set_error_func) (void *, gmir_err_fn_t);
     void (*scan_string) (void *, const char *);
+    void (*write_bin) (void *, FILE *);
+    void (*read_bin) (void *, FILE *);
     void **(*get_module_list) (void *);
     void *(*get_module_item) (void *, void *, const char *);
     const char *(*item_name) (void *, void *);
@@ -152,6 +155,8 @@ ___HIDDEN int gmir_ensure_libmir_locked ___PVOID
   gmir_api.finish_ctx = (void (*)(void *))dlsym (h, "MIR_finish");
   gmir_api.set_error_func = (void (*)(void *, gmir_err_fn_t))dlsym (h, "MIR_set_error_func");
   gmir_api.scan_string = (void (*)(void *, const char *))dlsym (h, "MIR_scan_string");
+  gmir_api.write_bin = (void (*)(void *, FILE *))dlsym (h, "MIR_write");
+  gmir_api.read_bin = (void (*)(void *, FILE *))dlsym (h, "MIR_read");
   gmir_api.get_module_list = (void **(*)(void *))dlsym (h, "MIR_get_module_list");
   gmir_api.get_module_item = (void *(*)(void *, void *, const char *))dlsym (h, "MIR_get_module_item");
   gmir_api.item_name = (const char *(*)(void *, void *))dlsym (h, "MIR_item_name");

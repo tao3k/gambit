@@ -31,6 +31,7 @@
 **display-message-with-locat
 **host-mir-abi-layout
 **mir-loader-available?
+**mir-pack-o1-file
 **in-new-compilation-ctx
 **locat-start-position ;; TODO: remove after bootstrap
 **locat-end-position ;; TODO: remove after bootstrap

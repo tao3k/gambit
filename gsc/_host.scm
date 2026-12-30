@@ -1247,6 +1247,25 @@ ___RESULT = ___FAL;
 "))
     (else #f)))
 
+(define (**mir-pack-o1-file path)
+  (cond-expand
+    ((compilation-target C)
+     (##c-code "
+#ifdef ___HAS_MIR_DYN_LOADER
+___UTF_8STRING cpath;
+if (___SCMOBJ_to_NONNULLUTF_8STRING (___PSP ___ARG1, &cpath, 1) == ___FIX(___NO_ERR))
+  {
+    ___RESULT = ___mir_pack_o1_file (cpath) ? ___TRU : ___FAL;
+    ___release_string (cpath);
+  }
+else
+  ___RESULT = ___FAL;
+#else
+___RESULT = ___FAL;
+#endif
+" path))
+    (else #f)))
+
 (define (**direct-mir-dyn-enabled?)
   (let ((env (##getenv "GAMBIT_DIRECT_MIR" #f)))
     (and (or (equal? env "1")

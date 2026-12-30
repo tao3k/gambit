@@ -1,18 +1,27 @@
 (include "#.scm")
 
-;;; Verify Direct-MIR self-contained dynamic .o1 emission ("#!GMIR1\n"),
-;;; in-process libmir JIT loading, differential parity against native C .o1,
-;;; automatic FFI/inline-C fallback with bidirectional cross-module calls and
-;;; exceptions, concurrent multi-thread loading/execution, and clean error
-;;; recovery on malformed modules or absent libmir.
+;;; Verify Direct-MIR self-contained dynamic .o1 emission ("#!GMIRB\n" binary
+;;; and "#!GMIR1\n" text), in-process libmir JIT loading, differential parity
+;;; against native C .o1, automatic FFI/inline-C fallback with bidirectional
+;;; cross-module calls and exceptions, concurrent multi-thread loading and
+;;; execution, and clean error recovery on malformed modules or absent libmir.
 
-(define (starts-with-gmir1? path)
+(define (starts-with-gmir? path)
   (and (file-exists? path)
        (let ((buf (make-u8vector 8 0)))
          (let ((n (call-with-input-file (list path: path)
                     (lambda (p) (read-subu8vector buf 0 8 p)))))
            (and (= n 8)
-                (equal? buf '#u8(35 33 71 77 73 82 49 10)))))))
+                (or (equal? buf '#u8(35 33 71 77 73 82 49 10))
+                    (equal? buf '#u8(35 33 71 77 73 82 66 10))))))))
+
+(define (starts-with-gmirb? path)
+  (and (file-exists? path)
+       (let ((buf (make-u8vector 8 0)))
+         (let ((n (call-with-input-file (list path: path)
+                    (lambda (p) (read-subu8vector buf 0 8 p)))))
+           (and (= n 8)
+                (equal? buf '#u8(35 33 71 77 73 82 66 10)))))))
 
 (define (extract-after-sentinel text sentinel)
   (let ((tlen (string-length text))
@@ -163,7 +172,7 @@
                  (list gsc-rt-opt "-f" "-o" pure-c-o1 pure-scm)))
               (lambda () #f))
             (test-assert (file-exists? pure-c-o1))
-            (test-assert (not (starts-with-gmir1? pure-c-o1)))
+            (test-assert (not (starts-with-gmir? pure-c-o1)))
 
             (let ((oracle-out
                    (extract-after-sentinel
@@ -183,7 +192,7 @@
                          gsc-bin
                          (list gsc-rt-opt "-f" "-o" pure-mir-o1 pure-scm)))
                       (lambda () (setenv "GAMBIT_DIRECT_MIR")))
-                    (test-assert (not (starts-with-gmir1? pure-mir-o1)))
+                    (test-assert (not (starts-with-gmir? pure-mir-o1)))
                     (let ((fb-out
                            (extract-after-sentinel
                             (run-process-checked
@@ -195,7 +204,7 @@
 
                   ;; With libmir available, run full Direct-MIR verification:
                   (begin
-                    ;; 1. Pure-GVM module compiles directly to #!GMIR1 .o1.
+                    ;; 1. Pure-GVM module compiles directly to compact binary #!GMIRB .o1.
                     (dynamic-wind
                       (lambda () (setenv "GAMBIT_DIRECT_MIR" "1"))
                       (lambda ()
@@ -203,7 +212,7 @@
                          gsc-bin
                          (list gsc-rt-opt "-f" "-o" pure-mir-o1 pure-scm)))
                       (lambda () (setenv "GAMBIT_DIRECT_MIR")))
-                    (test-assert (starts-with-gmir1? pure-mir-o1))
+                    (test-assert (starts-with-gmirb? pure-mir-o1))
 
                     ;; 2. Bit-exact differential parity across GAMBIT_MIR_OPT=0, 1, 2.
                     (for-each
@@ -253,8 +262,8 @@
                         (run-process-checked
                          gsc-bin (list gsc-rt-opt "-f" "-o" peer-o1 peer-scm)))
                       (lambda () (setenv "GAMBIT_DIRECT_MIR")))
-                    (test-assert (not (starts-with-gmir1? ffi-o1)))
-                    (test-assert (starts-with-gmir1? peer-o1))
+                    (test-assert (not (starts-with-gmir? ffi-o1)))
+                    (test-assert (starts-with-gmirb? peer-o1))
 
                     (let ((interop-out
                            (extract-after-sentinel
@@ -290,7 +299,7 @@
                                            "    (if (= i n) acc (loop (+ i 1) (+ acc (* i " ks "))))))\n")
                                           p)))
                              (run-process-checked gsc-bin (list gsc-rt-opt "-f" "-o" o s))
-                             (test-assert (starts-with-gmir1? o))))
+                             (test-assert (starts-with-gmirb? o))))
                          '(1 2 3 4)))
                       (lambda () (setenv "GAMBIT_DIRECT_MIR")))
 
