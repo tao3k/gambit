@@ -26,6 +26,13 @@
 (define (targ-mir-module-id linker-name)
   (string-append c-id-prefix "MIRM_" (scheme-id->c-id linker-name)))
 
+(define (targ-mir-sub-id linker-name idx)
+  (string-append c-id-prefix
+                 "MIRX_"
+                 (scheme-id->c-id linker-name)
+                 "_"
+                 (number->string idx)))
+
 (define (targ-mir-glo-c-id name-str)
   (string-append c-id-prefix targ-glo-tag (scheme-id->c-id name-str)))
 

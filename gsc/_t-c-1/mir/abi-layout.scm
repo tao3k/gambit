@@ -131,6 +131,7 @@
 (define (mir-abi-big-fbase-width v)  (vector-ref v 115))
 (define (mir-abi-big-endian v)       (vector-ref v 116))
 (define (mir-abi-t-string v)         (vector-ref v 117))
+(define (mir-abi-padding-size v)     (vector-ref v 118))
 
 (define (targ-direct-mir-layout meta-info)
   (and (or targ-direct-mir-override?
