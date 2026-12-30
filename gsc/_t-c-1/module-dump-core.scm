@@ -662,17 +662,6 @@
            (vector-ref supply-modules (- (vector-length supply-modules) 1))))
          (module-meta-info
           (vector-ref module-descr 2))
-         (anchor-weight
-          (let ((cns-len (length cns-list)))
-            (+ (length sym-list)
-               (length key-list)
-               (length glo-list)
-               (if (>= cns-len targ-packed-cns-threshold)
-                   (quotient (+ cns-len 7) 8)
-                   cns-len)
-               (targ-sub-list-weight sub-list)
-               targ-lbl-alloc
-               ofd-count)))
          (mir-dyn-layout
           (targ-direct-mir-dyn-layout module-meta-info))
          (mir-dyn-eligible
@@ -727,6 +716,31 @@
                (let ((tbl (make-table 'test: eq?)))
                  (for-each (lambda (x) (table-set! tbl x #t)) mir-data-subs)
                  tbl)))
+         (sub-pack-stats
+          (targ-sub-pack-stats sub-list mir-data-sub-tbl))
+         (sub-packed?
+          (>= (vector-ref sub-pack-stats 0) targ-packed-sub-threshold))
+         (anchor-weight
+          (let ((cns-len (length cns-list)))
+            (+ (length sym-list)
+               (length key-list)
+               (length glo-list)
+               (if (>= cns-len targ-packed-cns-threshold)
+                   (quotient (+ cns-len 7) 8)
+                   cns-len)
+               (if sub-packed?
+                   (let loop ((lst sub-list) (acc 0))
+                     (if (pair? lst)
+                         (let* ((x (car lst))
+                                (w (targ-sub-obj-weight (car x))))
+                           (loop (cdr lst)
+                                 (+ acc (if (targ-sub-packable? x mir-data-sub-tbl)
+                                            (quotient (+ w 7) 8)
+                                            w))))
+                         acc))
+                   (targ-sub-list-weight sub-list))
+               targ-lbl-alloc
+               ofd-count)))
          (prc-shards
           (if mir-active?
               (vector prc-list)
@@ -820,6 +834,15 @@
           (if (>= (length cns-list) targ-packed-cns-threshold)
               (targ-define-count "CNS_PACKED" 1))
           (targ-define-count "SUBCOUNT" (length sub-list))
+          (if sub-packed?
+              (begin
+                (targ-define-count "SUB_PACKED" 1)
+                (targ-macro-definition '("SUB_PACKED_OBJS") (vector-ref sub-pack-stats 0))
+                (targ-macro-definition '("SUB_PACKED_WORDS") (vector-ref sub-pack-stats 2))
+                (targ-macro-definition '("SUB_PACKED_STRS") (vector-ref sub-pack-stats 3))
+                (targ-macro-definition '("SUB_PACKED_STR_CHARS") (vector-ref sub-pack-stats 4))
+                (if (> (vector-ref sub-pack-stats 1) 0)
+                    (targ-define-count "SUB_UNPACKED" 1))))
           (targ-define-count "LBLCOUNT" targ-lbl-alloc)
           (targ-define-count "OFDCOUNT" ofd-count)
           (targ-macro-definition '("MODDESCR") (targ-heap-ref-obj module-descr))
@@ -842,7 +865,7 @@
                mir-layout))
           (if sharded? (targ-begin-shard-guard 0))
           (targ-dump-cns cns-list)
-          (targ-dump-sub sub-list linker-name mir-data-sub-tbl)
+          (targ-dump-sub sub-list linker-name mir-data-sub-tbl sub-pack-stats)
           (if sharded? (targ-end-shard-guard))
           (targ-dump-prc prc-list prc-shards c-objs c-decls ofd-count linker-name mir-host-map-tbl)
           (if mir-active?

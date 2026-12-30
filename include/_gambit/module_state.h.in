@@ -1,5 +1,11 @@
 /* Module structure */
 
+typedef struct ___sub_unpacked_entry
+  {
+    int idx;
+    ___FAKEWORD ptr;
+  } ___sub_unpacked_entry;
+
 typedef struct ___module_struct
   {
     int version;
@@ -22,6 +28,9 @@ typedef struct ___module_struct
     ___WORD *cnstbl; int cnscount;
     const ___U32 *cns_packed;
     ___FAKEWORD *subtbl; int subcount;
+    const ___U32 *sub_packed;
+    ___WORD *sub_pool;
+    const ___sub_unpacked_entry *sub_unpacked;
     ___WORD (*setup_mod) ___PVOID;
     ___WORD (*init_mod) ___P((___PSDNC),());
     ___UTF_8STRING script_line;
