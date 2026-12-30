@@ -515,6 +515,7 @@
   (interrupts-tail  init: '())
   (last-processor   init: #f) ;; last processor that executed thread or #f
   (intr-defer       init: 0)
+  (control-state    init: #f)
 )
 
 ;;; Access to floating point fields.

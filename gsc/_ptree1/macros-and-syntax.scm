@@ -730,11 +730,20 @@
       (let ((expander
              (scheme-global-eval (source->expression proc)
                                  error-proc)))
-        (if (not (procedure? expander))
-            (pt-syntax-error proc "Macro expander must be a procedure")
-            (env-macro env
-                       (source-code var)
-                       (**make-macro-descr def-syntax? size expander proc)))))
+        (cond ((procedure? expander)
+               (env-macro env
+                          (source-code var)
+                          (**make-macro-descr def-syntax? size expander proc)))
+              ((and def-syntax?
+                    (vector? expander)
+                    (= (vector-length expander) 2)
+                    (eq? (vector-ref expander 0) '##variable-transformer)
+                    (procedure? (vector-ref expander 1)))
+               (env-macro env
+                          (source-code var)
+                          (**make-macro-descr 'identifier size (vector-ref expander 1) proc)))
+              (else
+               (pt-syntax-error proc "Macro expander must be a procedure")))))
 
     (let* ((var (definition-name source env))
            (proc (definition-value source)))
