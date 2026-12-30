@@ -185,7 +185,7 @@ ___PSDKR)
   BARRIER();
 #endif
 
-  if (___vms->mem.gc_any_gcht_ != 0)
+  if (___WORD_LOAD_ACQUIRE(&___vms->mem.gc_any_gcht_) != 0)
     {
       process_gc_hash_tables (___PSPNC);
 #ifndef ___SINGLE_THREADED_VMS
@@ -320,10 +320,10 @@ ___SIZE_TS requested_words_still;)
       for (p = 0; p < np; p++)
         {
           ___processor_state ps = ___PSTATE_FROM_PROCESSOR_ID(p, ___vms);
-          if (ps->mem.gc_triggered_by_limit_)
+          if (gc_bool_load_relaxed (&ps->mem.gc_triggered_by_limit_))
             {
               force_contract = 0;
-              ps->mem.gc_triggered_by_limit_ = 0;
+              gc_bool_store_relaxed (&ps->mem.gc_triggered_by_limit_, 0);
             }
         }
     }
@@ -338,7 +338,7 @@ ___SIZE_TS requested_words_still;)
   if (is_coord)
     gc_verify_heap_setup_post (___vms);
 
-  if (is_coord && getenv ("GAMBIT_GC_TRACE"))
+  if (is_coord && ___EXPECT_FALSE(___vms->mem.gc_trace_ != 0))
     fprintf (stderr, "gc %s survivor=%d mature=%d forced=%d\n",
              (gc_is_minor == ___GC_MODE_MINOR || gc_is_minor == ___GC_MODE_MINOR_EVAC) ? "minor" : "full",
              (int)___vms->mem.nb_msections_survivor_,
@@ -373,6 +373,7 @@ ___SIZE_TS requested_words_still;)
             if (!___sync_processor_active(___vms, k))
               move_continuation (___PSANC(___PSTATE_FROM_PROCESSOR_ID(k, ___vms)));
         }
+      BARRIER();
     }
 
 
@@ -387,8 +388,6 @@ ___SIZE_TS requested_words_still;)
 
   if (is_coord)
     {
-      /* Refresh VM occupied_words_still_ immediately after still sweeping so
-       * FULL_COMPACT confirmation and major trigger updates never lag by 1 GC. */
       gc_refresh_occupied_words_still_vmstate (___vms);
 
       if (___vms->mem.gc_tier_ == ___GC_TIER_FLAT_COPY &&
@@ -549,7 +548,7 @@ ___SIZE_TS requested_words_still;)
         }
         if (___vms->mem.gc_tier_ == ___GC_TIER_FLAT_COPY &&
             ___vms->mem.custom_msection_alloc_ == 0 &&
-            gc_policy_tier1_should_escalate (live_mov + ___vms->mem.occupied_words_still_,
+            gc_policy_tier1_should_escalate (live_mov + gc_occupied_words_still_load (___vms),
                                              ___vms->mem.l2_sections_,
                                              ___vms->mem.gc_pause_budget_us_,
                                              pause_us,
@@ -606,6 +605,13 @@ ___SIZE_TS requested_words_still;)
           prepare_mem_pstate (___PSTATE_FROM_PROCESSOR_ID(k, ___vms));
     }
 
+#ifndef ___SINGLE_THREADED_VMS
+  if (___ps->mem.wb_solo_lease_ == 0 &&
+      ___ps->mem.smp_active_ != 0 &&
+      ___AW_LOAD_RELAXED (&___vms->untimed_idle_count_) == ___vms->processor_count - 1)
+    ___vm_try_acquire_solo_lease (___ps);
+#endif
+
 
   ___ACTLOG_END_PS();
 
@@ -648,6 +654,23 @@ ___PSDKR)
   alloc_stack_ptr = ___ps->fp;
   alloc_heap_ptr  = ___ps->hp;
 
+  /* Service pending asynchronous Major GC handshakes with flushed registers
+   * and restore stack_limit before checking for real stack msection overflow. */
+  ___gc_poll_async_major_handshake (___ps, 1);
+  if (___EXPECT_FALSE(___AW_LOAD_RELAXED(&___ps->unnotified_local_work_) != 0))
+    ___vm_flush_unnotified_local_work (___ps);
+#ifndef ___SINGLE_THREADED_VMS
+  {
+    ___virtual_machine_state ___vms = ___VMSTATE_FROM_PSTATE(___ps);
+    if (___EXPECT_FALSE(___AW_LOAD_ACQUIRE (&___vms->solo_lease_revoke_req_) != 0))
+      ___vm_revoke_solo_lease_self (___ps);
+    else if (___ps->mem.wb_solo_lease_ == 0 &&
+             ___ps->mem.smp_active_ != 0 &&
+             ___AW_LOAD_RELAXED (&___vms->untimed_idle_count_) == ___vms->processor_count - 1)
+      ___vm_try_acquire_solo_lease (___ps);
+  }
+#endif
+
 #ifdef ___DEBUG_STACK_LIMIT
   ___ps->stack_limit_line = line;
   ___ps->stack_limit_file = file;
@@ -663,6 +686,8 @@ ___PSDKR)
 
   if (alloc_stack_ptr < alloc_stack_limit + ___MSECTION_FUDGE)
     {
+      /* Spilling to a new stack msection creates a break frame: mark escaped. */
+      ___WORD_STORE_RELAXED(&___ps->mem.local_young_escaped_, 1);
       /*
        * There isn't enough free space in the current stack msection.
        */
@@ -742,7 +767,7 @@ ___PSDKR)
 
               prepare_mem_pstate (___ps);
 
-              gc_triggered_by_limit = 1;
+              gc_bool_store_relaxed (&gc_triggered_by_limit, 1);
 
               return 1; /* trigger GC */
             }

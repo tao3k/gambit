@@ -55,7 +55,7 @@ ___WORD *will_body;)
             (___vms->mem.custom_msection_alloc_ == 0)
             ? ___CAST(___msection*, ___CAST(___UWORD, will_body - 1) & ~___GC_MSECTION_ALIGN_MASK)
             : gc_radix_lookup_msection (___vms, will_body - 1);
-          if (wsec != 0 && (wsec->gc_gen == 1 || wsec->gc_role == 1 || wsec->gc_role == 3))
+          if (wsec != 0 && (wsec->gc_gen == 1 || ___U8_LOAD_ACQUIRE(&wsec->gc_role) == 1 || ___U8_LOAD_ACQUIRE(&wsec->gc_role) == 3))
             gc_dirty_mature_range (___vms, wsec, will_body + ___WILL_TESTATOR, will_body + ___WILL_TESTATOR + 1);
         }
     }

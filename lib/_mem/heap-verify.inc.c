@@ -66,8 +66,8 @@ int *out_mature_cnt; int *out_surv_cnt;)
       if (cur->gc_gen > 2)
         gc_verify_fail (phase, "invalid_gc_gen", cur->gc_gen, cur->pos);
 
-      if (cur->gc_role > 9)
-        gc_verify_fail (phase, "invalid_gc_role", cur->gc_role, cur->pos);
+      if (___U8_LOAD_ACQUIRE(&cur->gc_role) > 9)
+        gc_verify_fail (phase, "invalid_gc_role", ___U8_LOAD_ACQUIRE(&cur->gc_role), cur->pos);
 
       if (cur->gc_gen == 1)
         mature_cnt++;
@@ -106,8 +106,11 @@ ___virtual_machine_state ___vms;)
     {
       ___msection *s = ___vms->mem.survivor_head_;
       for (i = 0; i < ___vms->mem.nb_msections_survivor_; i++, s = s->next)
-        if (!s || s->gc_gen != 2 || (s->gc_role != 6 && s->gc_role != 7))
-          gc_verify_fail ("setup_post", "bad_survivor_partition", i, s ? s->gc_role : -1);
+        {
+          int srole = s ? ___CAST(int, ___U8_LOAD_ACQUIRE(&s->gc_role)) : -1;
+          if (!s || s->gc_gen != 2 || (srole != 6 && srole != 7))
+            gc_verify_fail ("setup_post", "bad_survivor_partition", i, srole);
+        }
     }
 
   np = ___vms->processor_count;
@@ -121,8 +124,8 @@ ___virtual_machine_state ___vms;)
       {
         if (++qsteps > ___vms->mem.the_msections_->nb_sections)
           gc_verify_fail ("setup_post", "quar_list_cycle", qsteps, 0);
-        if (q->gc_role != 8)
-          gc_verify_fail ("setup_post", "non_eden_in_quar_tail", q->gc_role, q->pos);
+        if (___U8_LOAD_ACQUIRE(&q->gc_role) != 8)
+          gc_verify_fail ("setup_post", "non_eden_in_quar_tail", ___U8_LOAD_ACQUIRE(&q->gc_role), q->pos);
         q = q->next;
       }
   }
@@ -140,8 +143,8 @@ ___virtual_machine_state ___vms;)
       if (sm->gc_gen != 0)
         gc_verify_fail ("setup_post", "stack_msection_not_young", i, sm->gc_gen);
 
-      if (sm->gc_role == 8 || sm->gc_role == 9)
-        gc_verify_fail ("setup_post", "stack_clobbers_full_eden", i, sm->gc_role);
+      if (___U8_LOAD_ACQUIRE(&sm->gc_role) == 8 || ___U8_LOAD_ACQUIRE(&sm->gc_role) == 9)
+        gc_verify_fail ("setup_post", "stack_clobbers_full_eden", i, ___U8_LOAD_ACQUIRE(&sm->gc_role));
 
       for (q = qh; q != 0; q = q->next)
         if (q == sm)
@@ -169,8 +172,8 @@ ___virtual_machine_state ___vms;)
             gc_verify_fail ("setup_post", "new_stack_overlaps_live_old_stack", i, j);
         }
 
-      if (hm != 0 && hm != sm && (hm->gc_role == 8 || hm->gc_role == 9))
-        gc_verify_fail ("setup_post", "promo_dest_clobbers_full_eden", i, hm->gc_role);
+      if (hm != 0 && hm != sm && (___U8_LOAD_ACQUIRE(&hm->gc_role) == 8 || ___U8_LOAD_ACQUIRE(&hm->gc_role) == 9))
+        gc_verify_fail ("setup_post", "promo_dest_clobbers_full_eden", i, ___U8_LOAD_ACQUIRE(&hm->gc_role));
     }
 
 #ifdef ___SINGLE_VM
@@ -179,7 +182,7 @@ ___virtual_machine_state ___vms;)
     {
       ___BOOL any_ovf = 0;
       for (i = 0; i < np; i++)
-        if (___PSTATE_FROM_PROCESSOR_ID(i, ___vms)->mem.gc_glo_hints_.overflow != 0u)
+        if (___gc_u32_load_acquire (&___PSTATE_FROM_PROCESSOR_ID(i, ___vms)->mem.gc_glo_hints_.overflow) != 0u)
           any_ovf = 1;
       if (!any_ovf)
         {
@@ -204,8 +207,9 @@ ___virtual_machine_state ___vms;)
                           for (gp = 0; gp < np && !found_g; gp++)
                             {
                               ___processor_state gps = ___PSTATE_FROM_PROCESSOR_ID(gp, ___vms);
+                              unsigned int gcnt = ___gc_u32_load_acquire (&gps->mem.gc_glo_hints_.count);
                               unsigned int gk;
-                              for (gk = 0u; gk < gps->mem.gc_glo_hints_.count; gk++)
+                              for (gk = 0u; gk < gcnt; gk++)
                                 if (gps->mem.gc_glo_hints_.entries[gk] == gslot)
                                   {
                                     found_g = 1;
@@ -375,13 +379,13 @@ ___virtual_machine_state ___vms;)
       ___msection *sm = ps->mem.stack_msection_;
       ___msection *hm = ps->mem.heap_msection_;
 
-      if (sm == 0 || sm->gc_gen != 0 || sm->gc_role == 8)
+      if (sm == 0 || sm->gc_gen != 0 || ___U8_LOAD_ACQUIRE(&sm->gc_role) == 8)
         gc_verify_fail ("post_gc", "invalid_post_stack_msection",
-                        i, sm != 0 ? sm->gc_role : -1);
+                        i, sm != 0 ? ___U8_LOAD_ACQUIRE(&sm->gc_role) : -1);
 
-      if (hm == 0 || hm->gc_gen != 0 || hm->gc_role == 8)
+      if (hm == 0 || hm->gc_gen != 0 || ___U8_LOAD_ACQUIRE(&hm->gc_role) == 8)
         gc_verify_fail ("post_gc", "invalid_post_heap_msection",
-                        i, hm != 0 ? hm->gc_role : -1);
+                        i, hm != 0 ? ___U8_LOAD_ACQUIRE(&hm->gc_role) : -1);
 
       if (ps->mem.alloc_heap_start_ > ps->mem.alloc_heap_ptr_ ||
           ps->mem.alloc_heap_ptr_ > ps->mem.alloc_heap_limit_)
@@ -424,39 +428,47 @@ ___virtual_machine_state ___vms;)
       for (i = 0; i < np; i++)
         {
           ___processor_state ps = ___PSTATE_FROM_PROCESSOR_ID(i, ___vms);
+          ___UWORD exp_smp =
+            (ps->mem.smp_active_ != 0 && ps->mem.wb_solo_lease_ == 0) ? 1u : 0u;
           ___UWORD exp_fb;
           ___UWORD exp_mask;
-          if (___GC_ATOMIC_LOAD_ACQUIRE(&___vms->mem.evac_tracked_state_) != 0)
+          ___BOOL armed =
+            (ps->mem.satb_active_ != 0 ||
+             ___GC_ATOMIC_LOAD_ACQUIRE(&___vms->mem.evac_tracked_state_) != 0);
+          if (armed)
             {
-              exp_fb = ___CAST(___UWORD, 0u);
+              exp_fb = exp_smp;
               exp_mask = ~___CAST(___UWORD, 0u);
             }
           else if (ps->mem.wb_tier_silent_ != 0)
             {
-              exp_fb = ~___CAST(___UWORD, 1u);
+              exp_fb = (~___CAST(___UWORD, 1u)) | exp_smp;
               exp_mask = ___CAST(___UWORD, 0u);
             }
           else
             {
               ___UWORD b = ps->mem.alloc_msection_base_;
-              exp_fb = (b != 0) ? b : ~___GC_MSECTION_ALIGN_MASK;
+              exp_fb = ((b != 0) ? b : ~___GC_MSECTION_ALIGN_MASK) | exp_smp;
               exp_mask = ~___GC_MSECTION_ALIGN_MASK;
             }
-          if ((ps->mem.wb_fast_base_ <= 1u) !=
-              (___GC_ATOMIC_LOAD_ACQUIRE(&___vms->mem.evac_tracked_state_) != 0))
-            gc_verify_fail ("post_gc_deep", "wb_fast_base_evac_bijection_desync",
+          if ((ps->mem.wb_fast_base_ <= 1u) != armed)
+            gc_verify_fail ("post_gc_deep", "wb_fast_base_armed_bijection_desync",
                             i, ___CAST(___WORD, ps->mem.wb_fast_base_));
           if (ps->mem.wb_tier_silent_ != 0 &&
               (___vms->mem.nb_msections_mature_ != 0 ||
-               ___vms->mem.nb_msections_survivor_ != 0))
-            gc_verify_fail ("post_gc_deep", "wb_tier_silent_with_mature",
+               ___vms->mem.nb_msections_survivor_ != 0 ||
+               ps->mem.satb_active_ != 0))
+            gc_verify_fail ("post_gc_deep", "wb_tier_silent_with_mature_or_satb",
                             i, ___vms->mem.nb_msections_mature_);
           if (ps->mem.wb_fast_base_ != exp_fb)
-            gc_verify_fail ("post_gc_deep", "wb_fast_base_desync",
+            gc_verify_fail ("post_gc_deep", "wb_fast_base_bit0_desync",
                             i, ___CAST(___WORD, ps->mem.wb_fast_base_));
           if (ps->mem.wb_fast_mask_ != exp_mask)
             gc_verify_fail ("post_gc_deep", "wb_fast_mask_desync",
                             i, ___CAST(___WORD, ps->mem.wb_fast_mask_));
+          if (ps->mem.satb_active_ != 0 && (ps->mem.wb_fast_base_ > 1u || ps->mem.wb_fast_mask_ != ~___CAST(___UWORD, 0u)))
+            gc_verify_fail ("post_gc_deep", "wb_fast_base_satb_not_trapped",
+                            i, ___CAST(___WORD, ps->mem.wb_fast_base_));
           {
             unsigned int h;
             unsigned int sidx;
@@ -470,8 +482,8 @@ ___virtual_machine_state ___vms;)
                   ___SIZE_TS scidx =
                     (sc & ___GC_MSECTION_ALIGN_MASK) >> (___GC_CARD_SHIFT_WORDS + ___LWS);
                   if (sc == 0 || ssec == 0 || ssec->gc_gen != 1 ||
-                      ssec->card_bytes[scidx] == 0 ||
-                      ssec->card_dirty_any == 0)
+                      ___U8_LOAD_ACQUIRE(&ssec->card_bytes[scidx]) == 0 ||
+                      ___WORD_LOAD_ACQUIRE(&ssec->card_dirty_any) == 0)
                     gc_verify_fail ("post_gc_deep", "sticky_pinned_card_not_dirty",
                                     i, ___CAST(___WORD, sc));
                 }
@@ -484,12 +496,14 @@ ___virtual_machine_state ___vms;)
                     gc_radix_lookup_msection (___vms, ___CAST(___WORD*, hc));
                   ___SIZE_TS hcidx =
                     (hc & ___GC_MSECTION_ALIGN_MASK) >> (___GC_CARD_SHIFT_WORDS + ___LWS);
-                  if (___GC_ATOMIC_LOAD_ACQUIRE(&___vms->mem.evac_tracked_state_) != 0 ||
+                  if (ps->mem.satb_active_ != 0 ||
+                      ___GC_ATOMIC_LOAD_ACQUIRE(&___vms->mem.evac_tracked_state_) != 0 ||
+                      ___WORD_LOAD_RELAXED(&ps->mem.local_young_escaped_) == 0 ||
                       ps->mem.wb_sticky_lease_[hs] == 0 ||
                       ps->mem.wb_sticky_card_[hs] != hc ||
                       hsec == 0 || hsec->gc_gen != 1 ||
-                      hsec->card_bytes[hcidx] == 0 ||
-                      hsec->card_dirty_any == 0)
+                      ___U8_LOAD_ACQUIRE(&hsec->card_bytes[hcidx]) == 0 ||
+                      ___WORD_LOAD_ACQUIRE(&hsec->card_dirty_any) == 0)
                     gc_verify_fail ("post_gc_deep", "wb_hot_card_not_reset",
                                     i, ___CAST(___WORD, hc));
                 }
@@ -555,7 +569,7 @@ ___virtual_machine_state ___vms;)
                   ___msection *s = ___vms->mem.dirty_sec_hints_[k];
                   if (s == 0 || s->pos < 0 || s->pos >= ms->max_nb_sections ||
                       ms->sections[s->pos] != s ||
-                      (s->gc_gen != 1 && !(s->gc_gen == 2 && s->gc_role == 7)))
+                      (s->gc_gen != 1 && !(s->gc_gen == 2 && ___U8_LOAD_ACQUIRE(&s->gc_role) == 7)))
                     gc_verify_fail ("post_gc_deep", "dirty_hint_entry_corrupt", k, s != 0 ? s->gc_gen : -1);
                 }
               for (cur = ms->head; cur != 0; cur = cur->next)
@@ -663,8 +677,10 @@ ___virtual_machine_state ___vms;)
       /* 6. Verify cross-generation Mature -> Survivor (gc_gen == 2) AND
        * Beltway cross-cohort Survivor(age A) -> Survivor(age B != A) dirty-card
        * invariants, plus the zero-waste single-core SATB contract. */
-      if (___GC_ATOMIC_LOAD_ACQUIRE(&___vms->mem.major_phase_) != ___GC_MAJOR_IDLE)
-        gc_verify_fail ("post_gc_deep", "major_phase_not_idle",
+      if (___vms->processor_count <= 1 &&
+          (___GC_ATOMIC_LOAD_ACQUIRE(&___vms->mem.major_phase_) != ___GC_MAJOR_IDLE ||
+           ___PSTATE_FROM_PROCESSOR_ID(0, ___vms)->mem.satb_active_ != 0))
+        gc_verify_fail ("post_gc_deep", "p1_satb_armed",
                         ___vms->processor_count,
                         ___GC_ATOMIC_LOAD_ACQUIRE(&___vms->mem.major_phase_));
       if (___vms->mem.deferred_old_msections_count_ != 0)
@@ -718,7 +734,7 @@ ___virtual_machine_state ___vms;)
                                 (sdst != 0 &&
                                  (sdst->gc_gen == 2 ||
                                   (sdst->gc_gen == 0 &&
-                                   sdst->gc_role == 7 &&
+                                   ___U8_LOAD_ACQUIRE(&sdst->gc_role) == 7 &&
                                    ___vms->mem.nb_msections_survivor_ > 0)));
                               if (sdst_is_surv &&
                                   (sb[___STILL_MARK] & 3) != ___STILL_MATURE_DIRTY)
@@ -746,13 +762,13 @@ ___virtual_machine_state ___vms;)
           for (cur = ms->head; cur != 0; cur = cur->next)
             {
               if ((cur->gc_gen == 1 || cur->gc_gen == 2) &&
-                  cur->mature_words > 0 && cur->gc_role != 8)
+                  cur->mature_words > 0 && ___U8_LOAD_ACQUIRE(&cur->gc_role) != 8)
                 {
                   ___WORD *half_base = cur->base + cur->active_offset;
                   ___WORD *p = half_base;
                   ___WORD *end = half_base + cur->mature_words;
-                  ___WORD *h_lo = (cur->gc_role == 3) ? (half_base + cur->major_hole_start) : 0;
-                  ___WORD *h_hi = (cur->gc_role == 3) ? (half_base + cur->major_hole_end) : 0;
+                  ___WORD *h_lo = (___U8_LOAD_ACQUIRE(&cur->gc_role) == 3) ? (half_base + cur->major_hole_start) : 0;
+                  ___WORD *h_hi = (___U8_LOAD_ACQUIRE(&cur->gc_role) == 3) ? (half_base + cur->major_hole_end) : 0;
                   ___U8 *cbytes = ___CAST(___U8*, cur->card_bytes);
                   while (p < end)
                     {
@@ -846,7 +862,7 @@ ___virtual_machine_state ___vms;)
                             }
                         }
                       if (cur->gc_gen == 1 &&
-                          cur->gc_role == 1 &&
+                          ___U8_LOAD_ACQUIRE(&cur->gc_role) == 1 &&
                           cur->immix_hole_lines > 0 &&
                           ___GC_ATOMIC_LOAD_ACQUIRE(&___vms->mem.major_phase_) == ___GC_MAJOR_IDLE)
                         {
@@ -887,30 +903,22 @@ ___virtual_machine_state ___vms;)
                 }
             }
           {
-            ___SIZE_TS sum_still = 0;
+            ___SIZE_TS sum_s = 0;
             for (i = 0; i < np; i++)
               {
                 ___processor_state sps = ___PSTATE_FROM_PROCESSOR_ID(i, ___vms);
                 ___WORD *sb = ___CAST(___WORD*, sps->mem.still_objs_);
-                ___SIZE_TS mat_w = 0;
-                if (sps->mem.young_still_objs_ != 0 ||
-                    sps->mem.words_young_still_objs_ != 0 ||
+                ___SIZE_TS mw = 0;
+                if (sps->mem.young_still_objs_ != 0 || sps->mem.words_young_still_objs_ != 0 ||
                     sps->mem.words_still_objs_deferred_ != 0)
-                  gc_verify_fail ("post_gc_deep", "young_still_ledger_not_drained",
-                                  i, sps->mem.words_young_still_objs_);
-                while (sb != 0)
-                  {
-                    mat_w += sb[___STILL_LENGTH];
-                    sb = ___CAST(___WORD*, sb[___STILL_LINK]);
-                  }
-                if (mat_w != sps->mem.words_mature_still_objs_)
-                  gc_verify_fail ("post_gc_deep", "mature_still_words_mismatch",
-                                  mat_w, sps->mem.words_mature_still_objs_);
-                sum_still += mat_w;
+                  gc_verify_fail ("post_gc_deep", "young_still_not_drained", i, sps->mem.words_young_still_objs_);
+                for (; sb != 0; sb = ___CAST(___WORD*, sb[___STILL_LINK])) mw += sb[___STILL_LENGTH];
+                if (mw != sps->mem.words_mature_still_objs_)
+                  gc_verify_fail ("post_gc_deep", "mature_still_mismatch", mw, sps->mem.words_mature_still_objs_);
+                sum_s += mw;
               }
-            if (sum_still != ___vms->mem.occupied_words_still_)
-              gc_verify_fail ("post_gc_deep", "occupied_words_still_mismatch",
-                              sum_still, ___vms->mem.occupied_words_still_);
+            if (sum_s != ___vms->mem.occupied_words_still_)
+              gc_verify_fail ("post_gc_deep", "occupied_still_mismatch", sum_s, ___vms->mem.occupied_words_still_);
           }
 #ifdef ___SINGLE_VM
           if (___vms->mem.nb_msections_mature_ > 0 ||
@@ -919,7 +927,7 @@ ___virtual_machine_state ___vms;)
               ___BOOL any_ovf = 0;
               int gi;
               for (i = 0; i < np; i++)
-                if (___PSTATE_FROM_PROCESSOR_ID(i, ___vms)->mem.gc_glo_hints_.overflow != 0u)
+                if (___gc_u32_load_acquire (&___PSTATE_FROM_PROCESSOR_ID(i, ___vms)->mem.gc_glo_hints_.overflow) != 0u)
                   any_ovf = 1;
               for (gi = 0; gi < ___GLO_SUBLIST_COUNT; gi++)
                 {
@@ -949,8 +957,9 @@ ___virtual_machine_state ___vms;)
                                   for (gp = 0; gp < np && !found_g; gp++)
                                     {
                                       ___processor_state gps = ___PSTATE_FROM_PROCESSOR_ID(gp, ___vms);
+                                      unsigned int gcnt = ___gc_u32_load_acquire (&gps->mem.gc_glo_hints_.count);
                                       unsigned int gk;
-                                      for (gk = 0u; gk < gps->mem.gc_glo_hints_.count; gk++)
+                                      for (gk = 0u; gk < gcnt; gk++)
                                         if (gps->mem.gc_glo_hints_.entries[gk] == gslot)
                                           {
                                             found_g = 1;

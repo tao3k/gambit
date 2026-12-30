@@ -68,7 +68,7 @@ ___msection *ms;)
 
   /* Quarantined full-span Eden from-space (gc_role == 8) and core-private Mature
    * PLAB sections (gc_role == 9) must never be overwritten as young destinations. */
-  if (result != 0 && (result->gc_role == 8 || result->gc_role == 9))
+  if (result != 0 && (___U8_LOAD_ACQUIRE(&result->gc_role) == 8 || ___U8_LOAD_ACQUIRE(&result->gc_role) == 9))
     result = 0;
 
   if (result == 0)
@@ -191,7 +191,7 @@ ___processor_state ___ps;)
 {
   ___msection *ms;
   ms = next_msection_without_locking (___ps, heap_msection);
-  nb_msections_stacks++; /* one more msection assigned to stacks */
+  gc_int_store_relaxed (&nb_msections_stacks, gc_int_load_relaxed (&nb_msections_stacks) + 1); /* one more msection assigned to stacks */
   set_stack_msection_possibly_sharing_with_heap (___ps, ms);
 }
 
@@ -204,7 +204,7 @@ ___processor_state ___ps;)
   ___msection *ms;
   ALLOC_MEM_LOCK();
   ms = next_msection_without_locking (___ps, heap_msection);
-  nb_msections_stacks++; /* one more msection assigned to stacks */
+  gc_int_store_relaxed (&nb_msections_stacks, gc_int_load_relaxed (&nb_msections_stacks) + 1); /* one more msection assigned to stacks */
   ALLOC_MEM_UNLOCK();
   set_stack_msection_possibly_sharing_with_heap (___ps, ms);
 }
@@ -260,15 +260,30 @@ ___WORD *chunk_end;)
 
 #ifndef ___SINGLE_THREADED_VMS
       ___SPINLOCK_UNLOCK(heap_chunks_to_scan_lock);
-      if (___WORD_LOAD_ACQUIRE(&scan_workers_count[traverse_weak_refs]) <
-          ___sync_active_count(___VMSTATE_FROM_PSTATE(___ps)))
-        {
-          ___MUTEX_LOCK(scan_termination_mutex);
-          if (___WORD_LOAD_RELAXED(&scan_workers_count[traverse_weak_refs]) <
-              ___sync_active_count(___VMSTATE_FROM_PSTATE(___ps)))
-            ___CONDVAR_SIGNAL(scan_termination_condvar);
-          ___MUTEX_UNLOCK(scan_termination_mutex);
-        }
+      {
+        ___virtual_machine_state _cvms = ___VMSTATE_FROM_PSTATE(___ps);
+        int _cph = traverse_weak_refs;
+        ___WORD _prev_pub =
+          ___WORD_FETCH_ADD_ACQ_REL(&_cvms->mem.scan_chunks_published_[_cph], 2);
+        if ((_prev_pub & 1) != 0)
+          {
+#ifdef ___SYNC_USE_FUTEX
+            ___CONC_VOLATILE uint32_t *_flk =
+              ___CAST(___CONC_VOLATILE uint32_t*, &_cvms->mem.scan_futex_lock_[_cph]);
+            ___CONC_VOLATILE uint32_t *_fsq =
+              ___CAST(___CONC_VOLATILE uint32_t*, &_cvms->mem.scan_futex_seq_[_cph]);
+            uint32_t _pv;
+            ___conc_futex_mutex_lock (_flk);
+            _pv = ___conc_futex_cond_bump_locked (_fsq);
+            ___conc_futex_mutex_unlock (_flk);
+            ___conc_futex_cond_wake_all_unlocked (_fsq, _pv);
+#else
+            ___MUTEX_LOCK(scan_termination_mutex);
+            ___CONDVAR_BROADCAST(scan_termination_condvar);
+            ___MUTEX_UNLOCK(scan_termination_mutex);
+#endif
+          }
+      }
 #endif
     }
 }
@@ -417,6 +432,41 @@ ___msection *ms;)
 }
 
 
+static inline ___BOOL gc_can_self_heal_local_window
+   ___P((___processor_state ___ps,
+         ___msection *ms),
+        (___ps,
+         ms)
+___processor_state ___ps;
+___msection *ms;)
+{
+  ___virtual_machine_state ___vms = ___VMSTATE_FROM_PSTATE(___ps);
+  int np = ___vms->processor_count;
+  int total_secs;
+  int cap_sec;
+
+  if (np <= 1 ||
+      ___vms->mem.gc_tier_ == ___GC_TIER_FLAT_COPY ||
+      ms == 0 ||
+      ms == stack_msection ||
+      ___ps->mem.local_window_high_surv_ != 0 ||
+      ___ps->mem.young_still_has_ptrs_ != 0 ||
+      words_still_objs_deferred > (___MSECTION_SIZE >> 1))
+    return 0;
+
+  total_secs = (___vms->mem.the_msections_ != 0) ? ___vms->mem.the_msections_->nb_sections : 0;
+  cap_sec = gc_policy_heap_cap_sections (___GSTATE->setup_params.max_heap,
+                                         ___vms->mem.occupied_words_still_);
+  return gc_policy_allow_local_nursery_plab (
+    ___GSTATE->setup_params.max_heap,
+    ___vms->mem.custom_msection_alloc_ != 0,
+    ___vms->mem.nb_msections_mature_ + ___vms->mem.nb_msections_survivor_,
+    total_secs,
+    cap_sec,
+    np);
+}
+
+
 static inline void set_eden_heap_msection
    ___P((___processor_state ___ps,
          ___msection *ms),
@@ -426,11 +476,14 @@ ___processor_state ___ps;
 ___msection *ms;)
 {
   ___virtual_machine_state ___vms = ___VMSTATE_FROM_PSTATE(___ps);
+  ___UWORD prev_base = ___ps->mem.alloc_msection_base_;
+  ___BOOL self_heal_local = gc_can_self_heal_local_window (___ps, ms);
   int cap_sec = gc_policy_heap_cap_sections (___GSTATE->setup_params.max_heap,
                                              ___vms->mem.occupied_words_still_);
   int used_full_eden = ___CAST(int, ___WORD_LOAD_RELAXED(&___vms->mem.nb_msections_full_eden_));
   int total_secs = (___vms->mem.the_msections_ != 0) ? ___vms->mem.the_msections_->nb_sections : 0;
-  if (ms != stack_msection &&
+  if (!self_heal_local &&
+      ms != stack_msection &&
       (ms->gc_flags & ___GC_SEC_VIRGIN_EMPTY) != 0 &&
       gc_policy_allow_full_span_eden (___vms->processor_count,
                                       ___vms->mem.nb_msections_mature_,
@@ -444,7 +497,7 @@ ___msection *ms;)
     {
       ms->active_offset = 0;
       ms->gc_gen = 0;
-      ms->gc_role = 0;
+      ___U8_STORE_RELEASE(&ms->gc_role, 0);
       ms->gc_full_span = 1;
       ms->gc_flags &= ~___GC_SEC_VIRGIN_EMPTY;
       ___WORD_FETCH_ADD_RELEASE(&___vms->mem.nb_msections_full_eden_, 1);
@@ -455,12 +508,31 @@ ___msection *ms;)
       alloc_heap_start = ms->base;
       alloc_heap_limit = ms->base + ___MSECTION_SIZE;
       alloc_heap_ptr = alloc_heap_start;
+      ___WORD_STORE_RELAXED(&___ps->mem.local_young_escaped_, 1);
+      if (prev_base != 0)
+        ___ps->mem.wb_young_sec_cache_[(prev_base >> (___LWS + 17)) & (___GC_WB_YOUNG_SEC_CACHE_SIZE - 1)] = prev_base;
     }
   else
     {
       ms->gc_flags &= ~___GC_SEC_VIRGIN_EMPTY;
       ms->gc_full_span = 0;
       set_heap_msection_possibly_sharing_with_stack (___ps, ms);
+      if (self_heal_local && heap_msection == ms && heap_msection != stack_msection)
+        {
+          memset (___ps->mem.wb_young_sec_cache_, 0, sizeof (___ps->mem.wb_young_sec_cache_));
+          memset (___ps->mem.wb_card_cache_, 0, sizeof (___ps->mem.wb_card_cache_));
+          ___GC_CLEAR_WB_HOT_CARDS (___ps);
+          ___ps->mem.wb_last_glo_slot_ = 0;
+          ___ps->mem.local_private_dirty_ = 0;
+          ___ps->mem.local_private_tc_ = 0;
+          ___WORD_STORE_RELAXED(&___ps->mem.local_young_escaped_, 0);
+        }
+      else
+        {
+          ___WORD_STORE_RELAXED(&___ps->mem.local_young_escaped_, 1);
+          if (prev_base != 0)
+            ___ps->mem.wb_young_sec_cache_[(prev_base >> (___LWS + 17)) & (___GC_WB_YOUNG_SEC_CACHE_SIZE - 1)] = prev_base;
+        }
     }
 }
 
@@ -471,10 +543,7 @@ ___HIDDEN void next_heap_msection_without_locking
 ___processor_state ___ps;)
 {
   ___msection *ms;
-  ___UWORD prev_base = ___ps->mem.alloc_msection_base_;
   words_prev_msections += alloc_heap_ptr - alloc_heap_start;
-  if (prev_base != 0)
-    ___ps->mem.wb_young_sec_cache_[(prev_base >> (___LWS + 17)) & (___GC_WB_YOUNG_SEC_CACHE_SIZE - 1)] = prev_base;
   ms = next_msection_without_locking (___ps, stack_msection);
   set_eden_heap_msection (___ps, ms);
 }
@@ -486,10 +555,7 @@ ___HIDDEN void next_heap_msection
 ___processor_state ___ps;)
 {
   ___msection *ms;
-  ___UWORD prev_base = ___ps->mem.alloc_msection_base_;
   words_prev_msections += alloc_heap_ptr - alloc_heap_start;
-  if (prev_base != 0)
-    ___ps->mem.wb_young_sec_cache_[(prev_base >> (___LWS + 17)) & (___GC_WB_YOUNG_SEC_CACHE_SIZE - 1)] = prev_base;
   ALLOC_MEM_LOCK();
   ms = next_msection_without_locking (___ps, stack_msection);
   ALLOC_MEM_UNLOCK();
@@ -548,6 +614,8 @@ ___SIZE_TS min_words;)
   if (gc_immix_try_claim_hole_section (___ps, min_words))
     return;
 
+  /* Under tight max_heap, lazily initialize heap_msection == 0 workers: retry
+   * claiming a hole section or splice/take one virgin section on first copy. */
   ALLOC_MEM_LOCK();
   {
     ___msection *cand =
@@ -557,7 +625,7 @@ ___SIZE_TS min_words;)
          ? young_head
          : ((alloc_msection != 0) ? alloc_msection->next : 0));
     if (custom_msection_alloc == 0 &&
-        (cand == 0 || cand->gc_role == 8 || cand->gc_role == 9) &&
+        (cand == 0 || ___U8_LOAD_ACQUIRE(&cand->gc_role) == 8 || ___U8_LOAD_ACQUIRE(&cand->gc_role) == 9) &&
         gc_policy_allow_ondemand_copy_tospace (
           ___GSTATE->setup_params.max_heap,
           0,
@@ -696,7 +764,7 @@ ___virtual_machine_state ___vms;)
       if (s->gc_full_span != 0)
         {
           s->gc_gen = 0;
-          s->gc_role = 8;
+          ___U8_STORE_RELEASE(&s->gc_role, 8);
           s->gc_flags = 0;
           if (quar_tail != 0) { quar_tail->next = s; s->prev = quar_tail; }
           else quar_head = s;
@@ -706,7 +774,7 @@ ___virtual_machine_state ___vms;)
         {
           s->active_offset = 0;
           s->gc_gen = 0;
-          s->gc_role = 0;
+          ___U8_STORE_RELEASE(&s->gc_role, 0);
           s->gc_full_span = 0;
           s->gc_flags = ___GC_SEC_VIRGIN_EMPTY;
           if (virg_tail != 0) { virg_tail->next = s; s->prev = virg_tail; }
@@ -717,7 +785,7 @@ ___virtual_machine_state ___vms;)
         {
           s->active_offset = (___MSECTION_SIZE >> 1) - s->active_offset;
           s->gc_gen = 0;
-          s->gc_role = 0;
+          ___U8_STORE_RELEASE(&s->gc_role, 0);
           s->gc_full_span = 0;
           s->gc_flags = 0;
           if (half_tail != 0) { half_tail->next = s; s->prev = half_tail; }
@@ -827,7 +895,7 @@ ___virtual_machine_state ___vms;)
       ___ps->mem.gc_wm_cold_cf_ = ___FIX(0);
 
       alloc_msection = alloc;
-      alloc->gc_role = 0;
+      ___U8_STORE_RELEASE(&alloc->gc_role, 0);
       alloc->gc_flags &= ~___GC_SEC_VIRGIN_EMPTY;
       set_stack_msection (___ps, alloc);
       alloc = alloc->next;
@@ -845,16 +913,16 @@ ___virtual_machine_state ___vms;)
 
       if (___vms->mem.gc_tier_ == ___GC_TIER_FLAT_COPY &&
           ((np == 1 && gc_tier1_stack_fits_shared (___ps)) ||
-           alloc == 0 || alloc->gc_role == 8 || alloc->gc_role == 9))
+           alloc == 0 || ___U8_LOAD_ACQUIRE(&alloc->gc_role) == 8 || ___U8_LOAD_ACQUIRE(&alloc->gc_role) == 9))
         {
-          stack_msection->gc_role = 0;
+          ___U8_STORE_RELEASE(&stack_msection->gc_role, 0);
           stack_msection->gc_full_span = 0;
           set_heap_msection_possibly_sharing_with_stack (___ps, stack_msection);
         }
-      else if (alloc != 0 && alloc->gc_role != 8 && alloc->gc_role != 9)
+      else if (alloc != 0 && ___U8_LOAD_ACQUIRE(&alloc->gc_role) != 8 && ___U8_LOAD_ACQUIRE(&alloc->gc_role) != 9)
         {
           alloc_msection = alloc;
-          alloc->gc_role = (___vms->mem.gc_tier_ == ___GC_TIER_FLAT_COPY) ? 0 : 1;
+          ___U8_STORE_RELEASE(&alloc->gc_role, (___vms->mem.gc_tier_ == ___GC_TIER_FLAT_COPY) ? 0 : 1);
           set_promo_heap_msection (___ps, alloc);
           alloc = alloc->next;
           nb_msections_assigned++;
@@ -875,7 +943,7 @@ ___virtual_machine_state ___vms;)
               if (fresh == 0)
                 fatal_heap_overflow ();
               alloc_msection = fresh;
-              fresh->gc_role = 1;
+              ___U8_STORE_RELEASE(&fresh->gc_role, 1);
               set_promo_heap_msection (___ps, fresh);
               nb_msections_assigned++;
               ___vms->mem.full_compact_radix_dirty_ = 1u;
@@ -898,6 +966,8 @@ ___virtual_machine_state ___vms;)
 
   ___WORD_STORE_RELEASE(&scan_workers_count[0], ___sync_active_count(___vms));
   ___WORD_STORE_RELEASE(&scan_workers_count[1], ___sync_active_count(___vms));
+  ___WORD_STORE_RELEASE(&___vms->mem.scan_chunks_published_[0], 0);
+  ___WORD_STORE_RELEASE(&___vms->mem.scan_chunks_published_[1], 0);
 
 #endif
 

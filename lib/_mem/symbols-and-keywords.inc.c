@@ -64,6 +64,9 @@ ___SCMOBJ str;)
 }
 
 
+#define SYMKEY_SEQ_INDEX(subtype) ((subtype) == ___sKEYWORD ? 1 : 0)
+
+
 ___HIDDEN ___SCMOBJ symkey_table
    ___P((unsigned int subtype),
         (subtype)
@@ -75,6 +78,31 @@ unsigned int subtype;)
       return ___GSTATE->keyword_table;
     default: /* assume ___sSYMBOL */
       return ___GSTATE->symbol_table;
+    }
+}
+
+
+___HIDDEN ___SCMOBJ symkey_table_acquire
+   ___P((unsigned int subtype),
+        (subtype)
+unsigned int subtype;)
+{
+  switch (subtype)
+    {
+    case ___sKEYWORD:
+#ifndef ___SINGLE_THREADED_VMS
+      return ___WORD_LOAD_ACQUIRE(
+        ___CAST(___VOLATILE ___WORD*, &___GSTATE->keyword_table));
+#else
+      return ___GSTATE->keyword_table;
+#endif
+    default: /* assume ___sSYMBOL */
+#ifndef ___SINGLE_THREADED_VMS
+      return ___WORD_LOAD_ACQUIRE(
+        ___CAST(___VOLATILE ___WORD*, &___GSTATE->symbol_table));
+#else
+      return ___GSTATE->symbol_table;
+#endif
     }
 }
 
@@ -174,6 +202,24 @@ ___SCMOBJ symkey;)
 
       if (!___FIXNUMP(newtbl))
         {
+#ifndef ___SINGLE_THREADED_VMS
+          int seq_idx = SYMKEY_SEQ_INDEX(subtype);
+          ___WORD seq = ___GC_ATOMIC_LOAD_RELAXED(
+            &___GSTATE->mem.symkey_resize_seq[seq_idx]);
+
+          /*
+           * Mark resize in progress (even -> odd) and publish it globally
+           * before mutating any existing node's ___SYMKEY_NEXT_FIELD link.
+           * Lock-free readers that observe any relinked NEXT pointer via
+           * LOAD_ACQUIRE are guaranteed by C11 release-acquire synchronization
+           * to observe seq != seq1 on the next seqlock check and fall back to
+           * the locked path without cycles or magic step limits.
+           */
+          ___GC_ATOMIC_STORE_RELEASE(
+            &___GSTATE->mem.symkey_resize_seq[seq_idx], seq + 1);
+          ___SHARED_MEMORY_BARRIER();
+#endif
+
           for (i=___INT(___VECTORLENGTH(tbl))-1; i>0; i--)
             {
               ___SCMOBJ probe = ___VECTORELEM(tbl, i);
@@ -198,6 +244,12 @@ ___SCMOBJ symkey;)
             ___VECTORELEM(tbl, 0));
 
           symkey_table_set (subtype, newtbl);
+
+#ifndef ___SINGLE_THREADED_VMS
+          /* Complete resize (odd -> even) after newtbl is published. */
+          ___GC_ATOMIC_STORE_RELEASE(
+            &___GSTATE->mem.symkey_resize_seq[seq_idx], seq + 2);
+#endif
         }
     }
 }
@@ -335,43 +387,115 @@ unsigned int subtype;)
 }
 
 
-___HIDDEN ___SCMOBJ find_symkey_from_UTF_8_string_locked
+___HIDDEN ___SCMOBJ find_symkey_from_UTF_8_string_locked_h
    ___P((char *str,
-         unsigned int subtype),
+         unsigned int subtype,
+         ___SCMOBJ h),
         (str,
-         subtype)
+         subtype,
+         h)
 char *str;
-unsigned int subtype;)
+unsigned int subtype;
+___SCMOBJ h;)
 {
   ___SCMOBJ tbl;
   ___SCMOBJ probe;
-  ___SCMOBJ h = ___hash_UTF_8_string (str);
-
-  if (h < ___FIX(0))
-    return h;
 
   tbl = symkey_table (subtype);
   probe = ___VECTORELEM(tbl, ___INT(h) % (___INT(___VECTORLENGTH(tbl))-1) + 1);
 
   while (probe != ___NUL)
     {
-      ___SCMOBJ name = ___SYMKEY_NAME_FIELD(probe);
-      ___SIZE_T i;
-      ___SIZE_T n = ___INT(___STRINGLENGTH(name));
-      ___UTF_8STRING p = str;
-      ___UCS_4 c;
-      for (i=0; i<n; i++)
-        if (___UTF_8_get_var (&p, c) !=
-            ___CAST(___UCS_4,___ORD(___STRINGREF(name,___FIX(i)))))
-          goto next;
-      if (___UTF_8_get_var (&p, c) == 0)
-        return probe;
+      if (___SYMKEY_HASH_FIELD(probe) == h)
+        {
+          ___SCMOBJ name = ___SYMKEY_NAME_FIELD(probe);
+          ___SIZE_T i;
+          ___SIZE_T n = ___INT(___STRINGLENGTH(name));
+          ___UTF_8STRING p = str;
+          ___UCS_4 c;
+          for (i=0; i<n; i++)
+            if (___UTF_8_get_var (&p, c) !=
+                ___CAST(___UCS_4,___ORD(___STRINGREF(name,___FIX(i)))))
+              goto next;
+          if (___UTF_8_get_var (&p, c) == 0)
+            return probe;
+        }
     next:
       probe = ___SYMKEY_NEXT_FIELD(probe);
     }
 
   return ___FAL;
 }
+
+
+#ifndef ___SINGLE_THREADED_VMS
+
+/*
+ * Lock-free seqlock-guarded lookup for UTF-8 strings.
+ * Returns:
+ *   - interned permanent symbol/keyword on hit;
+ *   - ___FAL on confirmed miss (stable even seqlock from start through ___NUL);
+ *   - ___VOID if a concurrent resize was observed (caller retries under lock).
+ */
+___HIDDEN ___SCMOBJ find_symkey_from_UTF_8_string_lockfree
+   ___P((char *str,
+         unsigned int subtype,
+         ___SCMOBJ h),
+        (str,
+         subtype,
+         h)
+char *str;
+unsigned int subtype;
+___SCMOBJ h;)
+{
+  int seq_idx = SYMKEY_SEQ_INDEX(subtype);
+  ___WORD seq1 = ___GC_ATOMIC_LOAD_ACQUIRE(
+    &___GSTATE->mem.symkey_resize_seq[seq_idx]);
+  ___SCMOBJ tbl;
+  ___SCMOBJ probe;
+
+  if ((seq1 & 1) != 0)
+    return ___VOID;
+
+  tbl = symkey_table_acquire (subtype);
+  probe = ___WORD_LOAD_ACQUIRE(
+    ___CAST(___VOLATILE ___WORD*,
+            &___VECTORELEM(tbl,
+                           ___INT(h) % (___INT(___VECTORLENGTH(tbl))-1) + 1)));
+
+  while (probe != ___NUL)
+    {
+      if (___SYMKEY_HASH_FIELD(probe) == h)
+        {
+          ___SCMOBJ name = ___WORD_LOAD_ACQUIRE(
+            ___CAST(___VOLATILE ___WORD*, &___SYMKEY_NAME_FIELD(probe)));
+          ___SIZE_T i;
+          ___SIZE_T n = ___INT(___STRINGLENGTH(name));
+          ___UTF_8STRING p = str;
+          ___UCS_4 c;
+          for (i=0; i<n; i++)
+            if (___UTF_8_get_var (&p, c) !=
+                ___CAST(___UCS_4,___ORD(___STRINGREF(name,___FIX(i)))))
+              goto next;
+          if (___UTF_8_get_var (&p, c) == 0)
+            return probe;
+        }
+    next:
+      probe = ___WORD_LOAD_ACQUIRE(
+        ___CAST(___VOLATILE ___WORD*, &___SYMKEY_NEXT_FIELD(probe)));
+      if (___GC_ATOMIC_LOAD_ACQUIRE(
+            &___GSTATE->mem.symkey_resize_seq[seq_idx]) != seq1)
+        return ___VOID;
+    }
+
+  if (___GC_ATOMIC_LOAD_ACQUIRE(
+        &___GSTATE->mem.symkey_resize_seq[seq_idx]) != seq1)
+    return ___VOID;
+
+  return ___FAL;
+}
+
+#endif
 
 
 ___SCMOBJ ___find_symkey_from_UTF_8_string
@@ -383,41 +507,56 @@ char *str;
 unsigned int subtype;)
 {
   ___SCMOBJ obj;
+  ___SCMOBJ h = ___hash_UTF_8_string (str);
+
+  if (h < ___FIX(0))
+    return h;
+
+#ifndef ___SINGLE_THREADED_VMS
+  obj = find_symkey_from_UTF_8_string_lockfree (str, subtype, h);
+  if (obj != ___VOID)
+    return obj;
+#endif
 
   GLOBAL_MEM_LOCK();
-  obj = find_symkey_from_UTF_8_string_locked (str, subtype);
+  obj = find_symkey_from_UTF_8_string_locked_h (str, subtype, h);
   GLOBAL_MEM_UNLOCK();
 
   return obj;
 }
 
 
-___HIDDEN ___SCMOBJ find_symkey_from_scheme_string_locked
+___HIDDEN ___SCMOBJ find_symkey_from_scheme_string_locked_h
    ___P((___SCMOBJ str,
-         unsigned int subtype),
+         unsigned int subtype,
+         ___SCMOBJ h),
         (str,
-         subtype)
+         subtype,
+         h)
 ___SCMOBJ str;
-unsigned int subtype;)
+unsigned int subtype;
+___SCMOBJ h;)
 {
   ___SCMOBJ tbl;
   ___SCMOBJ probe;
-  ___SCMOBJ h = ___hash_scheme_string (str);
 
   tbl = symkey_table (subtype);
   probe = ___VECTORELEM(tbl, ___INT(h) % (___INT(___VECTORLENGTH(tbl))-1) + 1);
 
   while (probe != ___NUL)
     {
-      ___SCMOBJ name = ___SYMKEY_NAME_FIELD(probe);
-      ___SIZE_TS i = 0;
-      ___SIZE_TS n = ___INT(___STRINGLENGTH(name));
-      if (___INT(___STRINGLENGTH(str)) == n)
+      if (___SYMKEY_HASH_FIELD(probe) == h)
         {
-          for (i=0; i<n; i++)
-            if (___STRINGREF(str,___FIX(i)) != ___STRINGREF(name,___FIX(i)))
-              goto next;
-          return probe;
+          ___SCMOBJ name = ___SYMKEY_NAME_FIELD(probe);
+          ___SIZE_TS i = 0;
+          ___SIZE_TS n = ___INT(___STRINGLENGTH(name));
+          if (___INT(___STRINGLENGTH(str)) == n)
+            {
+              for (i=0; i<n; i++)
+                if (___STRINGREF(str,___FIX(i)) != ___STRINGREF(name,___FIX(i)))
+                  goto next;
+              return probe;
+            }
         }
     next:
       probe = ___SYMKEY_NEXT_FIELD(probe);
@@ -425,6 +564,75 @@ unsigned int subtype;)
 
   return ___FAL;
 }
+
+
+#ifndef ___SINGLE_THREADED_VMS
+
+/*
+ * Lock-free seqlock-guarded lookup for Scheme strings.
+ * Returns:
+ *   - interned permanent symbol/keyword on hit;
+ *   - ___FAL on confirmed miss (stable even seqlock from start through ___NUL);
+ *   - ___VOID if a concurrent resize was observed (caller retries under lock).
+ */
+___HIDDEN ___SCMOBJ find_symkey_from_scheme_string_lockfree
+   ___P((___SCMOBJ str,
+         unsigned int subtype,
+         ___SCMOBJ h),
+        (str,
+         subtype,
+         h)
+___SCMOBJ str;
+unsigned int subtype;
+___SCMOBJ h;)
+{
+  int seq_idx = SYMKEY_SEQ_INDEX(subtype);
+  ___WORD seq1 = ___GC_ATOMIC_LOAD_ACQUIRE(
+    &___GSTATE->mem.symkey_resize_seq[seq_idx]);
+  ___SCMOBJ tbl;
+  ___SCMOBJ probe;
+
+  if ((seq1 & 1) != 0)
+    return ___VOID;
+
+  tbl = symkey_table_acquire (subtype);
+  probe = ___WORD_LOAD_ACQUIRE(
+    ___CAST(___VOLATILE ___WORD*,
+            &___VECTORELEM(tbl,
+                           ___INT(h) % (___INT(___VECTORLENGTH(tbl))-1) + 1)));
+
+  while (probe != ___NUL)
+    {
+      if (___SYMKEY_HASH_FIELD(probe) == h)
+        {
+          ___SCMOBJ name = ___WORD_LOAD_ACQUIRE(
+            ___CAST(___VOLATILE ___WORD*, &___SYMKEY_NAME_FIELD(probe)));
+          ___SIZE_TS i = 0;
+          ___SIZE_TS n = ___INT(___STRINGLENGTH(name));
+          if (___INT(___STRINGLENGTH(str)) == n)
+            {
+              for (i=0; i<n; i++)
+                if (___STRINGREF(str,___FIX(i)) != ___STRINGREF(name,___FIX(i)))
+                  goto next;
+              return probe;
+            }
+        }
+    next:
+      probe = ___WORD_LOAD_ACQUIRE(
+        ___CAST(___VOLATILE ___WORD*, &___SYMKEY_NEXT_FIELD(probe)));
+      if (___GC_ATOMIC_LOAD_ACQUIRE(
+            &___GSTATE->mem.symkey_resize_seq[seq_idx]) != seq1)
+        return ___VOID;
+    }
+
+  if (___GC_ATOMIC_LOAD_ACQUIRE(
+        &___GSTATE->mem.symkey_resize_seq[seq_idx]) != seq1)
+    return ___VOID;
+
+  return ___FAL;
+}
+
+#endif
 
 
 ___SCMOBJ ___find_symkey_from_scheme_string
@@ -436,9 +644,16 @@ ___SCMOBJ str;
 unsigned int subtype;)
 {
   ___SCMOBJ obj;
+  ___SCMOBJ h = ___hash_scheme_string (str);
+
+#ifndef ___SINGLE_THREADED_VMS
+  obj = find_symkey_from_scheme_string_lockfree (str, subtype, h);
+  if (obj != ___VOID)
+    return obj;
+#endif
 
   GLOBAL_MEM_LOCK();
-  obj = find_symkey_from_scheme_string_locked (str, subtype);
+  obj = find_symkey_from_scheme_string_locked_h (str, subtype, h);
   GLOBAL_MEM_UNLOCK();
 
   return obj;
@@ -454,10 +669,27 @@ ___UTF_8STRING str;
 unsigned int subtype;)
 {
   ___SCMOBJ obj;
+  ___SCMOBJ h = ___hash_UTF_8_string (str);
 
+  if (h < ___FIX(0))
+    return h;
+
+#ifndef ___SINGLE_THREADED_VMS
+  obj = find_symkey_from_UTF_8_string_lockfree (str, subtype, h);
+  if (obj != ___FAL && obj != ___VOID)
+    return obj;
+
+  if (obj == ___VOID)
+    {
+      GLOBAL_MEM_LOCK();
+      obj = find_symkey_from_UTF_8_string_locked_h (str, subtype, h);
+      GLOBAL_MEM_UNLOCK();
+    }
+#else
   GLOBAL_MEM_LOCK();
-  obj = find_symkey_from_UTF_8_string_locked (str, subtype);
+  obj = find_symkey_from_UTF_8_string_locked_h (str, subtype, h);
   GLOBAL_MEM_UNLOCK();
+#endif
 
   if (obj == ___FAL)
     {
@@ -473,7 +705,7 @@ unsigned int subtype;)
         return err;
 
       GLOBAL_MEM_LOCK();
-      obj = find_symkey_from_UTF_8_string_locked (str, subtype);
+      obj = find_symkey_from_UTF_8_string_locked_h (str, subtype, h);
       if (obj == ___FAL)
         obj = new_symkey_locked (name, subtype);
       GLOBAL_MEM_UNLOCK();
@@ -492,10 +724,17 @@ ___SCMOBJ str;
 unsigned int subtype;)
 {
   ___SCMOBJ obj;
+  ___SCMOBJ h = ___hash_scheme_string (str);
+
+#ifndef ___SINGLE_THREADED_VMS
+  obj = find_symkey_from_scheme_string_lockfree (str, subtype, h);
+  if (obj != ___FAL && obj != ___VOID)
+    return obj;
+#endif
 
   GLOBAL_MEM_LOCK();
 
-  obj = find_symkey_from_scheme_string_locked (str, subtype);
+  obj = find_symkey_from_scheme_string_locked_h (str, subtype, h);
 
   if (obj == ___FAL)
     {

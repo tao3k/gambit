@@ -233,8 +233,8 @@ int pumps_on;)
   dev->base.refcount = 1;
   dev->base.direction = direction;
   dev->base.close_direction = 0; /* prevent closing on errors */
-  dev->base.read_stage = ___STAGE_CLOSED;
-  dev->base.write_stage = ___STAGE_CLOSED;
+  DEVICE_STAGE_STORE (&dev->base.read_stage, ___STAGE_CLOSED);
+  DEVICE_STAGE_STORE (&dev->base.write_stage, ___STAGE_CLOSED);
 
   dev->io_settings = io_settings;
 
@@ -247,7 +247,7 @@ int pumps_on;)
 
   if (direction & ___DIRECTION_RD)
     {
-      dev->base.read_stage = ___STAGE_OPEN;
+      DEVICE_STAGE_STORE (&dev->base.read_stage, ___STAGE_OPEN);
 
 #ifdef USE_PUMPS
 
@@ -275,7 +275,7 @@ int pumps_on;)
 
   if (direction & ___DIRECTION_WR)
     {
-      dev->base.write_stage = ___STAGE_OPEN;
+      DEVICE_STAGE_STORE (&dev->base.write_stage, ___STAGE_OPEN);
 
 #ifdef USE_PUMPS
 

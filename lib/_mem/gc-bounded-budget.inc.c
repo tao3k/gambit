@@ -484,7 +484,21 @@ int avail_idle_parked;)
 
 
 /*
- * Blackburn-McKinley Stranded-Waste Immix Defragmentation Criterion.
+ * Blackburn-McKinley Stranded-Waste Immix Defragmentation Criterion:
+ *
+ * Partitions `sec_cap` into `live_words + hole_words + stranded_words`, where
+ * `hole_words` are clean 64-word Immix lines already available for zero-copy
+ * multi-hole cursor bump promotion and `stranded_words` are dead words trapped
+ * inside partially-occupied 64-word lines:
+ *   1. Clean-Hole Preservation: never destroys a clean recyclable hole section
+ *      (`stranded_words * 4 < sec_cap`) unless extreme `< 12.5%`-live sparsity
+ *      requires consolidating whole 1 MiB sections above `major_trigger_secs`.
+ *   2. Sub-Line Fragmentation Evacuation: queues `gc_role = 2` whenever trapped
+ *      sub-line waste dominates (`stranded_words * 2 >= sec_cap`, or `>= 33%`
+ *      stranded with `< 50%` copy cost).
+ *   3. Bounded-Heap Headroom Continuity: under tight `cap_secs` runway, queues
+ *      evacuation for `>= 25%` stranded waste or `< 25%`-live sections so whole
+ *      1 MiB virgin sections are recovered before `max_heap` exhaustion.
  */
 static inline ___BOOL gc_policy_immix_should_evacuate_section
    ___P((___SIZE_TS sec_cap,
@@ -523,11 +537,14 @@ int np;)
   usable = live_words + hole_words;
   stranded = (sec_cap > usable) ? (sec_cap - usable) : 0;
 
+  /* 1. Trapped sub-line waste dominates section capacity (`swiss` / 1-per-line). */
   if (stranded * 2 >= sec_cap)
     return 1;
   if (stranded * 3 >= sec_cap && live_words * 2 < sec_cap)
     return 1;
 
+  /* 2. Bounded-heap pressure: reclaim trapped waste or consolidate sparse sections
+   *    before runway under `cap_secs` runs out. */
   bounded_tight =
     (max_heap > 0 && cap_secs > 0 &&
      (mat_and_surv_secs + (eff_np << 2)) >= cap_secs);
@@ -536,6 +553,8 @@ int np;)
        (live_words * 4 < sec_cap && hole_words * 2 < sec_cap)))
     return 1;
 
+  /* 3. Over-provisioned extreme sparse consolidation (>7:1 reclaim-to-copy ratio)
+   *    to return whole 1 MiB sections for RSS contraction above trigger floor. */
   if (live_words * 8 < sec_cap &&
       major_trigger_secs > 0 &&
       mat_and_surv_secs > major_trigger_secs)

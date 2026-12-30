@@ -59,6 +59,7 @@ ___msection *sec;)
   if (___GC_ATOMIC_LOAD_ACQUIRE(&___vms->mem.major_phase_) != ___GC_MAJOR_IDLE &&
       sec->major_mark_epoch != ___vms->mem.major_epoch_)
     {
+      sec->gc_flags &= ~___GC_SEC_POST_SNAP_SCANNED;
       ___WORD idx = ___WORD_FETCH_ADD_ACQ_REL(&___vms->mem.post_snap_sec_hint_count_, 1);
       if (idx < ___GC_POST_SNAP_HINT_CAP)
         ___WORD_STORE_RELEASE(
@@ -327,7 +328,7 @@ ___virtual_machine_state ___vms;)
         {
           ___msection *sec = ___CAST(___msection*,
             ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, &___vms->mem.evac_cand_hints_[k])));
-          if (sec != 0 && sec->gc_gen == 1 && sec->gc_role == 2)
+          if (sec != 0 && sec->gc_gen == 1 && ___U8_LOAD_ACQUIRE(&sec->gc_role) == 2)
             ___WORD_STORE_RELEASE(
               ___CAST(___VOLATILE ___WORD*, &___vms->mem.evac_cand_hints_[out++]),
               ___CAST(___WORD, sec));
@@ -453,7 +454,7 @@ ___virtual_machine_state ___vms;)
     {
       ___msection *s = ___CAST(___msection*,
         ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, &___vms->mem.evac_cand_hints_[hk])));
-      if (s != 0 && s->gc_gen == 1 && s->gc_role == 2 &&
+      if (s != 0 && s->gc_gen == 1 && ___U8_LOAD_ACQUIRE(&s->gc_role) == 2 &&
           ___U8_LOAD_ACQUIRE(&s->evac_tracked) == 0)
         {
           ___U8_STORE_RELEASE(&s->evac_tracked, 1);
@@ -587,13 +588,13 @@ ___virtual_machine_state ___vms;)
           ___msection *sec = ___CAST(___msection*,
             ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, &___vms->mem.dirty_sec_hints_[k])));
           if (sec != 0 &&
-              (sec->gc_gen == 1 || (sec->gc_gen == 2 && sec->gc_role == 7)))
+              (sec->gc_gen == 1 || (sec->gc_gen == 2 && ___U8_LOAD_ACQUIRE(&sec->gc_role) == 7)))
             ___WORD_STORE_RELEASE(
               ___CAST(___VOLATILE ___WORD*, &___vms->mem.dirty_sec_hints_[out++]),
               ___CAST(___WORD, sec));
           else if (sec != 0)
             {
-              sec->card_bytes_clean = 0;
+              ___U8_STORE_RELAXED(&sec->card_bytes_clean, 0);
               ___WORD_STORE_RELEASE(&sec->card_dirty_any, 0);
             }
         }
@@ -624,7 +625,6 @@ ___virtual_machine_state ___vms;)
 /*
  * Record a global-variable slot retaining a Beltway Survivor (___MOVABLE0)
  * reference during Minor GC so the next Minor GC rescans it in O(retained).
- * Strictly deduplicates per worker; sets glo_retained_overflow_ on saturation.
  */
 static inline void gc_record_retained_glo_slot
    ___P((___processor_state ___ps,
@@ -656,10 +656,10 @@ ___WORD *slot_ptr;)
 
 
 /*
- * Migrate pending global-variable hints from an outgoing processor during
- * VM shrink so zero dirty-global edges are lost across processor-count changes.
+ * Migrate pending still & global-variable hints from an outgoing processor
+ * during VM shrink so zero dirty edges are lost across processor-count changes.
  */
-static inline void gc_transfer_glo_hints_on_shrink
+static inline void gc_transfer_hints_on_shrink
    ___P((___processor_state dst_ps,
          ___processor_state src_ps),
         (dst_ps,
@@ -667,29 +667,47 @@ static inline void gc_transfer_glo_hints_on_shrink
 ___processor_state dst_ps;
 ___processor_state src_ps;)
 {
-  if (src_ps->mem.gc_glo_hints_.overflow != 0u)
-    {
-      dst_ps->mem.gc_glo_hints_.overflow = 1u;
-    }
-  else if (src_ps->mem.gc_glo_hints_.count > 0u &&
-           dst_ps->mem.gc_glo_hints_.overflow == 0u)
+  if (___gc_u32_load_acquire (&src_ps->mem.gc_still_hints_.overflow) != 0)
+    ___gc_u32_store_release (&dst_ps->mem.gc_still_hints_.overflow, 1u);
+  else if (src_ps->mem.gc_still_hints_.count > 0 &&
+           ___gc_u32_load_acquire (&dst_ps->mem.gc_still_hints_.overflow) == 0)
     {
       unsigned int i;
-      for (i = 0u; i < src_ps->mem.gc_glo_hints_.count; i++)
+      for (i = 0; i < src_ps->mem.gc_still_hints_.count; i++)
+        if (dst_ps->mem.gc_still_hints_.count < ___GC_STILL_HINT_CAPACITY)
+          dst_ps->mem.gc_still_hints_.entries[dst_ps->mem.gc_still_hints_.count++] =
+            src_ps->mem.gc_still_hints_.entries[i];
+        else
+          {
+            ___gc_u32_store_release (&dst_ps->mem.gc_still_hints_.overflow, 1u);
+            break;
+          }
+    }
+
+  if (___gc_u32_load_acquire (&src_ps->mem.gc_glo_hints_.overflow) != 0u)
+    ___gc_u32_store_release (&dst_ps->mem.gc_glo_hints_.overflow, 1u);
+  else
+    {
+      unsigned int scnt = ___gc_u32_load_acquire (&src_ps->mem.gc_glo_hints_.count);
+      if (scnt > 0u && ___gc_u32_load_acquire (&dst_ps->mem.gc_glo_hints_.overflow) == 0u)
         {
-          if (dst_ps->mem.gc_glo_hints_.count < ___GC_GLO_HINT_CAPACITY)
-            dst_ps->mem.gc_glo_hints_.entries[dst_ps->mem.gc_glo_hints_.count++] =
-              src_ps->mem.gc_glo_hints_.entries[i];
-          else
-            {
-              dst_ps->mem.gc_glo_hints_.overflow = 1u;
-              break;
-            }
+          unsigned int i;
+          unsigned int dcnt = ___gc_u32_load_acquire (&dst_ps->mem.gc_glo_hints_.count);
+          for (i = 0u; i < scnt; i++)
+            if (dcnt < ___GC_GLO_HINT_CAPACITY)
+              dst_ps->mem.gc_glo_hints_.entries[dcnt++] =
+                src_ps->mem.gc_glo_hints_.entries[i];
+            else
+              {
+                ___gc_u32_store_release (&dst_ps->mem.gc_glo_hints_.overflow, 1u);
+                break;
+              }
+          ___gc_u32_store_release (&dst_ps->mem.gc_glo_hints_.count, dcnt);
         }
     }
   src_ps->mem.wb_last_glo_slot_ = 0;
-  src_ps->mem.gc_glo_hints_.count = 0u;
-  src_ps->mem.gc_glo_hints_.overflow = 0u;
+  ___gc_u32_store_release (&src_ps->mem.gc_glo_hints_.count, 0u);
+  ___gc_u32_store_release (&src_ps->mem.gc_glo_hints_.overflow, 0u);
   src_ps->mem.glo_retained_count_ = 0u;
   src_ps->mem.glo_retained_overflow_ = 0u;
 }

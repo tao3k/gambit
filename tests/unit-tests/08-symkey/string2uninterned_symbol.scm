@@ -4,7 +4,7 @@
 (define int 11)
 (define sym 'foo)
 
-(set! ##symbol-counter (##greatest-fixnum))
+(vector-set! ##symbol-counter 0 (##greatest-fixnum))
 ;; to cause hash code wrap around
 
 (test-assert (eq? #t (symbol? (string->uninterned-symbol str))))

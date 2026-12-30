@@ -169,6 +169,20 @@ MemoryBarrier()
 
 #ifdef ___USE_emulated_sync
 
+___IMP_FUNC(___WORD,___emulated_compare_and_swap_word)
+   ___P((___VOLATILE ___WORD *ptr,
+         ___WORD oldval,
+         ___WORD newval),
+        ());
+___IMP_FUNC(___WORD,___emulated_fetch_and_add_word)
+   ___P((___VOLATILE ___WORD *ptr,
+         ___WORD val),
+        ());
+___IMP_FUNC(___WORD,___emulated_fetch_and_clear_word)
+   ___P((___VOLATILE ___WORD *ptr),
+        ());
+___IMP_FUNC(void,___emulated_shared_memory_barrier) ___PVOID;
+
 #define ___COMPARE_AND_SWAP_WORD(p,oldval,newval) \
 ___EXT(___emulated_compare_and_swap_word)(p,oldval,newval)
 
@@ -223,6 +237,18 @@ __atomic_store_n((p), (v), __ATOMIC_RELAXED)
 #define ___WORD_STORE_RELEASE(p,v) \
 __atomic_store_n((p), (v), __ATOMIC_RELEASE)
 
+#define ___U8_LOAD_RELAXED(p) \
+__atomic_load_n((p), __ATOMIC_RELAXED)
+
+#define ___U8_LOAD_ACQUIRE(p) \
+__atomic_load_n((p), __ATOMIC_ACQUIRE)
+
+#define ___U32_LOAD_ACQUIRE(p) \
+__atomic_load_n((p), __ATOMIC_ACQUIRE)
+
+#define ___U8_STORE_RELEASE(p,v) \
+__atomic_store_n((p), (v), __ATOMIC_RELEASE)
+
 #define ___PTR_LOAD_RELAXED(p) \
 __atomic_load_n((p), __ATOMIC_RELAXED)
 
@@ -273,6 +299,18 @@ ___COMPARE_AND_SWAP_WORD((p), 0, 0)
 #define ___WORD_STORE_RELEASE(p,v) \
 do { ___SHARED_MEMORY_BARRIER(); *(p) = (v); } while (0)
 
+#define ___U8_LOAD_RELAXED(p) \
+(*(p))
+
+#define ___U8_LOAD_ACQUIRE(p) \
+(*(p))
+
+#define ___U32_LOAD_ACQUIRE(p) \
+(*(p))
+
+#define ___U8_STORE_RELEASE(p,v) \
+do { ___SHARED_MEMORY_BARRIER(); *(p) = (v); } while (0)
+
 #define ___PTR_LOAD_RELAXED(p) \
 (*(p))
 
@@ -303,7 +341,7 @@ ___CAST(___WORD, InterlockedExchange64(___CAST(volatile LONGLONG*, (p)), ___CAST
 #define ___WORD_XCHG_RELEASE(p,v) \
 (___ps->temp1 = *(p), *(p) = (v), ___ps->temp1)
 #else
-static ___INLINE ___WORD ___word_xchg_release_fallback
+static inline ___WORD ___word_xchg_release_fallback
    ___P((___VOLATILE ___WORD *p, ___WORD v), (p, v) ___VOLATILE ___WORD *p; ___WORD v;)
 {
   ___WORD oldval = *p;
@@ -345,7 +383,7 @@ ___CAST(___WORD, InterlockedAnd64(___CAST(volatile LONGLONG*, (p)), ___CAST(LONG
 #define ___WORD_FETCH_AND_RELEASE(p,val) \
 (___ps->temp1 = *(p), *(p) = ___CAST(___WORD, ___CAST(___UWORD, ___ps->temp1) & ___CAST(___UWORD, (val))), ___ps->temp1)
 #else
-static ___INLINE ___WORD ___word_fetch_or_release_fallback
+static inline ___WORD ___word_fetch_or_release_fallback
    ___P((___VOLATILE ___WORD *p, ___WORD v), (p, v) ___VOLATILE ___WORD *p; ___WORD v;)
 {
   ___WORD oldval = *p;
@@ -358,7 +396,7 @@ static ___INLINE ___WORD ___word_fetch_or_release_fallback
       oldval = prev;
     }
 }
-static ___INLINE ___WORD ___word_fetch_and_release_fallback
+static inline ___WORD ___word_fetch_and_release_fallback
    ___P((___VOLATILE ___WORD *p, ___WORD v), (p, v) ___VOLATILE ___WORD *p; ___WORD v;)
 {
   ___WORD oldval = *p;
@@ -377,6 +415,39 @@ static ___INLINE ___WORD ___word_fetch_and_release_fallback
 
 #endif
 
+/*
+ * Scheme object slot loads (___FETCH_WORD / ___FETCH_WORD_FX).
+ * GCC >= 7 lowers __atomic_load_n to __atomic_load_{4,8} and checks it under
+ * -Wstringop-overflow. In unreachable continuations after non-returning error
+ * calls where a GVM register holds an immediate (such as ___VOID), GCC emits a
+ * false "writing N bytes into a region of size 0" diagnostic on a read. Scope
+ * the diagnostic guard strictly to Scheme object slot loads so real overflow
+ * warnings everywhere else remain enabled.
+ */
+#if defined(__GNUC__) && !defined(__clang__) && (__GNUC__ >= 7)
+static __inline__ ___WORD ___scmobj_slot_load_relaxed(___VOLATILE ___WORD *___p)
+{
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wstringop-overflow"
+  return ___WORD_LOAD_RELAXED(___p);
+#pragma GCC diagnostic pop
+}
+
+static __inline__ ___WORD ___scmobj_slot_load_acquire(___VOLATILE ___WORD *___p)
+{
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wstringop-overflow"
+  return ___WORD_LOAD_ACQUIRE(___p);
+#pragma GCC diagnostic pop
+}
+
+#define ___SCMOBJ_SLOT_LOAD_RELAXED(p) ___scmobj_slot_load_relaxed((p))
+#define ___SCMOBJ_SLOT_LOAD_ACQUIRE(p) ___scmobj_slot_load_acquire((p))
+#else
+#define ___SCMOBJ_SLOT_LOAD_RELAXED(p) ___WORD_LOAD_RELAXED((p))
+#define ___SCMOBJ_SLOT_LOAD_ACQUIRE(p) ___WORD_LOAD_ACQUIRE((p))
+#endif
+
 
 /*
  * Lock-free async-signal-safe atomic operations for signal handlers.
@@ -393,8 +464,8 @@ static ___INLINE ___WORD ___word_fetch_and_release_fallback
 #define ___SIGNAL_SAFE_PTR_LOAD_ACQUIRE(p) __atomic_load_n((p), __ATOMIC_ACQUIRE)
 #define ___SIGNAL_SAFE_WORD_INC(p) do { (void)__atomic_fetch_add((p), 1, __ATOMIC_RELAXED); } while (0)
 #define ___SIGNAL_SAFE_INTERRUPT_REQ(flags) \
-  (((flags) & ___SIGNAL_SAFE_WORD_LOAD_ACQUIRE(&___ps->intr_enabled) & \
-    ~___SIGNAL_SAFE_WORD_LOAD_ACQUIRE(&___ps->intr_mask)) != ___FIX(0))
+  (((flags) & ___AW_SIGNAL_LOAD_ACQUIRE(&___ps->intr_enabled) & \
+    ~___AW_SIGNAL_LOAD_ACQUIRE(&___ps->intr_mask)) != ___FIX(0))
 #define ___SIGNAL_SAFE_STACK_TRIP_ON() \
   ___SIGNAL_SAFE_PTR_STORE_RELEASE(&___ps->stack_trip, \
                                    ___SIGNAL_SAFE_PTR_LOAD_ACQUIRE(&___ps->stack_start))
@@ -443,6 +514,7 @@ typedef struct { ___VOLATILE ___U32  raw_; } ___atomic_u32_box;
 #define ___AU32_INIT(v)                     { (v) }
 #define ___AU32_INIT_SET(boxp, v)           ((boxp)->raw_ = (v))
 #define ___AU32_PTR(boxp)                   (&(boxp)->raw_)
+#define ___AU32_LOAD_ACQUIRE(boxp)          ___U32_LOAD_ACQUIRE(&(boxp)->raw_)
 
 
 #ifdef ___CPU_x86

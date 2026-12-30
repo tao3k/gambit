@@ -359,7 +359,7 @@ ___virtual_machine_state ___vms;)
       while (rem > 0 && s != 0)
         {
           ___msection *next = s->next;
-          if (s->gc_role == 4)
+          if (___U8_LOAD_ACQUIRE(&s->gc_role) == 4)
             {
               gc_immix_unlink_dead_mature_section (___vms, s);
               dead_unlinked++;
@@ -372,7 +372,7 @@ ___virtual_machine_state ___vms;)
                 total_live_mature += s->mature_words;
               /* Retain exact swept live words on gc_role==2 queued-evac sections
                * so MINOR_EVAC subtracts exact live words instead of full span. */
-              if (s->gc_role == 2)
+              if (___U8_LOAD_ACQUIRE(&s->gc_role) == 2)
                 {
                   ___SIZE_TS lw = (s->major_snapshot_words > 0)
                                   ? s->major_snapshot_words
@@ -410,7 +410,7 @@ ___virtual_machine_state ___vms;)
       for (tk = 0; tk < ___vms->mem.evac_tracked_count_; tk++)
         {
           ___msection *ts = ___vms->mem.evac_tracked_secs_[tk];
-          if (ts != 0 && ts->gc_gen == 1 && ts->gc_role == 2 &&
+          if (ts != 0 && ts->gc_gen == 1 && ___U8_LOAD_ACQUIRE(&ts->gc_role) == 2 &&
               ___U8_LOAD_ACQUIRE(&ts->evac_tracked) != 0)
             ready_cnt++;
         }

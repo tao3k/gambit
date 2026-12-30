@@ -58,12 +58,16 @@
 
           (##declare (not interrupts-enabled))
 
-          ;; Remove an item from the deq containing it.
+          ;; Remove an item from the deq containing it and self-link it so
+          ;; repeated removals on an already-detached node are idempotent and
+          ;; cannot corrupt live neighbors through stale links.
 
           (let ((item-next (,',next item))
                 (item-prev (,',prev item)))
             (,',next-set! item-prev item-next)
-            (,',prev-set! item-next item-prev))))
+            (,',prev-set! item-next item-prev)
+            (,',next-set! item item)
+            (,',prev-set! item item))))
 
      (##define-macro (,empty? deq)
        `(let ((deq ,deq))
@@ -147,6 +151,12 @@
 (##define-macro (macro-dynwind-after-set! d x)  `(macro-vector-slot 2 ,d ,x))
 (##define-macro (macro-dynwind-cont d)          `(macro-vector-slot 3 ,d))
 (##define-macro (macro-dynwind-cont-set! d x)   `(macro-vector-slot 3 ,d ,x))
+(##define-macro (macro-dynwind-mutex-guard? d)  `(##eq? (macro-dynwind-after ,d) '##mutex-guard))
+(##define-macro (macro-dynwind-parent d)
+  `(let ((d ,d))
+     (if (macro-dynwind-mutex-guard? d)
+         (macro-dynwind-cont d)
+         (macro-denv-dynwind (macro-continuation-denv (macro-dynwind-cont d))))))
 
 ;;; Parameter descriptors.
 
@@ -504,6 +514,7 @@
   (interrupts-head  init: '())
   (interrupts-tail  init: '())
   (last-processor   init: #f) ;; last processor that executed thread or #f
+  (intr-defer       init: 0)
 )
 
 ;;; Access to floating point fields.

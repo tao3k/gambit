@@ -947,8 +947,13 @@ ___END_ALLOC_PAIR();}
 #define ___SETCDR(obj,cdr) ___NAMED_FIELD_SET(___CDR_FIELD,obj,cdr);
 #define ___SETCAR_INIT(obj,car) ___GC_STORE_SLOT_INIT(&___CAR_FIELD((obj)),(car));
 #define ___SETCDR_INIT(obj,cdr) ___GC_STORE_SLOT_INIT(&___CDR_FIELD((obj)),(cdr));
+#ifndef ___SINGLE_THREADED_VMS
+#define ___CAR(obj)___SCMOBJ_SLOT_LOAD(___CAST(___VOLATILE ___WORD*,&___CAR_FIELD(obj)))
+#define ___CDR(obj)___SCMOBJ_SLOT_LOAD(___CAST(___VOLATILE ___WORD*,&___CDR_FIELD(obj)))
+#else
 #define ___CAR(obj)___CAR_FIELD(obj)
 #define ___CDR(obj)___CDR_FIELD(obj)
+#endif
 #define ___CAAR(obj)___CAR(___CAR(obj))
 #define ___CADR(obj)___CAR(___CDR(obj))
 #define ___CDAR(obj)___CDR(___CAR(obj))

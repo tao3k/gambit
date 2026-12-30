@@ -559,11 +559,11 @@ int options;)
         {
           /* child process */
 
-          ___cleanup_all_interrupt_handling ();
+          ___reset_all_interrupt_handling_after_fork ();
 
 #ifndef ___SINGLE_THREADED_VMS
           /* Only undo affinity set by ___thread_set_pstate. */
-          ___thread_affinity_reset (___PSTATE);
+          ___thread_affinity_reset (NULL);
 #endif
 
           if (has_redir)
@@ -719,11 +719,21 @@ int options;)
         }
 
       if (e != ___FIX(___NO_ERR))
-        if (has_redir)
-          {
-            ___close_half_duplex_pipe (&fdp.input, 1);
-            ___close_half_duplex_pipe (&fdp.output, 0);
-          }
+        {
+          if (pid > 0)
+            {
+              int reap_status;
+              if (n == sizeof (execvp_errno))
+                ___waitpid_no_EINTR (pid, &reap_status, 0);
+              else if (___waitpid_no_EINTR (pid, &reap_status, WNOHANG) == 0)
+                device_process_add_orphan (dgroup, pid);
+            }
+          if (has_redir)
+            {
+              ___close_half_duplex_pipe (&fdp.input, 1);
+              ___close_half_duplex_pipe (&fdp.output, 0);
+            }
+        }
 
       ___close_half_duplex_pipe (&hdp_errno, 0);
     }

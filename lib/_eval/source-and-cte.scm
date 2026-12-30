@@ -550,7 +550,7 @@
   (##fx= (##vector-length cte) 1))
 
 (define (##cte-top-cte cte)
-  (##vector-ref cte 0))
+  (##vector-ref-acquire cte 0))
 
 (define (##cte-top-cte-set! cte new-cte)
   (##vector-set! cte 0 new-cte))

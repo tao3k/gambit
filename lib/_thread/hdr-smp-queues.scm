@@ -58,12 +58,16 @@
 
           (##declare (not interrupts-enabled))
 
-          ;; Remove an item from the deq containing it.
+          ;; Remove an item from the deq containing it and self-link it so
+          ;; repeated removals on an already-detached node are idempotent and
+          ;; cannot corrupt live neighbors through stale links.
 
           (let ((item-next (,',next item))
                 (item-prev (,',prev item)))
             (,',next-set! item-prev item-next)
-            (,',prev-set! item-next item-prev))))
+            (,',prev-set! item-next item-prev)
+            (,',next-set! item item)
+            (,',prev-set! item item))))
 
      (##define-macro (,empty? deq)
        `(let ((deq ,deq))
@@ -147,6 +151,12 @@
 (##define-macro (macro-dynwind-after-set! d x)  `(macro-vector-slot 2 ,d ,x))
 (##define-macro (macro-dynwind-cont d)          `(macro-vector-slot 3 ,d))
 (##define-macro (macro-dynwind-cont-set! d x)   `(macro-vector-slot 3 ,d ,x))
+(##define-macro (macro-dynwind-mutex-guard? d)  `(##eq? (macro-dynwind-after ,d) '##mutex-guard))
+(##define-macro (macro-dynwind-parent d)
+  `(let ((d ,d))
+     (if (macro-dynwind-mutex-guard? d)
+         (macro-dynwind-cont d)
+         (macro-denv-dynwind (macro-continuation-denv (macro-dynwind-cont d))))))
 
 ;;; Parameter descriptors.
 
@@ -367,6 +377,23 @@
  macro-thread-btq-container-set!
 )
 
+(define-rbtree-insert-variant
+ implement-btq-lifo
+ ##btq-insert-lifo!
+ macro-btq-color
+ macro-btq-color-set!
+ macro-btq-parent
+ macro-btq-parent-set!
+ macro-btq-left
+ macro-btq-left-set!
+ macro-btq-right
+ macro-btq-right-set!
+ macro-thread-higher-or-equal-prio?
+ macro-btq-leftmost
+ macro-btq-leftmost-set!
+ macro-thread-btq-container-set!
+)
+
 (macro-define-syntax macro-if-btq-next
   (lambda (stx)
     (syntax-case stx ()
@@ -430,7 +457,7 @@
 (##define-macro (macro-btq-link! mutex thread)
   `(let ((mutex ,mutex) (thread ,thread))
 
-     (##declare (not interrupts-enabled))
+     (##declare (not interrupts-enabled) (not safe))
 
      ;; Add the mutex to the set of mutexes owned by the thread
      ;; and remember which thread owns the mutex.
@@ -444,7 +471,7 @@
 (##define-macro (macro-btq-unlink! mutex state)
   `(let ((mutex ,mutex) (state ,state))
 
-     (##declare (not interrupts-enabled))
+     (##declare (not interrupts-enabled) (not safe))
 
      ;; Cleanup deq links of the mutex and set the new mutex state.
      ;;
@@ -452,6 +479,46 @@
 
      (macro-btq-deq-init! mutex)
      (macro-btq-owner-set! mutex state)))
+
+;; VM-wide coalesced GC interrupt pending flag + lock-free finalizer safety predicate.
+(##define-macro (macro-vm-gc-intr-mark-pending!)
+  `(macro-case-target
+    ((c C)
+     (##c-code
+      "___virtual_machine_state ___vms = ___VMSTATE_FROM_PSTATE(___ps);
+       ___AW_STORE_RELEASE(&___vms->gc_intr_pending_, 1);
+       ___SHARED_MEMORY_BARRIER();
+       ___RESULT = ___VOID;"))
+    (else (##void))))
+
+(##define-macro (macro-vm-gc-intr-pending?)
+  `(macro-case-target
+    ((c C)
+     (##c-code
+      "___virtual_machine_state ___vms = ___VMSTATE_FROM_PSTATE(___ps);
+       ___RESULT = ___BOOLEAN(___AW_LOAD_RELAXED(&___vms->gc_intr_pending_) != 0);"))
+    (else #f)))
+
+(##define-macro (macro-vm-gc-intr-take-pending!)
+  `(macro-case-target
+    ((c C)
+     (##c-code
+      "___virtual_machine_state ___vms = ___VMSTATE_FROM_PSTATE(___ps);
+       ___SHARED_MEMORY_BARRIER();
+       if (___EXPECT_FALSE(___AW_LOAD_ACQUIRE(&___vms->gc_intr_pending_) != 0))
+         ___RESULT = ___BOOLEAN(___AW_CAS(&___vms->gc_intr_pending_, 1, 0) == 1);
+       else
+         ___RESULT = ___FAL;"))
+    (else #f)))
+
+;; A thread may execute arbitrary user GC finalizers (wills) synchronously only
+;; when it holds zero deferred-interrupt guards, owns zero Gambit mutexes, AND
+;; still has a live dynamic environment (not exiting in ##thread-end!).
+(##define-macro (macro-thread-safe-for-gc-finalizers? ct)
+  `(let ((ct ,ct))
+     (and (##fx= (macro-thread-intr-defer ct) 0)
+          (##eq? (macro-btq-deq-next ct) ct)
+          (macro-thread-denv ct))))
 
 ;;; Representation of timeout queues.
 
@@ -574,6 +641,8 @@
   (interrupts-tail  init: '())
   (last-processor   init: #f)
   (pinned           init: #f)
+  (intr-defer       init: 0)
+  (tgroup-shard     init: #f)
 )
 
 ;;; Access to floating point fields.
@@ -699,9 +768,18 @@
        (macro-thread-denv-cache2-set! thread (macro-make-thread-denv-cache2 p))
        (macro-thread-denv-cache3-set! thread (macro-make-thread-denv-cache3 p))
        (macro-btq-deq-init! thread)
-       (macro-lock-tgroup! tgroup)
-       (macro-tgroup-threads-deq-insert-at-tail! tgroup thread)
-       (macro-unlock-tgroup! tgroup)
+       (let* ((shards (macro-tgroup-shards-acquire tgroup))
+              (shard
+               (if shards
+                   (##vector-ref
+                    shards
+                    (##fxmodulo (##current-processor-id)
+                                (##vector-length shards)))
+                   tgroup)))
+         (macro-thread-tgroup-shard-set! thread shard)
+         (macro-lock-tgroup! shard)
+         (macro-tgroup-threads-deq-insert-at-tail! shard thread)
+         (macro-unlock-tgroup! shard))
        (macro-thread-last-processor-set! thread (macro-current-processor))
        thread)))
 
@@ -710,12 +788,15 @@
 
      (##declare (not interrupts-enabled))
 
+     (if (and (##not (macro-tgroup-shards-acquire tgroup))
+              (##fx> (##current-vm-processor-count) 1))
+         (##tgroup-ensure-shards! tgroup))
      (macro-thread-init! (macro-construct-thread) thunk name tgroup)))
 
 (##define-macro (macro-thread-btq-remove-if-in-btq! thread)
   `(let ((thread ,thread))
 
-     (##declare (not interrupts-enabled))
+     (##declare (not interrupts-enabled) (not safe))
 
      ;; Assumes that the thread's low-level lock is acquired.
 
@@ -723,16 +804,20 @@
        (if parent
            (begin
 
-             ;; btq is either a mutex or a condition variable
-
-             ;;TODO: find way to combine the btq lock!/unlock! with caller
-             (let ((btq (macro-thread->btq thread)))
-               ;;TODO: don't busy wait!
-               (let loop ()
-                 (if (##not (macro-trylock-btq! btq))
-                     (begin
-                       ;;(##c-code "printf(\"macro-thread-btq-remove-if-in-btq! couldn't lock btq...\\n\");");;TODO: remove
-                       (loop))))
-               (##thread-btq-remove! thread)
-               (macro-unlock-btq! btq)))))))
+             ;; btq is either a mutex or a condition variable.
+             ;; Uphold btq -> thread lock order via trylock with thread-lock
+             ;; backoff so peer wakers holding btq and waiting on thread cannot
+             ;; AB/BA spinlock-deadlock.
+             (let loop ()
+               (let ((btq (macro-thread->btq thread)))
+                 (if btq
+                     (if (macro-trylock-btq! btq)
+                         (begin
+                           (##thread-btq-remove! thread)
+                           (macro-unlock-btq! btq))
+                         (begin
+                           (macro-unlock-thread! thread)
+                           (macro-cpu-relax!)
+                           (macro-lock-thread! thread)
+                           (loop)))))))))))
 

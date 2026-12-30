@@ -29,12 +29,20 @@ ___SCMOBJ ht;)
   ___SIZE_TS size2 = ___INT(___GCHASHTABLELENGTH(ht)) - ___GCHASHTABLE_KEY0;
   ___WORD *keys_start = &___FIELD(WEAK, ht, ___GCHASHTABLE_KEY0);
 
+  /* Shade pre-rehash slots BEFORE mutating table entries so concurrent SATB
+   * markers never miss strong keys/values relocated across scan cursors. */
+  if (___ps != 0 && size2 > 0 && ___ps->mem.satb_active_ != 0)
+    ___gc_satb_barrier_range (___ps, keys_start, size2);
+
   gc_hash_table_rehash_in_situ (ht);
 
   /* Dirty all cards covered by the rehashed table AFTER entries move so any
    * young key/value relocated onto a previously clean card is traced on Minor GC. */
   if (___ps != 0 && size2 > 0)
-    ___gc_write_barrier_range (___ps, ht, keys_start, size2);
+    {
+      ___WORD_STORE_RELAXED(&___ps->mem.local_young_escaped_, 1);
+      ___gc_write_barrier_range (___ps, ht, keys_start, size2);
+    }
 }
 
 
@@ -606,6 +614,7 @@ ___SCMOBJ ht_dst;)
   if (___FIXZEROP(___FIXAND(src_flags,
                             ___FIX(___GCHASHTABLE_FLAG_UNION_FIND))))
     {
+      ___BOOL satb_on = (___ps != 0 && ___ps->mem.satb_active_ != 0);
       for (i=size2-2; i>=0; i-=2)
         {
           ___SCMOBJ key = body_src[i+___GCHASHTABLE_KEY0];
@@ -614,12 +623,20 @@ ___SCMOBJ ht_dst;)
               key != ___DELETED)
             {
               ___SCMOBJ val = body_src[i+___GCHASHTABLE_VAL0];
+              if (___EXPECT_FALSE(satb_on))
+                {
+                  if (___MEM_ALLOCATED(key))
+                    ___gc_satb_barrier_val (___ps, key);
+                  if (___MEM_ALLOCATED(val))
+                    ___gc_satb_barrier_val (___ps, val);
+                }
               ___gc_hash_table_set_ps (___ps, ht_dst, key, val);
             }
         }
     }
   else
     {
+      ___BOOL satb_on = (___ps != 0 && ___ps->mem.satb_active_ != 0);
       for (i=size2-2; i>=0; i-=2)
         {
           ___SCMOBJ key = body_src[i+___GCHASHTABLE_KEY0];
@@ -629,6 +646,13 @@ ___SCMOBJ ht_dst;)
               ___SCMOBJ val = body_src[i+___GCHASHTABLE_VAL0];
               if (___FIXNUMP(val))
                 val = body_src[___INT(val)+___GCHASHTABLE_KEY0];
+              if (___EXPECT_FALSE(satb_on))
+                {
+                  if (___MEM_ALLOCATED(key))
+                    ___gc_satb_barrier_val (___ps, key);
+                  if (___MEM_ALLOCATED(val))
+                    ___gc_satb_barrier_val (___ps, val);
+                }
               ___gc_hash_table_set_ps (___ps, ht_dst, key, val);
             }
         }

@@ -194,7 +194,7 @@ ___WORD n;)
                         if (body[___STILL_MARK - ___STILL_BODY] == -1)
                           body[___STILL_MARK - ___STILL_BODY] = 0;
 #else
-                        if (___WORD_LOAD_RELAXED(&body[___STILL_MARK - ___STILL_BODY]) == -1)
+                        if (___WORD_LOAD_RELAXED(___CAST(___VOLATILE ___WORD*, &body[___STILL_MARK - ___STILL_BODY])) == -1)
                           {
                             if (is_single)
                               body[___STILL_MARK - ___STILL_BODY] = 0;
@@ -221,7 +221,8 @@ ___WORD n;)
                                 still_objs_to_scan = ___CAST(___WORD, body - ___STILL_BODY);
                               }
                           }
-                        else if (___COMPARE_AND_SWAP_WORD(&body[___STILL_MARK - ___STILL_BODY],
+                        else if (___WORD_LOAD_RELAXED(___CAST(___VOLATILE ___WORD*, &body[___STILL_MARK - ___STILL_BODY])) == -1 &&
+                                 ___COMPARE_AND_SWAP_WORD(&body[___STILL_MARK - ___STILL_BODY],
                                                           -1,
                                                           ___CAST(___WORD, still_objs_to_scan)) == -1)
                           {
@@ -395,7 +396,7 @@ ___WORD n;)
                         if (body[___STILL_MARK - ___STILL_BODY] == -1)
                           body[___STILL_MARK - ___STILL_BODY] = 0;
 #else
-                        if (___WORD_LOAD_RELAXED(&body[___STILL_MARK - ___STILL_BODY]) == -1)
+                        if (___WORD_LOAD_RELAXED(___CAST(___VOLATILE ___WORD*, &body[___STILL_MARK - ___STILL_BODY])) == -1)
                           {
                             if (is_single)
                               body[___STILL_MARK - ___STILL_BODY] = 0;
@@ -422,7 +423,8 @@ ___WORD n;)
                                 still_objs_to_scan = ___CAST(___WORD, body - ___STILL_BODY);
                               }
                           }
-                        else if (___COMPARE_AND_SWAP_WORD(&body[___STILL_MARK - ___STILL_BODY],
+                        else if (___WORD_LOAD_RELAXED(___CAST(___VOLATILE ___WORD*, &body[___STILL_MARK - ___STILL_BODY])) == -1 &&
+                                 ___COMPARE_AND_SWAP_WORD(&body[___STILL_MARK - ___STILL_BODY],
                                                           -1,
                                                           ___CAST(___WORD, still_objs_to_scan)) == -1)
                           {
@@ -687,7 +689,7 @@ ___WORD n;)
                     if (body[___STILL_MARK - ___STILL_BODY] == -1)
                       body[___STILL_MARK - ___STILL_BODY] = 0;
 #else
-                    if (___WORD_LOAD_RELAXED(&body[___STILL_MARK - ___STILL_BODY]) == -1)
+                    if (___WORD_LOAD_RELAXED(___CAST(___VOLATILE ___WORD*, &body[___STILL_MARK - ___STILL_BODY])) == -1)
                       {
                         if (is_single)
                           body[___STILL_MARK - ___STILL_BODY] = 0;
@@ -722,7 +724,8 @@ ___WORD n;)
                               = ___CAST(___WORD,body - ___STILL_BODY);
                           }
                       }
-                    else if (___COMPARE_AND_SWAP_WORD(&body[___STILL_MARK - ___STILL_BODY],
+                    else if (___WORD_LOAD_RELAXED(___CAST(___VOLATILE ___WORD*, &body[___STILL_MARK - ___STILL_BODY])) == -1 &&
+                             ___COMPARE_AND_SWAP_WORD(&body[___STILL_MARK - ___STILL_BODY],
                                                       -1,
                                                       ___CAST(___WORD,still_objs_to_scan))
                              == -1)
@@ -802,7 +805,7 @@ ___PSDKR)
     if (use_hints)
       {
         for (p = 0; p < np; p++)
-          if (___PSTATE_FROM_PROCESSOR_ID(p, ___vms)->mem.gc_glo_hints_.overflow != 0u)
+          if (___gc_u32_load_acquire (&___PSTATE_FROM_PROCESSOR_ID(p, ___vms)->mem.gc_glo_hints_.overflow) != 0u)
             {
               use_hints = 0;
               break;
@@ -815,7 +818,7 @@ ___PSDKR)
         for (p = 0; p < np; p++)
           {
             ___processor_state pps = ___PSTATE_FROM_PROCESSOR_ID(p, ___vms);
-            unsigned int cnt = pps->mem.gc_glo_hints_.count;
+            unsigned int cnt = ___gc_u32_load_acquire (&pps->mem.gc_glo_hints_.count);
             unsigned int k;
             for (k = 0u; k < cnt; k++)
               {
@@ -887,5 +890,20 @@ ___PSDKR)
 #endif
 }
 
+
+___HIDDEN void mark_symkey_tables
+   ___P((___PSDNC),
+        (___PSVNC)
+___PSDKR)
+{
+  ___PSGET
+
+#ifdef ENABLE_CONSISTENCY_CHECKS
+  reference_location = IN_SYMKEY_TABLE;
+#endif
+
+  mark_array (___PSP &___GSTATE->symbol_table, 1);
+  mark_array (___PSP &___GSTATE->keyword_table, 1);
+}
 
 

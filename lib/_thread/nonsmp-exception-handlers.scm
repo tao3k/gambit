@@ -376,33 +376,44 @@
 (define-prim (##continuation-unwind-wind src dst continue)
 
   (define (unwind-src src dst continue) ;; src level > dst level
-    (##continuation-graft-no-winding
-     (macro-dynwind-cont src)
-     (lambda ()
-       ((macro-dynwind-after src))
-       (let ((new-src
-              (macro-denv-dynwind
-               (macro-continuation-denv (macro-dynwind-cont src)))))
-         (cond ((##fx< (macro-dynwind-level dst)
-                       (macro-dynwind-level new-src))
-                (unwind-src new-src dst continue))
-               ((and (##not (##eq? new-src dst))
-                     (##fx< 0 (macro-dynwind-level new-src)))
-                (unwind-src-wind-dst new-src dst continue))
-               (else
-                (continue)))))))
+    (define (after-done)
+      (let ((new-src (macro-dynwind-parent src)))
+        (cond ((##fx< (macro-dynwind-level dst)
+                      (macro-dynwind-level new-src))
+               (unwind-src new-src dst continue))
+              ((and (##not (##eq? new-src dst))
+                    (##fx< 0 (macro-dynwind-level new-src)))
+               (unwind-src-wind-dst new-src dst continue))
+              (else
+               (continue)))))
+    (if (macro-dynwind-mutex-guard? src)
+        (begin
+          (##dynamic-env-bind
+           (macro-denv-set (macro-thread-denv (macro-current-thread))
+                           dynwind
+                           (macro-dynwind-cont src))
+           (lambda ()
+             (##mutex-unlock-defer! (macro-dynwind-before src))))
+          (after-done))
+        (##continuation-graft-no-winding
+         (macro-dynwind-cont src)
+         (lambda ()
+           ((macro-dynwind-after src))
+           (after-done)))))
 
   (define (wind-dst src dst continue) ;; src level < dst level
-    (let* ((new-dst
-            (macro-denv-dynwind
-             (macro-continuation-denv (macro-dynwind-cont dst))))
+    (let* ((new-dst (macro-dynwind-parent dst))
            (new-continue
-            (lambda ()
-              (##continuation-graft-no-winding
-               (macro-dynwind-cont dst)
-               (lambda ()
-                 ((macro-dynwind-before dst))
-                 (continue))))))
+            (if (macro-dynwind-mutex-guard? dst)
+                (lambda ()
+                  (##mutex-lock-defer! (macro-dynwind-before dst))
+                  (continue))
+                (lambda ()
+                  (##continuation-graft-no-winding
+                   (macro-dynwind-cont dst)
+                   (lambda ()
+                     ((macro-dynwind-before dst))
+                     (continue)))))))
       (cond ((##fx< (macro-dynwind-level src)
                     (macro-dynwind-level new-dst))
              (wind-dst src new-dst new-continue))
@@ -413,30 +424,41 @@
              (new-continue)))))
 
   (define (unwind-src-wind-dst src dst continue) ;; src level = dst level
-    (##continuation-graft-no-winding
-     (macro-dynwind-cont src)
-     (lambda ()
-       ((macro-dynwind-after src))
-       (let* ((new-src
-               (macro-denv-dynwind
-                (macro-continuation-denv (macro-dynwind-cont src))))
-              (new-dst
-               (macro-denv-dynwind
-                (macro-continuation-denv (macro-dynwind-cont dst))))
-              (new-continue
-               (lambda ()
-                 (##continuation-graft-no-winding
-                  (macro-dynwind-cont dst)
+    (define (after-done)
+      (let* ((new-src (macro-dynwind-parent src))
+             (new-dst (macro-dynwind-parent dst))
+             (new-continue
+              (if (macro-dynwind-mutex-guard? dst)
                   (lambda ()
-                    ((macro-dynwind-before dst))
-                    (continue))))))
-         (if (and (##not (##eq? new-src new-dst))
-                  (##not (##fx= (macro-dynwind-level new-src) 0)))
-           (unwind-src-wind-dst
-            new-src
-            new-dst
-            (lambda () (new-continue)))
-           (new-continue))))))
+                    (##mutex-lock-defer! (macro-dynwind-before dst))
+                    (continue))
+                  (lambda ()
+                    (##continuation-graft-no-winding
+                     (macro-dynwind-cont dst)
+                     (lambda ()
+                       ((macro-dynwind-before dst))
+                       (continue)))))))
+        (if (and (##not (##eq? new-src new-dst))
+                 (##not (##fx= (macro-dynwind-level new-src) 0)))
+          (unwind-src-wind-dst
+           new-src
+           new-dst
+           (lambda () (new-continue)))
+          (new-continue))))
+    (if (macro-dynwind-mutex-guard? src)
+        (begin
+          (##dynamic-env-bind
+           (macro-denv-set (macro-thread-denv (macro-current-thread))
+                           dynwind
+                           (macro-dynwind-cont src))
+           (lambda ()
+             (##mutex-unlock-defer! (macro-dynwind-before src))))
+          (after-done))
+        (##continuation-graft-no-winding
+         (macro-dynwind-cont src)
+         (lambda ()
+           ((macro-dynwind-after src))
+           (after-done)))))
 
   (let ((src-level
          (macro-dynwind-level src))

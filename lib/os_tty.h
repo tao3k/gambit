@@ -316,6 +316,7 @@ typedef struct ___device_tty_struct
     ___BOOL has_eat_newline_glitch;
     ___BOOL linefeed_moves_to_left_margin;
     ___BOOL size_needs_update;
+    ___WORD last_sigwinch_epoch;
 
     int terminal_col;  /* position of cursor */
     int terminal_row;
@@ -414,6 +415,7 @@ typedef struct ___device_tty_struct
     CONSOLE_SCREEN_BUFFER_INFO hout_initial_info;
     INPUT_RECORD ir;
     char *key_seq;
+    char alt_seq[3];
 
 #endif
 
@@ -548,6 +550,11 @@ ___tty_mod.curses[___tty_mod.curses_tty->emulate_terminal]
 #define CURRENT_CURSES_STRUCT ___tty_mod.curses[0]
 
 #endif
+
+    ___MUTEX_DECL(mode_save_stack_mut) /* serializes mode_save_stack and tty_mode_set */
+    ___VOLATILE ___WORD sigwinch_epoch; /* async-signal-safe monotonic SIGWINCH counter */
+    ___VOLATILE ___WORD sigcont_epoch;  /* async-signal-safe monotonic SIGCONT counter */
+    ___WORD last_sigcont_epoch;         /* last SIGCONT epoch drained under mode_save_stack_mut */
   } ___tty_module;
 
 

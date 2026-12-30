@@ -1,9 +1,28 @@
 /*---------------------------------------------------------------------------*/
 
 /*
- * Per-processor Sticky Hot-Card Controller (UP build).
- * Pins repeatedly hit mature movable 64-word cards across Minor GC intervals
- * without OS page-protection faults or signal handlers.
+ * Per-processor Sticky Hot-Card Controller (pure-software card pinning without
+ * OS page-protection faults or SMP TLB shootdowns).
+ *
+ * Design invariants:
+ *   1. Intra-interval storm breaker: once a clean mature movable 64-word card
+ *      accumulates `___GC_WB_STICKY_HIT_THRESHOLD` (4) slow-path barrier hits
+ *      within a single GC interval (e.g. scheduler blocked-thread queue links
+ *      and mailbox mutex/condvar slots), the card is conservatively marked
+ *      dirty in `sec->card_bytes` + `dirty_sec_hints_` and cached into
+ *      `wb_card_cache_` and `wb_hot_cards_` (marking `local_young_escaped_ = 1`
+ *      on SMP before caching so core-private local nursery GC never misses a
+ *      subsequent young write).
+ *   2. Cross-Minor sticky lease: a mature card that reaches the hit threshold
+ *      (or is dirtied by old-to-young stores) in `___GC_WB_STICKY_PIN_STREAK`
+ *      (3) consecutive Minor GC intervals receives a lease of
+ *      `___GC_WB_STICKY_LEASE_INTERVALS` (8) Minor GC intervals. Across leased
+ *      Minor boundaries, the card remains marked dirty and pre-populated in
+ *      `wb_card_cache_` / `wb_hot_cards_` (when SATB and EVAC_TRACKED are idle),
+ *      then unpins at lease expiry (`lease == 0`) to re-observe hotness.
+ *   3. Collection & evacuation coherence: Full Cheney compaction (`___GC_MODE_FULL`),
+ *      Tier 1 Flat-Copy collapse, section evacuation/sweep (`gc_gen != 1`), or
+ *      Immix hole reclamation immediately unpins affected entries at STW finalize.
  */
 
 ___HIDDEN void gc_wb_reset_sticky_cards
@@ -50,6 +69,11 @@ ___BOOL already_dirtied;)
       !___MEM_ALLOCATED(obj))
     return;
 
+#ifndef ___SINGLE_THREADED_VMS
+  if (___ps->mem.satb_active_ != 0)
+    return;
+#endif
+
   if (___EXPECT_FALSE(___GC_ATOMIC_LOAD_RELAXED(&___vms->mem.evac_tracked_state_) != 0))
     return;
 
@@ -91,6 +115,13 @@ ___BOOL already_dirtied;)
 
   if (___ps->mem.wb_sticky_hits_[sidx] >= ___GC_WB_STICKY_HIT_THRESHOLD)
     {
+#ifndef ___SINGLE_THREADED_VMS
+      /* On SMP, never poison a pure-local processor out of zero-STW local
+       * nursery just to cache a mature->mature write barrier. */
+      if (___vms->processor_count > 1 &&
+          ___WORD_LOAD_RELAXED(&___ps->mem.local_young_escaped_) == 0)
+        return;
+#endif
       gc_card_mark_in_section (___ps, sec, slot_ptr);
       ___ps->mem.wb_card_cache_[cidx] = card;
       gc_wb_maybe_cache_hot_card (___ps, card);
@@ -120,6 +151,10 @@ ___processor_state ___ps;)
 
   allow_fast_cache =
     (___ps->mem.wb_tier_silent_ == 0 &&
+#ifndef ___SINGLE_THREADED_VMS
+     ___ps->mem.satb_active_ == 0 &&
+     ___WORD_LOAD_RELAXED(&___ps->mem.local_young_escaped_) != 0 &&
+#endif
      ___GC_ATOMIC_LOAD_RELAXED(&___vms->mem.evac_tracked_state_) == 0);
 
   for (sidx = 0; sidx < ___GC_WB_STICKY_CARDS_SIZE; sidx++)
@@ -135,7 +170,7 @@ ___processor_state ___ps;)
 
       card_ptr = ___CAST(___WORD*, card);
       sec = gc_radix_lookup_msection (___vms, card_ptr);
-      role = (sec != 0) ? sec->gc_role : 0;
+      role = (sec != 0) ? ___U8_LOAD_ACQUIRE(&sec->gc_role) : 0;
       half_base = (sec != 0) ? (sec->base + sec->active_offset) : 0;
 
       if (sec == 0 ||
@@ -194,6 +229,9 @@ ___processor_state ___ps;)
           gc_card_mark_in_section (___ps, sec, card_ptr);
           if (allow_fast_cache)
             {
+#ifndef ___SINGLE_THREADED_VMS
+              ___WORD_STORE_RELAXED(&___ps->mem.local_young_escaped_, 1);
+#endif
               ___ps->mem.wb_card_cache_[cidx] = card;
               ___ps->mem.wb_hot_cards_[___GC_WB_HOT_CARD_IDX(card)] = card;
             }

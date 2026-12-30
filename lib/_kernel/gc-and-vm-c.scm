@@ -128,75 +128,387 @@ end-of-code
 (define-prim (##clear-gc-interrupt-jobs!)
   (##clear-jobs! ##gc-interrupt-jobs))
 
-(define-prim (##gc-finalize!)
+(define ##gc-finalizing-threads (##vector '()))
+
+(macro-case-target
+ ((C)
+  (define-prim (##gc-finalizing-threads-load)
+    (##c-code
+     "___RESULT = ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, ___FXINDX_WORD(___BODY_AS(___ARG1, ___tVECTOR), ___FIX(0))));"
+     ##gc-finalizing-threads))
+  (define-prim (##final-will-registry-load)
+    (##c-code
+     "___RESULT = ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, ___FXINDX_WORD(___BODY_AS(___ARG1, ___tVECTOR), ___FIX(0))));"
+     ##final-will-registry))
+  (define-prim (##will-action-load-acquire will)
+    (##declare (not interrupts-enabled))
+    (##c-code
+     "#ifndef ___SINGLE_THREADED_VMS
+      ___RESULT = ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, &___WILL_ACTION_FIELD(___ARG1)));
+      #else
+      ___RESULT = ___WILL_ACTION_FIELD(___ARG1);
+      #endif"
+     will))
+  (define-prim (##will-testator-load-acquire will)
+    (##declare (not interrupts-enabled))
+    (##c-code
+     "{
+        ___SCMOBJ ___wt;
+      #ifndef ___SINGLE_THREADED_VMS
+        ___wt = ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, &___WILL_TESTATOR_FIELD(___ARG1)));
+      #else
+        ___wt = ___WILL_TESTATOR_FIELD(___ARG1);
+      #endif
+        ___RESULT = ___gc_weak_read_barrier(___ps, ___wt, ___EXT(___gc_satb_barrier_val));
+      }"
+     will))
+  (define-prim (##will-testator-exchange! will newval)
+    (##declare (not interrupts-enabled))
+    (##c-code
+     "#ifndef ___SINGLE_THREADED_VMS
+      {
+        ___WORD *___ws = &___WILL_TESTATOR_FIELD(___ARG1);
+        for (;;)
+          {
+            ___WORD old = ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, ___ws));
+            ___GC_WRITE_BARRIER(___ps, ___ARG1, ___ws, ___ARG2);
+            if (___COMPARE_AND_SWAP_WORD(
+                  ___CAST(___VOLATILE ___WORD*, ___ws),
+                  old,
+                  ___ARG2) == old)
+              {
+                ___RESULT = old;
+                break;
+              }
+          }
+      }
+      #else
+      {
+        ___WORD *___ws = &___WILL_TESTATOR_FIELD(___ARG1);
+        ___RESULT = *___ws;
+        ___GC_STORE_SLOT(___ps, ___ARG1, ___ws, ___ARG2);
+      }
+      #endif"
+     will
+     newval))
+  (define-prim (##will-claim-action! will expected)
+    (##declare (not interrupts-enabled))
+    (##c-code
+     "#ifndef ___SINGLE_THREADED_VMS
+      {
+        ___WORD *___ws = &___WILL_ACTION_FIELD(___ARG1);
+        ___GC_WRITE_BARRIER(___ps, ___ARG1, ___ws, ___FAL);
+        ___RESULT = (___COMPARE_AND_SWAP_WORD(
+                       ___CAST(___VOLATILE ___WORD*, ___ws),
+                       ___ARG2,
+                       ___FAL) == ___ARG2) ? ___TRU : ___FAL;
+      }
+      #else
+      if (___WILL_ACTION_FIELD(___ARG1) == ___ARG2)
+        {
+          ___WORD *___ws = &___WILL_ACTION_FIELD(___ARG1);
+          ___GC_STORE_SLOT(___ps, ___ARG1, ___ws, ___FAL);
+          ___RESULT = ___TRU;
+        }
+      else
+        ___RESULT = ___FAL;
+      #endif"
+     will
+     expected)))
+ (else
+  (define-prim (##gc-finalizing-threads-load)
+    (##vector-ref-acquire ##gc-finalizing-threads 0))
+  (define-prim (##final-will-registry-load)
+    (##vector-ref-acquire ##final-will-registry 0))
+  (define-prim (##will-action-load-acquire will)
+    (##will-action will))
+  (define-prim (##will-testator-load-acquire will)
+    (##will-testator will))
+  (define-prim (##will-testator-exchange! will newval)
+    (let ((old (##will-testator will)))
+      (##will-testator-set! will newval)
+      old))
+  (define-prim (##will-claim-action! will expected)
+    (if (##eq? (##will-action will) expected)
+        (begin
+          (##will-action-set! will #f)
+          #t)
+        #f))))
+
+(define-prim (##gc-finalizing-member? self lst)
+  (let loop ((x lst))
+    (and (##pair? x)
+         (or (##eq? (##car x) self)
+             (loop (##cdr x))))))
+
+(define-prim (##gc-finalizing-remq self lst)
+  (cond ((##null? lst) '())
+        ((##eq? (##car lst) self) (##cdr lst))
+        (else (##cons (##car lst) (##gc-finalizing-remq self (##cdr lst))))))
+
+(define-prim (##gc-finalizing-enter! self)
   (##declare (not interrupts-enabled))
-  (let ((will
-         (##c-code #<<end-of-code
+  (if (##not self)
+      #t
+      (let loop ((cur (##gc-finalizing-threads-load)))
+        (if (##gc-finalizing-member? self cur)
+            #f
+            (let ((prev (##vector-cas! ##gc-finalizing-threads 0 (##cons self cur) cur)))
+              (if (##eq? prev cur)
+                  #t
+                  (loop prev)))))))
 
-          ___WORD exec_wills = ___ps->mem.executable_wills_;
+(define-prim (##gc-finalizing-leave! self)
+  (##declare (not interrupts-enabled))
+  (if self
+      (let loop ((cur (##gc-finalizing-threads-load)))
+        (if (##gc-finalizing-member? self cur)
+            (let ((prev (##vector-cas! ##gc-finalizing-threads
+                                       0
+                                       (##gc-finalizing-remq self cur)
+                                       cur)))
+              (if (##not (##eq? prev cur))
+                  (loop prev)))))))
 
-          if (___UNTAG(exec_wills) == 0) /* end of list? */
-            ___RESULT = ___FAL;
-          else
-            {
-              ___WORD will = ___SUBTYPED_FROM_START(___UNTAG(exec_wills));
-              ___ps->mem.executable_wills_ = ___WILL_NEXT_FIELD(will);
-              ___RESULT = will;
-            }
+(define-prim (##gc-pop-executable-will!)
+  (##declare (not interrupts-enabled))
+  (##c-code #<<end-of-code
+
+#ifndef ___SINGLE_THREADED_VMS
+   static ___TICKETLOCK exec_will_lock = ___TICKETLOCK_INIT_STATIC;
+   ___virtual_machine_state vm = ___VMSTATE_FROM_PSTATE(___ps);
+   int self_id = ___PROCESSOR_ID(___ps, vm);
+   int count = vm->processor_count;
+   ___WORD will_res = ___FAL;
+   int k;
+
+   ___TICKETLOCK_LOCK(exec_will_lock);
+   for (k = 0; k < count; k++)
+     {
+       ___processor_state p = ___PSTATE_FROM_PROCESSOR_ID((self_id + k) % count, vm);
+       ___WORD exec_wills = p->mem.executable_wills_;
+       if (___UNTAG(exec_wills) != 0)
+         {
+           ___WORD will = ___SUBTYPED_FROM_START(___UNTAG(exec_wills));
+           p->mem.executable_wills_ = ___WILL_NEXT_FIELD(will);
+           will_res = will;
+           break;
+         }
+     }
+   ___TICKETLOCK_UNLOCK(exec_will_lock);
+#if ___GENERATIONAL_GC
+   if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0) && will_res != ___FAL)
+     ___gc_satb_barrier_val (___ps, will_res);
+#endif
+   ___RESULT = will_res;
+#else
+   ___WORD exec_wills = ___ps->mem.executable_wills_;
+
+   if (___UNTAG(exec_wills) == 0) /* end of list? */
+     ___RESULT = ___FAL;
+   else
+     {
+       ___WORD will = ___SUBTYPED_FROM_START(___UNTAG(exec_wills));
+       ___ps->mem.executable_wills_ = ___WILL_NEXT_FIELD(will);
+#if ___GENERATIONAL_GC
+       if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0))
+         ___gc_satb_barrier_val (___ps, will);
+#endif
+       ___RESULT = will;
+     }
+#endif
 
 end-of-code
-)))
-    (if will
-      (begin
-        (##will-execute! will)
-        (##gc-finalize!))
-      (##gc-final-will-registry!))))
+))
+
+(define-prim (##gc-register-thread-control-state-slot! slot-idx)
+  (##declare (not interrupts-enabled))
+  (##c-code #<<end-of-code
+
+#if ___GENERATIONAL_GC
+  ___WORD idx = ___INT(___ARG1);
+  if (idx > 0)
+    ___WORD_STORE_RELEASE(&___VMSTATE_FROM_PSTATE(___ps)->mem.thread_control_state_slot_, idx);
+#endif
+  ___RESULT = ___VOID;
+
+end-of-code
+   slot-idx))
+
+(define-prim (##gc-register-tc-private-slot! slot-idx)
+  (##declare (not interrupts-enabled))
+  (##c-code #<<end-of-code
+
+#if ___GENERATIONAL_GC
+  ___virtual_machine_state vm = ___VMSTATE_FROM_PSTATE(___ps);
+  ___WORD idx = ___INT(___ARG1);
+  if (idx > 0)
+    {
+#ifndef ___SINGLE_THREADED_VMS
+      static ___TICKETLOCK tc_slot_reg_lock = ___TICKETLOCK_INIT_STATIC;
+      ___TICKETLOCK_LOCK(tc_slot_reg_lock);
+#endif
+      {
+        ___WORD cnt = ___WORD_LOAD_ACQUIRE(&vm->mem.tc_private_vec_slot_count_);
+        ___WORD k;
+        int found = 0;
+        for (k = 0; k < cnt; k++)
+          {
+            if (vm->mem.tc_private_vec_slots_[k] == idx)
+              {
+                found = 1;
+                break;
+              }
+          }
+        if (!found && cnt < ___GC_MAX_TC_PRIVATE_SLOTS)
+          {
+            vm->mem.tc_private_vec_slots_[cnt] = idx;
+            ___WORD_STORE_RELEASE(&vm->mem.tc_private_vec_slot_count_, cnt + 1);
+          }
+      }
+#ifndef ___SINGLE_THREADED_VMS
+      ___TICKETLOCK_UNLOCK(tc_slot_reg_lock);
+#endif
+    }
+#endif
+  ___RESULT = ___VOID;
+
+end-of-code
+   slot-idx))
+
+(define-prim (##gc-has-executable-wills?)
+  (##declare (not interrupts-enabled))
+  (##c-code #<<end-of-code
+
+#ifndef ___SINGLE_THREADED_VMS
+   ___virtual_machine_state vm = ___VMSTATE_FROM_PSTATE(___ps);
+   int count = vm->processor_count;
+   int k;
+   ___RESULT = ___FAL;
+   for (k = 0; k < count; k++)
+     {
+       ___processor_state p = ___PSTATE_FROM_PROCESSOR_ID(k, vm);
+       if (___UNTAG(p->mem.executable_wills_) != 0)
+         {
+           ___RESULT = ___TRU;
+           break;
+         }
+     }
+#else
+   ___RESULT = ___BOOLEAN(___UNTAG(___ps->mem.executable_wills_) != 0);
+#endif
+
+end-of-code
+))
+
+(define-prim (##vm-gc-intr-mark-pending!)
+  (##declare (not interrupts-enabled))
+  (##c-code
+   "___virtual_machine_state ___vms = ___VMSTATE_FROM_PSTATE(___ps);
+    ___AW_STORE_RELEASE(&___vms->gc_intr_pending_, 1);
+    ___SHARED_MEMORY_BARRIER();
+    ___RESULT = ___VOID;"))
+
+(define-prim (##gc-finalize!)
+  (##declare (not interrupts-enabled))
+  (let ((self (macro-current-thread)))
+    ;; Non-reentrant per-thread finalization: skip nested GC interrupts while
+    ;; `self` is already running a will action; pair entry/exit with
+    ;; ##dynamic-wind so exceptions, call/cc escapes, and continuation re-entry
+    ;; always leave the finalizing set balanced and re-arm gc_intr_pending_ if
+    ;; an exception aborted mid-drain while executable wills still remain.
+    (if (##not (and self
+                    (##gc-finalizing-member? self (##gc-finalizing-threads-load))))
+        (let ((first-will (##gc-pop-executable-will!)))
+          (if first-will
+              (let ((entered-thread #f))
+                (##dynamic-wind
+                 (lambda ()
+                   (##declare (not interrupts-enabled))
+                   (let ((cur (macro-current-thread)))
+                     (set! entered-thread
+                           (if (##gc-finalizing-enter! cur) cur #f))))
+                 (lambda ()
+                   (if (or entered-thread (##not (macro-current-thread)))
+                       (let drain ((will first-will))
+                         (if will
+                             (begin
+                               (##will-execute! will)
+                               (drain (##gc-pop-executable-will!)))
+                             (##gc-final-will-registry!)))))
+                 (lambda ()
+                   (##declare (not interrupts-enabled))
+                   (if entered-thread
+                       (let ((cur entered-thread))
+                         (set! entered-thread #f)
+                         (##gc-finalizing-leave! cur)))
+                   (if (##gc-has-executable-wills?)
+                       (##vm-gc-intr-mark-pending!)))))
+              (##gc-final-will-registry!))))))
 
 (define-prim (##will-execute! will)
   (##declare (not interrupts-enabled))
-  (let ((testator (##will-testator will))
-        (action (##will-action will)))
-    (##will-testator-set! will #f) ;; zap testator
-    (##will-action-set! will #f)   ;; and action procedure
-    (let ()
-      (##declare (interrupts-enabled))
+  (let loop ()
+    (let ((action (##will-action-load-acquire will)))
       (if action
-          (action testator))
-      (##void))))
+          (if (##will-claim-action! will action)
+              (let ((testator (##will-testator-exchange! will #f)))
+                (let ()
+                  (##declare (interrupts-enabled))
+                  (action testator))
+                (##void))
+              (loop))
+          (##void)))))
 
-(define ##final-will-registry (macro-make-fifo))
+;; Lock-free final-will registry updated via ##vector-cas!.
+(define ##final-will-registry (##vector '()))
+
+(define-prim (##final-will-registry-push! will)
+  (##declare (not interrupts-enabled))
+  (let loop ((cur (##final-will-registry-load)))
+    (let ((prev (##vector-cas! ##final-will-registry 0 (##cons will cur) cur)))
+      (if (##not (##eq? prev cur))
+          (loop prev)))))
+
+(define-prim (##final-will-registry-take-all!)
+  (##declare (not interrupts-enabled))
+  (let loop ((cur (##final-will-registry-load)))
+    (if (##null? cur)
+        '()
+        (let ((prev (##vector-cas! ##final-will-registry 0 '() cur)))
+          (if (##eq? prev cur)
+              cur
+              (loop prev))))))
 
 (define-prim (##execute-final-wills!)
   (##declare (not interrupts-enabled))
-  (let ((registry ##final-will-registry))
-    (let ((lst (macro-fifo-remove-all! registry)))
-      (let loop ((x lst))
-        (if (##not (##null? x))
-          (begin
-            (##will-execute! (##car x))
-            (loop (##cdr x))))))))
+  (let loop ((x (##final-will-registry-take-all!)))
+    (if (##not (##null? x))
+      (begin
+        (##will-execute! (##car x))
+        (loop (##cdr x))))))
 
 (define-prim (##gc-final-will-registry!)
   (##declare (not interrupts-enabled))
-  (let ((registry ##final-will-registry))
-    (let loop ((curr registry)
-               (next (macro-fifo-next registry)))
-      (if (##null? next)
-        (macro-fifo-tail-set! registry curr)
-        (let* ((will (macro-fifo-elem next))
-               (action (##will-action will)))
-          (if action
-            (begin
-              (macro-fifo-next-set! curr next)
-              (loop next
-                    (macro-fifo-next next)))
-            (loop curr
-                  (macro-fifo-next next))))))))
+  (let retry ((cur (##final-will-registry-load)))
+    (if (##not (##null? cur))
+        (let has-dead? ((x cur))
+          (if (##pair? x)
+              (if (##will-action-load-acquire (##car x))
+                  (has-dead? (##cdr x))
+                  (let filter ((y cur) (pruned '()))
+                    (if (##pair? y)
+                        (let ((will (##car y)))
+                          (if (##will-action-load-acquire will)
+                              (filter (##cdr y) (##cons will pruned))
+                              (filter (##cdr y) pruned)))
+                        (let ((prev (##vector-cas! ##final-will-registry 0 pruned cur)))
+                          (if (##not (##eq? prev cur))
+                              (retry prev)))))))))))
 
 (define-prim (##make-final-will testator action)
-  (let* ((registry ##final-will-registry)
-         (will (##make-will testator action)))
-    (macro-fifo-insert-at-head! registry will)
+  (let ((will (##make-will testator action)))
+    (##final-will-registry-push! will)
     will))
 
 (define-prim (##handle-gc-interrupt!)

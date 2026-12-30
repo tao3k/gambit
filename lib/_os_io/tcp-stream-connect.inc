@@ -1,5 +1,6 @@
 #ifdef USE_NETWORKING
 
+
 ___HIDDEN ___SCMOBJ create_socket
    ___P((SOCKET_TYPE *sock,
          struct sockaddr *local_addr,
@@ -153,6 +154,8 @@ int io_settings)
 #ifdef USE_OPENSSL
 
   d->tls = NULL;
+  d->want_op[FOR_READING] = FOR_READING;
+  d->want_op[FOR_WRITING] = FOR_WRITING;
 
 #if OPENSSL_VERSION_NUMBER < 0x009080cfL
 

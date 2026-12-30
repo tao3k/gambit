@@ -2398,6 +2398,8 @@
   (##declare (not interrupts-enabled))
   (##first-argument (execute)))
 
+(define ##trace-break-mutex (##make-mutex 'trace-break))
+
 (define ##trace-list '())
 
 (define-prim (##trace proc)
@@ -2408,21 +2410,27 @@
       (if (##not (##memq proc ##trace-list))
           (set! ##trace-list (##cons proc ##trace-list)))))
 
-  (let ((hook (##interp-procedure-default-entry-hook proc)))
-    (if hook
-        (setup hook)
-        (let ((new-hook (##make-default-entry-hook)))
-          (##interp-procedure-entry-hook-set! proc new-hook)
-          (setup new-hook)))))
+  (##with-mutex
+   ##trace-break-mutex
+   (lambda ()
+     (let ((hook (##interp-procedure-default-entry-hook proc)))
+       (if hook
+           (setup hook)
+           (let ((new-hook (##make-default-entry-hook)))
+             (##interp-procedure-entry-hook-set! proc new-hook)
+             (setup new-hook)))))))
 
 (define-prim (##untrace proc)
-  (let ((hook (##interp-procedure-default-entry-hook proc)))
-    (if hook
-        (let ((settings (##closure-ref hook 1)))
-          (##vector-set! settings 1 #f)
-          (if (##not (##vector-ref settings 0))
-              (##interp-procedure-entry-hook-set! proc #f))))
-    (set! ##trace-list (##remq proc ##trace-list))))
+  (##with-mutex
+   ##trace-break-mutex
+   (lambda ()
+     (let ((hook (##interp-procedure-default-entry-hook proc)))
+       (if hook
+           (let ((settings (##closure-ref hook 1)))
+             (##vector-set! settings 1 #f)
+             (if (##not (##vector-ref settings 0))
+                 (##interp-procedure-entry-hook-set! proc #f))))
+       (set! ##trace-list (##remq proc ##trace-list))))))
 
 (define-prim (trace . args)
   (if (##pair? args)
@@ -2450,21 +2458,27 @@
       (if (##not (##memq proc ##break-list))
           (set! ##break-list (##cons proc ##break-list)))))
 
-  (let ((hook (##interp-procedure-default-entry-hook proc)))
-    (if hook
-        (setup hook)
-        (let ((new-hook (##make-default-entry-hook)))
-          (##interp-procedure-entry-hook-set! proc new-hook)
-          (setup new-hook)))))
+  (##with-mutex
+   ##trace-break-mutex
+   (lambda ()
+     (let ((hook (##interp-procedure-default-entry-hook proc)))
+       (if hook
+           (setup hook)
+           (let ((new-hook (##make-default-entry-hook)))
+             (##interp-procedure-entry-hook-set! proc new-hook)
+             (setup new-hook)))))))
 
 (define-prim (##unbreak proc)
-  (let ((hook (##interp-procedure-default-entry-hook proc)))
-    (if hook
-        (let ((settings (##closure-ref hook 1)))
-          (##vector-set! settings 0 #f)
-          (if (##not (##vector-ref settings 1))
-              (##interp-procedure-entry-hook-set! proc #f))))
-    (set! ##break-list (##remq proc ##break-list))))
+  (##with-mutex
+   ##trace-break-mutex
+   (lambda ()
+     (let ((hook (##interp-procedure-default-entry-hook proc)))
+       (if hook
+           (let ((settings (##closure-ref hook 1)))
+             (##vector-set! settings 0 #f)
+             (if (##not (##vector-ref settings 1))
+                 (##interp-procedure-entry-hook-set! proc #f))))
+       (set! ##break-list (##remq proc ##break-list))))))
 
 (define-prim (break . args)
   (if (##pair? args)
@@ -4611,9 +4625,7 @@
       (let* ((type (##structure-type exc))
              (id (##type-id type))
              (handler
-              (##table-ref (##structure-display-exception-handler-table-get)
-                           id
-                           #f)))
+              (##structure-display-exception-handler-ref id)))
         (if handler
             (begin
               (handler exc port)
@@ -4809,28 +4821,35 @@
       (let* ((type (##structure-type exc))
              (id (##type-id type))
              (handler
-              (##table-ref (##structure-display-exception-handler-table-get)
-                           id
-                           #f)))
+              (##structure-display-exception-handler-ref id)))
         (if handler
             (handler exc #f)
             (known-exception-procedure-and-arguments exc)))
       (known-exception-procedure-and-arguments exc)))
 
-(define ##structure-display-exception-handler-table #f)
+(define ##structure-display-exception-handler-table
+  (##make-table-aux 0 #f #f #f ##eq?))
+
+(define ##structure-display-exception-handler-mutex
+  (##make-lazy-mutex 'structure-display-exception-handler))
+
+(define-prim (##with-structure-display-exception-handler-lock thunk)
+  (##with-lazy-mutex ##structure-display-exception-handler-mutex thunk))
 
 (define-prim (##structure-display-exception-handler-table-get)
-  (or ##structure-display-exception-handler-table
-      (let ((t (##make-table-aux 0 #f #f #f ##eq?)))
-        (set! ##structure-display-exception-handler-table t)
-        ##structure-display-exception-handler-table)))
+  ##structure-display-exception-handler-table)
+
+(define-prim (##structure-display-exception-handler-ref id)
+  (##with-structure-display-exception-handler-lock
+   (lambda ()
+     (##table-ref ##structure-display-exception-handler-table id #f))))
 
 (define-prim (##structure-display-exception-handler-register! id proc)
-  (##declare (not interrupts-enabled))
-  (let ((handler-table (##structure-display-exception-handler-table-get)))
-    (if proc
-        (##table-set! handler-table id proc)
-        (##table-set! handler-table id))))
+  (##with-structure-display-exception-handler-lock
+   (lambda ()
+     (if proc
+         (##table-set! ##structure-display-exception-handler-table id proc)
+         (##table-set! ##structure-display-exception-handler-table id)))))
 
 (define ##display-exception-hook ##default-display-exception)
 

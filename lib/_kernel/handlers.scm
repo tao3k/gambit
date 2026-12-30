@@ -95,6 +95,10 @@ end-of-code
    int fs;
    ___SCMOBJ ra;
 
+   /* Establish release/acquire synchronization with remote ___STACK_TRIP_ON()
+    * on the cold taken poll path so ___STACK_TRIPPED stays relaxed on hot loops. */
+   (void)___PTR_LOAD_ACQUIRE(&___ps->stack_trip);
+
 #ifdef ___HEARTBEAT_USING_POLL_COUNTDOWN
 
   if (___ps->heartbeat_countdown <= 0)

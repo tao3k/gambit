@@ -97,6 +97,11 @@ ___msection *sec;)
 }
 
 
+/*
+ * Record exact live object span `[off .. off + obj_words - 1]` into both
+ * `sec->major_marked_words` and the 2,048-bit `sec->immix_line_bits[32]`
+ * occupancy bitmap immediately when the header mark bit transitions `0 -> 1`.
+ */
 static inline void gc_major_mark_record_live_span
    ___P((___msection *sec,
          ___SIZE_TS off,
@@ -185,6 +190,11 @@ ___BOOL is_single;)
 }
 
 
+/*
+ * Targeted mark-bitmap clear guided by the 32-word `mark_lines` summary:
+ *   - Dense all-ones 64-line chunks use vectorized 512-byte `memset`.
+ *   - Sparse chunks zero ONLY marked 64-word lines via `ctz64`.
+ */
 ___HIDDEN void gc_major_mark_bits_clear_from_lines
    ___P((___msection *sec,
          const ___U64 *mark_lines),
@@ -226,6 +236,11 @@ const ___U64 *mark_lines;)
 }
 
 
+/*
+ * Mark relative line range `[l0, l1)` available as recyclable Immix holes in
+ * `sec->immix_line_bits[]`, zeroing any stale `card_bytes` across `[l0, l1)`
+ * and maintaining exact `immix_hole_lines == popcount(immix_line_bits)`.
+ */
 ___HIDDEN void gc_immix_line_mark_avail_range
    ___P((___msection *sec,
          ___WORD *half_base,
@@ -289,12 +304,16 @@ unsigned int l1;)
       }
     }
 
-  sec->immix_hole_lines = ___CAST(unsigned short, sec->immix_hole_lines + added);
+  {
+    unsigned short prev_hl = ___gc_u16_load_relaxed (&sec->immix_hole_lines);
+    ___gc_u16_store_relaxed (&sec->immix_hole_lines, ___CAST(unsigned short, prev_hl + added));
+  }
   if (l0 < sec->immix_line_cursor)
     sec->immix_line_cursor = ___CAST(unsigned short, l0);
 }
 
 
+/* Consume relative line range `[l0, l1)` from `sec->immix_line_bits[]`. */
 ___HIDDEN void gc_immix_line_consume_range
    ___P((___msection *sec,
          unsigned int l0,
@@ -348,13 +367,15 @@ unsigned int l1;)
       }
     }
 
-  if (sec->immix_hole_lines >= removed)
-    sec->immix_hole_lines = ___CAST(unsigned short, sec->immix_hole_lines - removed);
-  else
-    sec->immix_hole_lines = 0;
+  {
+    unsigned short prev_hl = ___gc_u16_load_relaxed (&sec->immix_hole_lines);
+    ___gc_u16_store_relaxed (&sec->immix_hole_lines,
+                             (prev_hl >= removed) ? ___CAST(unsigned short, prev_hl - removed) : 0u);
+  }
 }
 
 
+/* Find lowest `1`-bit in `mark_lines` in `[start_line .. max_line]`, or `max_line + 1`. */
 static inline unsigned int gc_immix_find_next_marked_line
    ___P((const ___U64 *mark_lines,
          unsigned int start_line,
@@ -394,6 +415,12 @@ unsigned int max_line;)
 }
 
 
+/*
+ * Find the next contiguous available hole line run `[out_l0, out_l1)` in
+ * `sec->immix_line_bits[]` starting at `start_cursor` with `(out_l1 - out_l0) >= min_lines`.
+ * Also updates `*first_avail_out` to the lowest `1`-bit seen `>= start_cursor` so
+ * `immix_line_cursor` never skips past smaller remaining holes when a large object probes.
+ */
 ___HIDDEN ___BOOL gc_immix_find_avail_hole_run
    ___P((___msection *sec,
          unsigned int start_cursor,
@@ -452,6 +479,7 @@ unsigned int *first_avail_out;)
             *first_avail_out = r0;
         }
 
+      /* Measure contiguous 1-bit run starting at r0 using word-at-a-time ~word ctz! */
       r1 = r0;
       for (;;)
         {
@@ -496,6 +524,11 @@ unsigned int *first_avail_out;)
 }
 
 
+/*
+ * Return exact total recyclable Immix hole words currently available across
+ * `gc_role == 1` mature sections (O(H) over `hole_sec_hints_[]`, falling back
+ * to O(M) only on hint overflow).
+ */
 ___HIDDEN ___SIZE_TS gc_immix_available_hole_words_vmstate
    ___P((___virtual_machine_state ___vms),
         (___vms)
@@ -522,17 +555,19 @@ ___virtual_machine_state ___vms;)
               ___msection *s = ___CAST(___msection*,
                 ___WORD_LOAD_ACQUIRE(
                   ___CAST(___VOLATILE ___WORD*, &___vms->mem.hole_sec_hints_[k])));
-              if (s != 0 && s->gc_gen == 1 && ___U8_LOAD_ACQUIRE(&s->gc_role) == 1 &&
-                  s->immix_hole_lines > 0)
+              unsigned short hl = (s != 0) ? ___gc_u16_load_relaxed (&s->immix_hole_lines) : 0u;
+              if (s != 0 && ___U8_LOAD_RELAXED(&s->gc_gen) == 1 &&
+                  ___U8_LOAD_ACQUIRE(&s->gc_role) == 1 && hl > 0u)
                 {
-                  ___BOOL post_snap =
-                    (s->major_mark_epoch != ___vms->mem.major_epoch_ &&
-                     s->major_snapshot_words == 0);
+                  ___BOOL post_snap = (phase == ___GC_MAJOR_IDLE) ? 1 :
+                    (___WORD_LOAD_RELAXED(___CAST(___VOLATILE ___WORD*, &s->major_mark_epoch)) !=
+                       ___WORD_LOAD_RELAXED(___CAST(___VOLATILE ___WORD*, &___vms->mem.major_epoch_)) &&
+                     ___WORD_LOAD_RELAXED(___CAST(___VOLATILE ___WORD*, &s->major_snapshot_words)) == 0);
                   if (phase == ___GC_MAJOR_IDLE ||
                       (phase == ___GC_MAJOR_CONCURRENT_MARK && post_snap) ||
                       (phase == ___GC_MAJOR_CONCURRENT_SWEEP &&
                        (post_snap || ___U8_LOAD_ACQUIRE(&s->major_sweep_state) == 2)))
-                    total_lines += s->immix_hole_lines;
+                    total_lines += hl;
                 }
             }
           return total_lines << ___GC_CARD_SHIFT_WORDS;
@@ -544,17 +579,19 @@ ___virtual_machine_state ___vms;)
     int rem = ___vms->mem.nb_msections_mature_;
     while (rem > 0 && s != 0)
       {
-        if (s->gc_gen == 1 && ___U8_LOAD_ACQUIRE(&s->gc_role) == 1 &&
-            s->immix_hole_lines > 0)
+        unsigned short hl = ___gc_u16_load_relaxed (&s->immix_hole_lines);
+        if (___U8_LOAD_RELAXED(&s->gc_gen) == 1 && ___U8_LOAD_ACQUIRE(&s->gc_role) == 1 &&
+            hl > 0u)
           {
-            ___BOOL post_snap =
-              (s->major_mark_epoch != ___vms->mem.major_epoch_ &&
-               s->major_snapshot_words == 0);
+            ___BOOL post_snap = (phase == ___GC_MAJOR_IDLE) ? 1 :
+              (___WORD_LOAD_RELAXED(___CAST(___VOLATILE ___WORD*, &s->major_mark_epoch)) !=
+                 ___WORD_LOAD_RELAXED(___CAST(___VOLATILE ___WORD*, &___vms->mem.major_epoch_)) &&
+               ___WORD_LOAD_RELAXED(___CAST(___VOLATILE ___WORD*, &s->major_snapshot_words)) == 0);
             if (phase == ___GC_MAJOR_IDLE ||
                 (phase == ___GC_MAJOR_CONCURRENT_MARK && post_snap) ||
                 (phase == ___GC_MAJOR_CONCURRENT_SWEEP &&
                  (post_snap || ___U8_LOAD_ACQUIRE(&s->major_sweep_state) == 2)))
-              total_lines += s->immix_hole_lines;
+              total_lines += hl;
           }
         s = s->next;
         rem--;
@@ -598,7 +635,7 @@ ___msection *s;)
   s->minor_scan_dirty = 0;
   s->major_snapshot_words = 0;
   gc_immix_reset_section_holes (s);
-  s->immix_has_shrunk = 0;
+  ___U8_STORE_RELAXED(&s->immix_has_shrunk, 0);
   s->immix_swept_valid = 0;
   s->major_sweep_state = 0;
   s->surv_age = 0;
@@ -607,7 +644,7 @@ ___msection *s;)
   ___U8_STORE_RELEASE(&s->evac_hinted, 0);
   ___U8_STORE_RELEASE(&s->evac_tracked, 0);
   ___WORD_STORE_RELEASE(&s->evac_inbound_hinted, 0);
-  s->card_bytes_clean = 0;
+  ___U8_STORE_RELAXED(&s->card_bytes_clean, 0);
   ___WORD_STORE_RELEASE(&s->card_dirty_any, 0);
 }
 
@@ -724,21 +761,26 @@ ___HIDDEN int gc_adaptive_major_trigger_sections
          int l2_secs,
          int eff_pct,
          int cap_sections,
-         int runway),
+         int runway,
+         int min_floor),
         (mature_sections,
          l2_secs,
          eff_pct,
          cap_sections,
-         runway)
+         runway,
+         min_floor)
 int mature_sections;
 int l2_secs;
 int eff_pct;
 int cap_sections;
-int runway;)
+int runway;
+int min_floor;)
 {
   int unit = (l2_secs > 0) ? l2_secs : 1;
   int satb_floor = unit << 1;
   int trigger;
+  if (min_floor > satb_floor)
+    satb_floor = min_floor;
   if (eff_pct < 50) eff_pct = 50;
   if (eff_pct > 80) eff_pct = 80;
 
@@ -810,12 +852,21 @@ ___virtual_machine_state ___vms;)
           live_mature_sec = ___CAST(int, est);
       }
 
-    ___vms->mem.major_trigger_mature_sections_ =
-      gc_adaptive_major_trigger_sections (live_mature_sec,
-                                          l2_secs,
-                                          eff_pct,
-                                          cap_sec,
-                                          runway);
+    /* On np > 1 SMP VMs, each parallel promotion worker holds a private mature
+     * promotion section (up to 2*np across active + recycled buffers). Account
+     * for those per-core promotion buffers so parallel Minor GC never trips a
+     * back-to-back Major SATB storm when live mature occupancy is small. */
+    {
+      int np = ___vms->processor_count;
+      int par_promo_floor = (np > 1) ? ((np << 1) + l2_secs) : 0;
+      ___vms->mem.major_trigger_mature_sections_ =
+        gc_adaptive_major_trigger_sections (live_mature_sec,
+                                            l2_secs,
+                                            eff_pct,
+                                            cap_sec,
+                                            runway,
+                                            par_promo_floor);
+    }
   }
 }
 

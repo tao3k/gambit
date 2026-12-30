@@ -158,34 +158,31 @@ ___TAG(___CAST_WORDPTR(ptr) - (___REFERENCE_TO_BODY+(n)), ___tVECTOR)
 #define ___FIELD(type,obj,i)(*(___BODY_AS(obj,___t ## type)+i))
 
 /*
- * Mutating an existing Scheme object needs the owner as well as the
- * address of the slot.  Evaluate the owner once, even on a barrier miss.
- * Use ___PSTATE so C callers need no local ___ps.  ___FIELD_SET takes
- * a C word index, ___FIELD_SET_FX a Scheme fixnum index.
+ * Post-allocation object slot setters: evaluate `obj` once even on a barrier
+ * miss. `___FIELD_SET` / `___FIELD_SET_FX` / `___NAMED_FIELD_SET` resolve
+ * `___PSTATE` automatically for C/FFI helpers without a local `___ps`, while
+ * `*_PS` variants take an explicit processor state pointer to avoid TLS
+ * `___GET_PSTATE()` lookups on SMP hot paths that already hold `___ps`.
  */
-
-#if ___GENERATIONAL_GC
-#define ___FIELD_SET(type,obj,i,val) \
+#define ___FIELD_SET_PS(ps,type,obj,i,val) \
 do { \
   ___SCMOBJ ___fs_obj = (obj); \
-  ___GC_STORE_SLOT(___PSTATE,___fs_obj,&___FIELD(type,___fs_obj,(i)),(val)); \
+  ___GC_STORE_SLOT((ps),___fs_obj,&___FIELD(type,___fs_obj,(i)),(val)); \
 } while (0)
-#define ___FIELD_SET_FX(type,obj,i,val) \
+#define ___FIELD_SET_FX_PS(ps,type,obj,i,val) \
 do { \
   ___SCMOBJ ___fs_obj = (obj); \
-  ___GC_STORE_SLOT(___PSTATE,___fs_obj, \
+  ___GC_STORE_SLOT((ps),___fs_obj, \
                    ___FXINDX_WORD(___BODY_AS(___fs_obj,___t ## type),(i)),(val)); \
 } while (0)
-#define ___NAMED_FIELD_SET(field,obj,val) \
+#define ___NAMED_FIELD_SET_PS(ps,field,obj,val) \
 do { \
   ___SCMOBJ ___fs_obj = (obj); \
-  ___GC_STORE_SLOT(___PSTATE,___fs_obj,&field(___fs_obj),(val)); \
+  ___GC_STORE_SLOT((ps),___fs_obj,&field(___fs_obj),(val)); \
 } while (0)
-#else
-#define ___FIELD_SET(type,obj,i,val) ___FIELD(type,(obj),(i)) = (val)
-#define ___FIELD_SET_FX(type,obj,i,val) ___STORE_WORD_FX(___BODY_AS((obj),___t ## type),(i),(val))
-#define ___NAMED_FIELD_SET(field,obj,val) field((obj)) = (val)
-#endif
+#define ___FIELD_SET(type,obj,i,val) ___FIELD_SET_PS(___PSTATE,type,obj,i,val)
+#define ___FIELD_SET_FX(type,obj,i,val) ___FIELD_SET_FX_PS(___PSTATE,type,obj,i,val)
+#define ___NAMED_FIELD_SET(field,obj,val) ___NAMED_FIELD_SET_PS(___PSTATE,field,obj,val)
 
 #define ___WORDS(bytes)(((bytes)+___WS-1)>>___LWS)
 
@@ -306,7 +303,7 @@ ___DOUBLE_BIAS_ADD((___CAST(___U64,___CAST(___U32,hi))<<32) + ___CAST(___U64,___
 #define ___FLO(i,hi,lo) ___FLO_CONST(___SUB(i),hi,lo)
 #define ___REF_FLO(i,hi,lo) ___REF_SUB(i)
 
-#define ___D_F64(x)___F64 x;
+#define ___D_F64(x)___F64 x=0.0;
 #define ___SET_F64(x,y)x=y;
 
 /* Bignum representation */

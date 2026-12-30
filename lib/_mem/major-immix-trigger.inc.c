@@ -237,7 +237,7 @@ ___PSDKR)
       if (is_coord)
         {
           ___vms->mem.major_sync_immix_pending_ = 0;
-          if (getenv ("GAMBIT_GC_TRACE"))
+          if (___EXPECT_FALSE(___vms->mem.gc_trace_ != 0))
             fprintf (stderr, "gc full survivor=%d mature=%d forced=0\n",
                      (int)___vms->mem.nb_msections_survivor_,
                      (int)___vms->mem.nb_msections_mature_);

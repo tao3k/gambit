@@ -1,9 +1,24 @@
 /*---------------------------------------------------------------------------*/
 
 /*
- * Canonical Line-Bitmap Immix Multi-Hole Allocation, Sealing & Yield Evacuation.
+ * Canonical Line-Bitmap Immix Multi-Hole Allocation, Sealing & Yield Evacuation:
+ *   - Lock-free intra-section multi-hole cursor bump (`gc_immix_try_advance_hole_in_section`).
+ *   - 3-bit epoch-parity `card_bytes` interior hole unlock across UP & SMP
+ *     (`gc_immix_try_claim_hole_section`).
+ *   - Single-lock multi-hole promotion sealing (`gc_immix_seal_hole_section`,
+ *     `gc_immix_seal_fresh_promo_section`).
+ *   - 16-bin live-density yield-ordered evacuation batch selector
+ *     (`gc_immix_select_evac_batch_by_yield`).
  */
 
+/*
+ * Locally seal the currently active hole `[sec->major_hole_start, sec->major_hole_end)`
+ * owned by a `gc_role == 3` processor at `used_end`:
+ *   - Accumulates net promoted words into `sec->immix_promoted_acc` and exact
+ *     object words into `sec->mature_obj_words`.
+ *   - Emits valid leaf fillers over unused tail words and re-exposes any remaining
+ *     `>= 1`-line aligned sub-hole directly in `sec->immix_line_bits[]`.
+ */
 static inline void gc_immix_seal_active_hole_span
    ___P((___msection *sec,
          ___WORD *used_end,
@@ -110,6 +125,12 @@ ___SIZE_TS promo_chunk_words;)
 }
 
 
+/*
+ * Lock-free intra-section multi-hole cursor advance:
+ * While processor `___ps` exclusively owns `sec` (`gc_role == 3`), seals the
+ * filled hole locally and advances `sec->immix_line_cursor` to the next hole
+ * in the SAME 1 MiB section with ZERO `ALLOC_MEM_LOCK()` round-trips.
+ */
 ___HIDDEN ___BOOL gc_immix_try_advance_hole_in_section
    ___P((___processor_state ___ps,
          ___msection *sec,
@@ -133,7 +154,7 @@ ___SIZE_TS min_words;)
 
   if (need_lines < ___GC_IMMIX_MIN_HOLE_LINES)
     need_lines = ___GC_IMMIX_MIN_HOLE_LINES;
-  if (sec->immix_hole_lines < need_lines)
+  if (___gc_u16_load_relaxed (&sec->immix_hole_lines) < need_lines)
     return 0;
 
     if (!gc_immix_find_avail_hole_run (sec, sec->immix_line_cursor, need_lines,
@@ -169,6 +190,11 @@ ___SIZE_TS min_words;)
 }
 
 
+/*
+ * Claim an unclaimed mature section with an available card-aligned Immix hole
+ * (both interior and tail holes unlocked on clean AND dirty mature sections
+ * via 3-bit epoch-parity `card_bytes`) as a Minor/Full-Immix bump destination.
+ */
 ___HIDDEN ___BOOL gc_immix_try_claim_hole_section
    ___P((___processor_state ___ps,
          ___SIZE_TS min_words),
@@ -249,9 +275,10 @@ ___SIZE_TS min_words;)
           }
 
         {
-          ___BOOL post_snapshot =
-            (s->major_mark_epoch != ___vms->mem.major_epoch_ &&
-             s->major_snapshot_words == 0);
+          ___BOOL post_snapshot = (phase == ___GC_MAJOR_IDLE) ? 1 :
+            (___WORD_LOAD_RELAXED(___CAST(___VOLATILE ___WORD*, &s->major_mark_epoch)) !=
+               ___WORD_LOAD_RELAXED(___CAST(___VOLATILE ___WORD*, &___vms->mem.major_epoch_)) &&
+             ___WORD_LOAD_RELAXED(___CAST(___VOLATILE ___WORD*, &s->major_snapshot_words)) == 0);
           ___BOOL phase_ok =
             (phase == ___GC_MAJOR_IDLE) ||
             (phase == ___GC_MAJOR_CONCURRENT_MARK && post_snapshot) ||
@@ -259,9 +286,9 @@ ___SIZE_TS min_words;)
              (post_snapshot || ___U8_LOAD_ACQUIRE(&s->major_sweep_state) == 2));
 
           if (phase_ok &&
-              s->gc_gen == 1 &&
-              s->gc_role == 1 &&
-              s->immix_hole_lines >= min_sec_lines)
+              ___U8_LOAD_RELAXED(&s->gc_gen) == 1 &&
+              ___U8_LOAD_ACQUIRE(&s->gc_role) == 1 &&
+              ___gc_u16_load_relaxed (&s->immix_hole_lines) >= min_sec_lines)
             {
               unsigned int l0 = 0u;
               unsigned int l1 = 0u;
@@ -318,6 +345,10 @@ ___SIZE_TS min_words;)
 }
 
 
+/*
+ * Finalize a `gc_role == 3` Immix hole-bump section and flush accumulated
+ * promoted words across all holes bumped within `sec` under a single lock trip.
+ */
 ___HIDDEN void gc_immix_seal_hole_section
    ___P((___virtual_machine_state ___vms,
          ___msection *sec,
@@ -346,10 +377,16 @@ ___SIZE_TS promo_chunk_words;)
   ___SPINLOCK_LOCK(___vms->mem.alloc_mem_lock_);
 #endif
   ___vms->mem.occupied_words_mature_movable_ += promoted;
+  if (promoted > 0)
+    sec->gc_flags &= ~___GC_SEC_POST_SNAP_SCANNED;
   if (___GC_ATOMIC_LOAD_ACQUIRE(&___vms->mem.major_phase_) == ___GC_MAJOR_CONCURRENT_SWEEP)
     {
-      if (sec->major_mark_epoch == ___vms->mem.major_epoch_)
-        sec->major_snapshot_words += promoted;
+      if (___WORD_LOAD_RELAXED(___CAST(___VOLATILE ___WORD*, &sec->major_mark_epoch)) ==
+          ___WORD_LOAD_RELAXED(___CAST(___VOLATILE ___WORD*, &___vms->mem.major_epoch_)))
+        ___WORD_STORE_RELAXED(
+          ___CAST(___VOLATILE ___WORD*, &sec->major_snapshot_words),
+          ___WORD_LOAD_RELAXED(___CAST(___VOLATILE ___WORD*, &sec->major_snapshot_words)) +
+          ___CAST(___WORD, promoted));
       if (promoted > 0)
         {
 #ifndef ___SINGLE_THREADED_VMS
@@ -360,18 +397,24 @@ ___SIZE_TS promo_chunk_words;)
 #endif
         }
     }
-  if (sec->immix_hole_lines > 0)
+  if (___gc_u16_load_relaxed (&sec->immix_hole_lines) > 0)
     gc_record_hole_sec_vmstate (___vms, sec);
   if (___vms->mem.minor_surv_enabled_ != 0 || ___vms->mem.nb_msections_survivor_ != 0)
     {
       ___U8 promo_bit = gc_card_promo_dirty_mask (___vms);
-      uint64_t promo_mask64 = ___CAST(uint64_t, promo_bit) * 0x0101010101010101ULL;
       unsigned int c;
       for (c = 0; c < ___GC_MSECTION_CARDS; c += 8u)
         {
-          uint64_t chunk;
-          memcpy (&chunk, ___CAST(const void*, &sec->card_bytes[c]), sizeof (chunk));
-          if ((chunk & promo_mask64) != 0)
+          ___U8 chunk8 = ___CAST(___U8,
+            ___U8_LOAD_RELAXED(&sec->card_bytes[c + 0u]) |
+            ___U8_LOAD_RELAXED(&sec->card_bytes[c + 1u]) |
+            ___U8_LOAD_RELAXED(&sec->card_bytes[c + 2u]) |
+            ___U8_LOAD_RELAXED(&sec->card_bytes[c + 3u]) |
+            ___U8_LOAD_RELAXED(&sec->card_bytes[c + 4u]) |
+            ___U8_LOAD_RELAXED(&sec->card_bytes[c + 5u]) |
+            ___U8_LOAD_RELAXED(&sec->card_bytes[c + 6u]) |
+            ___U8_LOAD_RELAXED(&sec->card_bytes[c + 7u]));
+          if ((chunk8 & promo_bit) != 0)
             {
               gc_mark_section_dirty_vmstate (___vms, sec);
               break;
@@ -385,6 +428,11 @@ ___SIZE_TS promo_chunk_words;)
 }
 
 
+/*
+ * Seal a freshly promoted `gc_role == 1` section `hm`, recording exact
+ * `mature_obj_words` and exposing any remaining `>= 1`-line aligned tail as a
+ * recyclable Immix hole in `hm->immix_line_bits[]`.
+ */
 ___HIDDEN void gc_immix_seal_fresh_promo_section
    ___P((___virtual_machine_state ___vms,
          ___msection *hm,
@@ -413,7 +461,7 @@ ___BOOL record_hint_now;)
   gc_immix_reset_section_holes (hm);
   hm->mature_obj_words =
     (used_off > promo_chunk_words) ? (used_off - promo_chunk_words) : 0;
-  hm->immix_has_shrunk = 0;
+  ___U8_STORE_RELAXED(&hm->immix_has_shrunk, 0);
 #if ___WS == 8
   hm->immix_swept_valid = 2;
 #else
@@ -440,11 +488,15 @@ ___BOOL record_hint_now;)
     {
       hm->mature_words = used_off;
     }
-  hm->gc_flags |= ___GC_SEC_HAS_PTRS;
+  hm->gc_flags = (hm->gc_flags | ___GC_SEC_HAS_PTRS) & ~___GC_SEC_POST_SNAP_SCANNED;
   ___U8_STORE_RELEASE(&hm->gc_role, 1);
 }
 
 
+/*
+ * Unlink a dead mature section `s` from the mature prefix and append it to
+ * the free young tail in O(1), decrementing nb_msections_mature_.
+ */
 ___HIDDEN void gc_immix_unlink_dead_mature_section
    ___P((___virtual_machine_state ___vms,
          ___msection *s),
@@ -468,6 +520,7 @@ ___msection *s;)
   else
     ms->tail = s->prev;
 
+  /* Append as clean free young section at ms->tail. */
   s->prev = ms->tail;
   s->next = 0;
   if (ms->tail != 0)
@@ -486,6 +539,17 @@ ___msection *s;)
 }
 
 
+/*
+ * Bidirectional Post-Minor Full-Span Immix Upgrade (must run AFTER
+ * `move_msection_to_mature_prefix` so `occupied_words_mature_movable_` counts
+ * only live promoted words):
+ *   - `active_offset == 0` (lower half promoted): exposes `[aligned_next .. 1 MiB)`
+ *     as a recyclable tail hole.
+ *   - `active_offset == half` (upper half promoted): shifts `active_offset` to `0`
+ *     with zero object copying, emits a single 512 KiB filler over the dead lower
+ *     from-space `[0 .. half)`, and exposes BOTH `[0 .. half)` and any unused
+ *     upper tail `[half + aligned_upper .. 1 MiB)` in `s->immix_line_bits[]`.
+ */
 ___HIDDEN void gc_upgrade_promoted_full_span
    ___P((___virtual_machine_state ___vms,
          ___msection *s),
@@ -499,7 +563,7 @@ ___msection *s;)
         ___GSTATE->setup_params.max_heap,
         ___vms->mem.custom_msection_alloc_ != 0,
         gc_policy_heap_cap_sections (___GSTATE->setup_params.max_heap,
-                                     ___vms->mem.occupied_words_still_),
+                                     gc_occupied_words_still_load (___vms)),
         ___vms->processor_count))
     {
       ___SIZE_TS half = ___MSECTION_SIZE >> 1;
@@ -541,7 +605,7 @@ ___msection *s;)
           if (cidx_base + half_lines <= ___GC_MSECTION_CARDS)
             {
               memset (starts + cidx_base, ___GC_CARD_NO_OBJ_START, ___CAST(size_t, half_lines));
-              if (s->card_bytes_clean == 0)
+              if (___U8_LOAD_RELAXED(&s->card_bytes_clean) == 0)
                 memset (___CAST(void*, &s->card_bytes[cidx_base]), 0, ___CAST(size_t, half_lines));
             }
           if (cidx_base + half_lines < ___GC_MSECTION_CARDS)
@@ -570,6 +634,12 @@ ___msection *s;)
 }
 
 
+/*
+ * 16-Bin Live-Density Yield-Ordered Evacuation Batch Selector:
+ * Buckets candidate `gc_role == 2` sections by live copy density `bin in [0..15]`
+ * in a single linear pass and populates `evac_active_batch_[]` from lowest copy
+ * density (highest freed words per copied word) to highest within `evac_word_budget`.
+ */
 ___HIDDEN void gc_immix_select_evac_batch_by_yield
    ___P((___virtual_machine_state ___vms,
          int mature_sec,

@@ -669,22 +669,6 @@ ___PSDKR)
 }
 
 
-___HIDDEN void mark_symkey_tables
-   ___P((___PSDNC),
-        (___PSVNC)
-___PSDKR)
-{
-  ___PSGET
-
-#ifdef ENABLE_CONSISTENCY_CHECKS
-  reference_location = IN_SYMKEY_TABLE;
-#endif
-
-  mark_array (___PSP &___GSTATE->symbol_table, 1);
-  mark_array (___PSP &___GSTATE->keyword_table, 1);
-}
-
-
 ___HIDDEN void mark_reachable_from_marked
    ___P((___PSDNC),
         (___PSVNC)
@@ -712,92 +696,141 @@ ___PSDKR)
 
 #ifndef ___SINGLE_THREADED_VMS
 
-#define ___GC_SCAN_STEAL_WORK_CYCLES 1000
+  if (___vms->mem.gc_is_single_worker_ != 0)
+    return;
 
-  for (;;)
-    {
-      /* Try stealing a queued chunk from another processor */
+#define ___GC_SCAN_STEAL_WORK_CYCLES 64
 
-      for (i = (np-1) * ___GC_SCAN_STEAL_WORK_CYCLES - 1; i>=0; i--)
-        {
-          ___processor_state ps = ___PSTATE_FROM_PROCESSOR_ID((id + i%(np-1) + 1) % np,___vms);
-          ___VOLATILE ___WORD *hcsh;
+  {
+    int _cph = traverse_weak_refs;
+    ___VOLATILE ___WORD *pub_word = &___vms->mem.scan_chunks_published_[_cph];
 
-          if (___PTR_LOAD_ACQUIRE(&ps->mem.heap_chunks_to_scan_head_) !=
-              ___PTR_LOAD_ACQUIRE(&ps->mem.heap_chunks_to_scan_tail_))
-            {
-              /* only try stealing when chunk FIFO is non-empty */
-
-              ___SPINLOCK_LOCK(ps->mem.heap_chunks_to_scan_lock_);
-
-              if ((hcsh=___CAST(___VOLATILE ___WORD*, ___PTR_LOAD_ACQUIRE(&ps->mem.heap_chunks_to_scan_head_))) !=
-                  ___CAST(___VOLATILE ___WORD*, ___PTR_LOAD_ACQUIRE(&ps->mem.heap_chunks_to_scan_tail_)))
-                {
-                  /* chunk FIFO is really non-empty */
-
-                  ___WORD *ptr = ___UNTAG_AS(___WORD_LOAD_ACQUIRE(hcsh), ___FORW);
-
-                  ___PTR_STORE_RELEASE(&ps->mem.heap_chunks_to_scan_head_, ptr);
-
-                  ___SHARED_MEMORY_BARRIER(); /* share heap_chunks_to_scan_head */
-
-                  ___SPINLOCK_UNLOCK(ps->mem.heap_chunks_to_scan_lock_);
-
-                  scan_complete_heap_chunk (___PSP ptr+1);
-
-                  goto continue_local_scan;
-                }
-              else
-                {
-                  ___SPINLOCK_UNLOCK(ps->mem.heap_chunks_to_scan_lock_);
-                }
-            }
-        }
-
-      /* Signal being idle and wait for more work or termination */
-
-      ___MUTEX_LOCK(scan_termination_mutex);
-
+    for (;;)
       {
-        ___WORD remaining = ___WORD_LOAD_RELAXED(workers_count) - 1;
-        ___WORD_STORE_RELEASE(workers_count, remaining);
-
-        if (remaining == 0)
+        if ((___WORD_LOAD_ACQUIRE(pub_word) & ~___CAST(___WORD, 1)) != 0)
           {
-            /* Scan has terminated */
-
-#ifdef ___CONDVAR_BROADCAST
-            ___CONDVAR_BROADCAST(scan_termination_condvar);
-#else
-            for (i=np-1; i>=0; i--)
-              ___CONDVAR_SIGNAL(scan_termination_condvar);
-#endif
-
-            ___MUTEX_UNLOCK(scan_termination_mutex);
-
-            break;
-          }
-        else
-          {
-            /* Other processors are still actively scanning chunks */
-
-            ___ACTLOG_BEGIN_PS(gc_wait,lightgray);
-            ___CONDVAR_WAIT(scan_termination_condvar,scan_termination_mutex);
-            ___ACTLOG_END_PS();
-
-            if (___WORD_LOAD_RELAXED(workers_count) == 0)
+            for (i = (np - 1) * ___GC_SCAN_STEAL_WORK_CYCLES - 1; i >= 0; i--)
               {
-                ___MUTEX_UNLOCK(scan_termination_mutex);
-                break;
+                ___processor_state ps = ___PSTATE_FROM_PROCESSOR_ID((id + i % (np - 1) + 1) % np, ___vms);
+                ___VOLATILE ___WORD *hcsh;
+
+                if (___PTR_LOAD_ACQUIRE(&ps->mem.heap_chunks_to_scan_head_) !=
+                    ___PTR_LOAD_ACQUIRE(&ps->mem.heap_chunks_to_scan_tail_))
+                  {
+                    ___SPINLOCK_LOCK(ps->mem.heap_chunks_to_scan_lock_);
+                    if ((hcsh = ___CAST(___VOLATILE ___WORD*, ___PTR_LOAD_ACQUIRE(&ps->mem.heap_chunks_to_scan_head_))) !=
+                        ___CAST(___VOLATILE ___WORD*, ___PTR_LOAD_ACQUIRE(&ps->mem.heap_chunks_to_scan_tail_)))
+                      {
+                        ___WORD *ptr = ___UNTAG_AS(___WORD_LOAD_ACQUIRE(hcsh), ___FORW);
+                        ___PTR_STORE_RELEASE(&ps->mem.heap_chunks_to_scan_head_, ptr);
+                        ___SHARED_MEMORY_BARRIER();
+                        ___SPINLOCK_UNLOCK(ps->mem.heap_chunks_to_scan_lock_);
+                        scan_complete_heap_chunk (___PSP ptr + 1);
+                        goto continue_local_scan;
+                      }
+                    ___SPINLOCK_UNLOCK(ps->mem.heap_chunks_to_scan_lock_);
+                  }
               }
-
-            ___WORD_STORE_RELEASE(workers_count,
-                                  ___WORD_LOAD_RELAXED(workers_count) + 1);
-
-            ___MUTEX_UNLOCK(scan_termination_mutex);
           }
+
+        {
+          ___WORD pub_snap = ___WORD_LOAD_ACQUIRE(pub_word) & ~___CAST(___WORD, 1);
+          ___WORD remaining = ___WORD_FETCH_ADD_ACQ_REL(workers_count, -1) - 1;
+
+          if (remaining == 0)
+            {
+              ___SHARED_MEMORY_BARRIER();
+              if ((___WORD_LOAD_ACQUIRE(pub_word) & 1) != 0)
+                {
+#ifdef ___SYNC_USE_FUTEX
+                  ___CONC_VOLATILE uint32_t *_flk =
+                    ___CAST(___CONC_VOLATILE uint32_t*, &___vms->mem.scan_futex_lock_[_cph]);
+                  ___CONC_VOLATILE uint32_t *_fsq =
+                    ___CAST(___CONC_VOLATILE uint32_t*, &___vms->mem.scan_futex_seq_[_cph]);
+                  uint32_t _pv;
+                  ___conc_futex_mutex_lock (_flk);
+                  _pv = ___conc_futex_cond_bump_locked (_fsq);
+                  ___conc_futex_mutex_unlock (_flk);
+                  ___conc_futex_cond_wake_all_unlocked (_fsq, _pv);
+#else
+                  ___MUTEX_LOCK(scan_termination_mutex);
+                  ___CONDVAR_BROADCAST(scan_termination_condvar);
+                  ___MUTEX_UNLOCK(scan_termination_mutex);
+#endif
+                }
+              break;
+            }
+
+          {
+            int spin;
+            ___BOOL reenlisted = 0;
+            for (spin = 0; spin < 1024; spin++)
+              {
+                if (___WORD_LOAD_ACQUIRE(workers_count) == 0)
+                  goto scan_done;
+                if ((___WORD_LOAD_ACQUIRE(pub_word) & ~___CAST(___WORD, 1)) != pub_snap)
+                  {
+                    ___WORD cur = ___WORD_LOAD_ACQUIRE(workers_count);
+                    while (cur > 0)
+                      {
+                        if (___COMPARE_AND_SWAP_WORD(workers_count, cur, cur + 1) == cur)
+                          {
+                            reenlisted = 1;
+                            break;
+                          }
+                        cur = ___WORD_LOAD_ACQUIRE(workers_count);
+                      }
+                    if (!reenlisted)
+                      goto scan_done;
+                    break;
+                  }
+                ___CPU_RELAX();
+              }
+            if (reenlisted)
+              continue;
+
+#ifdef ___SYNC_USE_FUTEX
+            {
+              ___CONC_VOLATILE uint32_t *_flk =
+                ___CAST(___CONC_VOLATILE uint32_t*, &___vms->mem.scan_futex_lock_[_cph]);
+              ___CONC_VOLATILE uint32_t *_fsq =
+                ___CAST(___CONC_VOLATILE uint32_t*, &___vms->mem.scan_futex_seq_[_cph]);
+              ___conc_futex_mutex_lock (_flk);
+              (void)___WORD_FETCH_OR_RELEASE(pub_word, 1);
+              ___SHARED_MEMORY_BARRIER();
+              while (___WORD_LOAD_ACQUIRE(workers_count) > 0 &&
+                     (___WORD_LOAD_ACQUIRE(pub_word) & ~___CAST(___WORD, 1)) == pub_snap)
+                ___conc_futex_cond_wait (_fsq, _flk);
+              ___conc_futex_mutex_unlock (_flk);
+            }
+#else
+            ___MUTEX_LOCK(scan_termination_mutex);
+            (void)___WORD_FETCH_OR_RELEASE(pub_word, 1);
+            ___SHARED_MEMORY_BARRIER();
+            while (___WORD_LOAD_ACQUIRE(workers_count) > 0 &&
+                   (___WORD_LOAD_ACQUIRE(pub_word) & ~___CAST(___WORD, 1)) == pub_snap)
+              ___CONDVAR_WAIT(scan_termination_condvar, scan_termination_mutex);
+            ___MUTEX_UNLOCK(scan_termination_mutex);
+#endif
+            {
+              ___WORD cur = ___WORD_LOAD_ACQUIRE(workers_count);
+              while (cur > 0)
+                {
+                  if (___COMPARE_AND_SWAP_WORD(workers_count, cur, cur + 1) == cur)
+                    {
+                      reenlisted = 1;
+                      break;
+                    }
+                  cur = ___WORD_LOAD_ACQUIRE(workers_count);
+                }
+              if (!reenlisted)
+                goto scan_done;
+            }
+          }
+        }
       }
-    }
+  scan_done: ;
+  }
 
 #endif
 }
@@ -851,20 +884,25 @@ ___BOOL force_contract;)
       ___vms->mem.gc_is_single_worker_ = 1u;
 #endif
       ___vms->mem.full_compact_radix_dirty_ = 0u;
-      ___vms->mem.gc_any_gcht_ = 0;
+      ___WORD_STORE_RELAXED(&___vms->mem.gc_any_gcht_, 0);
       ___vms->mem.gc_need_major_piggyback_ = 0u;
       {
         int wp;
         int wnp = ___vms->processor_count;
         unsigned char any_w = 0u;
         for (wp = 0; wp < wnp; wp++)
-          if (___UNTAG(___PSTATE_FROM_PROCESSOR_ID(wp, ___vms)->mem.nonexecutable_wills_) != 0)
-            {
-              any_w = 1u;
-              break;
-            }
+          {
+            ___processor_state wps = ___PSTATE_FROM_PROCESSOR_ID(wp, ___vms);
+            if (___UNTAG(wps->mem.nonexecutable_wills_) != 0 ||
+                ___UNTAG(wps->mem.executable_wills_) != 0)
+              {
+                any_w = 1u;
+                break;
+              }
+          }
         ___vms->mem.gc_any_wills_ = any_w;
       }
+      gc_commit_plab_sections_stw (___vms);
       ___vms->mem.gc_is_minor_ =
         gc_select_minor_or_full (___vms, requested_words_still, force_contract);
 

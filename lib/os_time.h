@@ -113,14 +113,16 @@ typedef struct ___time_module_struct
 
 #ifdef USE_CreateThread
 
-    ___BOOL heartbeat_enabled;
-    DWORD heartbeat_interval;
+    ___WORD heartbeat_mask_count; /* 0 = enabled, > 0 = masked by N processors */
+    ___WORD heartbeat_interval;
     HANDLE heartbeat_thread;
     HANDLE heartbeat_update; /* heartbeat needs updating when signaled */
 
 #define ___TIME_MODULE_INIT , 0, 0, 0, 0
 
 #endif
+
+    ___MUTEX_DECL(heartbeat_mut)
   } ___time_module;
 
 
@@ -260,6 +262,7 @@ extern void ___process_times
 extern ___SCMOBJ ___setup_heartbeat_interrupt_handling ___PVOID;
 
 extern void ___cleanup_heartbeat_interrupt_handling ___PVOID;
+extern void ___reset_heartbeat_interrupt_handling_after_fork ___PVOID;
 
 
 /*---------------------------------------------------------------------------*/

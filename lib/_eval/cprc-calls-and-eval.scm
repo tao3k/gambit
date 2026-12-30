@@ -387,7 +387,7 @@
             (or linker-name
                 (##path-strip-directory abs-path)))
            (result
-            (##load-object-file abs-path linker-name quiet?)))
+            (##load-object-file abs-path linker-name #t)))
 
       (define (raise-error code)
         (if (##fixnum? code)
@@ -397,9 +397,17 @@
       (cond ((##not (##vector? result))
              (raise-error result))
             ((##fx= 2 (##vector-length result))
+             (if (##not quiet?)
+                 (##repl
+                  (lambda (first port)
+                    (##write-string "*** WARNING -- Could not find object file entry point " port)
+                    (##write (##vector-ref result 1) port)
+                    (##newline port)
+                    #t)))
              (raise-error (##vector-ref result 0)))
             (else
              (let ((module-descrs (##vector-ref result 0))
+                   (undefined (##vector-ref result 1))
                    (script-line (##vector-ref result 2)))
                (script-callback script-line abs-path)
                (##register-module-descrs module-descrs)
@@ -408,6 +416,25 @@
                          (##vector-last
                           (macro-module-descr-supply-modules md)))
                        (##vector->list module-descrs)))
+               (if (##not quiet?)
+                   (let loop ((lst (##reverse undefined)))
+                     (if (##pair? lst)
+                         (let* ((var-module (##car lst))
+                                (var-name (##car var-module)))
+                           (if (##unbound?
+                                (##global-var-ref
+                                 (##make-global-var
+                                  (##string->symbol var-name))))
+                               (##repl
+                                (lambda (first port)
+                                  (##write-string "*** WARNING -- Variable " port)
+                                  (##write var-name port)
+                                  (##write-string " used in module " port)
+                                  (##write (##cdr var-module) port)
+                                  (##write-string " is undefined" port)
+                                  (##newline port)
+                                  #t)))
+                           (loop (##cdr lst))))))
                (##path-unresolve abs-path))))))
 
   (define (load-no-ext psettings path)

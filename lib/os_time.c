@@ -931,7 +931,11 @@ ___HIDDEN void cleanup_process_times ___PVOID
 
 ___F64 ___get_heartbeat_interval ___PVOID
 {
-  return ___time_mod.current_heartbeat_interval;
+  ___F64 result;
+  ___MUTEX_LOCK(___time_mod.heartbeat_mut);
+  result = ___time_mod.current_heartbeat_interval;
+  ___MUTEX_UNLOCK(___time_mod.heartbeat_mut);
+  return result;
 }
 
 
@@ -940,10 +944,12 @@ void ___set_heartbeat_interval
         (seconds)
 ___F64 seconds;)
 {
+  ___MUTEX_LOCK(___time_mod.heartbeat_mut);
   if (seconds < 0.0) /* turn heartbeat off */
     ___time_mod.current_heartbeat_interval = 0.0;
   else
     ___time_mod.current_heartbeat_interval = seconds;
+  ___MUTEX_UNLOCK(___time_mod.heartbeat_mut);
 }
 
 
@@ -999,7 +1005,11 @@ int sig;)
 
 ___F64 ___get_heartbeat_interval ___PVOID
 {
-  return ___time_mod.current_heartbeat_interval;
+  ___F64 result;
+  ___MUTEX_LOCK(___time_mod.heartbeat_mut);
+  result = ___time_mod.current_heartbeat_interval;
+  ___MUTEX_UNLOCK(___time_mod.heartbeat_mut);
+  return result;
 }
 
 
@@ -1009,6 +1019,8 @@ void ___set_heartbeat_interval
 ___F64 seconds;)
 {
   struct itimerval tv;
+
+  ___MUTEX_LOCK(___time_mod.heartbeat_mut);
 
   if (seconds < 0.0) /* turn heartbeat off */
     {
@@ -1049,6 +1061,8 @@ ___F64 seconds;)
       ___time_mod.current_heartbeat_interval =
         tv.it_interval.tv_sec + tv.it_interval.tv_usec / 1000000.0;
     }
+
+  ___MUTEX_UNLOCK(___time_mod.heartbeat_mut);
 }
 
 
@@ -1484,13 +1498,13 @@ ___HIDDEN DWORD WINAPI heartbeat_thread_proc
         (param)
 LPVOID param;)
 {
-  DWORD interval = ___time_mod.heartbeat_interval;
+  DWORD interval = ___CAST(DWORD, ___WORD_LOAD_ACQUIRE(&___time_mod.heartbeat_interval));
 
   for (;;)
     {
       DWORD n = WaitForSingleObject (___time_mod.heartbeat_update, interval);
 
-      interval = ___time_mod.heartbeat_interval;
+      interval = ___CAST(DWORD, ___WORD_LOAD_ACQUIRE(&___time_mod.heartbeat_interval));
 
       if (interval == 0)
         return 0;
@@ -1502,7 +1516,7 @@ LPVOID param;)
           break;
 
         case WAIT_TIMEOUT:
-          if (___time_mod.heartbeat_enabled)
+          if (___WORD_LOAD_ACQUIRE(&___time_mod.heartbeat_mask_count) == 0)
             ___time_mod.heartbeat_interrupt_handler ();
           break;
 
@@ -1517,7 +1531,11 @@ LPVOID param;)
 
 ___F64 ___get_heartbeat_interval ___PVOID
 {
-  return ___time_mod.current_heartbeat_interval;
+  ___F64 result;
+  ___MUTEX_LOCK(___time_mod.heartbeat_mut);
+  result = ___time_mod.current_heartbeat_interval;
+  ___MUTEX_UNLOCK(___time_mod.heartbeat_mut);
+  return result;
 }
 
 
@@ -1534,9 +1552,11 @@ ___F64 seconds;)
    * function above.
    */
 
+  ___MUTEX_LOCK(___time_mod.heartbeat_mut);
+
   if (seconds < 0.0) /* turn heartbeat off */
     {
-      ___time_mod.heartbeat_interval = INFINITE;
+      ___WORD_STORE_RELEASE(&___time_mod.heartbeat_interval, ___CAST(___WORD, INFINITE));
       SetEvent (___time_mod.heartbeat_update); /* ignore error */
       ___time_mod.current_heartbeat_interval = 0.0;
     }
@@ -1554,10 +1574,12 @@ ___F64 seconds;)
             m = 1;
         }
 
-      ___time_mod.heartbeat_interval = m;
+      ___WORD_STORE_RELEASE(&___time_mod.heartbeat_interval, ___CAST(___WORD, m));
       SetEvent (___time_mod.heartbeat_update); /* ignore error */
       ___time_mod.current_heartbeat_interval = m / 1000.0;
     }
+
+  ___MUTEX_UNLOCK(___time_mod.heartbeat_mut);
 }
 
 
@@ -1566,8 +1588,8 @@ ___EXP_FUNC(void,___mask_heartbeat_interrupts_begin)
         (state)
 ___mask_heartbeat_interrupts_state *state;)
 {
-  *___CAST(int*,state) = ___time_mod.heartbeat_enabled;
-  ___time_mod.heartbeat_enabled = 0;
+  *___CAST(int*,state) = 1;
+  ___FETCH_AND_ADD_WORD(&___time_mod.heartbeat_mask_count, 1);
 }
 
 
@@ -1576,7 +1598,11 @@ ___EXP_FUNC(void,___mask_heartbeat_interrupts_end)
         (state)
 ___mask_heartbeat_interrupts_state *state;)
 {
-  ___time_mod.heartbeat_enabled = *___CAST(int*,state);
+  if (*___CAST(int*,state))
+    {
+      *___CAST(int*,state) = 0;
+      ___FETCH_AND_ADD_WORD(&___time_mod.heartbeat_mask_count, -1);
+    }
 }
 
 
@@ -1587,8 +1613,8 @@ ___SCMOBJ ___setup_heartbeat_interrupt_handling ___PVOID
   HANDLE thread;
   HANDLE update;
 
-  ___time_mod.heartbeat_enabled = 1;
-  ___time_mod.heartbeat_interval = INFINITE;
+  ___WORD_STORE_RELEASE(&___time_mod.heartbeat_mask_count, 0);
+  ___WORD_STORE_RELEASE(&___time_mod.heartbeat_interval, ___CAST(___WORD, INFINITE));
 
   if ((update = CreateEvent (NULL,  /* can't inherit */
                              FALSE, /* auto reset */
@@ -1617,7 +1643,7 @@ ___SCMOBJ ___setup_heartbeat_interrupt_handling ___PVOID
           else
             return ___FIX(___NO_ERR);
 
-          ___time_mod.heartbeat_interval = 0;
+          ___WORD_STORE_RELEASE(&___time_mod.heartbeat_interval, 0);
           SetEvent (update); /* ignore error */
           WaitForSingleObject (thread, INFINITE); /* ignore error */
           CloseHandle (thread); /* ignore error */
@@ -1634,8 +1660,8 @@ void ___cleanup_heartbeat_interrupt_handling ___PVOID
 {
   if (___time_mod.heartbeat_thread != NULL)
     {
-      ___time_mod.heartbeat_enabled = 0;
-      ___time_mod.heartbeat_interval = 0;
+      ___FETCH_AND_ADD_WORD(&___time_mod.heartbeat_mask_count, 1);
+      ___WORD_STORE_RELEASE(&___time_mod.heartbeat_interval, 0);
       SetEvent (___time_mod.heartbeat_update); /* ignore error */
       WaitForSingleObject (___time_mod.heartbeat_thread, INFINITE); /* ignore error */
       CloseHandle (___time_mod.heartbeat_thread); /* ignore error */
@@ -1647,6 +1673,31 @@ void ___cleanup_heartbeat_interrupt_handling ___PVOID
 
 
 #endif
+
+
+void ___reset_heartbeat_interrupt_handling_after_fork ___PVOID
+{
+  /* Async-signal-safe / fork-safe child reset: never acquire heartbeat_mut
+     between fork() and exec() because another SMP thread may have held it. */
+#ifdef USE_setitimer
+  {
+    struct itimerval tv;
+    tv.it_interval.tv_sec  = 0;
+    tv.it_interval.tv_usec = 0;
+    tv.it_value.tv_sec     = 0;
+    tv.it_value.tv_usec    = 0;
+    setitimer (HEARTBEAT_ITIMER, &tv, 0);
+    ___time_mod.current_heartbeat_interval = 0.0;
+  }
+#ifdef USE_SIGNALS
+  ___set_signal_handler (HEARTBEAT_SIG, SIG_IGN);
+  ___thread_sigmask1 (SIG_UNBLOCK, HEARTBEAT_SIG, NULL);
+#endif
+#elif defined(USE_SIGNALS)
+  ___set_signal_handler (HEARTBEAT_SIG, SIG_IGN);
+  ___thread_sigmask1 (SIG_UNBLOCK, HEARTBEAT_SIG, NULL);
+#endif
+}
 
 
 /*---------------------------------------------------------------------------*/
@@ -1662,11 +1713,15 @@ void (*heartbeat_interrupt_handler) ___PVOID;)
   ___SCMOBJ e;
   if (!___time_mod.setup)
     {
+      ___MUTEX_INIT(___time_mod.heartbeat_mut);
       ___time_mod.heartbeat_interrupt_handler = heartbeat_interrupt_handler;
       setup_time_management ();
       setup_process_times ();
       if ((e = ___setup_heartbeat_interrupt_handling ()) != ___FIX(___NO_ERR))
-        return e;
+        {
+          ___MUTEX_DESTROY(___time_mod.heartbeat_mut);
+          return e;
+        }
       ___time_mod.setup = 1;
       return ___FIX(___NO_ERR);
     }
@@ -1682,6 +1737,7 @@ void ___cleanup_time_module ___PVOID
       ___cleanup_heartbeat_interrupt_handling ();
       cleanup_process_times ();
       cleanup_time_management ();
+      ___MUTEX_DESTROY(___time_mod.heartbeat_mut);
       ___time_mod.setup = 0;
     }
 }

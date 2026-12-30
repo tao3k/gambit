@@ -1,3 +1,14 @@
+    ___SCMOBJ (*___F64_to_STRING)
+       ___P((___PSD
+             double x),
+            ());
+    ___S64 (*___S64_from_SM32_fn)
+       ___P((___SM32 val),
+            ());
+    ___S64 (*___S64_from_SM32_UM32_fn)
+       ___P((___SM32 hi32,
+             ___UM32 lo32),
+            ());
     ___S64 (*___S64_from_LONGLONG_fn)
        ___P((___LONGLONG val),
             ());
@@ -452,16 +463,4 @@
             ());
     void (*___addref_variant)
        ___P((___VARIANT x),
-            ());
-    ___SCMOBJ (*___S8_to_SCMOBJ)
-       ___P((___processor_state ___ps,
-             ___S8 x,
-             ___SCMOBJ *obj,
-             int arg_num),
-            ());
-    ___SCMOBJ (*___U8_to_SCMOBJ)
-       ___P((___processor_state ___ps,
-             ___U8 x,
-             ___SCMOBJ *obj,
-             int arg_num),
             ());

@@ -146,7 +146,7 @@ ___WORD *hi;)
       c1 = ___GC_MSECTION_CARDS - 1u;
     for (c = c0; c <= c1; c++)
       ___gc_u8_fetch_or_release (&sec->card_bytes[c], promo_bit);
-    sec->card_bytes_clean = 0;
+    ___U8_STORE_RELAXED(&sec->card_bytes_clean, 0);
     gc_mark_section_dirty_vmstate (___vms, sec);
   }
 }
@@ -293,12 +293,12 @@ ___processor_state ___ps;)
           {
             int rem_s = nb_msections_survivor;
             for (cs = survivor_head; rem_s > 0 && cs != 0; cs = cs->next, rem_s--)
-              if (cs->gc_role == 7)
+              if (___U8_LOAD_ACQUIRE(&cs->gc_role) == 7)
                 cur_s++;
           }
         for (cs = young_head; cs != 0; cs = cs->next)
           {
-            if (cs->gc_role == 7)
+            if (___U8_LOAD_ACQUIRE(&cs->gc_role) == 7)
               cur_s++;
             if (cs == alloc_msection)
               break;
@@ -312,8 +312,8 @@ ___processor_state ___ps;)
         alloc_msection == 0 ||
         (nb_msections_assigned != nb_msections_mature + nb_msections_survivor &&
          (alloc_msection->next == 0 ||
-          alloc_msection->next->gc_role == 8 ||
-          alloc_msection->next->gc_role == 9)))
+          ___U8_LOAD_ACQUIRE(&alloc_msection->next->gc_role) == 8 ||
+          ___U8_LOAD_ACQUIRE(&alloc_msection->next->gc_role) == 9)))
       {
         if (the_msections != 0 &&
             alloc_msection != 0 &&
@@ -655,7 +655,7 @@ ___msection *s;)
     }
 
   s->gc_gen = 1;
-  s->gc_role = 1;
+  ___U8_STORE_RELEASE(&s->gc_role, 1);
   s->gc_flags |= ___GC_SEC_HAS_PTRS;
   ___vms->mem.nb_msections_mature_++;
   ___vms->mem.occupied_words_mature_movable_ += s->mature_words;
@@ -670,6 +670,8 @@ ___msection *s;)
 #endif
     }
   gc_record_post_snap_sec_vmstate (___vms, s);
+  if (___EXPECT_FALSE(___GC_ATOMIC_LOAD_RELAXED(&___vms->mem.evac_tracked_state_) != 0))
+    gc_record_evac_inbound_vmstate (___vms, s);
   if (s->immix_hole_lines > 0)
     gc_record_hole_sec_vmstate (___vms, s);
   if ((s->gc_flags & ___GC_SEC_HAS_WEAK) != 0)
@@ -703,7 +705,7 @@ ___virtual_machine_state ___vms;)
       while (n > 0 && s != 0)
         {
           s->gc_gen = 0;
-          s->gc_role = 0;
+          ___U8_STORE_RELEASE(&s->gc_role, 0);
           s->mature_words = 0;
           s->mature_obj_words = 0;
           s->major_snapshot_words = 0;
@@ -802,7 +804,7 @@ ___msection *s;)
     ___vms->mem.survivor_head_ = s;
 
   s->gc_gen = 2;
-  s->gc_role = 7;
+  ___U8_STORE_RELEASE(&s->gc_role, 7);
   s->surv_age = 1;
   ___vms->mem.nb_msections_survivor_++;
   ___vms->mem.occupied_words_survivor_ += s->mature_words;

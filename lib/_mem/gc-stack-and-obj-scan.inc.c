@@ -91,7 +91,8 @@ ___WORD *orig_ptr;)
 
           words = fs + ___FRAME_EXTRA_SLOTS;
 
-          while (alloc + words + ___SUBTYPED_BODY > limit)
+          while (alloc == 0 ||
+                 ___CAST(___SIZE_TS, limit - alloc) < words + ___SUBTYPED_BODY)
             {
               if (alloc != 0 && pending_chunk_start == 0)
                 {
@@ -401,6 +402,20 @@ ___PSDKR)
 }
 
 
+#ifndef ___SINGLE_THREADED_VMS
+#define UNMARKED_MOVABLE(obj) \
+(((unmarked_typ = ___HD_TYP(___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, (unmarked_body=___BODY0(obj)) - 1)))) == ___MOVABLE0 && \
+  gc_movable0_is_fromspace (___VMSTATE_FROM_PSTATE(___ps), unmarked_body - 1)) || \
+ (unmarked_typ == ___MOVABLE1 && \
+  ((gc_is_minor == ___GC_MODE_FULL && \
+    gc_addr_is_full_fromspace (___VMSTATE_FROM_PSTATE(___ps), unmarked_body - 1)) || \
+   (gc_is_minor == ___GC_MODE_MINOR_EVAC && \
+    gc_addr_in_evac_section (___VMSTATE_FROM_PSTATE(___ps), unmarked_body - 1)))))
+
+#define UNMARKED_STILL(obj) \
+(unmarked_typ == ___STILL && \
+ ___WORD_LOAD_RELAXED(___CAST(___VOLATILE ___WORD*, &unmarked_body[___STILL_MARK - ___STILL_BODY])) == -1)
+#else
 #define UNMARKED_MOVABLE(obj) \
 (((unmarked_typ = ___HD_TYP((unmarked_body=___BODY0(obj))[-1])) == ___MOVABLE0 && \
   gc_movable0_is_fromspace (___VMSTATE_FROM_PSTATE(___ps), unmarked_body - 1)) || \
@@ -413,6 +428,7 @@ ___PSDKR)
 #define UNMARKED_STILL(obj) \
 (unmarked_typ == ___STILL && \
  unmarked_body[___STILL_MARK - ___STILL_BODY] == -1)
+#endif
 
 #define UNMARKED(obj) \
 (UNMARKED_MOVABLE(obj) || UNMARKED_STILL(obj))
@@ -555,7 +571,8 @@ ___BOOL skip_first_slot;)
           ___SCMOBJ sname = body[0];
           if (___MEM_ALLOCATED(sname))
             {
-              ___WORD nh = *(___BODY0(sname) - 1);
+              ___WORD nh = ___WORD_LOAD_ACQUIRE(
+                ___CAST(___VOLATILE ___WORD*, ___BODY0(sname) - 1));
               if (___TYP(sname) != ___tSUBTYPED ||
                   (!___TESTTYPE(nh, ___FORW) && ___HD_SUBTYPE(nh) != ___sSTRING))
                 gc_verify_fail ("scan_symkey",

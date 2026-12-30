@@ -37,6 +37,7 @@
 
      ;; Add item to tail of queue of interrupts
 
+     (##vector-set! intr 0 '())
      (let ((tail (macro-thread-interrupts-tail thread)))
        (macro-thread-interrupts-tail-set! thread intr)
        (if (##null? tail)
