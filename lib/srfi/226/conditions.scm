@@ -1,6 +1,6 @@
 ;;;============================================================================
 
-;;; File: "impl-conditions.scm"
+;;; File: "conditions.scm"
 
 ;;; Copyright (c) 2026 by Gambit Contributors, All Rights Reserved.
 

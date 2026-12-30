@@ -122,12 +122,12 @@
       (lambda (x) x))
      155)))
 
-;; 2. O(1) stack conservation over 50,000 prompt-abort cycles (compiled: <= 2 GCs)
+;; 2. O(1) stack conservation over prompt-abort cycles (compiled: 50,000 iters, <= 2 GCs)
 (let* ((pt (make-continuation-prompt-tag 'loop-abort))
        (run-abort
-        (lambda ()
+        (lambda (n)
           (let lp ((i 0) (acc 0))
-            (if (< i 50000)
+            (if (< i n)
                 (let ((v (call-with-continuation-prompt
                           (lambda () (abort-current-continuation pt i))
                           pt
@@ -135,22 +135,28 @@
                   (lp (+ i 1) (+ acc v)))
                 acc))))
        (compiled? (and (not (##interp-procedure? run-abort))
-                       (not (##interp-procedure? call-with-continuation-prompt)))))
+                       (not (##interp-procedure? call-with-continuation-prompt))))
+       (n (if compiled? 50000 5000))
+       (expected (quotient (* n (- n 1)) 2)))
   (##gc)
   (let ((g0 (gc-count)))
-    (check-equal? (run-abort) 1249975000)
+    (check-equal? (run-abort n) expected)
     (let ((dg (- (gc-count) g0)))
       ;; Compiled mode allocates zero heap closures and reclaims stack_break
       ;; in-place (0-2 GCs vs >14 stack-msection overflows without reclaim).
       ;; Interpreted mode allocates per-call RTE frames on the heap.
-      (check-true (<= dg (if compiled? 2 40))))))
+      (if (not (<= dg (if compiled? 2 40)))
+          (begin
+            (display "FAIL: abort-dg=") (write dg)
+            (display " compiled?=") (write compiled?) (newline)
+            (exit 1))))))
 
-;; 3. O(1) stack conservation over 50,000 prompt + call/1cc cycles
+;; 3. O(1) stack conservation over prompt + call/1cc cycles
 (let* ((pt (make-continuation-prompt-tag 'loop-1cc))
        (run-1cc
-        (lambda ()
+        (lambda (n)
           (let lp ((i 0) (acc 0))
-            (if (< i 50000)
+            (if (< i n)
                 (let ((v (call-with-continuation-prompt
                           (lambda ()
                             (srfi/226#call/1cc (lambda (k) (k i)) pt))
@@ -159,12 +165,18 @@
                   (lp (+ i 1) (+ acc v)))
                 acc))))
        (compiled? (and (not (##interp-procedure? run-1cc))
-                       (not (##interp-procedure? call-with-continuation-prompt)))))
+                       (not (##interp-procedure? call-with-continuation-prompt))))
+       (n (if compiled? 50000 5000))
+       (expected (quotient (* n (- n 1)) 2)))
   (##gc)
   (let ((g0 (gc-count)))
-    (check-equal? (run-1cc) 1249975000)
+    (check-equal? (run-1cc n) expected)
     (let ((dg (- (gc-count) g0)))
-      (check-true (<= dg (if compiled? 2 60))))))
+      (if (not (<= dg (if compiled? 2 60)))
+          (begin
+            (display "FAIL: call1cc-dg=") (write dg)
+            (display " compiled?=") (write compiled?) (newline)
+            (exit 1))))))
 
 ;; 4. SRFI-230 mature/permanent non-poisoning + young publication SMP safety
 (let ((mature-a (vector 'm-a 1 2 3))

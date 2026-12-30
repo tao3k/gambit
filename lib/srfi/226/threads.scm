@@ -1,6 +1,6 @@
 ;;;============================================================================
 
-;;; File: "impl-threads.scm"
+;;; File: "threads.scm"
 
 ;;; Copyright (c) 2026 by Gambit Contributors, All Rights Reserved.
 

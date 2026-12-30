@@ -166,23 +166,7 @@
   with-interrupts-enabled
   thread-interrupt!
 
-  ;; Internal runtime helpers invoked by macro expansions (not exported)
-  %call-with-continuation-mark
-  %call-with-continuation-marks
-  %parameterization-mark-key
-  %parameterization-extend
-  %parameter-key+value
-  %make-delayed-promise
-  %non-continuable-violation?
-  %make-non-continuable-violation
-  %raise-continuation-violation
-  %call-with-exception-handler-stack
-  %current-continuation-mark-ref
-  %marks-find-first-in-list
-  %drain-pending-interrupts!
-  %validate-fluid-parameter
-
-  ;; Internal lock-free one-shot engine (used by core & optional extension)
+  ;; Gambit lock-free one-shot continuation extension
   call/1cc
   call-with-one-shot-non-composable-continuation
   call-with-one-shot-composable-continuation

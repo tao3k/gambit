@@ -1,6 +1,6 @@
 ;;;============================================================================
 
-;;; File: "cont.scm"
+;;; File: "cont-replay.scm"
 
 ;;; Copyright (c) 2026 by Gambit Contributors, All Rights Reserved.
 

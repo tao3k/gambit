@@ -1,6 +1,6 @@
 ;;;============================================================================
 
-;;; File: "state.scm"
+;;; File: "state-types.scm"
 
 ;;; Copyright (c) 2026 by Gambit Contributors, All Rights Reserved.
 

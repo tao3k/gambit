@@ -8,21 +8,21 @@
 
 ;;; SRFI 226, Control Features (Official Standard Namespace + Native SMP Core)
 ;;;
-;;; Compiled as a single `(block)` unit so cross-subsystem hot paths inline
-;;; with zero dynamic-dispatch tax while cleanly modularized by responsibility:
-;;;   - impl-conditions.scm   : official SRFI 226 condition hierarchy
-;;;   - impl-state-types.scm  : prompt tags, mc/tc structs, mark window
-;;;   - impl-state-window.scm : metacontinuation frame window & spill
-;;;   - impl-state-cells.scm  : mark sets, atomic one-shot cells, denv rebasing
-;;;   - impl-unwind.scm       : scope-bound exception unwind & split LCA graft
-;;;   - impl-prompt.scm       : continuation prompts, transactional abort, barriers
-;;;   - impl-cont-replay.scm  : composable, non-composable & raw replay engines
-;;;   - impl-cont-capture.scm : multi-shot & lock-free atomic one-shot capture
-;;;   - impl-cont-thunk.scm   : predicates & tail-position thunk evaluation
-;;;   - impl-cont-callin.scm  : fast call-in & public call-in / return-to API
-;;;   - impl-marks.scm        : O(1) tail-preserving continuation marks
-;;;   - impl-control.scm      : parameters, exceptions, initial conts, promises
-;;;   - impl-threads.scm      : times, thread-locals, threads, mutexes, interrupts
+;;; Compiled as a single `(block)` unit in the `srfi/226#` namespace so
+;;; cross-subsystem hot paths inline with zero dynamic-dispatch tax:
+;;;   - conditions.scm   : official SRFI 226 condition hierarchy
+;;;   - state-types.scm  : prompt tags, mc/tc structs, mark window
+;;;   - state-window.scm : metacontinuation frame window & spill
+;;;   - state-cells.scm  : mark sets, atomic one-shot cells, denv rebasing
+;;;   - unwind.scm       : scope-bound exception unwind & split LCA graft
+;;;   - prompts.scm      : continuation prompts, transactional abort, barriers
+;;;   - cont-replay.scm  : composable, non-composable & raw replay engines
+;;;   - cont-capture.scm : multi-shot & lock-free atomic one-shot capture
+;;;   - cont-thunk.scm   : predicates & tail-position thunk evaluation
+;;;   - cont-callin.scm  : fast call-in & public call-in / return-to API
+;;;   - marks.scm        : O(1) tail-preserving continuation marks
+;;;   - control.scm      : parameters, exceptions, initial conts, promises
+;;;   - threads.scm      : times, thread-locals, threads, mutexes, interrupts
 
 (##supply-module srfi/226)
 
@@ -61,7 +61,7 @@
   values
   +))
 (##include "226#.scm")
-(##include "_internal#.scm")
+(##include "macros#.scm")
 
 (declare
   (standard-bindings)
@@ -111,25 +111,25 @@ end-of-c-declare
  )
  (begin))
 
-(##include "impl-conditions.scm")
-(##include "impl-state-types.scm")
-(##include "impl-state-window.scm")
-(##include "impl-state-cells.scm")
-(##include "impl-unwind.scm")
-(##include "impl-prompt.scm")
-(##include "impl-cont-replay.scm")
-(##include "impl-cont-capture.scm")
-(##include "impl-cont-thunk.scm")
-(##include "impl-cont-callin.scm")
-(##include "impl-marks.scm")
-(##include "impl-control.scm")
+(##include "conditions.scm")
+(##include "state-types.scm")
+(##include "state-window.scm")
+(##include "state-cells.scm")
+(##include "unwind.scm")
+(##include "prompts.scm")
+(##include "cont-replay.scm")
+(##include "cont-capture.scm")
+(##include "cont-thunk.scm")
+(##include "cont-callin.scm")
+(##include "marks.scm")
+(##include "control.scm")
 
 (define %gambit-mutex-lock!
   (let () (##namespace ("" mutex-lock!)) mutex-lock!))
 (define %gambit-mutex-unlock!
   (let () (##namespace ("" mutex-unlock!)) mutex-unlock!))
 
-(##include "impl-threads.scm")
+(##include "threads.scm")
 
 (define (%validate-fluid-parameter p)
   (if (not (parameter? p))
