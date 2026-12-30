@@ -72,7 +72,7 @@
 
 (##define-macro (macro-if-c-compiled then-expr else-expr)
   (let ((co (##global-var-ref (##make-global-var '##compilation-options))))
-    (if (and (##not (##unbound? co))
+    (if (and (##pair? co)
              (let ((t (##assq 'target co)))
                (or (##not t) (##eq? (##cadr t) 'C))))
         then-expr
