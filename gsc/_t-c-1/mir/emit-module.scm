@@ -639,6 +639,16 @@
                          (mem (mir-emit-fx-elem-mem-expr ctx "i64" rs (caddr args) lws
                                                          (- (* ref-body ws) tag))))
                     (mir-emit-op! ctx "mov" mem rval)))
+                 ((or (string=? h "PRIMITIVELOCK")
+                      (string=? h "PRIMITIVEUNLOCK"))
+                  (let* ((robj  (mir-eval-expr-reg ctx (list-ref args 0)))
+                         (rnext (mir-eval-expr-reg ctx (list-ref args 1)))
+                         (rcur  (mir-eval-expr-reg ctx (list-ref args 2)))
+                         (callee (if (string=? h "PRIMITIVELOCK")
+                                     "___mir_primitive_lock"
+                                     "___mir_primitive_unlock")))
+                    (mir-emit-op! ctx "call" "p_mir_plock" callee
+                                  "___ps" robj rnext rcur)))
                  ((string=? h "VECTORSHRINK")
                   (let* ((rv (mir-eval-expr-reg ctx (car args)))
                          (ri (mir-eval-expr-reg ctx (cadr args)))
@@ -1145,17 +1155,20 @@
      ref-lbls)
     (cons lbl->bb multi-in-bb)))
 
-;; Scan MIR host clusters for external symbol imports and math prototypes.
+;; Scan MIR host clusters for external symbol imports and runtime prototypes.
 ;; When include-globals? is #f (self-contained dynamic .o1 mode), globals are
 ;; resolved through local D_glotbl instead of external ___G_* symbols.
-;; Returns (vector imports-list need-f1? need-f2? need-fi? need-if?).
+;; Returns (vector imports need-f1? need-f2? need-fi? need-if? need-vcas? need-proc? need-plock?).
 (define (mir-scan-clusters-imports mir-clusters include-globals? anchor-id)
   (let ((imports-tbl (make-table 'test: equal?))
         (imports-rev '())
         (need-proto-f1? #f)
         (need-proto-f2? #f)
         (need-proto-fi? #f)
-        (need-proto-if? #f))
+        (need-proto-if? #f)
+        (need-proto-vcas? #f)
+        (need-proto-proc? #f)
+        (need-proto-plock? #f))
     (define (add-import! sym)
       (if (not (table-ref imports-tbl sym #f))
           (begin
@@ -1200,6 +1213,26 @@
                  (add-import! "ilogb")
                  (for-each scan-imports-any! (cdr x)))
                 ((and (string? (car x))
+                      (string=? (car x) "VECTORCAS"))
+                 (set! need-proto-vcas? #t)
+                 (add-import! "___mir_vector_cas")
+                 (for-each scan-imports-any! (cdr x)))
+                ((and (string? (car x))
+                      (string=? (car x) "PROCESSOR"))
+                 (set! need-proto-proc? #t)
+                 (add-import! "___mir_processor")
+                 (for-each scan-imports-any! (cdr x)))
+                ((and (string? (car x))
+                      (string=? (car x) "PRIMITIVELOCK"))
+                 (set! need-proto-plock? #t)
+                 (add-import! "___mir_primitive_lock")
+                 (for-each scan-imports-any! (cdr x)))
+                ((and (string? (car x))
+                      (string=? (car x) "PRIMITIVEUNLOCK"))
+                 (set! need-proto-plock? #t)
+                 (add-import! "___mir_primitive_unlock")
+                 (for-each scan-imports-any! (cdr x)))
+                ((and (string? (car x))
                       (or (targ-mir-f64-lib1-callee (car x))
                           (targ-mir-f64-lib2-callee (car x))))
                  (scan-imports-f64! x))
@@ -1226,7 +1259,26 @@
             need-proto-f1?
             need-proto-f2?
             need-proto-fi?
-            need-proto-if?)))
+            need-proto-if?
+            need-proto-vcas?
+            need-proto-proc?
+            need-proto-plock?)))
+
+(define (mir-emit-extra-protos! port scan)
+  (if (vector-ref scan 1)
+      (display "  p_f64_1: proto d, d:x\n" port))
+  (if (vector-ref scan 2)
+      (display "  p_f64_2: proto d, d:x, d:y\n" port))
+  (if (vector-ref scan 3)
+      (display "  p_f64_i: proto d, d:x, i32:n\n" port))
+  (if (vector-ref scan 4)
+      (display "  p_i_f64: proto i32, d:x\n" port))
+  (if (vector-ref scan 5)
+      (display "  p_mir_vcas: proto i64, i64:ps, i64:v, i64:i, i64:val, i64:oldval\n" port))
+  (if (vector-ref scan 6)
+      (display "  p_mir_proc: proto i64, i64:ps, i64:id\n" port))
+  (if (vector-ref scan 7)
+      (display "  p_mir_plock: proto i64:ps, i64:obj, i64:next, i64:cur\n" port)))
 
 ;; Emit all bounded MIR host clusters onto port.
 ;; When glo-idx-tbl is #f (static mode), tables load via anchor-id and globals
@@ -1635,11 +1687,7 @@
          (mod-id (targ-mir-module-id linker-name))
          (anchor-id (targ-mir-anchor-id linker-name))
          (scan (mir-scan-clusters-imports mir-clusters #t anchor-id))
-         (imports (vector-ref scan 0))
-         (need-proto-f1? (vector-ref scan 1))
-         (need-proto-f2? (vector-ref scan 2))
-         (need-proto-fi? (vector-ref scan 3))
-         (need-proto-if? (vector-ref scan 4)))
+         (imports (vector-ref scan 0)))
 
     (display mod-id port)
     (display ": module\n" port)
@@ -1659,14 +1707,7 @@
                     (newline port)
                     (loop (cdr l))))))))
 
-    (if need-proto-f1?
-        (display "  p_f64_1: proto d, d:x\n" port))
-    (if need-proto-f2?
-        (display "  p_f64_2: proto d, d:x, d:y\n" port))
-    (if need-proto-fi?
-        (display "  p_f64_i: proto d, d:x, i32:n\n" port))
-    (if need-proto-if?
-        (display "  p_i_f64: proto i32, d:x\n" port))
+    (mir-emit-extra-protos! port scan)
 
     ;; Emit chunked export declarations for MIR host clusters.
     (let loop ((lst mir-clusters))

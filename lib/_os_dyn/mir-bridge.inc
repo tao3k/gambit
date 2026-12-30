@@ -182,3 +182,82 @@ ___module_struct *module;)
   (void)module;
 #endif
 }
+
+#if ___WORD_WIDTH == 64
+
+___SCMOBJ ___mir_vector_cas
+   ___P((___processor_state ___ps,
+         ___SCMOBJ v,
+         ___SCMOBJ i,
+         ___SCMOBJ val,
+         ___SCMOBJ oldval),
+        (___ps, v, i, val, oldval)
+___processor_state ___ps;
+___SCMOBJ v;
+___SCMOBJ i;
+___SCMOBJ val;
+___SCMOBJ oldval;)
+{
+#if ___GENERATIONAL_GC
+  return ___gc_slot_cas_barrier(___ps,
+                                v,
+                                ___FXINDX_WORD(___BODY_AS(v, ___tVECTOR), i),
+                                val,
+                                oldval,
+                                ___gc_store_barrier_trap);
+#else
+  (void)___ps;
+  return ___COMPARE_AND_SWAP_WORD(___FXINDX_WORD(___BODY_AS(v, ___tVECTOR), i),
+                                  oldval,
+                                  val);
+#endif
+}
+
+___SCMOBJ ___mir_processor
+   ___P((___processor_state ___ps,
+         ___SCMOBJ id),
+        (___ps, id)
+___processor_state ___ps;
+___SCMOBJ id;)
+{
+  return ___PROCESSOR_SCMOBJ(___PSTATE_FROM_PROCESSOR_ID(___INT(id),
+                                                         ___VMSTATE_FROM_PSTATE(___ps)));
+}
+
+void ___mir_primitive_lock
+   ___P((___processor_state ___ps,
+         ___SCMOBJ obj,
+         ___SCMOBJ next,
+         ___SCMOBJ current),
+        (___ps, obj, next, current)
+___processor_state ___ps;
+___SCMOBJ obj;
+___SCMOBJ next;
+___SCMOBJ current;)
+{
+  (void)___ps;
+  (void)obj;
+  (void)next;
+  (void)current;
+  ___PRIMITIVELOCK(obj, next, current)
+}
+
+void ___mir_primitive_unlock
+   ___P((___processor_state ___ps,
+         ___SCMOBJ obj,
+         ___SCMOBJ next,
+         ___SCMOBJ current),
+        (___ps, obj, next, current)
+___processor_state ___ps;
+___SCMOBJ obj;
+___SCMOBJ next;
+___SCMOBJ current;)
+{
+  (void)___ps;
+  (void)obj;
+  (void)next;
+  (void)current;
+  ___PRIMITIVEUNLOCK(obj, next, current)
+}
+
+#endif /* ___WORD_WIDTH == 64 */
