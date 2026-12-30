@@ -252,17 +252,12 @@
          ___SCMOBJ ___cur_d  = ___THREAD_DENV_FIELD(___thr);
          ___SCMOBJ ___cont_d = ___CONTINUATION_DENV_FIELD(___ek);
          if (___cur_d == ___cont_d ||
-             (___VECTORREF(___cur_d, ___FIX(1L)) == ___VECTORREF(___cont_d, ___FIX(1L)) &&
-              ___VECTORREF(___cur_d, ___FIX(0L)) == ___VECTORREF(___cont_d, ___FIX(0L)) &&
-              ___VECTORREF(___cur_d, ___FIX(2L)) == ___VECTORREF(___cont_d, ___FIX(2L)))) {
+             (___DENV_DYNWIND_FIELD(___cur_d) == ___DENV_DYNWIND_FIELD(___cont_d) &&
+              ___DENV_INTERRUPT_MASK_FIELD(___cur_d) == ___DENV_INTERRUPT_MASK_FIELD(___cont_d))) {
            ___WORD ___ra;
            ___WORD *___new_fp;
 #ifdef ___SRFI226_HAS_ONESHOT_RECLAIM
            if (___EXT(___try_return_oneshot_fiber_cont)(___ps, ___ek, &___ra, &___new_fp)) {
-             if (___cur_d != ___cont_d) {
-               ___GC_WRITE_BARRIER(___ps, ___thr, &___THREAD_DENV_FIELD(___thr), ___cont_d);
-               ___WORD_STORE_RELAXED(&___THREAD_DENV_FIELD(___thr), ___cont_d);
-             }
              ___SET_FP(___new_fp)
              ___SET_R1(___val)
 #if ___NB_GVM_REGS > 2
@@ -453,6 +448,218 @@
     (if (%tc-rewind-escape st) (%tc-rewind-escape-set! st #f))
     (%st-restore-mbh! st m br hd)
     (values prefix ek h uh)))
+
+;; Fused zero-allocation in-place abort for top-of-window same-dynwind prompts:
+;; reclaims `escape-k` via `___try_return_oneshot_fiber_cont` BEFORE popping
+;; `win-slots`, then restores `(marks, barriers, handlers)` and tail-jumps into
+;; `handler` (or `call-with-continuation-prompt` for default handler) with zero
+;; closure/values allocation and O(1) stack-break conservation.
+;; Returns `#f` without modifying `win-slots` if in-place reclaim declines
+;; (e.g. SATB active, inner live capture, unwind-hook present, or `more` non-empty).
+(define (%mc-win-abort-top-fast! st tag a1 a2 a3 absent def1 def2 cwcp)
+  (##declare (not inline))
+  (macro-if-c-compiled
+   (let ()
+     (##declare (not interrupts-enabled))
+     (##c-code
+      "___SCMOBJ ___st     = ___ARG1;
+       ___SCMOBJ ___tag    = ___ARG2;
+       ___SCMOBJ ___a1     = ___ARG3;
+       ___SCMOBJ ___a2     = ___ARG4;
+       ___SCMOBJ ___a3     = ___ARG5;
+       ___SCMOBJ ___absent = ___ARG6;
+       ___SCMOBJ ___def1   = ___ARG7;
+       ___SCMOBJ ___def2   = ___ARG8;
+       ___SCMOBJ ___cwcp   = ___ARG9;
+       ___WORD *___tcf = ___BODY_AS(___st, ___tSTRUCTURE);
+       ___WORD ___sp = ___INT(___tcf[14]);
+       if (___sp > 0) {
+         ___WORD *___sb = ___BODY_AS(___tcf[13], ___tVECTOR) + ((___sp - 1) * 9);
+         ___SCMOBJ ___h  = ___sb[2];
+         ___SCMOBJ ___ek = ___sb[3];
+         ___SCMOBJ ___uh = ___sb[8];
+         if (___uh == ___FAL && ___TESTTYPE(___ek, ___tCONTINUATION)) {
+           ___SCMOBJ ___target = ___FAL;
+           int ___nargs = -1;
+           ___SCMOBJ ___p1 = ___FAL;
+           ___SCMOBJ ___p2 = ___FAL;
+           ___SCMOBJ ___p3 = ___FAL;
+           if (___h == ___def1 || ___h == ___def2) {
+             if (___a1 != ___absent && ___a2 == ___absent) {
+               ___target = ___cwcp;
+               ___nargs = 2;
+               ___p1 = ___a1;
+               ___p2 = ___tag;
+             }
+           } else if (___PROCEDUREP(___h)) {
+             ___target = ___h;
+             if (___a1 == ___absent) {
+               ___nargs = 0;
+             } else if (___a2 == ___absent) {
+               ___nargs = 1;
+               ___p1 = ___a1;
+             } else if (___a3 == ___absent) {
+               ___nargs = 2;
+               ___p1 = ___a1;
+               ___p2 = ___a2;
+             } else {
+               ___nargs = 3;
+               ___p1 = ___a1;
+               ___p2 = ___a2;
+               ___p3 = ___a3;
+             }
+           }
+           if (___nargs >= 0) {
+             ___SCMOBJ ___thr    = ___CURRENTTHREAD;
+             ___SCMOBJ ___cur_d  = ___THREAD_DENV_FIELD(___thr);
+             ___SCMOBJ ___cont_d = ___CONTINUATION_DENV_FIELD(___ek);
+             if (___cur_d == ___cont_d ||
+                 (___DENV_DYNWIND_FIELD(___cur_d) == ___DENV_DYNWIND_FIELD(___cont_d) &&
+                  ___DENV_INTERRUPT_MASK_FIELD(___cur_d) == ___DENV_INTERRUPT_MASK_FIELD(___cont_d))) {
+               ___WORD ___ra;
+               ___WORD *___new_fp;
+#ifdef ___SRFI226_HAS_ONESHOT_RECLAIM
+               if (___EXT(___try_return_oneshot_fiber_cont)(___ps, ___ek, &___ra, &___new_fp)) {
+                 ___SCMOBJ ___m = ___sb[4];
+                 ___SCMOBJ ___b = ___sb[5];
+                 ___SCMOBJ ___hd = ___sb[6];
+                 ___tcf[14] = ___FIX(___sp - 1);
+                 ___WORD_STORE_RELAXED(&___sb[0], ___FAL);
+                 ___WORD_STORE_RELAXED(&___sb[1], ___FAL);
+                 ___WORD_STORE_RELAXED(&___sb[2], ___FAL);
+                 ___WORD_STORE_RELAXED(&___sb[3], ___FAL);
+                 ___WORD_STORE_RELAXED(&___sb[4], ___FAL);
+                 ___WORD_STORE_RELAXED(&___sb[5], ___FAL);
+                 ___WORD_STORE_RELAXED(&___sb[6], ___FAL);
+                 ___WORD_STORE_RELAXED(&___sb[7], ___FAL);
+                 ___WORD_STORE_RELAXED(&___sb[8], ___FAL);
+                 if (___EXPECT_FALSE(___tcf[5] != ___FAL)) {
+                   ___GC_WRITE_BARRIER(___ps, ___st, &___tcf[5], ___FAL);
+                   ___WORD_STORE_RELAXED(&___tcf[5], ___FAL);
+                 }
+                 if (___EXPECT_FALSE(___tcf[17] != ___FIX(0))) {
+                   ___WORD ___msp = ___INT(___tcf[17]);
+                   ___WORD *___msb = ___BODY_AS(___tcf[16], ___tVECTOR);
+                   ___tcf[17] = ___FIX(0);
+                   for (___WORD ___mk = 0; ___mk < ___msp * 3; ___mk++)
+                     ___WORD_STORE_RELAXED(&___msb[___mk], ___FAL);
+                 }
+                 if (___EXPECT_FALSE(___tcf[2] != ___m)) {
+                   ___GC_WRITE_BARRIER(___ps, ___st, &___tcf[2], ___m);
+                   ___WORD_STORE_RELAXED(&___tcf[2], ___m);
+                 }
+                 if (___EXPECT_FALSE(___tcf[3] != ___b)) {
+                   ___GC_WRITE_BARRIER(___ps, ___st, &___tcf[3], ___b);
+                   ___WORD_STORE_RELAXED(&___tcf[3], ___b);
+                 }
+                 if (___EXPECT_FALSE(___tcf[4] != ___hd)) {
+                   ___GC_WRITE_BARRIER(___ps, ___st, &___tcf[4], ___hd);
+                   ___WORD_STORE_RELAXED(&___tcf[4], ___hd);
+                 }
+                 ___SET_FP(___new_fp)
+                 ___SET_R0(___ra)
+#if ___NB_GVM_REGS > 1
+                 ___SET_R1(___FIX(0L))
+#endif
+#if ___NB_GVM_REGS > 2
+                 ___SET_R2(___FIX(0L))
+#endif
+#if ___NB_GVM_REGS > 3
+                 ___SET_R3(___FIX(0L))
+#endif
+#if ___NB_GVM_REGS > 4
+                 ___SET_R4(___FIX(0L))
+#endif
+                 if (___nargs == 0) {
+                   ___JUMPEXTNOTSAFE(___SET_NARGS(0), ___target)
+                 } else if (___nargs == 1) {
+                   ___PUSH_ARGS1(___p1)
+                   ___JUMPEXTNOTSAFE(___SET_NARGS(1), ___target)
+                 } else if (___nargs == 2) {
+                   ___PUSH_ARGS2(___p1, ___p2)
+                   ___JUMPEXTNOTSAFE(___SET_NARGS(2), ___target)
+                 } else {
+                   ___PUSH_ARGS3(___p1, ___p2, ___p3)
+                   ___JUMPEXTNOTSAFE(___SET_NARGS(3), ___target)
+                 }
+               }
+#endif
+             }
+           }
+         }
+       }
+       ___RESULT = ___FAL;"
+      st tag a1 a2 a3 absent def1 def2 cwcp))
+   #f))
+
+;; Zero-closure window abort fallback (handles nested window frames, SATB-active
+;; fallback, unwind hooks, and 4+ arguments without `call-with-values`).
+(define (%mc-win-abort-fallback! st idx tag a1 a2 a3 more)
+  (let* ((sp (%st-win-sp st))
+         (slots (%st-win-slots st))
+         (prefix
+          (if (fx= (fx+ idx 1) sp)
+              '()
+              (let lp ((i (fx+ idx 1)) (acc '()))
+                (if (fx< i sp)
+                    (let* ((b (fx* i 9))
+                           (fr (%make-mc-frame-9
+                                (##vector-ref slots b)
+                                (##vector-ref slots (fx+ b 1))
+                                (##vector-ref slots (fx+ b 2))
+                                (##vector-ref slots (fx+ b 3))
+                                (##vector-ref slots (fx+ b 4))
+                                (##vector-ref slots (fx+ b 5))
+                                (##vector-ref slots (fx+ b 6))
+                                (##vector-ref slots (fx+ b 7))
+                                (##vector-ref slots (fx+ b 8)))))
+                      (lp (fx+ i 1) (cons fr acc)))
+                    acc))))
+         (tb (fx* idx 9))
+         (ek (##vector-ref slots (fx+ tb 3)))
+         (handler (##vector-ref slots (fx+ tb 2)))
+         (m  (##vector-ref slots (fx+ tb 4)))
+         (br (##vector-ref slots (fx+ tb 5)))
+         (hd (##vector-ref slots (fx+ tb 6)))
+         (uh (##vector-ref slots (fx+ tb 8))))
+    (macro-if-c-compiled
+     (##c-code
+      "___WORD *___tcf = ___BODY_AS(___ARG1, ___tSTRUCTURE);
+       ___WORD ___idx = ___INT(___ARG2);
+       ___WORD ___sp = ___INT(___tcf[14]);
+       ___WORD *___sb = ___BODY_AS(___tcf[13], ___tVECTOR);
+       ___tcf[14] = ___FIX(___idx);
+       for (___WORD ___k = ___idx * 9; ___k < ___sp * 9; ___k++)
+         ___WORD_STORE_RELAXED(&___sb[___k], ___FAL);
+       ___RESULT = ___VOID;"
+      st idx)
+     (begin
+       (%st-win-sp-set! st idx)
+       (let lp ((k (fx* idx 9)) (end (fx* sp 9)))
+         (if (fx< k end)
+             (begin (##vector-set! slots k #f) (lp (fx+ k 1) end))))))
+    (if (%tc-rewind-escape st) (%tc-rewind-escape-set! st #f))
+    (%st-restore-mbh! st m br hd)
+    (if (pair? prefix) (%mc-run-unwind-hooks! prefix 'unwind))
+    (if (procedure? uh) (uh 'unwind))
+    (if (or (eq? handler %DEFAULT-PROMPT-HANDLER)
+            (eq? handler %FROZEN-DEFAULT-PROMPT-HANDLER))
+        (if (and (not (eq? a1 %ABSENT)) (eq? a2 %ABSENT))
+            (##continuation-graft ek call-with-continuation-prompt a1 tag)
+            (let ((h (%default-prompt-handler tag)))
+              (cond
+                ((eq? a1 %ABSENT) (##continuation-graft ek h))
+                ((eq? a3 %ABSENT) (##continuation-graft ek h a1 a2))
+                ((null? more) (##continuation-graft ek h a1 a2 a3))
+                (else (##continuation-graft ek ##apply h
+                                            (cons a1 (cons a2 (cons a3 more))))))))
+        (cond
+          ((eq? a1 %ABSENT) (##continuation-graft ek handler))
+          ((eq? a2 %ABSENT) (##continuation-graft ek handler a1))
+          ((eq? a3 %ABSENT) (##continuation-graft ek handler a1 a2))
+          ((null? more) (##continuation-graft ek handler a1 a2 a3))
+          (else (##continuation-graft ek ##apply handler
+                                      (cons a1 (cons a2 (cons a3 more)))))))))
 
 ;; Abstraction-preserving public accessors for `%tc-state.mc`:
 ;; materializes any live shadow window frames before returning the immutable list.

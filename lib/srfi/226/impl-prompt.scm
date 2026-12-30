@@ -416,29 +416,14 @@
          (widx (%mc-win-find-prompt-idx st 'prompt tag)))
     (if (and (fx>= widx 0)
              (%mc-same-dynwind-fast? (##vector-ref (%st-win-slots st) (fx+ (fx* widx 9) 3))))
-        (call-with-values
-         (lambda () (%mc-win-abort-at-idx! st widx))
-         (lambda (prefix escape-k handler uh)
-           (if (pair? prefix) (%mc-run-unwind-hooks! prefix 'unwind))
-           (if (procedure? uh) (uh 'unwind))
-           (if (or (eq? handler %DEFAULT-PROMPT-HANDLER)
-                   (eq? handler %FROZEN-DEFAULT-PROMPT-HANDLER))
-               (if (and (not (eq? a1 %ABSENT)) (eq? a2 %ABSENT))
-                   (##continuation-graft escape-k call-with-continuation-prompt a1 tag)
-                   (let ((h (%default-prompt-handler tag)))
-                     (cond
-                       ((eq? a1 %ABSENT) (##continuation-graft escape-k h))
-                       ((eq? a3 %ABSENT) (##continuation-graft escape-k h a1 a2))
-                       ((null? more) (##continuation-graft escape-k h a1 a2 a3))
-                       (else (##continuation-graft escape-k ##apply h
-                                                   (cons a1 (cons a2 (cons a3 more))))))))
-               (cond
-                 ((eq? a1 %ABSENT) (##continuation-graft escape-k handler))
-                 ((eq? a2 %ABSENT) (##continuation-graft escape-k handler a1))
-                 ((eq? a3 %ABSENT) (##continuation-graft escape-k handler a1 a2))
-                 ((null? more) (##continuation-graft escape-k handler a1 a2 a3))
-                 (else (##continuation-graft escape-k ##apply handler
-                                             (cons a1 (cons a2 (cons a3 more)))))))))
+        (begin
+          (if (and (fx= (fx+ widx 1) (%st-win-sp st))
+                   (null? more))
+              (%mc-win-abort-top-fast! st tag a1 a2 a3 %ABSENT
+                                       %DEFAULT-PROMPT-HANDLER
+                                       %FROZEN-DEFAULT-PROMPT-HANDLER
+                                       call-with-continuation-prompt))
+          (%mc-win-abort-fallback! st widx tag a1 a2 a3 more))
         (let ((mc (%st-mc st)))
           (if (and (pair? mc)
                    (eq? (%pf-kind (car mc)) 'prompt)

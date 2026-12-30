@@ -323,9 +323,8 @@
        ___SCMOBJ ___cur_d  = ___THREAD_DENV_FIELD(___thr);
        ___SCMOBJ ___cont_d = ___CONTINUATION_DENV_FIELD(___cont);
        if (___cur_d == ___cont_d ||
-           (___VECTORREF(___cur_d, ___FIX(1L)) == ___VECTORREF(___cont_d, ___FIX(1L)) &&
-            ___VECTORREF(___cur_d, ___FIX(0L)) == ___VECTORREF(___cont_d, ___FIX(0L)) &&
-            ___VECTORREF(___cur_d, ___FIX(2L)) == ___VECTORREF(___cont_d, ___FIX(2L)))) {
+           (___DENV_DYNWIND_FIELD(___cur_d) == ___DENV_DYNWIND_FIELD(___cont_d) &&
+            ___DENV_INTERRUPT_MASK_FIELD(___cur_d) == ___DENV_INTERRUPT_MASK_FIELD(___cont_d))) {
          ___WORD *___pf_f = ___BODY_AS(___pf, ___tSTRUCTURE);
          if (___EXPECT_FALSE(___SRFI226_SATB_ACTIVE(___ps))) {
            ___GC_WRITE_BARRIER(___ps, ___pf, &___pf_f[4], ___FAL);
@@ -335,10 +334,6 @@
          ___WORD *___new_fp;
 #ifdef ___SRFI226_HAS_ONESHOT_RECLAIM
          if (___EXT(___try_return_oneshot_fiber_cont)(___ps, ___cont, &___ra, &___new_fp)) {
-           if (___cur_d != ___cont_d) {
-             ___GC_WRITE_BARRIER(___ps, ___thr, &___THREAD_DENV_FIELD(___thr), ___cont_d);
-             ___WORD_STORE_RELAXED(&___THREAD_DENV_FIELD(___thr), ___cont_d);
-           }
            ___SET_FP(___new_fp)
            ___SET_R1(___val)
 #if ___NB_GVM_REGS > 2
@@ -372,17 +367,12 @@
            ___SCMOBJ ___cur_d  = ___THREAD_DENV_FIELD(___thr);
            ___SCMOBJ ___cont_d = ___CONTINUATION_DENV_FIELD(___cont);
            if (___cur_d == ___cont_d ||
-               (___VECTORREF(___cur_d, ___FIX(1L)) == ___VECTORREF(___cont_d, ___FIX(1L)) &&
-                ___VECTORREF(___cur_d, ___FIX(0L)) == ___VECTORREF(___cont_d, ___FIX(0L)) &&
-                ___VECTORREF(___cur_d, ___FIX(2L)) == ___VECTORREF(___cont_d, ___FIX(2L)))) {
+               (___DENV_DYNWIND_FIELD(___cur_d) == ___DENV_DYNWIND_FIELD(___cont_d) &&
+                ___DENV_INTERRUPT_MASK_FIELD(___cur_d) == ___DENV_INTERRUPT_MASK_FIELD(___cont_d))) {
              ___WORD ___ra;
              ___WORD *___new_fp;
 #ifdef ___SRFI226_HAS_ONESHOT_RECLAIM
              if (___EXT(___try_return_oneshot_fiber_cont)(___ps, ___cont, &___ra, &___new_fp)) {
-               if (___cur_d != ___cont_d) {
-                 ___GC_WRITE_BARRIER(___ps, ___thr, &___THREAD_DENV_FIELD(___thr), ___cont_d);
-                 ___WORD_STORE_RELAXED(&___THREAD_DENV_FIELD(___thr), ___cont_d);
-               }
                ___SET_FP(___new_fp)
                ___SET_R1(___val)
 #if ___NB_GVM_REGS > 2

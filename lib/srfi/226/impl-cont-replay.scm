@@ -361,9 +361,39 @@
           (if (not (eq? bound-pframe cur-pframe))
               (%st-mc-set! cst (cons bound-pframe cur-rest)))
           (%st-restore-mbh! cst base-marks base-barriers base-handlers)
-          (##continuation-return sub-k v1))
+          (%return-oneshot-same-dynwind! sub-k v1))
         (%commit-noncomp-and-return! cst '() cur-pframe cur-rest raw-sub-k '()
                                      '() '() '() #f v1 %ABSENT %ABSENT '()))))
+
+;; Zero-freeze shadow-window fast path for exclusively consumed 1-value `call/1cc`
+;; when the matching prompt is live at `win-slots[win_sp - 1]` and shares the
+;; same exception-handler trampoline as `sub-k`. Reclaims `sub-k` in-place via
+;; `%return-oneshot-same-dynwind!` so the enclosing prompt can subsequently
+;; reclaim its own `escape-k` in-place too (O(1) stack_break, 0 `%mc-frame` allocs).
+(define (%commit-noncomp-oneshot-window-fast-1! cst widx raw-sub-k tag v1)
+  (let* ((slots (%st-win-slots cst))
+         (b (fx* widx 9))
+         (pframe-ek (##vector-ref slots (fx+ b 3)))
+         (target-denv (if (and pframe-ek (##continuation? pframe-ek))
+                          (##continuation-denv pframe-ek)
+                          (macro-thread-denv (macro-current-thread))))
+         (sub-k (%mc-rebase-cont-denv-fast raw-sub-k #f target-denv))
+         (orig-scope (##vector-ref slots (fx+ b 7)))
+         (sub-eh (if (##continuation? sub-k)
+                     (##cdr (macro-denv-exception-handler (##continuation-denv sub-k)))
+                     #f)))
+    (if (and (%mc-same-dynwind-fast? sub-k)
+             (or (and orig-scope (eq? sub-eh orig-scope))
+                 (and (not orig-scope)
+                      (let ((cur-eh (macro-current-exception-handler)))
+                        (and (eq? sub-eh cur-eh) (%mc-eh-trampoline-fast? cur-eh))))))
+        (begin
+          (%st-restore-mbh! cst
+                            (##vector-ref slots (fx+ b 4))
+                            (##vector-ref slots (fx+ b 5))
+                            (##vector-ref slots (fx+ b 6)))
+          (%return-oneshot-same-dynwind! sub-k v1))
+        (%invoke-noncomp-parts raw-sub-k '() '() '() '() tag #f v1 %ABSENT %ABSENT '()))))
 
 (define (%commit-noncomp-and-return! cst cur-prefix cur-pframe cur-rest raw-sub-k prefix
                                      cap-marks cap-barriers cap-handlers denv-delta

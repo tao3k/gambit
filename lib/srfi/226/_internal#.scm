@@ -57,6 +57,8 @@
   %mc-win-pop-vals-raw!
   %mc-win-find-prompt-idx
   %mc-win-abort-at-idx!
+  %mc-win-abort-top-fast!
+  %mc-win-abort-fallback!
   %mark-win-spill-half!
   %mark-win-push-raw!
   %mark-win-pop-raw!
@@ -192,6 +194,7 @@
   %rebind-noncomp-pframe
   %rebind-noncomp-pframe-for-cont
   %commit-noncomp-oneshot-fast-1!
+  %commit-noncomp-oneshot-window-fast-1!
   %commit-noncomp-and-return!
   %invoke-noncomp-parts
   %invoke-noncomp-cell
