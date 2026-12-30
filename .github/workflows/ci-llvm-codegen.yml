@@ -49,6 +49,7 @@ jobs:
           make dummy-gsc-boot
           test -f include/gambit-build.h.pch
           test -f include/gambit.h.pch
+          test -f include/gambit-dyn.h.pch
           echo "void ___ci_pch_probe(void) {}" > /tmp/ci_pch_probe.c
           ./gsc/gsc -:=. -verbose -obj /tmp/ci_pch_probe.c 2>&1 | tee /tmp/ci_pch_probe.log
           grep -q -- '-include-pch' /tmp/ci_pch_probe.log
@@ -131,6 +132,9 @@ jobs:
           cp gsc/gsc gsc-boot
           rm -f gsc/_*.c gsc/_*.o gsc/libgambitgsc.a gsc/gsc
           make -j$(nproc) -C gsc core
+          cp gsc/gsc gsc-boot
+          rm -f lib/_*.c lib/_*.o lib/libgambit.a gsi/_*.c gsi/_*.o gsi/libgambitgsi.a gsi/gsi
+          make -j$(nproc) core
           make dummy-gsc-boot
       - name: Verify Triple-Zero IR contract (0 indirectbr, 0 preserve_nonecc, 0 musttail)
         run: |
@@ -264,6 +268,9 @@ jobs:
           cp gsc/gsc gsc-boot
           rm -f gsc/_*.c gsc/_*.o gsc/libgambitgsc.a gsc/gsc
           make -j$(nproc) -C gsc core
+          cp gsc/gsc gsc-boot
+          rm -f lib/_*.c lib/_*.o lib/libgambit.a gsi/_*.c gsi/_*.o gsi/libgambitgsi.a gsi/gsi
+          make -j$(nproc) core
           make dummy-gsc-boot
           gcc -E -dM include/gambit.h > /tmp/gambit_macros.h
           grep -q '^#define ___USE_LABEL_VALUES' /tmp/gambit_macros.h
