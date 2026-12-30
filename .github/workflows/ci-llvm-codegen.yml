@@ -44,6 +44,7 @@ jobs:
           fi
       - name: Configure and build with --enable-trust-c-tco
         run: |
+          git config --global --add safe.directory "${GITHUB_WORKSPACE}"
           touch configure
           touch $(ls lib/_*.c gsi/_*.c gsc/_*.c | grep -vE '(_gambit|_gambitgsi|_gsi_|_gambitgsc|_gsc_)\.c$')
           sleep 1
