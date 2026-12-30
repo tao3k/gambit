@@ -4351,14 +4351,16 @@ ___DECL_P_HOST(___H_c_23_zero_2d_gc_2d_sig_2d_ret_2d_c_2d_type)
 ___DECL_P_HOST(___H_c_23_zero_2d_gc_2d_c99_2d_make_2d_c_2d_proc)
 #undef ___MD_ALL
 #define ___MD_ALL ___D_HEAP ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4 ___D_F64(___F64V1) ___D_F64( \
-___F64V2) ___D_F64(___F64V3)
+___F64V2) ___D_F64(___F64V3) ___D_W(___w0) ___D_W(___w1) ___D_W(___w2) ___D_W(___w3) ___D_W( \
+___w4) ___D_W(___w5)
 #undef ___MR_ALL
 #define ___MR_ALL ___R_HEAP ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___MW_ALL
 #define ___MW_ALL ___W_HEAP ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3 ___W_R4
 #undef ___MV_ALL
 #define ___MV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4 ___D_F64(___F64V1) ___D_F64( \
-___F64V2) ___D_F64(___F64V3)
+___F64V2) ___D_F64(___F64V3) ___D_W(___w0) ___D_W(___w1) ___D_W(___w2) ___D_W(___w3) ___D_W( \
+___w4) ___D_W(___w5)
 #undef ___MF_ALL
 #define ___MF_ALL ___F_HEAP ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3 ___F_R4
 #undef ___MS_ALL
@@ -7306,13 +7308,13 @@ ___END_P_COD
 #undef ___PH_LBL0
 #define ___PH_LBL0 59
 #undef ___PD_ALL
-#define ___PD_ALL ___D_HEAP ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4
+#define ___PD_ALL ___D_HEAP ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4 ___D_W(___w0)
 #undef ___PR_ALL
 #define ___PR_ALL ___R_HEAP ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_HEAP ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3 ___W_R4
 #undef ___PV_ALL
-#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4
+#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4 ___D_W(___w0)
 #undef ___PF_ALL
 #define ___PF_ALL ___F_HEAP ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3 ___F_R4
 #undef ___PS_ALL
@@ -7369,11 +7371,11 @@ ___DEF_SLBL(7,___L7_c_23_normalize_2d_program)
    ___SET_R0(___LBL(8))
    ___JUMPGLONOTSAFE(___SET_NARGS(2),240,___G_c_23_expression_2d__3e_source)
 ___DEF_SLBL(8,___L8_c_23_normalize_2d_program)
-   ___SET_STK(-5,___R1)
+   ___SET_STK_W(-5,___w0,___R1)
    ___SET_R1(___CAR(___STK(-6)))
    ___SET_R2(___VECTORREF(___R1,___FIX(5L)))
    ___SET_R3(___GLO_c_23_void_2d_object)
-   ___SET_R1(___STK(-5))
+   ___SET_R1(___w0)
    ___SET_R0(___LBL(9))
    ___ADJFP(-4)
    ___JUMPGLONOTSAFE(___SET_NARGS(3),272,___G_c_23_new_2d_cst)
@@ -7395,13 +7397,13 @@ ___END_P_COD
 #undef ___PH_LBL0
 #define ___PH_LBL0 71
 #undef ___PD_ALL
-#define ___PD_ALL ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R4
+#define ___PD_ALL ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R4 ___D_W(___w0)
 #undef ___PR_ALL
 #define ___PR_ALL ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R4
 #undef ___PV_ALL
-#define ___PV_ALL ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R4
+#define ___PV_ALL ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R4 ___D_W(___w0)
 #undef ___PF_ALL
 #define ___PF_ALL ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R4
 #undef ___PS_ALL
@@ -7457,9 +7459,10 @@ ___DEF_SLBL(5,___L5_c_23_delete_2d_ptree)
    ___IF(___NOT(___NOTFALSEP(___R1)))
    ___GOTO(___L16_c_23_delete_2d_ptree)
    ___END_IF
-   ___SET_R1(___VECTORREF(___STK(-6),___FIX(8L)))
+   ___SET_W(___w0,___STK(-6))
+   ___SET_R1(___VECTORREF(___w0,___FIX(8L)))
    ___SET_STK(-5,___R1)
-   ___SET_R2(___STK(-6))
+   ___SET_R2(___w0)
    ___SET_R1(___VECTORREF(___R1,___FIX(3L)))
    ___SET_R0(___LBL(6))
    ___JUMPGLONOTSAFE(___SET_NARGS(2),326,___G_c_23_ptset_2d_remove)
@@ -7482,9 +7485,10 @@ ___DEF_SLBL(9,___L9_c_23_delete_2d_ptree)
    ___GOTO(___L15_c_23_delete_2d_ptree)
    ___END_IF
 ___DEF_GLBL(___L14_c_23_delete_2d_ptree)
-   ___SET_R1(___VECTORREF(___STK(-6),___FIX(8L)))
+   ___SET_W(___w0,___STK(-6))
+   ___SET_R1(___VECTORREF(___w0,___FIX(8L)))
    ___SET_STK(-5,___R1)
-   ___SET_R2(___STK(-6))
+   ___SET_R2(___w0)
    ___SET_R1(___VECTORREF(___R1,___FIX(4L)))
    ___SET_R0(___LBL(10))
    ___JUMPGLONOTSAFE(___SET_NARGS(2),326,___G_c_23_ptset_2d_remove)
@@ -7545,13 +7549,15 @@ ___END_P_COD
 #undef ___PH_LBL0
 #define ___PH_LBL0 86
 #undef ___PD_ALL
-#define ___PD_ALL ___D_HEAP ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4
+#define ___PD_ALL ___D_HEAP ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4 ___D_W(___w0) ___D_W( \
+___w1) ___D_W(___w2) ___D_W(___w3)
 #undef ___PR_ALL
 #define ___PR_ALL ___R_HEAP ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_HEAP ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3 ___W_R4
 #undef ___PV_ALL
-#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4
+#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4 ___D_W(___w0) ___D_W( \
+___w1) ___D_W(___w2) ___D_W(___w3)
 #undef ___PF_ALL
 #define ___PF_ALL ___F_HEAP ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3 ___F_R4
 #undef ___PS_ALL
@@ -7683,9 +7689,10 @@ ___DEF_SLBL(4,___L4_c_23_cp)
    ___IF(___NOT(___NOTFALSEP(___R1)))
    ___GOTO(___L86_c_23_cp)
    ___END_IF
-   ___SET_R3(___VECTORREF(___STK(-6),___FIX(8L)))
-   ___SET_R2(___VECTORREF(___STK(-6),___FIX(5L)))
-   ___SET_R1(___VECTORREF(___STK(-6),___FIX(6L)))
+   ___SET_W(___w0,___STK(-6))
+   ___SET_R3(___VECTORREF(___w0,___FIX(8L)))
+   ___SET_R2(___VECTORREF(___w0,___FIX(5L)))
+   ___SET_R1(___VECTORREF(___w0,___FIX(6L)))
    ___SET_R0(___STK(-7))
    ___POLL(5)
 ___DEF_SLBL(5,___L5_c_23_cp)
@@ -7712,9 +7719,9 @@ ___DEF_SLBL(7,___L7_c_23_cp)
    ___SET_R0(___LBL(78))
 ___DEF_GLBL(___L87_c_23_cp)
    ___SET_STK(1,___R0)
-   ___SET_STK(2,___R2)
+   ___SET_STK_W(2,___w0,___R2)
    ___SET_R2(___R1)
-   ___SET_R1(___STK(2))
+   ___SET_R1(___w0)
    ___SET_R0(___LBL(10))
    ___ADJFP(8)
    ___POLL(8)
@@ -7757,10 +7764,11 @@ ___DEF_SLBL(11,___L11_c_23_cp)
    ___IF(___NOT(___NOTFALSEP(___R1)))
    ___GOTO(___L93_c_23_cp)
    ___END_IF
-   ___SET_R1(___VECTORREF(___STK(-6),___FIX(6L)))
+   ___SET_W(___w0,___STK(-6))
+   ___SET_R1(___VECTORREF(___w0,___FIX(6L)))
    ___SET_STK(-4,___STK(-7))
    ___SET_STK(-7,___R1)
-   ___SET_R1(___STK(-6))
+   ___SET_R1(___w0)
    ___SET_R0(___LBL(12))
    ___JUMPGLONOTSAFE(___SET_NARGS(1),230,___G_c_23_def_2d_val)
 ___DEF_SLBL(12,___L12_c_23_cp)
@@ -7769,8 +7777,9 @@ ___DEF_SLBL(12,___L12_c_23_cp)
    ___GOTO(___L85_c_23_cp)
 ___DEF_SLBL(13,___L13_c_23_cp)
    ___SET_R3(___R1)
-   ___SET_R2(___VECTORREF(___STK(-6),___FIX(8L)))
-   ___SET_R1(___VECTORREF(___STK(-6),___FIX(5L)))
+   ___SET_W(___w0,___STK(-6))
+   ___SET_R2(___VECTORREF(___w0,___FIX(8L)))
+   ___SET_R1(___VECTORREF(___w0,___FIX(5L)))
    ___SET_R0(___STK(-4))
    ___POLL(14)
 ___DEF_SLBL(14,___L14_c_23_cp)
@@ -7784,13 +7793,14 @@ ___DEF_SLBL(15,___L15_c_23_cp)
    ___IF(___NOT(___NOTFALSEP(___R1)))
    ___GOTO(___L94_c_23_cp)
    ___END_IF
-   ___SET_R1(___VECTORREF(___STK(-6),___FIX(6L)))
+   ___SET_W(___w0,___STK(-6))
+   ___SET_R1(___VECTORREF(___w0,___FIX(6L)))
    ___SET_STK(-4,___STK(-7))
    ___SET_STK(-7,___R1)
-   ___SET_R1(___VECTORREF(___STK(-6),___FIX(5L)))
-   ___SET_STK(-3,___STK(-6))
+   ___SET_R1(___VECTORREF(___w0,___FIX(5L)))
+   ___SET_STK_W(-3,___w1,___w0)
    ___SET_STK(-6,___R1)
-   ___SET_R1(___STK(-3))
+   ___SET_R1(___w1)
    ___SET_R0(___LBL(16))
    ___JUMPGLONOTSAFE(___SET_NARGS(1),351,___G_c_23_tst_2d_pre)
 ___DEF_SLBL(16,___L16_c_23_cp)
@@ -7833,10 +7843,11 @@ ___DEF_SLBL(23,___L23_c_23_cp)
    ___IF(___NOT(___NOTFALSEP(___R1)))
    ___GOTO(___L95_c_23_cp)
    ___END_IF
-   ___SET_R1(___VECTORREF(___STK(-6),___FIX(6L)))
+   ___SET_W(___w0,___STK(-6))
+   ___SET_R1(___VECTORREF(___w0,___FIX(6L)))
    ___SET_STK(-4,___STK(-7))
    ___SET_STK(-7,___R1)
-   ___SET_R1(___STK(-6))
+   ___SET_R1(___w0)
    ___SET_R0(___LBL(24))
    ___JUMPGLONOTSAFE(___SET_NARGS(1),223,___G_c_23_conj_2d_pre)
 ___DEF_SLBL(24,___L24_c_23_cp)
@@ -7869,10 +7880,11 @@ ___DEF_SLBL(29,___L29_c_23_cp)
    ___IF(___NOT(___NOTFALSEP(___R1)))
    ___GOTO(___L96_c_23_cp)
    ___END_IF
-   ___SET_R1(___VECTORREF(___STK(-6),___FIX(6L)))
+   ___SET_W(___w0,___STK(-6))
+   ___SET_R1(___VECTORREF(___w0,___FIX(6L)))
    ___SET_STK(-4,___STK(-7))
    ___SET_STK(-7,___R1)
-   ___SET_R1(___STK(-6))
+   ___SET_R1(___w0)
    ___SET_R0(___LBL(30))
    ___JUMPGLONOTSAFE(___SET_NARGS(1),235,___G_c_23_disj_2d_pre)
 ___DEF_SLBL(30,___L30_c_23_cp)
@@ -7910,25 +7922,26 @@ ___DEF_SLBL(35,___L35_c_23_cp)
    ___SET_R0(___LBL(36))
    ___JUMPINTFIXED(___SET_NARGS(1),___PRC(549),___L_c_23_clone_2d_vars,___H_c_23_clone_2d_vars)
 ___DEF_SLBL(36,___L36_c_23_cp)
-   ___SET_R2(___VECTORREF(___STK(-6),___FIX(6L)))
-   ___SET_STK(-3,___STK(-7))
+   ___SET_W(___w0,___STK(-6))
+   ___SET_R2(___VECTORREF(___w0,___FIX(6L)))
+   ___SET_STK_W(-3,___w1,___STK(-7))
    ___SET_STK(-7,___R2)
-   ___SET_R2(___VECTORREF(___STK(-6),___FIX(5L)))
-   ___SET_STK(-2,___STK(-6))
+   ___SET_R2(___VECTORREF(___w0,___FIX(5L)))
+   ___SET_STK_W(-2,___w2,___w0)
    ___SET_STK(-6,___R2)
-   ___SET_R2(___VECTORREF(___STK(-2),___FIX(8L)))
+   ___SET_R2(___VECTORREF(___w2,___FIX(8L)))
    ___SET_STK(-1,___STK(-5))
    ___SET_STK(-5,___R2)
-   ___SET_R2(___VECTORREF(___STK(-2),___FIX(9L)))
+   ___SET_R2(___VECTORREF(___w2,___FIX(9L)))
    ___SET_STK(0,___STK(-4))
    ___SET_STK(-4,___R2)
-   ___SET_STK(1,___STK(-3))
+   ___SET_STK(1,___w1)
    ___SET_STK(-3,___R1)
-   ___SET_R2(___VECTORREF(___STK(-2),___FIX(11L)))
-   ___SET_STK(2,___STK(-2))
+   ___SET_R2(___VECTORREF(___w2,___FIX(11L)))
+   ___SET_STK_W(2,___w3,___w2)
    ___SET_STK(-2,___R2)
    ___SET_STK(3,___R1)
-   ___SET_R1(___STK(2))
+   ___SET_R1(___w3)
    ___SET_R0(___LBL(37))
    ___ADJFP(8)
    ___JUMPGLONOTSAFE(___SET_NARGS(1),298,___G_c_23_prc_2d_body)
@@ -7944,10 +7957,11 @@ ___DEF_SLBL(38,___L38_c_23_cp)
    ___END_IF
    ___SET_R2(___CAR(___R1))
    ___SET_R2(___CONS(___R2,___NUL))
-   ___SET_STK(1,___STK(-9))
+   ___SET_W(___w0,___STK(-9))
+   ___SET_STK(1,___w0)
    ___SET_R3(___CDR(___R1))
-   ___SET_STK(-9,___R2)
-   ___SET_R1(___STK(-9))
+   ___SET_STK_W(-9,___w0,___R2)
+   ___SET_R1(___w0)
    ___SET_R0(___LBL(51))
    ___ADJFP(1)
    ___CHECK_HEAP(39,4096)
@@ -7977,10 +7991,11 @@ ___DEF_SLBL(42,___L42_c_23_cp)
    ___END_IF
    ___SET_R2(___CAR(___R1))
    ___SET_R2(___CONS(___R2,___NUL))
-   ___SET_STK(1,___STK(-9))
+   ___SET_W(___w0,___STK(-9))
+   ___SET_STK(1,___w0)
    ___SET_R3(___CDR(___R1))
-   ___SET_STK(-9,___R2)
-   ___SET_R1(___STK(-9))
+   ___SET_STK_W(-9,___w0,___R2)
+   ___SET_R1(___w0)
    ___SET_R0(___LBL(46))
    ___ADJFP(1)
    ___CHECK_HEAP(43,4096)
@@ -8051,8 +8066,9 @@ ___DEF_GLBL(___L105_c_23_cp)
    ___GOTO(___L85_c_23_cp)
 ___DEF_SLBL(52,___L52_c_23_cp)
    ___SET_R3(___R1)
-   ___SET_R2(___VECTORREF(___STK(-6),___FIX(13L)))
-   ___SET_R1(___VECTORREF(___STK(-6),___FIX(12L)))
+   ___SET_W(___w0,___STK(-6))
+   ___SET_R2(___VECTORREF(___w0,___FIX(13L)))
+   ___SET_R1(___VECTORREF(___w0,___FIX(12L)))
    ___SET_R0(___STK(-7))
    ___POLL(53)
 ___DEF_SLBL(53,___L53_c_23_cp)
@@ -8133,10 +8149,11 @@ ___DEF_SLBL(62,___L62_c_23_cp)
    ___END_IF
    ___ADJFP(-4)
 ___DEF_GLBL(___L111_c_23_cp)
-   ___SET_R1(___VECTORREF(___STK(-6),___FIX(6L)))
+   ___SET_W(___w0,___STK(-6))
+   ___SET_R1(___VECTORREF(___w0,___FIX(6L)))
    ___SET_STK(-4,___STK(-7))
    ___SET_STK(-7,___R1)
-   ___SET_R1(___STK(-6))
+   ___SET_R1(___w0)
    ___SET_R0(___LBL(63))
    ___JUMPGLONOTSAFE(___SET_NARGS(1),212,___G_c_23_app_2d_oper)
 ___DEF_SLBL(63,___L63_c_23_cp)
@@ -8227,19 +8244,21 @@ ___DEF_SLBL(75,___L75_c_23_cp)
    ___GOTO(___L85_c_23_cp)
 ___DEF_SLBL(76,___L76_c_23_cp)
    ___SET_R3(___R1)
-   ___SET_R2(___VECTORREF(___STK(-6),___FIX(5L)))
-   ___SET_R1(___VECTORREF(___STK(-6),___FIX(6L)))
+   ___SET_W(___w0,___STK(-6))
+   ___SET_R2(___VECTORREF(___w0,___FIX(5L)))
+   ___SET_R1(___VECTORREF(___w0,___FIX(6L)))
    ___SET_R0(___STK(-7))
    ___POLL(77)
 ___DEF_SLBL(77,___L77_c_23_cp)
    ___ADJFP(-8)
    ___JUMPGLONOTSAFE(___SET_NARGS(3),275,___G_c_23_new_2d_fut)
 ___DEF_SLBL(78,___L78_c_23_cp)
-   ___SET_R2(___VECTORREF(___STK(-6),___FIX(6L)))
+   ___SET_W(___w0,___STK(-6))
+   ___SET_R2(___VECTORREF(___w0,___FIX(6L)))
    ___SET_STK(-4,___STK(-7))
    ___SET_STK(-7,___R2)
    ___SET_STK(-3,___R1)
-   ___SET_R1(___STK(-6))
+   ___SET_R1(___w0)
    ___SET_R0(___LBL(79))
    ___JUMPGLONOTSAFE(___SET_NARGS(1),338,___G_c_23_set_2d_val)
 ___DEF_SLBL(79,___L79_c_23_cp)
@@ -8257,8 +8276,9 @@ ___DEF_SLBL(81,___L81_c_23_cp)
    ___JUMPGLONOTSAFE(___SET_NARGS(4),280,___G_c_23_new_2d_set)
 ___DEF_SLBL(82,___L82_c_23_cp)
    ___SET_R3(___R1)
-   ___SET_R2(___VECTORREF(___STK(-6),___FIX(5L)))
-   ___SET_R1(___VECTORREF(___STK(-6),___FIX(6L)))
+   ___SET_W(___w0,___STK(-6))
+   ___SET_R2(___VECTORREF(___w0,___FIX(5L)))
+   ___SET_R1(___VECTORREF(___w0,___FIX(6L)))
    ___SET_R0(___STK(-7))
    ___POLL(83)
 ___DEF_SLBL(83,___L83_c_23_cp)
@@ -8457,13 +8477,13 @@ ___END_P_COD
 #undef ___PH_LBL0
 #define ___PH_LBL0 191
 #undef ___PD_ALL
-#define ___PD_ALL ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4
+#define ___PD_ALL ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4 ___D_W(___w0)
 #undef ___PR_ALL
 #define ___PR_ALL ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3 ___W_R4
 #undef ___PV_ALL
-#define ___PV_ALL ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4
+#define ___PV_ALL ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4 ___D_W(___w0)
 #undef ___PF_ALL
 #define ___PF_ALL ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3 ___F_R4
 #undef ___PS_ALL
@@ -8514,8 +8534,9 @@ ___DEF_SLBL(4,___L4_c_23_epc_2d_ref)
    ___GOTO(___L8_c_23_epc_2d_ref)
    ___END_IF
    ___SET_R3(___STK(-5))
-   ___SET_R2(___VECTORREF(___STK(-6),___FIX(5L)))
-   ___SET_R1(___VECTORREF(___STK(-6),___FIX(6L)))
+   ___SET_W(___w0,___STK(-6))
+   ___SET_R2(___VECTORREF(___w0,___FIX(5L)))
+   ___SET_R1(___VECTORREF(___w0,___FIX(6L)))
    ___SET_R0(___LBL(5))
    ___JUMPGLONOTSAFE(___SET_NARGS(3),272,___G_c_23_new_2d_cst)
 ___DEF_SLBL(5,___L5_c_23_epc_2d_ref)
@@ -8543,13 +8564,15 @@ ___END_P_COD
 #undef ___PH_LBL0
 #define ___PH_LBL0 199
 #undef ___PD_ALL
-#define ___PD_ALL ___D_HEAP ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4
+#define ___PD_ALL ___D_HEAP ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4 ___D_W(___w0) ___D_W( \
+___w1) ___D_W(___w2) ___D_W(___w3)
 #undef ___PR_ALL
 #define ___PR_ALL ___R_HEAP ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_HEAP ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3 ___W_R4
 #undef ___PV_ALL
-#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4
+#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4 ___D_W(___w0) ___D_W( \
+___w1) ___D_W(___w2) ___D_W(___w3)
 #undef ___PF_ALL
 #define ___PF_ALL ___F_HEAP ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3 ___F_R4
 #undef ___PS_ALL
@@ -8724,8 +8747,9 @@ ___DEF_SLBL(11,___L11_c_23_epc_2d_app)
    ___SET_R0(___LBL(12))
    ___JUMPGLONOTSAFE(___SET_NARGS(3),344,___G_c_23_specialize_2d_proc)
 ___DEF_SLBL(12,___L12_c_23_epc_2d_app)
-   ___SET_R2(___VECTORREF(___STK(-10),___FIX(6L)))
-   ___SET_R3(___VECTORREF(___STK(-10),___FIX(5L)))
+   ___SET_W(___w0,___STK(-10))
+   ___SET_R2(___VECTORREF(___w0,___FIX(6L)))
+   ___SET_R3(___VECTORREF(___w0,___FIX(5L)))
    ___SET_STK(-4,___ALLOC_CLO(3UL))
    ___SET_STK(-3,___ALLOC_CLO(4UL))
    ___BEGIN_SETUP_CLO(3,___STK(-4),65)
@@ -8764,10 +8788,10 @@ ___DEF_SLBL(14,___L14_c_23_epc_2d_app)
    ___SET_R0(___LBL(15))
    ___JUMPGLONOTSAFE(___SET_NARGS(1),311,___G_c_23_proc_2d_obj_2d_inlinable_3f_)
 ___DEF_SLBL(15,___L15_c_23_epc_2d_app)
-   ___SET_STK(-3,___R1)
+   ___SET_STK_W(-3,___w0,___R1)
    ___SET_R1(___STK(-4))
    ___SET_R0(___LBL(16))
-   ___JUMPGENNOTSAFE(___SET_NARGS(1),___STK(-3))
+   ___JUMPGENNOTSAFE(___SET_NARGS(1),___w0)
 ___DEF_SLBL(16,___L16_c_23_epc_2d_app)
    ___IF(___NOTFALSEP(___R1))
    ___GOTO(___L89_c_23_epc_2d_app)
@@ -8798,10 +8822,10 @@ ___DEF_GLBL(___L90_c_23_epc_2d_app)
    ___SET_R0(___LBL(20))
    ___JUMPGLONOTSAFE(___SET_NARGS(1),310,___G_c_23_proc_2d_obj_2d_expandable_3f_)
 ___DEF_SLBL(20,___L20_c_23_epc_2d_app)
-   ___SET_STK(-2,___R1)
+   ___SET_STK_W(-2,___w0,___R1)
    ___SET_R1(___STK(-4))
    ___SET_R0(___LBL(21))
-   ___JUMPGENNOTSAFE(___SET_NARGS(1),___STK(-2))
+   ___JUMPGENNOTSAFE(___SET_NARGS(1),___w0)
 ___DEF_SLBL(21,___L21_c_23_epc_2d_app)
    ___IF(___NOT(___NOTFALSEP(___R1)))
    ___GOTO(___L93_c_23_epc_2d_app)
@@ -8883,37 +8907,39 @@ ___DEF_SLBL(27,___L27_c_23_epc_2d_app)
    ___END_IF
    ___GOTO(___L94_c_23_epc_2d_app)
 ___DEF_GLBL(___L97_c_23_epc_2d_app)
-   ___SET_STK(-10,___STK(-7))
+   ___SET_STK_W(-10,___w0,___STK(-7))
    ___SET_STK(-7,___STK(-13))
    ___SET_STK(-6,___STK(-12))
    ___SET_STK(-3,___STK(-5))
-   ___SET_STK(-5,___STK(-11))
-   ___SET_STK(-11,___STK(-4))
+   ___SET_W(___w1,___STK(-11))
+   ___SET_STK(-5,___w1)
+   ___SET_STK_W(-11,___w1,___STK(-4))
    ___SET_STK(-4,___STK(-9))
    ___SET_R3(___STK(-8))
-   ___SET_R2(___STK(-10))
-   ___SET_R1(___STK(-11))
+   ___SET_R2(___w0)
+   ___SET_R1(___w1)
    ___SET_R0(___LBL(27))
    ___ADJFP(-3)
    ___GOTO(___L99_c_23_epc_2d_app)
 ___DEF_GLBL(___L98_c_23_epc_2d_app)
-   ___SET_STK(-10,___STK(-7))
+   ___SET_STK_W(-10,___w0,___STK(-7))
    ___SET_STK(-7,___STK(-13))
    ___SET_STK(-6,___STK(-12))
-   ___SET_STK(-8,___STK(-5))
-   ___SET_STK(-5,___STK(-11))
-   ___SET_STK(-11,___STK(-4))
+   ___SET_STK_W(-8,___w1,___STK(-5))
+   ___SET_W(___w2,___STK(-11))
+   ___SET_STK(-5,___w2)
+   ___SET_STK_W(-11,___w2,___STK(-4))
    ___SET_STK(-4,___STK(-9))
-   ___SET_STK(-3,___STK(-8))
-   ___SET_STK(-2,___ALLOC_CLO(3UL))
-   ___BEGIN_SETUP_CLO(3,___STK(-2),40)
-   ___ADD_CLO_ELEM(0,___STK(-11))
-   ___ADD_CLO_ELEM(1,___STK(-8))
+   ___SET_STK(-3,___w1)
+   ___SET_STK_W(-2,___w3,___ALLOC_CLO(3UL))
+   ___BEGIN_SETUP_CLO(3,___w3,40)
+   ___ADD_CLO_ELEM(0,___w2)
+   ___ADD_CLO_ELEM(1,___w1)
    ___ADD_CLO_ELEM(2,___R1)
    ___END_SETUP_CLO(3)
-   ___SET_R3(___STK(-2))
-   ___SET_R2(___STK(-10))
-   ___SET_R1(___STK(-11))
+   ___SET_R3(___w3)
+   ___SET_R2(___w0)
+   ___SET_R1(___w2)
    ___SET_R0(___LBL(27))
    ___ADJFP(-3)
    ___CHECK_HEAP(28,4096)
@@ -8935,8 +8961,9 @@ ___DEF_SLBL(30,___L30_c_23_epc_2d_app)
    ___SET_STK(1,___STK(-7))
    ___SET_STK(2,___STK(-5))
    ___SET_R3(___STK(-9))
-   ___SET_R2(___VECTORREF(___STK(-11),___FIX(5L)))
-   ___SET_R1(___VECTORREF(___STK(-11),___FIX(6L)))
+   ___SET_W(___w0,___STK(-11))
+   ___SET_R2(___VECTORREF(___w0,___FIX(5L)))
+   ___SET_R1(___VECTORREF(___w0,___FIX(6L)))
    ___SET_R0(___LBL(31))
    ___ADJFP(8)
    ___JUMPGLONOTSAFE(___SET_NARGS(3),278,___G_c_23_new_2d_ref)
@@ -8988,18 +9015,19 @@ ___DEF_SLBL(37,___L37_c_23_epc_2d_app)
    ___JUMPGLONOTSAFE(___SET_NARGS(5),282,___G_c_23_new_2d_tst)
 ___DEF_SLBL(38,___L38_c_23_epc_2d_app)
    ___SET_STK(-11,___STK(-7))
-   ___SET_STK(-9,___STK(-10))
-   ___SET_STK(-10,___STK(-5))
-   ___SET_STK(-8,___STK(-9))
+   ___SET_STK_W(-9,___w0,___STK(-10))
+   ___SET_W(___w1,___STK(-5))
+   ___SET_STK(-10,___w1)
+   ___SET_STK_W(-8,___w2,___w0)
    ___SET_STK(-9,___FAL)
-   ___SET_STK(-7,___STK(-8))
+   ___SET_STK(-7,___w2)
    ___SET_STK(-8,___FAL)
-   ___SET_STK(-5,___STK(-6))
+   ___SET_STK_W(-5,___w1,___STK(-6))
    ___SET_STK(-6,___NUL)
    ___SET_R3(___R1)
    ___SET_R2(___FAL)
    ___SET_R1(___FAL)
-   ___SET_R0(___STK(-5))
+   ___SET_R0(___w1)
    ___POLL(39)
 ___DEF_SLBL(39,___L39_c_23_epc_2d_app)
    ___ADJFP(-6)
@@ -9083,15 +9111,15 @@ ___DEF_GLBL(___L105_c_23_epc_2d_app)
    ___GOTO(___L109_c_23_epc_2d_app)
    ___END_IF
 ___DEF_GLBL(___L106_c_23_epc_2d_app)
-   ___SET_STK(-5,___ALLOC_CLO(5UL))
-   ___BEGIN_SETUP_CLO(5,___STK(-5),50)
+   ___SET_STK_W(-5,___w0,___ALLOC_CLO(5UL))
+   ___BEGIN_SETUP_CLO(5,___w0,50)
    ___ADD_CLO_ELEM(0,___STK(-12))
    ___ADD_CLO_ELEM(1,___STK(-21))
    ___ADD_CLO_ELEM(2,___STK(-17))
    ___ADD_CLO_ELEM(3,___STK(-13))
    ___ADD_CLO_ELEM(4,___STK(-19))
    ___END_SETUP_CLO(5)
-   ___SET_R1(___STK(-5))
+   ___SET_R1(___w0)
    ___ADJFP(-5)
    ___CHECK_HEAP(49,4096)
 ___DEF_SLBL(49,___L49_c_23_epc_2d_app)
@@ -9120,8 +9148,9 @@ ___DEF_SLBL(51,___L51_c_23_epc_2d_app)
    ___JUMPGLONOTSAFE(___SET_NARGS(3),278,___G_c_23_new_2d_ref)
 ___DEF_SLBL(52,___L52_c_23_epc_2d_app)
    ___SET_R2(___R1)
-   ___SET_R3(___CLO(___STK(-5),3))
-   ___SET_R1(___CLO(___STK(-5),1))
+   ___SET_W(___w0,___STK(-5))
+   ___SET_R3(___CLO(___w0,3))
+   ___SET_R1(___CLO(___w0,1))
    ___SET_R0(___STK(-6))
    ___POLL(53)
 ___DEF_SLBL(53,___L53_c_23_epc_2d_app)
@@ -9152,10 +9181,10 @@ ___DEF_GLBL(___L113_c_23_epc_2d_app)
    ___SET_R0(___LBL(54))
    ___JUMPGLONOTSAFE(___SET_NARGS(1),310,___G_c_23_proc_2d_obj_2d_expandable_3f_)
 ___DEF_SLBL(54,___L54_c_23_epc_2d_app)
-   ___SET_STK(-3,___R1)
+   ___SET_STK_W(-3,___w0,___R1)
    ___SET_R1(___STK(-4))
    ___SET_R0(___LBL(17))
-   ___JUMPGENNOTSAFE(___SET_NARGS(1),___STK(-3))
+   ___JUMPGENNOTSAFE(___SET_NARGS(1),___w0)
 ___DEF_SLBL(55,___L55_c_23_epc_2d_app)
    ___IF_NARGS_EQ(2,___NOTHING)
    ___WRONG_NARGS(55,2,0,0)
@@ -9172,16 +9201,18 @@ ___DEF_SLBL(56,___L56_c_23_epc_2d_app)
    ___JUMPGLONOTSAFE(___SET_NARGS(1),330,___G_c_23_remove_2d_std_2d_ext_2d_rt_2d_bindings)
 ___DEF_SLBL(57,___L57_c_23_epc_2d_app)
    ___SET_R2(___R1)
-   ___SET_R3(___CLO(___STK(-4),4))
-   ___SET_R0(___CLO(___STK(-4),2))
+   ___SET_W(___w0,___STK(-4))
+   ___SET_R3(___CLO(___w0,4))
+   ___SET_R0(___CLO(___w0,2))
    ___SET_R1(___VECTORREF(___R0,___FIX(6L)))
    ___SET_R0(___LBL(58))
    ___JUMPGLONOTSAFE(___SET_NARGS(3),278,___G_c_23_new_2d_ref)
 ___DEF_SLBL(58,___L58_c_23_epc_2d_app)
    ___SET_STK(-3,___R1)
    ___SET_R3(___STK(-6))
-   ___SET_R2(___CLO(___STK(-4),1))
-   ___SET_R1(___CLO(___STK(-4),3))
+   ___SET_W(___w0,___STK(-4))
+   ___SET_R2(___CLO(___w0,1))
+   ___SET_R1(___CLO(___w0,3))
    ___SET_R0(___LBL(59))
    ___JUMPINTFIXED(___SET_NARGS(3),___PRC(321),___L_c_23_gen_2d_var_2d_refs,___H_c_23_gen_2d_var_2d_refs)
 ___DEF_SLBL(59,___L59_c_23_epc_2d_app)
@@ -9245,8 +9276,9 @@ ___DEF_SLBL(66,___L66_c_23_epc_2d_app)
 ___DEF_SLBL(67,___L67_c_23_epc_2d_app)
    ___SET_STK(-3,___R1)
    ___SET_R3(___STK(-6))
-   ___SET_R2(___CLO(___STK(-4),1))
-   ___SET_R1(___CLO(___STK(-4),2))
+   ___SET_W(___w0,___STK(-4))
+   ___SET_R2(___CLO(___w0,1))
+   ___SET_R1(___CLO(___w0,2))
    ___SET_R0(___LBL(60))
    ___JUMPINTFIXED(___SET_NARGS(3),___PRC(321),___L_c_23_gen_2d_var_2d_refs,___H_c_23_gen_2d_var_2d_refs)
 ___DEF_GLBL(___L117_c_23_epc_2d_app)
@@ -9264,14 +9296,16 @@ ___DEF_SLBL(69,___L69_c_23_epc_2d_app)
    ___IF(___NOT(___NOTFALSEP(___R1)))
    ___GOTO(___L94_c_23_epc_2d_app)
    ___END_IF
-   ___SET_R1(___VECTORREF(___STK(-5),___FIX(8L)))
-   ___SET_R3(___VECTORREF(___STK(-5),___FIX(5L)))
+   ___SET_W(___w0,___STK(-5))
+   ___SET_R1(___VECTORREF(___w0,___FIX(8L)))
+   ___SET_R3(___VECTORREF(___w0,___FIX(5L)))
    ___SET_R2(___STK(-4))
    ___SET_R0(___LBL(70))
    ___JUMPGLONOTSAFE(___SET_NARGS(3),344,___G_c_23_specialize_2d_proc)
 ___DEF_SLBL(70,___L70_c_23_epc_2d_app)
-   ___SET_R2(___VECTORREF(___STK(-6),___FIX(6L)))
-   ___SET_R3(___VECTORREF(___STK(-6),___FIX(5L)))
+   ___SET_W(___w0,___STK(-6))
+   ___SET_R2(___VECTORREF(___w0,___FIX(6L)))
+   ___SET_R3(___VECTORREF(___w0,___FIX(5L)))
    ___SET_STK(-3,___R1)
    ___IF(___NOTFALSEP(___R1))
    ___GOTO(___L124_c_23_epc_2d_app)
@@ -9308,14 +9342,15 @@ ___DEF_GLBL(___L121_c_23_epc_2d_app)
    ___ADJFP(4)
    ___JUMPGLONOTSAFE(___SET_NARGS(1),309,___G_c_23_proc_2d_obj_2d_expand)
 ___DEF_SLBL(73,___L73_c_23_epc_2d_app)
-   ___SET_STK(-5,___ALLOC_CLO(3UL))
-   ___BEGIN_SETUP_CLO(3,___STK(-5),75)
+   ___SET_STK_W(-5,___w0,___ALLOC_CLO(3UL))
+   ___SET_W(___w1,___STK(-11))
+   ___BEGIN_SETUP_CLO(3,___w0,75)
    ___ADD_CLO_ELEM(0,___STK(-9))
    ___ADD_CLO_ELEM(1,___STK(-10))
-   ___ADD_CLO_ELEM(2,___STK(-11))
+   ___ADD_CLO_ELEM(2,___w1)
    ___END_SETUP_CLO(3)
-   ___SET_R2(___STK(-5))
-   ___SET_STK(-11,___R1)
+   ___SET_R2(___w0)
+   ___SET_STK_W(-11,___w1,___R1)
    ___SET_R1(___STK(-12))
    ___SET_R3(___FAL)
    ___SET_R0(___LBL(71))
@@ -9341,8 +9376,9 @@ ___DEF_SLBL(76,___L76_c_23_epc_2d_app)
 ___DEF_SLBL(77,___L77_c_23_epc_2d_app)
    ___SET_STK(-3,___R1)
    ___SET_R3(___STK(-5))
-   ___SET_R2(___CLO(___STK(-4),1))
-   ___SET_R1(___CLO(___STK(-4),2))
+   ___SET_W(___w0,___STK(-4))
+   ___SET_R2(___CLO(___w0,1))
+   ___SET_R1(___CLO(___w0,2))
    ___SET_R0(___LBL(78))
    ___JUMPINTFIXED(___SET_NARGS(3),___PRC(321),___L_c_23_gen_2d_var_2d_refs,___H_c_23_gen_2d_var_2d_refs)
 ___DEF_SLBL(78,___L78_c_23_epc_2d_app)
@@ -9401,10 +9437,10 @@ ___DEF_SLBL(85,___L85_c_23_epc_2d_app)
    ___SET_R0(___LBL(86))
    ___JUMPGLONOTSAFE(___SET_NARGS(1),310,___G_c_23_proc_2d_obj_2d_expandable_3f_)
 ___DEF_SLBL(86,___L86_c_23_epc_2d_app)
-   ___SET_STK(-4,___R1)
+   ___SET_STK_W(-4,___w0,___R1)
    ___SET_R1(___STK(-5))
    ___SET_R0(___LBL(72))
-   ___JUMPGENNOTSAFE(___SET_NARGS(1),___STK(-4))
+   ___JUMPGENNOTSAFE(___SET_NARGS(1),___w0)
 ___END_P_SW
 ___END_P_COD
 
@@ -9515,13 +9551,13 @@ ___END_P_COD
 #undef ___PH_LBL0
 #define ___PH_LBL0 295
 #undef ___PD_ALL
-#define ___PD_ALL ___D_HEAP ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4
+#define ___PD_ALL ___D_HEAP ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4 ___D_W(___w0)
 #undef ___PR_ALL
 #define ___PR_ALL ___R_HEAP ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_HEAP ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3 ___W_R4
 #undef ___PV_ALL
-#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4
+#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4 ___D_W(___w0)
 #undef ___PF_ALL
 #define ___PF_ALL ___F_HEAP ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3 ___F_R4
 #undef ___PS_ALL
@@ -9562,9 +9598,9 @@ ___DEF_SLBL(1,___L1_c_23_gen_2d_var_2d_type_2d_checks)
 ___DEF_GLBL(___L17_c_23_gen_2d_var_2d_type_2d_checks)
    ___SET_R4(___CAR(___R1))
    ___SET_STK(1,___CAR(___R2))
-   ___SET_STK(2,___CDR(___R2))
+   ___SET_STK_W(2,___w0,___CDR(___R2))
    ___ADJFP(2)
-   ___IF(___NOT(___PAIRP(___STK(0))))
+   ___IF(___NOT(___PAIRP(___w0)))
    ___GOTO(___L18_c_23_gen_2d_var_2d_type_2d_checks)
    ___END_IF
    ___SET_R2(___CDR(___R2))
@@ -9598,9 +9634,9 @@ ___DEF_GLBL(___L20_c_23_gen_2d_var_2d_type_2d_checks)
    ___SET_R3(___CDR(___R3))
    ___SET_STK(1,___R1)
    ___SET_R3(___CONS(___R3,___NUL))
-   ___SET_STK(2,___R2)
+   ___SET_STK_W(2,___w0,___R2)
    ___SET_R2(___R4)
-   ___SET_R1(___STK(2))
+   ___SET_R1(___w0)
    ___ADJFP(2)
    ___CHECK_HEAP(5,4096)
 ___DEF_SLBL(5,___L5_c_23_gen_2d_var_2d_type_2d_checks)
@@ -9630,11 +9666,12 @@ ___DEF_GLBL(___L22_c_23_gen_2d_var_2d_type_2d_checks)
    ___SET_STK(1,___R0)
    ___SET_STK(2,___R1)
    ___SET_STK(3,___R4)
-   ___SET_STK(8,___STK(0))
+   ___SET_W(___w0,___STK(0))
+   ___SET_STK(8,___w0)
    ___SET_STK(4,___R3)
    ___SET_R3(___CAR(___R2))
    ___SET_R2(___R1)
-   ___SET_R1(___STK(0))
+   ___SET_R1(___w0)
    ___SET_R0(___LBL(11))
    ___ADJFP(11)
    ___POLL(10)
@@ -9651,11 +9688,12 @@ ___DEF_SLBL(12,___L12_c_23_gen_2d_var_2d_type_2d_checks)
    ___IF(___NOT(___PAIRP(___STK(-4))))
    ___GOTO(___L23_c_23_gen_2d_var_2d_type_2d_checks)
    ___END_IF
-   ___SET_STK(1,___STK(-7))
+   ___SET_W(___w0,___STK(-7))
+   ___SET_STK(1,___w0)
    ___SET_STK(-3,___R1)
    ___SET_R3(___CAR(___STK(-4)))
    ___SET_R2(___STK(-5))
-   ___SET_R1(___STK(-7))
+   ___SET_R1(___w0)
    ___SET_R0(___LBL(13))
    ___ADJFP(4)
    ___GOTO(___L20_c_23_gen_2d_var_2d_type_2d_checks)
@@ -10358,13 +10396,15 @@ ___END_P_COD
 #undef ___PH_LBL0
 #define ___PH_LBL0 379
 #undef ___PD_ALL
-#define ___PD_ALL ___D_HEAP ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4
+#define ___PD_ALL ___D_HEAP ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4 ___D_W(___w0) ___D_W( \
+___w1) ___D_W(___w2)
 #undef ___PR_ALL
 #define ___PR_ALL ___R_HEAP ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_HEAP ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3 ___W_R4
 #undef ___PV_ALL
-#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4
+#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4 ___D_W(___w0) ___D_W( \
+___w1) ___D_W(___w2)
 #undef ___PF_ALL
 #define ___PF_ALL ___F_HEAP ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3 ___F_R4
 #undef ___PS_ALL
@@ -10569,13 +10609,14 @@ ___DEF_GLBL(___L83_c_23_ac)
    ___SET_R0(___LBL(10))
    ___JUMPGLONOTSAFE(___SET_NARGS(2),326,___G_c_23_ptset_2d_remove)
 ___DEF_SLBL(10,___L10_c_23_ac)
-   ___VECTORSET(___STK(-8),___FIX(4L),___R1)
-   ___SET_STK(-9,___STK(-11))
+   ___SET_W(___w0,___STK(-8))
+   ___VECTORSET(___w0,___FIX(4L),___R1)
+   ___SET_STK_W(-9,___w1,___STK(-11))
    ___SET_STK(-11,___STK(-7))
    ___SET_R3(___STK(-6))
-   ___SET_R2(___STK(-8))
+   ___SET_R2(___w0)
    ___SET_R1(___VECTORREF(___STK(-10),___FIX(5L)))
-   ___SET_R0(___STK(-9))
+   ___SET_R0(___w1)
    ___POLL(11)
 ___DEF_SLBL(11,___L11_c_23_ac)
    ___ADJFP(-11)
@@ -10628,20 +10669,22 @@ ___DEF_SLBL(20,___L20_c_23_ac)
    ___IF(___NOT(___NOTFALSEP(___R1)))
    ___GOTO(___L84_c_23_ac)
    ___END_IF
-   ___SET_R2(___VECTORREF(___STK(-6),___FIX(6L)))
+   ___SET_W(___w0,___STK(-6))
+   ___SET_R2(___VECTORREF(___w0,___FIX(6L)))
    ___SET_STK(-5,___R1)
    ___SET_STK(-3,___R2)
-   ___SET_R2(___STK(-6))
+   ___SET_R2(___w0)
    ___SET_R1(___VECTORREF(___STK(-4),___FIX(3L)))
    ___SET_R0(___LBL(21))
    ___JUMPGLONOTSAFE(___SET_NARGS(2),326,___G_c_23_ptset_2d_remove)
 ___DEF_SLBL(21,___L21_c_23_ac)
    ___VECTORSET(___STK(-4),___FIX(3L),___R1)
-   ___SET_R1(___VECTORREF(___STK(-6),___FIX(5L)))
+   ___SET_W(___w0,___STK(-6))
+   ___SET_R1(___VECTORREF(___w0,___FIX(5L)))
    ___SET_STK(-4,___GLO_c_23__2a__2a_unbox_2d_sym)
    ___SET_STK(-2,___R1)
    ___SET_R3(___CDR(___STK(-5)))
-   ___SET_R2(___VECTORREF(___STK(-6),___FIX(5L)))
+   ___SET_R2(___VECTORREF(___w0,___FIX(5L)))
    ___SET_R1(___STK(-3))
    ___SET_R0(___LBL(22))
    ___ADJFP(4)
@@ -10677,11 +10720,12 @@ ___DEF_SLBL(26,___L26_c_23_ac)
    ___IF(___NOT(___NOTFALSEP(___R1)))
    ___GOTO(___L86_c_23_ac)
    ___END_IF
-   ___SET_R1(___VECTORREF(___STK(-6),___FIX(8L)))
-   ___SET_R2(___VECTORREF(___STK(-6),___FIX(6L)))
+   ___SET_W(___w0,___STK(-6))
+   ___SET_R1(___VECTORREF(___w0,___FIX(8L)))
+   ___SET_R2(___VECTORREF(___w0,___FIX(6L)))
    ___SET_STK(-4,___R1)
    ___SET_STK(-3,___R2)
-   ___SET_R1(___STK(-6))
+   ___SET_R1(___w0)
    ___SET_R0(___LBL(27))
    ___JUMPGLONOTSAFE(___SET_NARGS(1),338,___G_c_23_set_2d_val)
 ___DEF_SLBL(27,___L27_c_23_ac)
@@ -10702,9 +10746,10 @@ ___DEF_SLBL(29,___L29_c_23_ac)
    ___IF(___NOT(___NOTFALSEP(___R1)))
    ___GOTO(___L87_c_23_ac)
    ___END_IF
-   ___SET_R1(___VECTORREF(___STK(-6),___FIX(8L)))
+   ___SET_W(___w0,___STK(-6))
+   ___SET_R1(___VECTORREF(___w0,___FIX(8L)))
    ___SET_STK(-4,___R1)
-   ___SET_R1(___STK(-6))
+   ___SET_R1(___w0)
    ___SET_R0(___LBL(30))
    ___JUMPGLONOTSAFE(___SET_NARGS(1),230,___G_c_23_def_2d_val)
 ___DEF_SLBL(30,___L30_c_23_ac)
@@ -10718,14 +10763,16 @@ ___DEF_SLBL(31,___L31_c_23_ac)
    ___SET_R0(___LBL(32))
    ___JUMPGLONOTSAFE(___SET_NARGS(2),326,___G_c_23_ptset_2d_remove)
 ___DEF_SLBL(32,___L32_c_23_ac)
-   ___VECTORSET(___STK(-4),___FIX(4L),___R1)
-   ___SET_R1(___VECTORREF(___STK(-6),___FIX(6L)))
-   ___SET_STK(-3,___STK(-7))
+   ___SET_W(___w0,___STK(-4))
+   ___VECTORSET(___w0,___FIX(4L),___R1)
+   ___SET_W(___w1,___STK(-6))
+   ___SET_R1(___VECTORREF(___w1,___FIX(6L)))
+   ___SET_STK_W(-3,___w2,___STK(-7))
    ___SET_STK(-7,___R1)
    ___SET_R3(___STK(-5))
-   ___SET_R2(___STK(-4))
-   ___SET_R1(___VECTORREF(___STK(-6),___FIX(5L)))
-   ___SET_R0(___STK(-3))
+   ___SET_R2(___w0)
+   ___SET_R1(___VECTORREF(___w1,___FIX(5L)))
+   ___SET_R0(___w2)
    ___POLL(33)
 ___DEF_SLBL(33,___L33_c_23_ac)
    ___ADJFP(-7)
@@ -10738,13 +10785,14 @@ ___DEF_SLBL(34,___L34_c_23_ac)
    ___IF(___NOT(___NOTFALSEP(___R1)))
    ___GOTO(___L88_c_23_ac)
    ___END_IF
-   ___SET_R1(___VECTORREF(___STK(-6),___FIX(6L)))
+   ___SET_W(___w0,___STK(-6))
+   ___SET_R1(___VECTORREF(___w0,___FIX(6L)))
    ___SET_STK(-4,___STK(-7))
    ___SET_STK(-7,___R1)
-   ___SET_R1(___VECTORREF(___STK(-6),___FIX(5L)))
-   ___SET_STK(-3,___STK(-6))
+   ___SET_R1(___VECTORREF(___w0,___FIX(5L)))
+   ___SET_STK_W(-3,___w1,___w0)
    ___SET_STK(-6,___R1)
-   ___SET_R1(___STK(-3))
+   ___SET_R1(___w1)
    ___SET_R0(___LBL(35))
    ___JUMPGLONOTSAFE(___SET_NARGS(1),351,___G_c_23_tst_2d_pre)
 ___DEF_SLBL(35,___L35_c_23_ac)
@@ -10787,10 +10835,11 @@ ___DEF_SLBL(42,___L42_c_23_ac)
    ___IF(___NOT(___NOTFALSEP(___R1)))
    ___GOTO(___L89_c_23_ac)
    ___END_IF
-   ___SET_R1(___VECTORREF(___STK(-6),___FIX(6L)))
+   ___SET_W(___w0,___STK(-6))
+   ___SET_R1(___VECTORREF(___w0,___FIX(6L)))
    ___SET_STK(-4,___STK(-7))
    ___SET_STK(-7,___R1)
-   ___SET_R1(___STK(-6))
+   ___SET_R1(___w0)
    ___SET_R0(___LBL(43))
    ___JUMPGLONOTSAFE(___SET_NARGS(1),223,___G_c_23_conj_2d_pre)
 ___DEF_SLBL(43,___L43_c_23_ac)
@@ -10823,10 +10872,11 @@ ___DEF_SLBL(48,___L48_c_23_ac)
    ___IF(___NOT(___NOTFALSEP(___R1)))
    ___GOTO(___L90_c_23_ac)
    ___END_IF
-   ___SET_R1(___VECTORREF(___STK(-6),___FIX(6L)))
+   ___SET_W(___w0,___STK(-6))
+   ___SET_R1(___VECTORREF(___w0,___FIX(6L)))
    ___SET_STK(-4,___STK(-7))
    ___SET_STK(-7,___R1)
-   ___SET_R1(___STK(-6))
+   ___SET_R1(___w0)
    ___SET_R0(___LBL(49))
    ___JUMPGLONOTSAFE(___SET_NARGS(1),235,___G_c_23_disj_2d_pre)
 ___DEF_SLBL(49,___L49_c_23_ac)
@@ -11003,8 +11053,9 @@ ___DEF_SLBL(71,___L71_c_23_ac)
    ___GOTO(___L77_c_23_ac)
 ___DEF_SLBL(72,___L72_c_23_ac)
    ___SET_R3(___R1)
-   ___SET_R2(___VECTORREF(___STK(-6),___FIX(5L)))
-   ___SET_R1(___VECTORREF(___STK(-6),___FIX(6L)))
+   ___SET_W(___w0,___STK(-6))
+   ___SET_R2(___VECTORREF(___w0,___FIX(5L)))
+   ___SET_R1(___VECTORREF(___w0,___FIX(6L)))
    ___SET_R0(___STK(-7))
    ___POLL(73)
 ___DEF_SLBL(73,___L73_c_23_ac)
@@ -11025,13 +11076,15 @@ ___END_P_COD
 #undef ___PH_LBL0
 #define ___PH_LBL0 456
 #undef ___PD_ALL
-#define ___PD_ALL ___D_HEAP ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4
+#define ___PD_ALL ___D_HEAP ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4 ___D_W(___w0) ___D_W( \
+___w1) ___D_W(___w2) ___D_W(___w3)
 #undef ___PR_ALL
 #define ___PR_ALL ___R_HEAP ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_HEAP ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3 ___W_R4
 #undef ___PV_ALL
-#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4
+#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4 ___D_W(___w0) ___D_W( \
+___w1) ___D_W(___w2) ___D_W(___w3)
 #undef ___PF_ALL
 #define ___PF_ALL ___F_HEAP ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3 ___F_R4
 #undef ___PS_ALL
@@ -11141,28 +11194,29 @@ ___DEF_GLBL(___L33_c_23_ac_2d_proc)
    ___SET_R1(___VOID)
    ___JUMPRET(___R0)
 ___DEF_SLBL(10,___L10_c_23_ac_2d_proc)
-   ___SET_R1(___VECTORREF(___STK(-6),___FIX(6L)))
-   ___SET_STK(-2,___STK(-7))
+   ___SET_W(___w0,___STK(-6))
+   ___SET_R1(___VECTORREF(___w0,___FIX(6L)))
+   ___SET_STK_W(-2,___w1,___STK(-7))
    ___SET_STK(-7,___R1)
-   ___SET_R1(___VECTORREF(___STK(-6),___FIX(5L)))
-   ___SET_STK(-1,___STK(-6))
+   ___SET_R1(___VECTORREF(___w0,___FIX(5L)))
+   ___SET_STK_W(-1,___w2,___w0)
    ___SET_STK(-6,___R1)
-   ___SET_R1(___VECTORREF(___STK(-1),___FIX(8L)))
+   ___SET_R1(___VECTORREF(___w2,___FIX(8L)))
    ___SET_STK(0,___STK(-5))
    ___SET_STK(-5,___R1)
-   ___SET_R1(___VECTORREF(___STK(-1),___FIX(9L)))
-   ___SET_STK(1,___STK(-4))
+   ___SET_R1(___VECTORREF(___w2,___FIX(9L)))
+   ___SET_STK_W(1,___w3,___STK(-4))
    ___SET_STK(-4,___R1)
-   ___SET_R1(___VECTORREF(___STK(-1),___FIX(10L)))
+   ___SET_R1(___VECTORREF(___w2,___FIX(10L)))
    ___SET_STK(2,___STK(-3))
    ___SET_STK(-3,___R1)
-   ___SET_R1(___VECTORREF(___STK(-1),___FIX(11L)))
-   ___SET_STK(3,___STK(-2))
+   ___SET_R1(___VECTORREF(___w2,___FIX(11L)))
+   ___SET_STK(3,___w1)
    ___SET_STK(-2,___R1)
-   ___SET_STK(9,___STK(-1))
-   ___SET_STK(10,___STK(-1))
-   ___SET_R2(___STK(1))
-   ___SET_R1(___STK(-1))
+   ___SET_STK(9,___w2)
+   ___SET_STK(10,___w2)
+   ___SET_R2(___w3)
+   ___SET_R1(___w2)
    ___SET_R0(___LBL(21))
    ___ADJFP(16)
    ___IF(___PAIRP(___R2))
@@ -11187,8 +11241,8 @@ ___DEF_GLBL(___L34_c_23_ac_2d_proc)
    ___SET_STK(5,___R2)
    ___SET_STK(6,___R4)
    ___SET_R2(___VECTORREF(___R1,___FIX(5L)))
-   ___SET_STK(7,___R3)
-   ___SET_R1(___VECTORREF(___STK(7),___FIX(5L)))
+   ___SET_STK_W(7,___w0,___R3)
+   ___SET_R1(___VECTORREF(___w0,___FIX(5L)))
    ___ADJFP(12)
    ___POLL(12)
 ___DEF_SLBL(12,___L12_c_23_ac_2d_proc)
@@ -11252,10 +11306,11 @@ ___DEF_SLBL(23,___L23_c_23_ac_2d_proc)
    ___END_IF
    ___SET_R2(___CAR(___R1))
    ___SET_R2(___CONS(___R2,___NUL))
-   ___SET_STK(1,___STK(-16))
+   ___SET_W(___w0,___STK(-16))
+   ___SET_STK(1,___w0)
    ___SET_R3(___CDR(___R1))
-   ___SET_STK(-16,___R2)
-   ___SET_R1(___STK(-16))
+   ___SET_STK_W(-16,___w0,___R2)
+   ___SET_R1(___w0)
    ___SET_R0(___LBL(27))
    ___ADJFP(1)
    ___CHECK_HEAP(24,4096)
@@ -11301,8 +11356,9 @@ ___DEF_SLBL(28,___L28_c_23_ac_2d_proc)
    ___JUMPGLONOTSAFE(___SET_NARGS(5),276,___G_c_23_new_2d_let)
 ___DEF_SLBL(29,___L29_c_23_ac_2d_proc)
    ___SET_R3(___R1)
-   ___SET_R2(___VECTORREF(___STK(-9),___FIX(13L)))
-   ___SET_R1(___VECTORREF(___STK(-9),___FIX(12L)))
+   ___SET_W(___w0,___STK(-9))
+   ___SET_R2(___VECTORREF(___w0,___FIX(13L)))
+   ___SET_R1(___VECTORREF(___w0,___FIX(12L)))
    ___SET_R0(___STK(-5))
    ___POLL(30)
 ___DEF_SLBL(30,___L30_c_23_ac_2d_proc)
@@ -11316,13 +11372,15 @@ ___END_P_COD
 #undef ___PH_LBL0
 #define ___PH_LBL0 488
 #undef ___PD_ALL
-#define ___PD_ALL ___D_HEAP ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4
+#define ___PD_ALL ___D_HEAP ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4 ___D_W(___w0) ___D_W( \
+___w1) ___D_W(___w2) ___D_W(___w3) ___D_W(___w4)
 #undef ___PR_ALL
 #define ___PR_ALL ___R_HEAP ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_HEAP ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3 ___W_R4
 #undef ___PV_ALL
-#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4
+#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4 ___D_W(___w0) ___D_W( \
+___w1) ___D_W(___w2) ___D_W(___w3) ___D_W(___w4)
 #undef ___PF_ALL
 #define ___PF_ALL ___F_HEAP ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3 ___F_R4
 #undef ___PS_ALL
@@ -11411,9 +11469,9 @@ ___DEF_SLBL(3,___L3_c_23_ac_2d_let)
    ___SET_R2(___VECTORREF(___STK(-4),___FIX(10L)))
    ___SET_STK(-3,___R1)
    ___SET_STK(-2,___R2)
-   ___SET_STK(-1,___GLO_c_23_bound_2d_free_2d_variables)
+   ___SET_STK_W(-1,___w0,___GLO_c_23_bound_2d_free_2d_variables)
    ___SET_R2(___R1)
-   ___SET_R1(___STK(-1))
+   ___SET_R1(___w0)
    ___SET_R0(___LBL(8))
    ___ADJFP(4)
    ___IF(___PAIRP(___R2))
@@ -11473,10 +11531,11 @@ ___DEF_SLBL(12,___L12_c_23_ac_2d_let)
    ___END_IF
    ___SET_R2(___CAR(___R1))
    ___SET_R2(___CONS(___R2,___NUL))
-   ___SET_STK(1,___STK(-9))
+   ___SET_W(___w0,___STK(-9))
+   ___SET_STK(1,___w0)
    ___SET_R3(___CDR(___R1))
-   ___SET_STK(-9,___R2)
-   ___SET_R1(___STK(-9))
+   ___SET_STK_W(-9,___w0,___R2)
+   ___SET_R1(___w0)
    ___SET_R0(___LBL(16))
    ___ADJFP(1)
    ___CHECK_HEAP(13,4096)
@@ -11557,16 +11616,19 @@ ___DEF_GLBL(___L66_c_23_ac_2d_let)
 ___DEF_SLBL(22,___L22_c_23_ac_2d_let)
    ___SET_STK(-3,___STK(-11))
    ___SET_STK(-11,___STK(-10))
-   ___SET_STK(-10,___STK(-8))
-   ___SET_STK(-2,___STK(-9))
-   ___SET_STK(-9,___STK(-5))
-   ___SET_STK(-5,___STK(-8))
-   ___SET_STK(-8,___STK(-4))
-   ___SET_STK(-4,___STK(-7))
-   ___SET_STK(-7,___STK(-2))
-   ___SET_STK(-1,___STK(-5))
-   ___SET_STK(-5,___STK(-4))
-   ___SET_R1(___STK(-1))
+   ___SET_W(___w0,___STK(-8))
+   ___SET_STK(-10,___w0)
+   ___SET_STK_W(-2,___w1,___STK(-9))
+   ___SET_W(___w2,___STK(-5))
+   ___SET_STK(-9,___w2)
+   ___SET_STK_W(-5,___w2,___w0)
+   ___SET_W(___w3,___STK(-4))
+   ___SET_STK(-8,___w3)
+   ___SET_STK_W(-4,___w3,___STK(-7))
+   ___SET_STK(-7,___w1)
+   ___SET_STK_W(-1,___w4,___w2)
+   ___SET_STK(-5,___w3)
+   ___SET_R1(___w4)
    ___SET_R0(___LBL(23))
    ___ADJFP(4)
    ___JUMPGLONOTSAFE(___SET_NARGS(1),298,___G_c_23_prc_2d_body)
@@ -11630,8 +11692,9 @@ ___DEF_SLBL(31,___L31_c_23_ac_2d_let)
    ___IF(___NOT(___NOTFALSEP(___R1)))
    ___GOTO(___L72_c_23_ac_2d_let)
    ___END_IF
-   ___SET_R1(___VECTORREF(___STK(-8),___FIX(6L)))
-   ___SET_R2(___VECTORREF(___STK(-8),___FIX(5L)))
+   ___SET_W(___w0,___STK(-8))
+   ___SET_R1(___VECTORREF(___w0,___FIX(6L)))
+   ___SET_R2(___VECTORREF(___w0,___FIX(5L)))
    ___SET_STK(-2,___R1)
    ___SET_STK(-1,___R2)
    ___SET_R2(___STK(-11))
@@ -11712,11 +11775,12 @@ ___DEF_SLBL(40,___L40_c_23_ac_2d_let)
 ___DEF_SLBL(41,___L41_c_23_ac_2d_let)
    ___SET_R2(___CONS(___R1,___STK(-9)))
    ___SET_STK(-9,___R2)
-   ___SET_STK(1,___STK(-6))
+   ___SET_W(___w0,___STK(-6))
+   ___SET_STK(1,___w0)
    ___SET_STK(-7,___GLO_c_23__2a__2a_set_2d_box_21__2d_sym)
    ___SET_R3(___STK(-4))
    ___SET_R2(___STK(-5))
-   ___SET_R1(___STK(-6))
+   ___SET_R1(___w0)
    ___SET_R0(___LBL(43))
    ___ADJFP(4)
    ___CHECK_HEAP(42,4096)
@@ -11858,13 +11922,13 @@ ___END_P_COD
 #undef ___PH_LBL0
 #define ___PH_LBL0 549
 #undef ___PD_ALL
-#define ___PD_ALL ___D_HEAP ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4
+#define ___PD_ALL ___D_HEAP ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4 ___D_W(___w0)
 #undef ___PR_ALL
 #define ___PR_ALL ___R_HEAP ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_HEAP ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3 ___W_R4
 #undef ___PV_ALL
-#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4
+#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4 ___D_W(___w0)
 #undef ___PF_ALL
 #define ___PF_ALL ___F_HEAP ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3 ___F_R4
 #undef ___PS_ALL
@@ -11938,8 +12002,9 @@ ___DEF_SLBL(5,___L5_c_23_clone_2d_vars)
    ___SET_R0(___LBL(6))
    ___JUMPGLONOTSAFE(___SET_NARGS(0),322,___G_c_23_ptset_2d_empty)
 ___DEF_SLBL(6,___L6_c_23_clone_2d_vars)
-   ___SET_R2(___VECTORREF(___STK(-5),___FIX(5L)))
-   ___SET_R3(___VECTORREF(___STK(-5),___FIX(11L)))
+   ___SET_W(___w0,___STK(-5))
+   ___SET_R2(___VECTORREF(___w0,___FIX(5L)))
+   ___SET_R3(___VECTORREF(___w0,___FIX(11L)))
    ___SET_STK(-2,___R1)
    ___SET_STK(-1,___R2)
    ___SET_STK(0,___R3)
@@ -11964,13 +12029,15 @@ ___END_P_COD
 #undef ___PH_LBL0
 #define ___PH_LBL0 559
 #undef ___PD_ALL
-#define ___PD_ALL ___D_HEAP ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4
+#define ___PD_ALL ___D_HEAP ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4 ___D_W(___w0) ___D_W( \
+___w1)
 #undef ___PR_ALL
 #define ___PR_ALL ___R_HEAP ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_HEAP ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3 ___W_R4
 #undef ___PV_ALL
-#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4
+#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4 ___D_W(___w0) ___D_W( \
+___w1)
 #undef ___PF_ALL
 #define ___PF_ALL ___F_HEAP ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3 ___F_R4
 #undef ___PS_ALL
@@ -12241,15 +12308,15 @@ ___DEF_GLBL(___L70_c_23_remove_2d_dead_2d_definitions)
 ___DEF_GLBL(___L71_c_23_remove_2d_dead_2d_definitions)
    ___SET_R4(___CAR(___STK(-1)))
    ___SET_STK(1,___CAR(___R4))
-   ___SET_STK(2,___CDR(___R4))
-   ___SET_STK(3,___VECTORREF(___STK(2),___FIX(8L)))
+   ___SET_STK_W(2,___w0,___CDR(___R4))
+   ___SET_STK_W(3,___w1,___VECTORREF(___w0,___FIX(8L)))
    ___SET_STK(4,___R0)
    ___SET_STK(5,___R1)
    ___SET_STK(6,___R2)
    ___SET_STK(7,___R3)
    ___SET_STK(8,___R4)
    ___SET_R2(___STK(0))
-   ___SET_R1(___STK(3))
+   ___SET_R1(___w1)
    ___ADJFP(14)
    ___POLL(27)
 ___DEF_SLBL(27,___L27_c_23_remove_2d_dead_2d_definitions)
@@ -12324,12 +12391,12 @@ ___DEF_GLBL(___L76_c_23_remove_2d_dead_2d_definitions)
    ___ADJFP(8)
    ___JUMPPRMFIXED(___SET_NARGS(1),___PRM__23__23_reverse)
 ___DEF_SLBL(37,___L37_c_23_remove_2d_dead_2d_definitions)
-   ___SET_STK(-4,___STK(-7))
+   ___SET_STK_W(-4,___w0,___STK(-7))
    ___SET_STK(-7,___R1)
    ___SET_R1(___STK(-5))
    ___SET_R3(___FAL)
    ___SET_R2(___NUL)
-   ___SET_R0(___STK(-4))
+   ___SET_R0(___w0)
    ___ADJFP(-6)
    ___POLL(38)
 ___DEF_SLBL(38,___L38_c_23_remove_2d_dead_2d_definitions)
@@ -12441,11 +12508,11 @@ ___DEF_SLBL(54,___L54_c_23_remove_2d_dead_2d_definitions)
    ___IF(___NOTFALSEP(___R1))
    ___GOTO(___L85_c_23_remove_2d_dead_2d_definitions)
    ___END_IF
-   ___SET_STK(-4,___ALLOC_CLO(1UL))
-   ___BEGIN_SETUP_CLO(1,___STK(-4),57)
+   ___SET_STK_W(-4,___w0,___ALLOC_CLO(1UL))
+   ___BEGIN_SETUP_CLO(1,___w0,57)
    ___ADD_CLO_ELEM(0,___STK(-5))
    ___END_SETUP_CLO(1)
-   ___SET_R1(___STK(-4))
+   ___SET_R1(___w0)
    ___SET_R2(___STK(-6))
    ___SET_R0(___STK(-7))
    ___ADJFP(-4)
@@ -12494,13 +12561,15 @@ ___END_P_COD
 #undef ___PH_LBL0
 #define ___PH_LBL0 621
 #undef ___PD_ALL
-#define ___PD_ALL ___D_HEAP ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4
+#define ___PD_ALL ___D_HEAP ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4 ___D_W(___w0) ___D_W( \
+___w1) ___D_W(___w2) ___D_W(___w3)
 #undef ___PR_ALL
 #define ___PR_ALL ___R_HEAP ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_HEAP ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3 ___W_R4
 #undef ___PV_ALL
-#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4
+#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4 ___D_W(___w0) ___D_W( \
+___w1) ___D_W(___w2) ___D_W(___w3)
 #undef ___PF_ALL
 #define ___PF_ALL ___F_HEAP ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3 ___F_R4
 #undef ___PS_ALL
@@ -12718,9 +12787,10 @@ ___DEF_GLBL(___L_c_23_br)
    ___GOTO(___L200_c_23_br)
 ___DEF_SLBL(1,___L1_c_23_br)
    ___SET_STK(1,___R1)
-   ___SET_R3(___CLO(___STK(-5),2))
-   ___SET_R2(___CLO(___STK(-5),4))
-   ___SET_R1(___CLO(___STK(-5),5))
+   ___SET_W(___w0,___STK(-5))
+   ___SET_R3(___CLO(___w0,2))
+   ___SET_R2(___CLO(___w0,4))
+   ___SET_R1(___CLO(___w0,5))
    ___SET_R0(___LBL(67))
    ___ADJFP(1)
 ___DEF_GLBL(___L200_c_23_br)
@@ -12738,9 +12808,10 @@ ___DEF_SLBL(3,___L3_c_23_br)
    ___IF(___NOT(___NOTFALSEP(___R1)))
    ___GOTO(___L201_c_23_br)
    ___END_IF
-   ___SET_R3(___VECTORREF(___STK(-7),___FIX(8L)))
-   ___SET_R2(___VECTORREF(___STK(-7),___FIX(5L)))
-   ___SET_R1(___VECTORREF(___STK(-7),___FIX(6L)))
+   ___SET_W(___w0,___STK(-7))
+   ___SET_R3(___VECTORREF(___w0,___FIX(8L)))
+   ___SET_R2(___VECTORREF(___w0,___FIX(5L)))
+   ___SET_R1(___VECTORREF(___w0,___FIX(6L)))
    ___SET_R0(___STK(-6))
    ___POLL(4)
 ___DEF_SLBL(4,___L4_c_23_br)
@@ -12754,16 +12825,18 @@ ___DEF_SLBL(5,___L5_c_23_br)
    ___IF(___NOT(___NOTFALSEP(___R1)))
    ___GOTO(___L206_c_23_br)
    ___END_IF
-   ___SET_R1(___VECTORREF(___STK(-7),___FIX(8L)))
+   ___SET_W(___w0,___STK(-7))
+   ___SET_R1(___VECTORREF(___w0,___FIX(8L)))
    ___SET_STK(-4,___R1)
-   ___SET_R2(___STK(-7))
+   ___SET_R2(___w0)
    ___SET_R1(___VECTORREF(___R1,___FIX(3L)))
    ___SET_R0(___LBL(6))
    ___JUMPGLONOTSAFE(___SET_NARGS(2),326,___G_c_23_ptset_2d_remove)
 ___DEF_SLBL(6,___L6_c_23_br)
-   ___VECTORSET(___STK(-4),___FIX(3L),___R1)
+   ___SET_W(___w0,___STK(-4))
+   ___VECTORSET(___w0,___FIX(3L),___R1)
    ___SET_R2(___STK(-5))
-   ___SET_R1(___STK(-4))
+   ___SET_R1(___w0)
    ___SET_R0(___LBL(7))
    ___JUMPINTFIXED(___SET_NARGS(2),___PRC(887),___L_c_23_var_2d_subst,___H_c_23_var_2d_subst)
 ___DEF_SLBL(7,___L7_c_23_br)
@@ -12782,8 +12855,9 @@ ___DEF_SLBL(9,___L9_c_23_br)
    ___END_IF
 ___DEF_GLBL(___L202_c_23_br)
    ___SET_R3(___STK(-4))
-   ___SET_R2(___VECTORREF(___STK(-7),___FIX(5L)))
-   ___SET_R1(___VECTORREF(___STK(-7),___FIX(6L)))
+   ___SET_W(___w0,___STK(-7))
+   ___SET_R2(___VECTORREF(___w0,___FIX(5L)))
+   ___SET_R1(___VECTORREF(___w0,___FIX(6L)))
    ___SET_R0(___STK(-6))
    ___POLL(10)
 ___DEF_SLBL(10,___L10_c_23_br)
@@ -12817,9 +12891,10 @@ ___DEF_SLBL(13,___L13_c_23_br)
    ___IF(___NOT(___NOTFALSEP(___R1)))
    ___GOTO(___L207_c_23_br)
    ___END_IF
-   ___SET_R1(___VECTORREF(___STK(-7),___FIX(8L)))
+   ___SET_W(___w0,___STK(-7))
+   ___SET_R1(___VECTORREF(___w0,___FIX(8L)))
    ___SET_STK(-4,___R1)
-   ___SET_R1(___STK(-7))
+   ___SET_R1(___w0)
    ___SET_R0(___LBL(14))
    ___JUMPGLONOTSAFE(___SET_NARGS(1),338,___G_c_23_set_2d_val)
 ___DEF_SLBL(14,___L14_c_23_br)
@@ -12837,13 +12912,15 @@ ___DEF_SLBL(15,___L15_c_23_br)
    ___SET_R0(___LBL(16))
    ___JUMPGLONOTSAFE(___SET_NARGS(2),326,___G_c_23_ptset_2d_remove)
 ___DEF_SLBL(16,___L16_c_23_br)
-   ___VECTORSET(___STK(-4),___FIX(4L),___R1)
-   ___SET_R1(___VECTORREF(___STK(-7),___FIX(6L)))
-   ___SET_STK(-3,___STK(-7))
+   ___SET_W(___w0,___STK(-4))
+   ___VECTORSET(___w0,___FIX(4L),___R1)
+   ___SET_W(___w1,___STK(-7))
+   ___SET_R1(___VECTORREF(___w1,___FIX(6L)))
+   ___SET_STK_W(-3,___w2,___w1)
    ___SET_STK(-7,___R1)
    ___SET_R3(___STK(-5))
-   ___SET_R2(___STK(-4))
-   ___SET_R1(___VECTORREF(___STK(-3),___FIX(5L)))
+   ___SET_R2(___w0)
+   ___SET_R1(___VECTORREF(___w2,___FIX(5L)))
    ___SET_R0(___STK(-6))
    ___POLL(17)
 ___DEF_SLBL(17,___L17_c_23_br)
@@ -12889,17 +12966,19 @@ ___DEF_GLBL(___L208_c_23_br)
    ___SET_R2(___SYM_pred)
 ___DEF_GLBL(___L209_c_23_br)
    ___SET_STK(-5,___ALLOC_CLO(5UL))
+   ___SET_W(___w0,___STK(-7))
+   ___SET_W(___w1,___STK(-9))
    ___BEGIN_SETUP_CLO(5,___STK(-5),48)
    ___ADD_CLO_ELEM(0,___STK(-6))
-   ___ADD_CLO_ELEM(1,___STK(-7))
+   ___ADD_CLO_ELEM(1,___w0)
    ___ADD_CLO_ELEM(2,___STK(-11))
    ___ADD_CLO_ELEM(3,___STK(-8))
-   ___ADD_CLO_ELEM(4,___STK(-9))
+   ___ADD_CLO_ELEM(4,___w1)
    ___END_SETUP_CLO(5)
    ___SET_STK(-11,___R2)
    ___SET_STK(1,___R1)
-   ___SET_R3(___STK(-7))
-   ___SET_R1(___STK(-9))
+   ___SET_R3(___w0)
+   ___SET_R1(___w1)
    ___SET_R0(___LBL(24))
    ___ADJFP(1)
    ___CHECK_HEAP(23,4096)
@@ -12944,9 +13023,10 @@ ___DEF_SLBL(28,___L28_c_23_br)
    ___ADJFP(3)
    ___JUMPINTFIXED(___SET_NARGS(6),___PRC(853),___L_c_23_br_2d_float_2d_let,___H_c_23_br_2d_float_2d_let)
 ___DEF_SLBL(29,___L29_c_23_br)
-   ___SET_STK(-11,___VECTORREF(___STK(-6),___FIX(6L)))
+   ___SET_W(___w0,___STK(-6))
+   ___SET_STK(-11,___VECTORREF(___w0,___FIX(6L)))
    ___SET_STK(-9,___R1)
-   ___SET_R1(___STK(-6))
+   ___SET_R1(___w0)
    ___SET_R0(___LBL(30))
    ___JUMPGLONOTSAFE(___SET_NARGS(1),285,___G_c_23_node_2d_env)
 ___DEF_SLBL(30,___L30_c_23_br)
@@ -13124,9 +13204,10 @@ ___DEF_SLBL(51,___L51_c_23_br)
    ___JUMPGLONOTSAFE(___SET_NARGS(1),350,___G_c_23_tst_2d_con)
 ___DEF_SLBL(52,___L52_c_23_br)
    ___SET_STK(1,___R1)
-   ___SET_R3(___CLO(___STK(-5),2))
-   ___SET_R2(___CLO(___STK(-5),4))
-   ___SET_R1(___CLO(___STK(-5),5))
+   ___SET_W(___w0,___STK(-5))
+   ___SET_R3(___CLO(___w0,2))
+   ___SET_R2(___CLO(___w0,4))
+   ___SET_R1(___CLO(___w0,5))
    ___SET_R0(___LBL(53))
    ___ADJFP(1)
    ___GOTO(___L200_c_23_br)
@@ -13208,9 +13289,10 @@ ___DEF_SLBL(64,___L64_c_23_br)
    ___JUMPGLONOTSAFE(___SET_NARGS(1),349,___G_c_23_tst_2d_alt)
 ___DEF_SLBL(65,___L65_c_23_br)
    ___SET_STK(1,___R1)
-   ___SET_R3(___CLO(___STK(-5),2))
-   ___SET_R2(___CLO(___STK(-5),4))
-   ___SET_R1(___CLO(___STK(-5),5))
+   ___SET_W(___w0,___STK(-5))
+   ___SET_R3(___CLO(___w0,2))
+   ___SET_R2(___CLO(___w0,4))
+   ___SET_R1(___CLO(___w0,5))
    ___SET_R0(___LBL(66))
    ___ADJFP(1)
    ___GOTO(___L200_c_23_br)
@@ -13268,9 +13350,10 @@ ___DEF_GLBL(___L229_c_23_br)
    ___JUMPGLONOTSAFE(___SET_NARGS(1),350,___G_c_23_tst_2d_con)
 ___DEF_SLBL(73,___L73_c_23_br)
    ___SET_STK(1,___R1)
-   ___SET_R3(___CLO(___STK(-5),2))
-   ___SET_R2(___CLO(___STK(-5),4))
-   ___SET_R1(___CLO(___STK(-5),5))
+   ___SET_W(___w0,___STK(-5))
+   ___SET_R3(___CLO(___w0,2))
+   ___SET_R2(___CLO(___w0,4))
+   ___SET_R1(___CLO(___w0,5))
    ___SET_R0(___LBL(74))
    ___ADJFP(1)
    ___GOTO(___L200_c_23_br)
@@ -13281,9 +13364,10 @@ ___DEF_SLBL(74,___L74_c_23_br)
    ___JUMPGLONOTSAFE(___SET_NARGS(1),349,___G_c_23_tst_2d_alt)
 ___DEF_SLBL(75,___L75_c_23_br)
    ___SET_STK(1,___R1)
-   ___SET_R3(___CLO(___STK(-5),2))
-   ___SET_R2(___CLO(___STK(-5),4))
-   ___SET_R1(___CLO(___STK(-5),5))
+   ___SET_W(___w0,___STK(-5))
+   ___SET_R3(___CLO(___w0,2))
+   ___SET_R2(___CLO(___w0,4))
+   ___SET_R1(___CLO(___w0,5))
    ___SET_R0(___LBL(76))
    ___ADJFP(1)
    ___GOTO(___L200_c_23_br)
@@ -13300,11 +13384,11 @@ ___DEF_SLBL(77,___L77_c_23_br)
    ___ADJFP(4)
    ___JUMPGLONOTSAFE(___SET_NARGS(1),285,___G_c_23_node_2d_env)
 ___DEF_SLBL(78,___L78_c_23_br)
-   ___SET_STK(-9,___STK(-10))
+   ___SET_STK_W(-9,___w0,___STK(-10))
    ___SET_STK(-10,___R1)
    ___SET_R3(___STK(-7))
    ___SET_R2(___STK(-8))
-   ___SET_R1(___STK(-9))
+   ___SET_R1(___w0)
    ___SET_R0(___STK(-6))
    ___POLL(79)
 ___DEF_SLBL(79,___L79_c_23_br)
@@ -13323,16 +13407,19 @@ ___DEF_SLBL(80,___L80_c_23_br)
    ___JUMPGLONOTSAFE(___SET_NARGS(1),223,___G_c_23_conj_2d_pre)
 ___DEF_SLBL(81,___L81_c_23_br)
    ___SET_STK(-2,___ALLOC_CLO(4UL))
+   ___SET_W(___w0,___STK(-3))
+   ___SET_W(___w1,___STK(-4))
+   ___SET_W(___w2,___STK(-5))
    ___BEGIN_SETUP_CLO(4,___STK(-2),107)
-   ___ADD_CLO_ELEM(0,___STK(-3))
+   ___ADD_CLO_ELEM(0,___w0)
    ___ADD_CLO_ELEM(1,___STK(-7))
-   ___ADD_CLO_ELEM(2,___STK(-4))
-   ___ADD_CLO_ELEM(3,___STK(-5))
+   ___ADD_CLO_ELEM(2,___w1)
+   ___ADD_CLO_ELEM(3,___w2)
    ___END_SETUP_CLO(4)
    ___SET_STK(5,___R1)
-   ___SET_R3(___STK(-3))
-   ___SET_R2(___STK(-4))
-   ___SET_R1(___STK(-5))
+   ___SET_R3(___w0)
+   ___SET_R2(___w1)
+   ___SET_R1(___w2)
    ___SET_R0(___LBL(83))
    ___ADJFP(5)
    ___CHECK_HEAP(82,4096)
@@ -13369,19 +13456,21 @@ ___DEF_SLBL(86,___L86_c_23_br)
    ___JUMPGLONOTSAFE(___SET_NARGS(1),298,___G_c_23_prc_2d_body)
 ___DEF_SLBL(87,___L87_c_23_br)
    ___SET_STK(1,___STK(-9))
-   ___SET_STK(2,___STK(-8))
+   ___SET_W(___w0,___STK(-8))
+   ___SET_STK(2,___w0)
    ___SET_STK(3,___STK(-7))
    ___SET_R3(___STK(-6))
-   ___SET_R2(___STK(-8))
+   ___SET_R2(___w0)
    ___SET_R0(___LBL(88))
    ___ADJFP(3)
    ___JUMPINTFIXED(___SET_NARGS(6),___PRC(853),___L_c_23_br_2d_float_2d_let,___H_c_23_br_2d_float_2d_let)
 ___DEF_SLBL(88,___L88_c_23_br)
-   ___SET_R2(___VECTORREF(___STK(-11),___FIX(6L)))
-   ___SET_STK(-9,___STK(-11))
+   ___SET_W(___w0,___STK(-11))
+   ___SET_R2(___VECTORREF(___w0,___FIX(6L)))
+   ___SET_STK_W(-9,___w1,___w0)
    ___SET_STK(-11,___R2)
    ___SET_STK(-8,___R1)
-   ___SET_R1(___STK(-9))
+   ___SET_R1(___w1)
    ___SET_R0(___LBL(89))
    ___JUMPGLONOTSAFE(___SET_NARGS(1),285,___G_c_23_node_2d_env)
 ___DEF_SLBL(89,___L89_c_23_br)
@@ -13555,9 +13644,10 @@ ___DEF_GLBL(___L241_c_23_br)
    ___JUMPGLONOTSAFE(___SET_NARGS(1),222,___G_c_23_conj_2d_alt)
 ___DEF_SLBL(112,___L112_c_23_br)
    ___SET_STK(1,___R1)
-   ___SET_R3(___CLO(___STK(-5),1))
-   ___SET_R2(___CLO(___STK(-5),3))
-   ___SET_R1(___CLO(___STK(-5),4))
+   ___SET_W(___w0,___STK(-5))
+   ___SET_R3(___CLO(___w0,1))
+   ___SET_R2(___CLO(___w0,3))
+   ___SET_R1(___CLO(___w0,4))
    ___SET_R0(___LBL(113))
    ___ADJFP(1)
    ___GOTO(___L200_c_23_br)
@@ -13592,9 +13682,10 @@ ___DEF_GLBL(___L243_c_23_br)
    ___JUMPGLONOTSAFE(___SET_NARGS(1),222,___G_c_23_conj_2d_alt)
 ___DEF_SLBL(117,___L117_c_23_br)
    ___SET_STK(1,___R1)
-   ___SET_R3(___CLO(___STK(-5),1))
-   ___SET_R2(___CLO(___STK(-5),3))
-   ___SET_R1(___CLO(___STK(-5),4))
+   ___SET_W(___w0,___STK(-5))
+   ___SET_R3(___CLO(___w0,1))
+   ___SET_R2(___CLO(___w0,3))
+   ___SET_R1(___CLO(___w0,4))
    ___SET_R0(___LBL(118))
    ___ADJFP(1)
    ___GOTO(___L200_c_23_br)
@@ -13619,12 +13710,13 @@ ___DEF_SLBL(120,___L120_c_23_br)
    ___GOTO(___L245_c_23_br)
    ___END_IF
 ___DEF_GLBL(___L244_c_23_br)
-   ___SET_STK(-3,___STK(-7))
-   ___SET_STK(-7,___CLO(___STK(-5),2))
+   ___SET_STK_W(-3,___w0,___STK(-7))
+   ___SET_W(___w1,___STK(-5))
+   ___SET_STK(-7,___CLO(___w1,2))
    ___SET_R3(___STK(-4))
    ___SET_R2(___STK(-6))
-   ___SET_R1(___CLO(___STK(-5),3))
-   ___SET_R0(___STK(-3))
+   ___SET_R1(___CLO(___w1,3))
+   ___SET_R0(___w0)
    ___POLL(121)
 ___DEF_SLBL(121,___L121_c_23_br)
    ___ADJFP(-7)
@@ -13698,16 +13790,19 @@ ___DEF_SLBL(130,___L130_c_23_br)
    ___JUMPGLONOTSAFE(___SET_NARGS(1),235,___G_c_23_disj_2d_pre)
 ___DEF_SLBL(131,___L131_c_23_br)
    ___SET_STK(-2,___ALLOC_CLO(4UL))
+   ___SET_W(___w0,___STK(-3))
+   ___SET_W(___w1,___STK(-4))
+   ___SET_W(___w2,___STK(-5))
    ___BEGIN_SETUP_CLO(4,___STK(-2),157)
-   ___ADD_CLO_ELEM(0,___STK(-3))
+   ___ADD_CLO_ELEM(0,___w0)
    ___ADD_CLO_ELEM(1,___STK(-7))
-   ___ADD_CLO_ELEM(2,___STK(-4))
-   ___ADD_CLO_ELEM(3,___STK(-5))
+   ___ADD_CLO_ELEM(2,___w1)
+   ___ADD_CLO_ELEM(3,___w2)
    ___END_SETUP_CLO(4)
    ___SET_STK(5,___R1)
-   ___SET_R3(___STK(-3))
-   ___SET_R2(___STK(-4))
-   ___SET_R1(___STK(-5))
+   ___SET_R3(___w0)
+   ___SET_R2(___w1)
+   ___SET_R1(___w2)
    ___SET_R0(___LBL(133))
    ___ADJFP(5)
    ___CHECK_HEAP(132,4096)
@@ -13744,19 +13839,21 @@ ___DEF_SLBL(136,___L136_c_23_br)
    ___JUMPGLONOTSAFE(___SET_NARGS(1),298,___G_c_23_prc_2d_body)
 ___DEF_SLBL(137,___L137_c_23_br)
    ___SET_STK(1,___STK(-9))
-   ___SET_STK(2,___STK(-8))
+   ___SET_W(___w0,___STK(-8))
+   ___SET_STK(2,___w0)
    ___SET_STK(3,___STK(-7))
    ___SET_R3(___STK(-6))
-   ___SET_R2(___STK(-8))
+   ___SET_R2(___w0)
    ___SET_R0(___LBL(138))
    ___ADJFP(3)
    ___JUMPINTFIXED(___SET_NARGS(6),___PRC(853),___L_c_23_br_2d_float_2d_let,___H_c_23_br_2d_float_2d_let)
 ___DEF_SLBL(138,___L138_c_23_br)
-   ___SET_R2(___VECTORREF(___STK(-11),___FIX(6L)))
-   ___SET_STK(-9,___STK(-11))
+   ___SET_W(___w0,___STK(-11))
+   ___SET_R2(___VECTORREF(___w0,___FIX(6L)))
+   ___SET_STK_W(-9,___w1,___w0)
    ___SET_STK(-11,___R2)
    ___SET_STK(-8,___R1)
-   ___SET_R1(___STK(-9))
+   ___SET_R1(___w1)
    ___SET_R0(___LBL(139))
    ___JUMPGLONOTSAFE(___SET_NARGS(1),285,___G_c_23_node_2d_env)
 ___DEF_SLBL(139,___L139_c_23_br)
@@ -13930,9 +14027,10 @@ ___DEF_GLBL(___L261_c_23_br)
    ___JUMPGLONOTSAFE(___SET_NARGS(1),234,___G_c_23_disj_2d_alt)
 ___DEF_SLBL(162,___L162_c_23_br)
    ___SET_STK(1,___R1)
-   ___SET_R3(___CLO(___STK(-5),1))
-   ___SET_R2(___CLO(___STK(-5),3))
-   ___SET_R1(___CLO(___STK(-5),4))
+   ___SET_W(___w0,___STK(-5))
+   ___SET_R3(___CLO(___w0,1))
+   ___SET_R2(___CLO(___w0,3))
+   ___SET_R1(___CLO(___w0,4))
    ___SET_R0(___LBL(163))
    ___ADJFP(1)
    ___GOTO(___L200_c_23_br)
@@ -13967,9 +14065,10 @@ ___DEF_GLBL(___L263_c_23_br)
    ___JUMPGLONOTSAFE(___SET_NARGS(1),234,___G_c_23_disj_2d_alt)
 ___DEF_SLBL(167,___L167_c_23_br)
    ___SET_STK(1,___R1)
-   ___SET_R3(___CLO(___STK(-5),1))
-   ___SET_R2(___CLO(___STK(-5),3))
-   ___SET_R1(___CLO(___STK(-5),4))
+   ___SET_W(___w0,___STK(-5))
+   ___SET_R3(___CLO(___w0,1))
+   ___SET_R2(___CLO(___w0,3))
+   ___SET_R1(___CLO(___w0,4))
    ___SET_R0(___LBL(168))
    ___ADJFP(1)
    ___GOTO(___L200_c_23_br)
@@ -14062,25 +14161,26 @@ ___DEF_SLBL(180,___L180_c_23_br)
    ___IF(___NOT(___NOTFALSEP(___R1)))
    ___GOTO(___L269_c_23_br)
    ___END_IF
-   ___SET_R1(___VECTORREF(___STK(-7),___FIX(6L)))
-   ___SET_STK(-4,___STK(-7))
+   ___SET_W(___w0,___STK(-7))
+   ___SET_R1(___VECTORREF(___w0,___FIX(6L)))
+   ___SET_STK_W(-4,___w1,___w0)
    ___SET_STK(-7,___R1)
-   ___SET_R1(___VECTORREF(___STK(-4),___FIX(5L)))
-   ___SET_STK(-2,___STK(-6))
+   ___SET_R1(___VECTORREF(___w1,___FIX(5L)))
+   ___SET_STK_W(-2,___w2,___STK(-6))
    ___SET_STK(-6,___R1)
-   ___SET_R1(___VECTORREF(___STK(-4),___FIX(8L)))
+   ___SET_R1(___VECTORREF(___w1,___FIX(8L)))
    ___SET_STK(-1,___STK(-5))
    ___SET_STK(-5,___R1)
-   ___SET_R1(___VECTORREF(___STK(-4),___FIX(9L)))
-   ___SET_STK(0,___STK(-4))
+   ___SET_R1(___VECTORREF(___w1,___FIX(9L)))
+   ___SET_STK_W(0,___w3,___w1)
    ___SET_STK(-4,___R1)
-   ___SET_R1(___VECTORREF(___STK(0),___FIX(10L)))
+   ___SET_R1(___VECTORREF(___w3,___FIX(10L)))
    ___SET_STK(1,___STK(-3))
    ___SET_STK(-3,___R1)
-   ___SET_R1(___VECTORREF(___STK(0),___FIX(11L)))
-   ___SET_STK(2,___STK(-2))
+   ___SET_R1(___VECTORREF(___w3,___FIX(11L)))
+   ___SET_STK(2,___w2)
    ___SET_STK(-2,___R1)
-   ___SET_R1(___STK(0))
+   ___SET_R1(___w3)
    ___SET_R0(___LBL(181))
    ___ADJFP(8)
    ___JUMPGLONOTSAFE(___SET_NARGS(1),298,___G_c_23_prc_2d_body)
@@ -14094,8 +14194,9 @@ ___DEF_SLBL(181,___L181_c_23_br)
    ___GOTO(___L200_c_23_br)
 ___DEF_SLBL(182,___L182_c_23_br)
    ___SET_R3(___R1)
-   ___SET_R2(___VECTORREF(___STK(-8),___FIX(13L)))
-   ___SET_R1(___VECTORREF(___STK(-8),___FIX(12L)))
+   ___SET_W(___w0,___STK(-8))
+   ___SET_R2(___VECTORREF(___w0,___FIX(13L)))
+   ___SET_R1(___VECTORREF(___w0,___FIX(12L)))
    ___SET_R0(___STK(-6))
    ___POLL(183)
 ___DEF_SLBL(183,___L183_c_23_br)
@@ -14171,14 +14272,15 @@ ___DEF_SLBL(192,___L192_c_23_br)
    ___IF(___NOTFALSEP(___R1))
    ___GOTO(___L272_c_23_br)
    ___END_IF
-   ___SET_STK(-4,___STK(-10))
-   ___SET_STK(-10,___STK(-6))
-   ___SET_STK(-6,___STK(-9))
+   ___SET_STK_W(-4,___w0,___STK(-10))
+   ___SET_W(___w1,___STK(-6))
+   ___SET_STK(-10,___w1)
+   ___SET_STK_W(-6,___w1,___STK(-9))
    ___SET_STK(-9,___STK(-5))
    ___SET_R3(___STK(-7))
    ___SET_R2(___STK(-8))
-   ___SET_R1(___STK(-6))
-   ___SET_R0(___STK(-4))
+   ___SET_R1(___w1)
+   ___SET_R0(___w0)
    ___POLL(193)
 ___DEF_SLBL(193,___L193_c_23_br)
    ___ADJFP(-9)
@@ -14187,14 +14289,15 @@ ___DEF_GLBL(___L272_c_23_br)
    ___ADJFP(-12)
    ___JUMPRET(___STK(2))
 ___DEF_GLBL(___L273_c_23_br)
-   ___SET_STK(-4,___STK(-10))
-   ___SET_STK(-10,___STK(-6))
-   ___SET_STK(-6,___STK(-9))
+   ___SET_STK_W(-4,___w0,___STK(-10))
+   ___SET_W(___w1,___STK(-6))
+   ___SET_STK(-10,___w1)
+   ___SET_STK_W(-6,___w1,___STK(-9))
    ___SET_STK(-9,___STK(-5))
    ___SET_R3(___STK(-7))
    ___SET_R2(___STK(-8))
-   ___SET_R1(___STK(-6))
-   ___SET_R0(___STK(-4))
+   ___SET_R1(___w1)
+   ___SET_R0(___w0)
    ___POLL(194)
 ___DEF_SLBL(194,___L194_c_23_br)
    ___ADJFP(-9)
@@ -14231,8 +14334,9 @@ ___DEF_SLBL(197,___L197_c_23_br)
    ___GOTO(___L200_c_23_br)
 ___DEF_SLBL(198,___L198_c_23_br)
    ___SET_R3(___R1)
-   ___SET_R2(___VECTORREF(___STK(-7),___FIX(5L)))
-   ___SET_R1(___VECTORREF(___STK(-7),___FIX(6L)))
+   ___SET_W(___w0,___STK(-7))
+   ___SET_R2(___VECTORREF(___w0,___FIX(5L)))
+   ___SET_R1(___VECTORREF(___w0,___FIX(6L)))
    ___SET_R0(___STK(-6))
    ___POLL(199)
 ___DEF_SLBL(199,___L199_c_23_br)
@@ -14246,13 +14350,15 @@ ___END_P_COD
 #undef ___PH_LBL0
 #define ___PH_LBL0 822
 #undef ___PD_ALL
-#define ___PD_ALL ___D_HEAP ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4
+#define ___PD_ALL ___D_HEAP ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4 ___D_W(___w0) ___D_W( \
+___w1)
 #undef ___PR_ALL
 #define ___PR_ALL ___R_HEAP ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_HEAP ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3 ___W_R4
 #undef ___PV_ALL
-#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4
+#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4 ___D_W(___w0) ___D_W( \
+___w1)
 #undef ___PF_ALL
 #define ___PF_ALL ___F_HEAP ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3 ___F_R4
 #undef ___PS_ALL
@@ -14394,10 +14500,10 @@ ___DEF_SLBL(10,___L10_c_23_br_2d_combine_2d_conj)
    ___SET_R3(___CONS(___R3,___NUL))
    ___SET_STK(1,___R2)
    ___SET_R1(___CDR(___R1))
-   ___SET_STK(-7,___R3)
+   ___SET_STK_W(-7,___w0,___R3)
    ___SET_R3(___R1)
-   ___SET_R2(___STK(-7))
-   ___SET_R1(___STK(-7))
+   ___SET_R2(___w0)
+   ___SET_R1(___w0)
    ___SET_R0(___LBL(14))
    ___ADJFP(1)
    ___CHECK_HEAP(11,4096)
@@ -14527,18 +14633,20 @@ ___DEF_GLBL(___L52_c_23_br_2d_combine_2d_conj)
    ___SET_R0(___STK(-6))
    ___ADJFP(-7)
 ___DEF_GLBL(___L53_c_23_br_2d_combine_2d_conj)
-   ___SET_R1(___VECTORREF(___STK(0),___FIX(6L)))
-   ___SET_STK(1,___STK(0))
+   ___SET_W(___w0,___STK(0))
+   ___SET_R1(___VECTORREF(___w0,___FIX(6L)))
+   ___SET_STK_W(1,___w1,___w0)
    ___SET_STK(0,___R1)
-   ___SET_R1(___VECTORREF(___STK(1),___FIX(5L)))
+   ___SET_R1(___VECTORREF(___w1,___FIX(5L)))
    ___ADJFP(1)
    ___POLL(22)
 ___DEF_SLBL(22,___L22_c_23_br_2d_combine_2d_conj)
    ___ADJFP(-1)
    ___JUMPGLONOTSAFE(___SET_NARGS(4),271,___G_c_23_new_2d_conj)
 ___DEF_GLBL(___L54_c_23_br_2d_combine_2d_conj)
-   ___SET_R1(___VECTORREF(___STK(-7),___FIX(6L)))
-   ___SET_STK(-4,___STK(-7))
+   ___SET_W(___w0,___STK(-7))
+   ___SET_R1(___VECTORREF(___w0,___FIX(6L)))
+   ___SET_STK(-4,___w0)
    ___SET_STK(-7,___R1)
    ___SET_R1(___CAR(___STK(-5)))
    ___IF(___NOT(___EQP(___R1,___GLO_c_23__2a__2a_flonum_3f__2d_proc_2d_obj)))
@@ -14555,8 +14663,9 @@ ___DEF_GLBL(___L55_c_23_br_2d_combine_2d_conj)
 ___DEF_GLBL(___L56_c_23_br_2d_combine_2d_conj)
    ___SET_R3(___R1)
 ___DEF_GLBL(___L57_c_23_br_2d_combine_2d_conj)
-   ___SET_R2(___VECTORREF(___STK(-4),___FIX(5L)))
-   ___SET_R1(___VECTORREF(___STK(-4),___FIX(6L)))
+   ___SET_W(___w0,___STK(-4))
+   ___SET_R2(___VECTORREF(___w0,___FIX(5L)))
+   ___SET_R1(___VECTORREF(___w0,___FIX(6L)))
    ___SET_R0(___LBL(23))
    ___JUMPGLONOTSAFE(___SET_NARGS(3),272,___G_c_23_new_2d_cst)
 ___DEF_SLBL(23,___L23_c_23_br_2d_combine_2d_conj)
@@ -14614,13 +14723,13 @@ ___END_P_COD
 #undef ___PH_LBL0
 #define ___PH_LBL0 853
 #undef ___PD_ALL
-#define ___PD_ALL ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4
+#define ___PD_ALL ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4 ___D_W(___w0)
 #undef ___PR_ALL
 #define ___PR_ALL ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3 ___W_R4
 #undef ___PV_ALL
-#define ___PV_ALL ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4
+#define ___PV_ALL ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4 ___D_W(___w0)
 #undef ___PF_ALL
 #define ___PF_ALL ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3 ___F_R4
 #undef ___PS_ALL
@@ -14697,15 +14806,16 @@ ___DEF_GLBL(___L14_c_23_br_2d_float_2d_let)
    ___JUMPINTFIXED(___SET_NARGS(1),___PRC(900),___L_c_23_br_2d_let_3f_,___H_c_23_br_2d_let_3f_)
 ___DEF_SLBL(7,___L7_c_23_br_2d_float_2d_let)
    ___SET_STK(-11,___VECTORREF(___STK(-5),___FIX(6L)))
-   ___SET_STK(1,___VECTORREF(___STK(-4),___FIX(6L)))
-   ___SET_STK(2,___VECTORREF(___STK(-4),___FIX(5L)))
-   ___SET_STK(3,___VECTORREF(___STK(-4),___FIX(8L)))
-   ___SET_STK(4,___VECTORREF(___STK(-4),___FIX(9L)))
-   ___SET_STK(5,___VECTORREF(___STK(-4),___FIX(10L)))
-   ___SET_STK(6,___VECTORREF(___STK(-4),___FIX(11L)))
+   ___SET_W(___w0,___STK(-4))
+   ___SET_STK(1,___VECTORREF(___w0,___FIX(6L)))
+   ___SET_STK(2,___VECTORREF(___w0,___FIX(5L)))
+   ___SET_STK(3,___VECTORREF(___w0,___FIX(8L)))
+   ___SET_STK(4,___VECTORREF(___w0,___FIX(9L)))
+   ___SET_STK(5,___VECTORREF(___w0,___FIX(10L)))
+   ___SET_STK(6,___VECTORREF(___w0,___FIX(11L)))
    ___SET_R3(___R1)
-   ___SET_R2(___VECTORREF(___STK(-4),___FIX(13L)))
-   ___SET_R1(___VECTORREF(___STK(-4),___FIX(12L)))
+   ___SET_R2(___VECTORREF(___w0,___FIX(13L)))
+   ___SET_R1(___VECTORREF(___w0,___FIX(12L)))
    ___SET_R0(___LBL(8))
    ___ADJFP(6)
    ___JUMPGLONOTSAFE(___SET_NARGS(9),277,___G_c_23_new_2d_prc)
@@ -15244,13 +15354,13 @@ ___END_P_COD
 #undef ___PH_LBL0
 #define ___PH_LBL0 912
 #undef ___PD_ALL
-#define ___PD_ALL ___D_HEAP ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4
+#define ___PD_ALL ___D_HEAP ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4 ___D_W(___w0)
 #undef ___PR_ALL
 #define ___PR_ALL ___R_HEAP ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_HEAP ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3 ___W_R4
 #undef ___PV_ALL
-#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4
+#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4 ___D_W(___w0)
 #undef ___PF_ALL
 #define ___PF_ALL ___F_HEAP ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3 ___F_R4
 #undef ___PS_ALL
@@ -15418,8 +15528,9 @@ ___DEF_SLBL(15,___L15_c_23_br_2d_app)
    ___JUMPGLONOTSAFE(___SET_NARGS(4),270,___G_c_23_new_2d_call)
 ___DEF_SLBL(16,___L16_c_23_br_2d_app)
    ___SET_R3(___R1)
-   ___SET_R2(___VECTORREF(___STK(-20),___FIX(13L)))
-   ___SET_R1(___VECTORREF(___STK(-20),___FIX(12L)))
+   ___SET_W(___w0,___STK(-20))
+   ___SET_R2(___VECTORREF(___w0,___FIX(13L)))
+   ___SET_R1(___VECTORREF(___w0,___FIX(12L)))
    ___SET_R0(___LBL(17))
    ___ADJFP(-6)
    ___JUMPGLONOTSAFE(___SET_NARGS(9),277,___G_c_23_new_2d_prc)
@@ -15482,13 +15593,15 @@ ___END_P_COD
 #undef ___PH_LBL0
 #define ___PH_LBL0 938
 #undef ___PD_ALL
-#define ___PD_ALL ___D_HEAP ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4
+#define ___PD_ALL ___D_HEAP ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4 ___D_W(___w0) ___D_W( \
+___w1) ___D_W(___w2)
 #undef ___PR_ALL
 #define ___PR_ALL ___R_HEAP ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_HEAP ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3 ___W_R4
 #undef ___PV_ALL
-#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4
+#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4 ___D_W(___w0) ___D_W( \
+___w1) ___D_W(___w2)
 #undef ___PF_ALL
 #define ___PF_ALL ___F_HEAP ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3 ___F_R4
 #undef ___PS_ALL
@@ -15667,19 +15780,19 @@ ___DEF_GLBL(___L65_c_23_br_2d_let)
    ___SET_R4(___CAR(___R3))
    ___SET_STK(1,___R0)
    ___SET_STK(2,___R1)
-   ___SET_STK(3,___R2)
+   ___SET_STK_W(3,___w0,___R2)
    ___SET_STK(4,___R3)
    ___SET_R2(___R4)
-   ___SET_R1(___STK(3))
+   ___SET_R1(___w0)
    ___SET_R0(___LBL(17))
    ___ADJFP(8)
    ___POLL(13)
 ___DEF_SLBL(13,___L13_c_23_br_2d_let)
 ___DEF_GLBL(___L66_c_23_br_2d_let)
    ___SET_STK(1,___R0)
-   ___SET_STK(2,___R2)
+   ___SET_STK_W(2,___w0,___R2)
    ___SET_R2(___R1)
-   ___SET_R1(___STK(2))
+   ___SET_R1(___w0)
    ___SET_R0(___LBL(16))
    ___ADJFP(4)
    ___POLL(14)
@@ -15780,10 +15893,10 @@ ___DEF_GLBL(___L71_c_23_br_2d_let)
    ___SET_R4(___CAR(___R3))
    ___SET_STK(1,___R0)
    ___SET_STK(2,___R1)
-   ___SET_STK(3,___R2)
+   ___SET_STK_W(3,___w0,___R2)
    ___SET_STK(4,___R3)
    ___SET_R2(___R4)
-   ___SET_R1(___STK(3))
+   ___SET_R1(___w0)
    ___SET_R0(___LBL(30))
    ___ADJFP(8)
    ___POLL(29)
@@ -15828,16 +15941,17 @@ ___DEF_GLBL(___L73_c_23_br_2d_let)
    ___ADJFP(-8)
    ___JUMPRET(___STK(2))
 ___DEF_SLBL(37,___L37_c_23_br_2d_let)
-   ___SET_STK(-8,___STK(-10))
-   ___SET_STK(-10,___STK(-6))
-   ___SET_STK(-7,___STK(-8))
+   ___SET_STK_W(-8,___w0,___STK(-10))
+   ___SET_W(___w1,___STK(-6))
+   ___SET_STK(-10,___w1)
+   ___SET_STK_W(-7,___w2,___w0)
    ___SET_STK(-8,___R1)
-   ___SET_STK(-6,___STK(-7))
+   ___SET_STK_W(-6,___w1,___w2)
    ___SET_STK(-7,___STK(-4))
    ___SET_R1(___STK(-5))
    ___SET_R3(___NUL)
    ___SET_R2(___NUL)
-   ___SET_R0(___STK(-6))
+   ___SET_R0(___w1)
    ___ADJFP(-7)
    ___POLL(38)
 ___DEF_SLBL(38,___L38_c_23_br_2d_let)
@@ -16012,13 +16126,13 @@ ___END_P_COD
 #undef ___PH_LBL0
 #define ___PH_LBL0 1002
 #undef ___PD_ALL
-#define ___PD_ALL ___D_HEAP ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4
+#define ___PD_ALL ___D_HEAP ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4 ___D_W(___w0)
 #undef ___PR_ALL
 #define ___PR_ALL ___R_HEAP ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_HEAP ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3 ___W_R4
 #undef ___PV_ALL
-#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4
+#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4 ___D_W(___w0)
 #undef ___PF_ALL
 #define ___PF_ALL ___F_HEAP ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3 ___F_R4
 #undef ___PS_ALL
@@ -16065,13 +16179,13 @@ ___DEF_GLBL(___L13_c_23_br_2d_extend_2d_substs)
    ___GOTO(___L18_c_23_br_2d_extend_2d_substs)
    ___END_IF
    ___SET_R4(___CAR(___R1))
-   ___SET_STK(1,___CAR(___R2))
+   ___SET_STK_W(1,___w0,___CAR(___R2))
    ___SET_STK(2,___R0)
    ___SET_STK(3,___R1)
    ___SET_STK(4,___R2)
    ___SET_STK(5,___R3)
    ___SET_STK(6,___R4)
-   ___SET_R1(___STK(1))
+   ___SET_R1(___w0)
    ___ADJFP(12)
    ___POLL(4)
 ___DEF_SLBL(4,___L4_c_23_br_2d_extend_2d_substs)
@@ -16140,13 +16254,15 @@ ___END_P_COD
 #undef ___PH_LBL0
 #define ___PH_LBL0 1015
 #undef ___PD_ALL
-#define ___PD_ALL ___D_HEAP ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4
+#define ___PD_ALL ___D_HEAP ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4 ___D_W(___w0) ___D_W( \
+___w1)
 #undef ___PR_ALL
 #define ___PR_ALL ___R_HEAP ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_HEAP ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3 ___W_R4
 #undef ___PV_ALL
-#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4
+#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4 ___D_W(___w0) ___D_W( \
+___w1)
 #undef ___PF_ALL
 #define ___PF_ALL ___F_HEAP ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3 ___F_R4
 #undef ___PS_ALL
@@ -16283,12 +16399,12 @@ ___DEF_SLBL(13,___L13_c_23_br_2d_app_2d_inline)
    ___IF(___NOTFALSEP(___R1))
    ___GOTO(___L30_c_23_br_2d_app_2d_inline)
    ___END_IF
-   ___SET_STK(-4,___STK(-8))
+   ___SET_STK_W(-4,___w0,___STK(-8))
    ___SET_STK(-8,___STK(-7))
    ___SET_R3(___STK(-5))
    ___SET_R2(___STK(-3))
    ___SET_R1(___STK(-6))
-   ___SET_R0(___STK(-4))
+   ___SET_R0(___w0)
    ___ADJFP(-8)
    ___POLL(14)
 ___DEF_SLBL(14,___L14_c_23_br_2d_app_2d_inline)
@@ -16306,12 +16422,12 @@ ___DEF_GLBL(___L26_c_23_br_2d_app_2d_inline)
    ___IF(___NOTFALSEP(___STK(-5)))
    ___GOTO(___L29_c_23_br_2d_app_2d_inline)
    ___END_IF
-   ___SET_STK(-5,___STK(-8))
+   ___SET_STK_W(-5,___w0,___STK(-8))
    ___SET_STK(-8,___STK(-7))
    ___SET_R3(___CONS(___R1,___NUL))
    ___SET_R2(___STK(-3))
    ___SET_R1(___STK(-6))
-   ___SET_R0(___STK(-5))
+   ___SET_R0(___w0)
    ___ADJFP(-8)
    ___CHECK_HEAP(16,4096)
 ___DEF_SLBL(16,___L16_c_23_br_2d_app_2d_inline)
@@ -16348,13 +16464,14 @@ ___DEF_GLBL(___L28_c_23_br_2d_app_2d_inline)
    ___ADJFP(-12)
    ___JUMPRET(___STK(4))
 ___DEF_GLBL(___L29_c_23_br_2d_app_2d_inline)
-   ___SETCAR(___STK(-5),___R1)
-   ___SET_STK(-4,___STK(-8))
+   ___SET_W(___w0,___STK(-5))
+   ___SETCAR(___w0,___R1)
+   ___SET_STK_W(-4,___w1,___STK(-8))
    ___SET_STK(-8,___STK(-7))
-   ___SET_R3(___STK(-5))
+   ___SET_R3(___w0)
    ___SET_R2(___STK(-3))
    ___SET_R1(___STK(-6))
-   ___SET_R0(___STK(-4))
+   ___SET_R0(___w1)
    ___ADJFP(-8)
    ___POLL(22)
 ___DEF_SLBL(22,___L22_c_23_br_2d_app_2d_inline)
@@ -16395,13 +16512,15 @@ ___END_P_COD
 #undef ___PH_LBL0
 #define ___PH_LBL0 1041
 #undef ___PD_ALL
-#define ___PD_ALL ___D_HEAP ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4
+#define ___PD_ALL ___D_HEAP ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4 ___D_W(___w0) ___D_W( \
+___w1)
 #undef ___PR_ALL
 #define ___PR_ALL ___R_HEAP ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_HEAP ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3 ___W_R4
 #undef ___PV_ALL
-#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4
+#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4 ___D_W(___w0) ___D_W( \
+___w1)
 #undef ___PF_ALL
 #define ___PF_ALL ___F_HEAP ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3 ___F_R4
 #undef ___PS_ALL
@@ -16438,9 +16557,9 @@ ___DEF_SLBL(0,___L0_c_23_br_2d_app_2d_simplify)
    ___WRONG_NARGS(0,6,0,0)
 ___DEF_GLBL(___L_c_23_br_2d_app_2d_simplify)
    ___SET_STK(1,___R0)
-   ___SET_STK(2,___R3)
+   ___SET_STK_W(2,___w0,___R3)
    ___SET_R3(___STK(0))
-   ___SET_R2(___STK(2))
+   ___SET_R2(___w0)
    ___SET_R0(___LBL(6))
    ___ADJFP(5)
    ___POLL(1)
@@ -16542,12 +16661,13 @@ ___DEF_GLBL(___L26_c_23_br_2d_app_2d_simplify)
    ___GOTO(___L28_c_23_br_2d_app_2d_simplify)
    ___END_IF
 ___DEF_GLBL(___L27_c_23_br_2d_app_2d_simplify)
-   ___SET_R1(___VECTORREF(___STK(-7),___FIX(6L)))
-   ___SET_STK(-5,___STK(-7))
+   ___SET_W(___w0,___STK(-7))
+   ___SET_R1(___VECTORREF(___w0,___FIX(6L)))
+   ___SET_STK_W(-5,___w1,___w0)
    ___SET_STK(-7,___R1)
    ___SET_R3(___STK(-3))
    ___SET_R2(___STK(-6))
-   ___SET_R1(___VECTORREF(___STK(-5),___FIX(5L)))
+   ___SET_R1(___VECTORREF(___w1,___FIX(5L)))
    ___SET_R0(___STK(-4))
    ___POLL(14)
 ___DEF_SLBL(14,___L14_c_23_br_2d_app_2d_simplify)
@@ -17080,13 +17200,13 @@ ___END_P_COD
 #undef ___PH_LBL0
 #define ___PH_LBL0 1112
 #undef ___PD_ALL
-#define ___PD_ALL ___D_HEAP ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4
+#define ___PD_ALL ___D_HEAP ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4 ___D_W(___w0)
 #undef ___PR_ALL
 #define ___PR_ALL ___R_HEAP ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_HEAP ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3 ___W_R4
 #undef ___PV_ALL
-#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4
+#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4 ___D_W(___w0)
 #undef ___PF_ALL
 #define ___PF_ALL ___F_HEAP ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3 ___F_R4
 #undef ___PS_ALL
@@ -17281,11 +17401,12 @@ ___DEF_SLBL(17,___L17_c_23_ll_21_)
    ___SET_R0(___LBL(18))
    ___JUMPGLONOTSAFE(___SET_NARGS(1),327,___G_c_23_ptset_2d_size)
 ___DEF_SLBL(18,___L18_c_23_ll_21_)
-   ___SET_R1(___CONS(___R1,___STK(-4)))
+   ___SET_W(___w0,___STK(-4))
+   ___SET_R1(___CONS(___R1,___w0))
    ___SET_R1(___CONS(___STK(-3),___R1))
    ___SET_STK(-3,___R1)
    ___SET_R3(___CDR(___STK(-5)))
-   ___SET_R2(___FIXADD(___STK(-4),___FIX(1L)))
+   ___SET_R2(___FIXADD(___w0,___FIX(1L)))
    ___SET_R1(___STK(-6))
    ___SET_R0(___LBL(23))
    ___CHECK_HEAP(19,4096)
@@ -17295,11 +17416,12 @@ ___DEF_SLBL(19,___L19_c_23_ll_21_)
    ___END_IF
    ___GOTO(___L51_c_23_ll_21_)
 ___DEF_SLBL(20,___L20_c_23_ll_21_)
-   ___SET_R1(___CONS(___R1,___STK(-5)))
+   ___SET_W(___w0,___STK(-5))
+   ___SET_R1(___CONS(___R1,___w0))
    ___SET_R1(___CONS(___STK(-3),___R1))
    ___SET_STK(-3,___R1)
    ___SET_R3(___CDR(___STK(-4)))
-   ___SET_R2(___FIXADD(___STK(-5),___FIX(1L)))
+   ___SET_R2(___FIXADD(___w0,___FIX(1L)))
    ___SET_R1(___STK(-6))
    ___SET_R0(___LBL(23))
    ___CHECK_HEAP(21,4096)
@@ -17463,13 +17585,15 @@ ___END_P_COD
 #undef ___PH_LBL0
 #define ___PH_LBL0 1154
 #undef ___PD_ALL
-#define ___PD_ALL ___D_HEAP ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4
+#define ___PD_ALL ___D_HEAP ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4 ___D_W(___w0) ___D_W( \
+___w1)
 #undef ___PR_ALL
 #define ___PR_ALL ___R_HEAP ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_HEAP ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3 ___W_R4
 #undef ___PV_ALL
-#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4
+#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4 ___D_W(___w0) ___D_W( \
+___w1)
 #undef ___PF_ALL
 #define ___PF_ALL ___F_HEAP ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3 ___F_R4
 #undef ___PS_ALL
@@ -17538,11 +17662,11 @@ ___DEF_GLBL(___L_c_23_ll_21__2d_call)
    ___SET_R4(___VECTORREF(___R1,___FIX(2L)))
    ___SET_STK(1,___R0)
    ___SET_STK(2,___R1)
-   ___SET_STK(3,___R2)
-   ___SET_STK(4,___R3)
+   ___SET_STK_W(3,___w0,___R2)
+   ___SET_STK_W(4,___w1,___R3)
    ___SET_R3(___R4)
-   ___SET_R2(___STK(4))
-   ___SET_R1(___STK(3))
+   ___SET_R2(___w1)
+   ___SET_R1(___w0)
    ___SET_R0(___LBL(11))
    ___ADJFP(8)
    ___POLL(1)
@@ -17751,10 +17875,10 @@ ___DEF_GLBL(___L63_c_23_ll_21__2d_call)
    ___POLL(25)
 ___DEF_SLBL(25,___L25_c_23_ll_21__2d_call)
    ___SET_R1(___VECTORREF(___R1,___FIX(5L)))
-   ___SET_STK(1,___R2)
+   ___SET_STK_W(1,___w0,___R2)
    ___SET_R2(___R1)
-   ___SET_R3(___STK(1))
-   ___SET_R1(___VECTORREF(___STK(1),___FIX(5L)))
+   ___SET_R3(___w0)
+   ___SET_R1(___VECTORREF(___w0,___FIX(5L)))
    ___ADJFP(1)
    ___POLL(26)
 ___DEF_SLBL(26,___L26_c_23_ll_21__2d_call)
@@ -17808,9 +17932,10 @@ ___DEF_SLBL(35,___L35_c_23_ll_21__2d_call)
    ___SET_R0(___LBL(36))
    ___JUMPPRM(___SET_NARGS(3),___PRM__23__23_append)
 ___DEF_SLBL(36,___L36_c_23_ll_21__2d_call)
-   ___VECTORSET(___STK(-5),___FIX(10L),___R1)
+   ___SET_W(___w0,___STK(-5))
+   ___VECTORSET(___w0,___FIX(10L),___R1)
    ___SET_R2(___STK(-8))
-   ___SET_R1(___STK(-5))
+   ___SET_R1(___w0)
    ___SET_R0(___LBL(38))
    ___IF(___PAIRP(___R2))
    ___GOTO(___L66_c_23_ll_21__2d_call)
@@ -17950,13 +18075,13 @@ ___END_P_COD
 #undef ___PH_LBL0
 #define ___PH_LBL0 1206
 #undef ___PD_ALL
-#define ___PD_ALL ___D_HEAP ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4
+#define ___PD_ALL ___D_HEAP ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4 ___D_W(___w0)
 #undef ___PR_ALL
 #define ___PR_ALL ___R_HEAP ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_HEAP ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3 ___W_R4
 #undef ___PV_ALL
-#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4
+#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4 ___D_W(___w0)
 #undef ___PF_ALL
 #define ___PF_ALL ___F_HEAP ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3 ___F_R4
 #undef ___PS_ALL
@@ -18110,19 +18235,19 @@ ___DEF_SLBL(2,___L2_c_23_ll_21__2d_let)
 ___DEF_SLBL(3,___L3_c_23_ll_21__2d_let)
    ___SET_R2(___VECTORREF(___STK(-3),___FIX(10L)))
    ___SET_STK(-6,___R1)
-   ___SET_STK(-2,___R2)
+   ___SET_STK_W(-2,___w0,___R2)
    ___SET_R2(___R1)
-   ___SET_R1(___STK(-2))
+   ___SET_R1(___w0)
    ___SET_R0(___LBL(4))
    ___ADJFP(4)
    ___JUMPGLONOTSAFE(___SET_NARGS(2),294,___G_c_23_pair_2d_up)
 ___DEF_SLBL(4,___L4_c_23_ll_21__2d_let)
    ___SET_STK(-5,___R1)
-   ___SET_STK(-4,___ALLOC_CLO(1UL))
-   ___BEGIN_SETUP_CLO(1,___STK(-4),118)
+   ___SET_STK_W(-4,___w0,___ALLOC_CLO(1UL))
+   ___BEGIN_SETUP_CLO(1,___w0,118)
    ___ADD_CLO_ELEM(0,___R1)
    ___END_SETUP_CLO(1)
-   ___SET_R1(___STK(-4))
+   ___SET_R1(___w0)
    ___SET_R2(___STK(-6))
    ___SET_R0(___LBL(6))
    ___CHECK_HEAP(5,4096)
@@ -18157,12 +18282,12 @@ ___DEF_SLBL(9,___L9_c_23_ll_21__2d_let)
    ___SET_R0(___LBL(10))
    ___JUMPGLONOTSAFE(___SET_NARGS(1),265,___G_c_23_list_2d__3e_varset)
 ___DEF_SLBL(10,___L10_c_23_ll_21__2d_let)
-   ___SET_STK(-3,___ALLOC_CLO(2UL))
-   ___BEGIN_SETUP_CLO(2,___STK(-3),21)
+   ___SET_STK_W(-3,___w0,___ALLOC_CLO(2UL))
+   ___BEGIN_SETUP_CLO(2,___w0,21)
    ___ADD_CLO_ELEM(0,___R1)
    ___ADD_CLO_ELEM(1,___STK(-5))
    ___END_SETUP_CLO(2)
-   ___SET_R1(___STK(-3))
+   ___SET_R1(___w0)
    ___SET_R2(___STK(-6))
    ___SET_R0(___LBL(12))
    ___CHECK_HEAP(11,4096)
@@ -18172,12 +18297,12 @@ ___DEF_SLBL(12,___L12_c_23_ll_21__2d_let)
    ___SET_R0(___LBL(13))
    ___JUMPGLONOTSAFE(___SET_NARGS(1),265,___G_c_23_list_2d__3e_varset)
 ___DEF_SLBL(13,___L13_c_23_ll_21__2d_let)
-   ___SET_STK(-3,___ALLOC_CLO(2UL))
-   ___BEGIN_SETUP_CLO(2,___STK(-3),19)
+   ___SET_STK_W(-3,___w0,___ALLOC_CLO(2UL))
+   ___BEGIN_SETUP_CLO(2,___w0,19)
    ___ADD_CLO_ELEM(0,___R1)
    ___ADD_CLO_ELEM(1,___STK(-5))
    ___END_SETUP_CLO(2)
-   ___SET_R1(___STK(-3))
+   ___SET_R1(___w0)
    ___SET_R2(___STK(-4))
    ___SET_R0(___LBL(15))
    ___CHECK_HEAP(14,4096)
@@ -18248,9 +18373,9 @@ ___DEF_SLBL(21,___L21_c_23_ll_21__2d_let)
 ___DEF_SLBL(22,___L22_c_23_ll_21__2d_let)
 ___DEF_GLBL(___L127_c_23_ll_21__2d_let)
    ___SET_STK(1,___R0)
-   ___SET_STK(2,___R2)
+   ___SET_STK_W(2,___w0,___R2)
    ___SET_R2(___R1)
-   ___SET_R1(___STK(2))
+   ___SET_R1(___w0)
    ___SET_R0(___LBL(27))
    ___ADJFP(4)
    ___POLL(23)
@@ -18517,10 +18642,10 @@ ___DEF_SLBL(57,___L57_c_23_ll_21__2d_let)
    ___SET_STK(-4,___R1)
    ___SET_STK(1,___R2)
    ___SET_R1(___CDR(___R1))
-   ___SET_STK(-3,___R3)
+   ___SET_STK_W(-3,___w0,___R3)
    ___SET_R3(___R1)
-   ___SET_R2(___STK(-3))
-   ___SET_R1(___STK(-3))
+   ___SET_R2(___w0)
+   ___SET_R1(___w0)
    ___SET_R0(___LBL(84))
    ___ADJFP(1)
    ___CHECK_HEAP(58,4096)
@@ -18572,12 +18697,13 @@ ___DEF_SLBL(63,___L63_c_23_ll_21__2d_let)
    ___IF(___NOT(___PAIRP(___STK(-6))))
    ___GOTO(___L148_c_23_ll_21__2d_let)
    ___END_IF
-   ___SET_R2(___CAR(___STK(-6)))
+   ___SET_W(___w0,___STK(-6))
+   ___SET_R2(___CAR(___w0))
    ___SET_R2(___CONS(___R2,___NUL))
    ___SET_STK(-3,___R1)
-   ___SET_R3(___CDR(___STK(-6)))
-   ___SET_STK(-6,___R2)
-   ___SET_R1(___STK(-6))
+   ___SET_R3(___CDR(___w0))
+   ___SET_STK_W(-6,___w0,___R2)
+   ___SET_R1(___w0)
    ___SET_R0(___LBL(67))
    ___ADJFP(-3)
    ___CHECK_HEAP(64,4096)
@@ -18667,8 +18793,8 @@ ___DEF_GLBL(___L151_c_23_ll_21__2d_let)
    ___SET_STK(2,___R1)
    ___SET_STK(3,___R2)
    ___SET_R2(___VECTORREF(___R1,___FIX(5L)))
-   ___SET_STK(4,___R3)
-   ___SET_R1(___VECTORREF(___STK(4),___FIX(5L)))
+   ___SET_STK_W(4,___w0,___R3)
+   ___SET_R1(___VECTORREF(___w0,___FIX(5L)))
    ___ADJFP(8)
    ___POLL(76)
 ___DEF_SLBL(76,___L76_c_23_ll_21__2d_let)
@@ -18732,9 +18858,10 @@ ___DEF_GLBL(___L156_c_23_ll_21__2d_let)
    ___SET_STK(-4,___R1)
    ___SET_R1(___R2)
 ___DEF_GLBL(___L157_c_23_ll_21__2d_let)
-   ___VECTORSET(___STK(-6),___FIX(10L),___R1)
+   ___SET_W(___w0,___STK(-6))
+   ___VECTORSET(___w0,___FIX(10L),___R1)
    ___SET_R2(___STK(-4))
-   ___SET_R1(___STK(-6))
+   ___SET_R1(___w0)
    ___SET_R0(___LBL(86))
    ___IF(___NOT(___PAIRP(___R2)))
    ___GOTO(___L153_c_23_ll_21__2d_let)
@@ -18900,7 +19027,7 @@ ___DEF_GLBL(___L165_c_23_ll_21__2d_let)
    ___GOTO(___L153_c_23_ll_21__2d_let)
    ___END_IF
    ___SET_R4(___CAR(___R3))
-   ___SET_STK(1,___CDR(___R4))
+   ___SET_STK_W(1,___w0,___CDR(___R4))
    ___SET_STK(2,___R0)
    ___SET_STK(3,___R1)
    ___SET_STK(4,___R2)
@@ -18908,7 +19035,7 @@ ___DEF_GLBL(___L165_c_23_ll_21__2d_let)
    ___SET_STK(9,___R1)
    ___SET_STK(10,___R2)
    ___SET_STK(11,___R4)
-   ___SET_R1(___STK(1))
+   ___SET_R1(___w0)
    ___ADJFP(16)
    ___POLL(107)
 ___DEF_SLBL(107,___L107_c_23_ll_21__2d_let)
@@ -18916,8 +19043,9 @@ ___DEF_SLBL(107,___L107_c_23_ll_21__2d_let)
    ___JUMPGLONOTSAFE(___SET_NARGS(1),356,___G_c_23_varset_2d__3e_list)
 ___DEF_SLBL(108,___L108_c_23_ll_21__2d_let)
    ___SET_R2(___R1)
-   ___SET_R3(___STK(-15))
-   ___SET_R1(___STK(-15))
+   ___SET_W(___w0,___STK(-15))
+   ___SET_R3(___w0)
+   ___SET_R1(___w0)
    ___SET_R0(___LBL(116))
    ___ADJFP(-5)
    ___IF(___NULLP(___R2))
@@ -19032,13 +19160,13 @@ ___END_P_COD
 #undef ___PH_LBL0
 #define ___PH_LBL0 1329
 #undef ___PD_ALL
-#define ___PD_ALL ___D_HEAP ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4
+#define ___PD_ALL ___D_HEAP ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4 ___D_W(___w0)
 #undef ___PR_ALL
 #define ___PR_ALL ___R_HEAP ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_HEAP ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3 ___W_R4
 #undef ___PV_ALL
-#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4
+#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4 ___D_W(___w0)
 #undef ___PF_ALL
 #define ___PF_ALL ___F_HEAP ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3 ___F_R4
 #undef ___PS_ALL
@@ -19164,9 +19292,9 @@ ___DEF_SLBL(13,___L13_c_23_ll_2d_lifted_2d_vars)
    ___ADJFP(-1)
    ___JUMPRET(___STK(1))
 ___DEF_SLBL(14,___L14_c_23_ll_2d_lifted_2d_vars)
-   ___SET_STK(-2,___R1)
+   ___SET_STK_W(-2,___w0,___R1)
    ___SET_R2(___LBL(15))
-   ___SET_R1(___STK(-2))
+   ___SET_R1(___w0)
    ___SET_R0(___LBL(9))
    ___JUMPGLONOTSAFE(___SET_NARGS(2),341,___G_c_23_sort_2d_list)
 ___DEF_SLBL(15,___L15_c_23_ll_2d_lifted_2d_vars)
@@ -19184,13 +19312,13 @@ ___END_P_COD
 #undef ___PH_LBL0
 #define ___PH_LBL0 1346
 #undef ___PD_ALL
-#define ___PD_ALL ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R4
+#define ___PD_ALL ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R4 ___D_W(___w0)
 #undef ___PR_ALL
 #define ___PR_ALL ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R4
 #undef ___PV_ALL
-#define ___PV_ALL ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R4
+#define ___PV_ALL ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R4 ___D_W(___w0)
 #undef ___PF_ALL
 #define ___PF_ALL ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R4
 #undef ___PS_ALL
@@ -19252,12 +19380,14 @@ ___DEF_SLBL(5,___L5_c_23_ll_2d_rename_21_)
    ___END_IF
    ___GOTO(___L11_c_23_ll_2d_rename_21_)
 ___DEF_SLBL(6,___L6_c_23_ll_2d_rename_21_)
-   ___VECTORSET(___STK(-4),___FIX(3L),___R1)
-   ___VECTORSET(___STK(-6),___FIX(8L),___STK(-4))
+   ___SET_W(___w0,___STK(-4))
+   ___VECTORSET(___w0,___FIX(3L),___R1)
+   ___VECTORSET(___STK(-6),___FIX(8L),___w0)
 ___DEF_GLBL(___L11_c_23_ll_2d_rename_21_)
-   ___VECTORSET(___STK(-6),___FIX(3L),___TRU)
-   ___VECTORSET(___STK(-6),___FIX(4L),___TRU)
-   ___SET_R1(___VECTORREF(___STK(-6),___FIX(2L)))
+   ___SET_W(___w0,___STK(-6))
+   ___VECTORSET(___w0,___FIX(3L),___TRU)
+   ___VECTORSET(___w0,___FIX(4L),___TRU)
+   ___SET_R1(___VECTORREF(___w0,___FIX(2L)))
    ___SET_R0(___STK(-7))
    ___ADJFP(-8)
    ___POLL(7)
@@ -19364,13 +19494,13 @@ ___END_P_COD
 #undef ___PH_LBL0
 #define ___PH_LBL0 1360
 #undef ___PD_ALL
-#define ___PD_ALL ___D_HEAP ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4
+#define ___PD_ALL ___D_HEAP ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4 ___D_W(___w0)
 #undef ___PR_ALL
 #define ___PR_ALL ___R_HEAP ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_HEAP ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3 ___W_R4
 #undef ___PV_ALL
-#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4
+#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4 ___D_W(___w0)
 #undef ___PF_ALL
 #define ___PF_ALL ___F_HEAP ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3 ___F_R4
 #undef ___PS_ALL
@@ -19529,9 +19659,10 @@ ___DEF_SLBL(5,___L5_c_23_se)
    ___IF(___NOT(___NOTFALSEP(___R1)))
    ___GOTO(___L100_c_23_se)
    ___END_IF
-   ___SET_R1(___VECTORREF(___STK(-7),___FIX(8L)))
+   ___SET_W(___w0,___STK(-7))
+   ___SET_R1(___VECTORREF(___w0,___FIX(8L)))
    ___SET_R3(___STK(-3))
-   ___SET_R2(___STK(-7))
+   ___SET_R2(___w0)
    ___SET_R0(___STK(-6))
    ___POLL(6)
 ___DEF_SLBL(6,___L6_c_23_se)
@@ -19878,13 +20009,14 @@ ___DEF_SLBL(52,___L52_c_23_se)
    ___JUMPINTFIXED(___SET_NARGS(3),___PRC(1545),___L_c_23_se_2d_rename,___H_c_23_se_2d_rename)
 ___DEF_SLBL(53,___L53_c_23_se)
    ___SET_STK(-5,___R1)
-   ___SET_STK(1,___VECTORREF(___STK(-7),___FIX(10L)))
-   ___SET_STK(2,___VECTORREF(___STK(-7),___FIX(11L)))
-   ___SET_STK(3,___VECTORREF(___STK(-7),___FIX(12L)))
-   ___SET_STK(4,___VECTORREF(___STK(-7),___FIX(13L)))
+   ___SET_W(___w0,___STK(-7))
+   ___SET_STK(1,___VECTORREF(___w0,___FIX(10L)))
+   ___SET_STK(2,___VECTORREF(___w0,___FIX(11L)))
+   ___SET_STK(3,___VECTORREF(___w0,___FIX(12L)))
+   ___SET_STK(4,___VECTORREF(___w0,___FIX(13L)))
    ___SET_STK(5,___R1)
    ___SET_R3(___STK(-3))
-   ___SET_R2(___STK(-7))
+   ___SET_R2(___w0)
    ___SET_R1(___STK(-4))
    ___SET_R0(___LBL(54))
    ___ADJFP(5)
@@ -20123,9 +20255,9 @@ ___DEF_GLBL(___L126_c_23_se)
    ___JUMPGLONOTSAFE(___SET_NARGS(1),265,___G_c_23_list_2d__3e_varset)
 ___DEF_SLBL(80,___L80_c_23_se)
    ___SET_STK(-4,___R1)
-   ___SET_STK(-3,___GLO_c_23_bound_2d_free_2d_variables)
+   ___SET_STK_W(-3,___w0,___GLO_c_23_bound_2d_free_2d_variables)
    ___SET_R2(___STK(-5))
-   ___SET_R1(___STK(-3))
+   ___SET_R1(___w0)
    ___SET_R0(___LBL(85))
    ___IF(___PAIRP(___R2))
    ___GOTO(___L127_c_23_se)
@@ -20524,13 +20656,15 @@ ___END_P_COD
 #undef ___PH_LBL0
 #define ___PH_LBL0 1481
 #undef ___PD_ALL
-#define ___PD_ALL ___D_HEAP ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3
+#define ___PD_ALL ___D_HEAP ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_W(___w0) ___D_W(___w1) \
+ ___D_W(___w2)
 #undef ___PR_ALL
 #define ___PR_ALL ___R_HEAP ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3
 #undef ___PW_ALL
 #define ___PW_ALL ___W_HEAP ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3
 #undef ___PV_ALL
-#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3
+#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___D_W(___w0) ___D_W(___w1) \
+ ___D_W(___w2)
 #undef ___PF_ALL
 #define ___PF_ALL ___F_HEAP ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3
 #undef ___PS_ALL
@@ -20686,13 +20820,15 @@ ___DEF_GLBL(___L64_c_23_se_2d_parameters)
    ___IF(___NOT(___NULLP(___STK(-10))))
    ___GOTO(___L83_c_23_se_2d_parameters)
    ___END_IF
-   ___SET_STK(-10,___STK(-11))
-   ___SET_STK(-11,___STK(-9))
-   ___SET_STK(-9,___STK(-10))
-   ___SET_STK(-10,___STK(-8))
-   ___SET_STK(-8,___STK(-9))
+   ___SET_STK_W(-10,___w0,___STK(-11))
+   ___SET_W(___w1,___STK(-9))
+   ___SET_STK(-11,___w1)
+   ___SET_STK_W(-9,___w1,___w0)
+   ___SET_W(___w2,___STK(-8))
+   ___SET_STK(-10,___w2)
+   ___SET_STK_W(-8,___w2,___w1)
    ___SET_STK(-9,___STK(-7))
-   ___SET_R3(___STK(-8))
+   ___SET_R3(___w2)
    ___SET_R2(___STK(-4))
    ___SET_R1(___STK(-5))
    ___SET_R0(___STK(-6))
@@ -20706,9 +20842,9 @@ ___DEF_GLBL(___L65_c_23_se_2d_parameters)
 ___DEF_GLBL(___L66_c_23_se_2d_parameters)
    ___SET_STK(-1,___STK(0))
    ___SET_STK(0,___R1)
-   ___SET_STK(1,___R2)
+   ___SET_STK_W(1,___w0,___R2)
    ___SET_R2(___R3)
-   ___SET_R1(___STK(1))
+   ___SET_R1(___w0)
    ___SET_R3(___NUL)
    ___POLL(9)
 ___DEF_SLBL(9,___L9_c_23_se_2d_parameters)
@@ -20718,12 +20854,13 @@ ___DEF_GLBL(___L67_c_23_se_2d_parameters)
    ___END_IF
 ___DEF_GLBL(___L68_c_23_se_2d_parameters)
    ___SET_STK(1,___R0)
-   ___SET_STK(6,___STK(-1))
+   ___SET_W(___w0,___STK(-1))
+   ___SET_STK(6,___w0)
    ___SET_STK(7,___STK(0))
    ___SET_STK(8,___R1)
-   ___SET_STK(-1,___R3)
+   ___SET_STK_W(-1,___w0,___R3)
    ___SET_R3(___STK(-2))
-   ___SET_R1(___STK(-1))
+   ___SET_R1(___w0)
    ___SET_R0(___LBL(17))
    ___ADJFP(8)
    ___POLL(10)
@@ -20734,10 +20871,10 @@ ___DEF_SLBL(10,___L10_c_23_se_2d_parameters)
 ___DEF_GLBL(___L69_c_23_se_2d_parameters)
    ___SET_STK(1,___R0)
    ___SET_STK(2,___R1)
-   ___SET_STK(3,___R2)
+   ___SET_STK_W(3,___w0,___R2)
    ___SET_STK(4,___R3)
    ___SET_R2(___STK(-2))
-   ___SET_R1(___CAR(___STK(3)))
+   ___SET_R1(___CAR(___w0))
    ___ADJFP(9)
    ___POLL(11)
 ___DEF_SLBL(11,___L11_c_23_se_2d_parameters)
@@ -20893,10 +21030,10 @@ ___DEF_SLBL(29,___L29_c_23_se_2d_parameters)
    ___JUMPINTFIXED(___SET_NARGS(2),___PRC(1476),___L_c_23_se_2d_var_2d__3e_id,___H_c_23_se_2d_var_2d__3e_id)
 ___DEF_GLBL(___L77_c_23_se_2d_parameters)
    ___SET_STK(-5,___R1)
-   ___SET_STK(-4,___R2)
+   ___SET_STK_W(-4,___w0,___R2)
    ___SET_STK(-3,___R3)
    ___SET_R2(___STK(-9))
-   ___SET_R1(___CAR(___STK(-4)))
+   ___SET_R1(___CAR(___w0))
    ___SET_R0(___LBL(30))
    ___JUMPINTFIXED(___SET_NARGS(2),___PRC(1476),___L_c_23_se_2d_var_2d__3e_id,___H_c_23_se_2d_var_2d__3e_id)
 ___DEF_SLBL(30,___L30_c_23_se_2d_parameters)
@@ -20993,10 +21130,10 @@ ___DEF_SLBL(38,___L38_c_23_se_2d_parameters)
 ___DEF_GLBL(___L80_c_23_se_2d_parameters)
    ___SET_STK(1,___R0)
    ___SET_STK(2,___R1)
-   ___SET_STK(3,___R2)
+   ___SET_STK_W(3,___w0,___R2)
    ___SET_STK(4,___R3)
    ___SET_R2(___STK(-1))
-   ___SET_R1(___CAR(___STK(3)))
+   ___SET_R1(___CAR(___w0))
    ___ADJFP(7)
    ___POLL(39)
 ___DEF_SLBL(39,___L39_c_23_se_2d_parameters)
@@ -21043,10 +21180,10 @@ ___DEF_SLBL(44,___L44_c_23_se_2d_parameters)
 ___DEF_GLBL(___L82_c_23_se_2d_parameters)
    ___SET_STK(1,___R0)
    ___SET_STK(2,___R1)
-   ___SET_STK(3,___R2)
+   ___SET_STK_W(3,___w0,___R2)
    ___SET_STK(4,___R3)
    ___SET_R2(___STK(-1))
-   ___SET_R1(___CAR(___STK(3)))
+   ___SET_R1(___CAR(___w0))
    ___ADJFP(8)
    ___POLL(45)
 ___DEF_SLBL(45,___L45_c_23_se_2d_parameters)
@@ -21082,10 +21219,10 @@ ___DEF_GLBL(___L83_c_23_se_2d_parameters)
 ___DEF_GLBL(___L84_c_23_se_2d_parameters)
    ___SET_STK(1,___R0)
    ___SET_STK(2,___R1)
-   ___SET_STK(3,___R2)
+   ___SET_STK_W(3,___w0,___R2)
    ___SET_STK(4,___R3)
    ___SET_R2(___STK(-1))
-   ___SET_R1(___CAR(___STK(3)))
+   ___SET_R1(___CAR(___w0))
    ___ADJFP(8)
    ___POLL(49)
 ___DEF_SLBL(49,___L49_c_23_se_2d_parameters)
@@ -21219,13 +21356,15 @@ ___END_P_COD
 #undef ___PH_LBL0
 #define ___PH_LBL0 1545
 #undef ___PD_ALL
-#define ___PD_ALL ___D_HEAP ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4
+#define ___PD_ALL ___D_HEAP ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4 ___D_W(___w0) ___D_W( \
+___w1)
 #undef ___PR_ALL
 #define ___PR_ALL ___R_HEAP ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_HEAP ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3 ___W_R4
 #undef ___PV_ALL
-#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4
+#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4 ___D_W(___w0) ___D_W( \
+___w1)
 #undef ___PF_ALL
 #define ___PF_ALL ___F_HEAP ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3 ___F_R4
 #undef ___PS_ALL
@@ -21343,12 +21482,13 @@ ___DEF_SLBL(10,___L10_c_23_se_2d_rename)
    ___IF(___NOT(___PAIRP(___STK(-6))))
    ___GOTO(___L36_c_23_se_2d_rename)
    ___END_IF
-   ___SET_R2(___CAR(___STK(-6)))
+   ___SET_W(___w0,___STK(-6))
+   ___SET_R2(___CAR(___w0))
    ___SET_R2(___CONS(___R2,___NUL))
    ___SET_STK(1,___R1)
-   ___SET_R3(___CDR(___STK(-6)))
-   ___SET_STK(-5,___R2)
-   ___SET_R1(___STK(-5))
+   ___SET_R3(___CDR(___w0))
+   ___SET_STK_W(-5,___w1,___R2)
+   ___SET_R1(___w1)
    ___SET_R0(___LBL(14))
    ___ADJFP(1)
    ___CHECK_HEAP(11,4096)
@@ -21400,15 +21540,16 @@ ___DEF_GLBL(___L39_c_23_se_2d_rename)
    ___SET_R1(___R2)
    ___JUMPRET(___R0)
 ___DEF_SLBL(16,___L16_c_23_se_2d_rename)
-   ___SET_STK(-6,___STK(-11))
+   ___SET_STK_W(-6,___w0,___STK(-11))
    ___SET_STK(-11,___STK(-10))
    ___SET_STK(-10,___STK(-9))
-   ___SET_STK(-9,___STK(-7))
-   ___SET_STK(-7,___STK(-8))
+   ___SET_W(___w1,___STK(-7))
+   ___SET_STK(-9,___w1)
+   ___SET_STK_W(-7,___w1,___STK(-8))
    ___SET_STK(-8,___STK(-5))
-   ___SET_R2(___STK(-7))
+   ___SET_R2(___w1)
    ___SET_R3(___FIX(0L))
-   ___SET_R0(___STK(-6))
+   ___SET_R0(___w0)
    ___ADJFP(-8)
    ___POLL(17)
 ___DEF_SLBL(17,___L17_c_23_se_2d_rename)
@@ -21487,9 +21628,9 @@ ___DEF_GLBL(___L47_c_23_se_2d_rename)
    ___IF(___FIXEQ(___R1,___R3))
    ___GOTO(___L45_c_23_se_2d_rename)
    ___END_IF
-   ___SET_STK(1,___VECTORREF(___STK(0),___FIX(1L)))
+   ___SET_STK_W(1,___w0,___VECTORREF(___STK(0),___FIX(1L)))
    ___ADJFP(1)
-   ___IF(___EQP(___R4,___STK(0)))
+   ___IF(___EQP(___R4,___w0))
    ___GOTO(___L48_c_23_se_2d_rename)
    ___END_IF
    ___ADJFP(-1)
@@ -21502,9 +21643,10 @@ ___DEF_SLBL(23,___L23_c_23_se_2d_rename)
    ___IF(___NOT(___NOTFALSEP(___R1)))
    ___GOTO(___L51_c_23_se_2d_rename)
    ___END_IF
-   ___SET_R1(___CAR(___STK(-14)))
+   ___SET_W(___w0,___STK(-14))
+   ___SET_R1(___CAR(___w0))
    ___SET_R1(___FIXADD(___R1,___FIX(1L)))
-   ___SETCAR(___STK(-14),___R1)
+   ___SETCAR(___w0,___R1)
    ___IF(___SYMBOL2STRINGP_NOTFALSEP(___R1,___STK(-11)))
    ___GOTO(___L49_c_23_se_2d_rename)
    ___END_IF
@@ -22522,13 +22664,13 @@ ___END_P_COD
 #undef ___PH_LBL0
 #define ___PH_LBL0 1643
 #undef ___PD_ALL
-#define ___PD_ALL ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4
+#define ___PD_ALL ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4 ___D_W(___w0)
 #undef ___PR_ALL
 #define ___PR_ALL ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3 ___W_R4
 #undef ___PV_ALL
-#define ___PV_ALL ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4
+#define ___PV_ALL ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4 ___D_W(___w0)
 #undef ___PF_ALL
 #define ___PF_ALL ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3 ___F_R4
 #undef ___PS_ALL
@@ -22590,8 +22732,8 @@ ___DEF_SLBL(4,___L4_c_23_proper_2d_c_2d_type_2d_definition_3f_)
    ___IF(___NOT(___NOTFALSEP(___R1)))
    ___GOTO(___L28_c_23_proper_2d_c_2d_type_2d_definition_3f_)
    ___END_IF
-   ___SET_STK(-3,___GLO_c_23_c_2d_interface_2d_types)
-   ___SET_R2(___STK(-3))
+   ___SET_STK_W(-3,___w0,___GLO_c_23_c_2d_interface_2d_types)
+   ___SET_R2(___w0)
    ___SET_R1(___STK(-4))
    ___SET_R0(___LBL(6))
    ___IF(___PAIRP(___R2))
@@ -23185,13 +23327,13 @@ ___END_P_COD
 #undef ___PH_LBL0
 #define ___PH_LBL0 1707
 #undef ___PD_ALL
-#define ___PD_ALL ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4
+#define ___PD_ALL ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4 ___D_W(___w0)
 #undef ___PR_ALL
 #define ___PR_ALL ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3 ___W_R4
 #undef ___PV_ALL
-#define ___PV_ALL ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4
+#define ___PV_ALL ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4 ___D_W(___w0)
 #undef ___PF_ALL
 #define ___PF_ALL ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3 ___F_R4
 #undef ___PS_ALL
@@ -23250,8 +23392,9 @@ ___DEF_SLBL(5,___L5_c_23__2a__2a_c_2d_lambda_2d_expr_3f_)
    ___ADJFP(-8)
    ___JUMPGLONOTSAFE(___SET_NARGS(2),319,___G_c_23_pt_2d_syntax_2d_error)
 ___DEF_GLBL(___L8_c_23__2a__2a_c_2d_lambda_2d_expr_3f_)
-   ___SET_R1(___CADR(___STK(-5)))
-   ___SET_R2(___CADDR(___STK(-5)))
+   ___SET_W(___w0,___STK(-5))
+   ___SET_R1(___CADR(___w0))
+   ___SET_R2(___CADDR(___w0))
    ___SET_STK(-6,___R2)
    ___SET_R2(___FAL)
    ___SET_R0(___LBL(6))
@@ -23338,13 +23481,13 @@ ___END_P_COD
 #undef ___PH_LBL0
 #define ___PH_LBL0 1721
 #undef ___PD_ALL
-#define ___PD_ALL ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4
+#define ___PD_ALL ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4 ___D_W(___w0)
 #undef ___PR_ALL
 #define ___PR_ALL ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3 ___W_R4
 #undef ___PV_ALL
-#define ___PV_ALL ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4
+#define ___PV_ALL ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4 ___D_W(___w0)
 #undef ___PF_ALL
 #define ___PF_ALL ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3 ___F_R4
 #undef ___PS_ALL
@@ -23388,9 +23531,10 @@ ___DEF_SLBL(2,___L2_c_23_proper_2d_c_2d_definition_3f_)
    ___SET_R0(___LBL(3))
    ___JUMPGLONOTSAFE(___SET_NARGS(1),184,___G__23__23_source_2d_code)
 ___DEF_SLBL(3,___L3_c_23_proper_2d_c_2d_definition_3f_)
-   ___SET_R2(___CADDR(___STK(-5)))
-   ___SET_R3(___CADDDR(___STK(-5)))
-   ___SET_R4(___CDDDDR(___STK(-5)))
+   ___SET_W(___w0,___STK(-5))
+   ___SET_R2(___CADDR(___w0))
+   ___SET_R3(___CADDDR(___w0))
+   ___SET_R4(___CDDDDR(___w0))
    ___SET_R4(___CAR(___R4))
    ___SET_STK(-3,___R1)
    ___SET_STK(-2,___R2)
@@ -23542,13 +23686,13 @@ ___END_P_COD
 #undef ___PH_LBL0
 #define ___PH_LBL0 1741
 #undef ___PD_ALL
-#define ___PD_ALL ___D_HEAP ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R4
+#define ___PD_ALL ___D_HEAP ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R4 ___D_W(___w0)
 #undef ___PR_ALL
 #define ___PR_ALL ___R_HEAP ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_HEAP ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R4
 #undef ___PV_ALL
-#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R4
+#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R4 ___D_W(___w0)
 #undef ___PF_ALL
 #define ___PF_ALL ___F_HEAP ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R4
 #undef ___PS_ALL
@@ -23585,10 +23729,10 @@ ___DEF_SLBL(2,___L2_c_23_c_2d_definition_2d_value)
    ___SET_R0(___LBL(3))
    ___JUMPGLONOTSAFE(___SET_NARGS(1),185,___G__23__23_source_2d_locat)
 ___DEF_SLBL(3,___L3_c_23_c_2d_definition_2d_value)
-   ___SET_STK(-6,___GLO_c_23__2a__2a_lambda_2d_sym)
+   ___SET_STK_W(-6,___w0,___GLO_c_23__2a__2a_lambda_2d_sym)
    ___SET_STK(-4,___R1)
    ___SET_R2(___R1)
-   ___SET_R1(___STK(-6))
+   ___SET_R1(___w0)
    ___SET_R0(___LBL(4))
    ___JUMPGLONOTSAFE(___SET_NARGS(2),179,___G__23__23_make_2d_source)
 ___DEF_SLBL(4,___L4_c_23_c_2d_definition_2d_value)
@@ -23898,13 +24042,13 @@ ___END_P_COD
 #undef ___PH_LBL0
 #define ___PH_LBL0 1777
 #undef ___PD_ALL
-#define ___PD_ALL ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4
+#define ___PD_ALL ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4 ___D_W(___w0)
 #undef ___PR_ALL
 #define ___PR_ALL ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3 ___W_R4
 #undef ___PV_ALL
-#define ___PV_ALL ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4
+#define ___PV_ALL ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4 ___D_W(___w0)
 #undef ___PF_ALL
 #define ___PF_ALL ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3 ___F_R4
 #undef ___PS_ALL
@@ -23967,9 +24111,9 @@ ___DEF_GLBL(___L9_c_23_check_2d_c_2d_arg_2d_types)
    ___END_IF
    ___SET_STK(1,___R0)
    ___SET_STK(2,___R1)
-   ___SET_STK(3,___R2)
+   ___SET_STK_W(3,___w0,___R2)
    ___SET_R2(___R1)
-   ___SET_R1(___CAR(___STK(3)))
+   ___SET_R1(___CAR(___w0))
    ___SET_R3(___FAL)
    ___ADJFP(8)
    ___POLL(7)
@@ -24034,13 +24178,13 @@ ___END_P_COD
 #undef ___PH_LBL0
 #define ___PH_LBL0 1790
 #undef ___PD_ALL
-#define ___PD_ALL ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4
+#define ___PD_ALL ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4 ___D_W(___w0)
 #undef ___PR_ALL
 #define ___PR_ALL ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3 ___W_R4
 #undef ___PV_ALL
-#define ___PV_ALL ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4
+#define ___PV_ALL ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4 ___D_W(___w0)
 #undef ___PF_ALL
 #define ___PF_ALL ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3 ___F_R4
 #undef ___PS_ALL
@@ -24200,27 +24344,27 @@ ___DEF_SLBL(10,___L10_c_23_check_2d_c_2d_type)
 ___DEF_SLBL(11,___L11_c_23_check_2d_c_2d_type)
    ___SET_NARGS(3) ___JUMPINTHOST(___NOTHING,___PRC(1768),___L0_c_23_c_2d_type_2d_pt_2d_syntax_2d_error,___H_c_23_c_2d_type_2d_pt_2d_syntax_2d_error)
 ___DEF_GLBL(___L46_c_23_check_2d_c_2d_type)
-   ___SET_STK(-2,___STK(-7))
+   ___SET_STK_W(-2,___w0,___STK(-7))
    ___SET_STK(-7,___STK(-6))
    ___SET_STK(-6,___STK(-5))
    ___SET_STK(-5,___STK(-4))
    ___SET_R1(___STK(-3))
    ___SET_R3(___SUB(28))
    ___SET_R2(___FAL)
-   ___SET_R0(___STK(-2))
+   ___SET_R0(___w0)
    ___ADJFP(-5)
    ___POLL(12)
 ___DEF_SLBL(12,___L12_c_23_check_2d_c_2d_type)
    ___GOTO(___L48_c_23_check_2d_c_2d_type)
 ___DEF_GLBL(___L47_c_23_check_2d_c_2d_type)
-   ___SET_STK(-2,___STK(-7))
+   ___SET_STK_W(-2,___w0,___STK(-7))
    ___SET_STK(-7,___STK(-6))
    ___SET_STK(-6,___STK(-5))
    ___SET_STK(-5,___STK(-4))
    ___SET_R1(___STK(-3))
    ___SET_R3(___SUB(29))
    ___SET_R2(___TRU)
-   ___SET_R0(___STK(-2))
+   ___SET_R0(___w0)
    ___ADJFP(-5)
    ___POLL(13)
 ___DEF_SLBL(13,___L13_c_23_check_2d_c_2d_type)
@@ -24396,64 +24540,64 @@ ___DEF_GLBL(___L63_c_23_check_2d_c_2d_type)
    ___SET_R0(___LBL(16))
    ___JUMPINTFIXED(___SET_NARGS(2),___PRC(2339),___L_c_23_valid_2d_c_2d_id_3f_,___H_c_23_valid_2d_c_2d_id_3f_)
 ___DEF_GLBL(___L64_c_23_check_2d_c_2d_type)
-   ___SET_STK(-2,___STK(-7))
+   ___SET_STK_W(-2,___w0,___STK(-7))
    ___SET_STK(-7,___STK(-6))
    ___SET_STK(-6,___STK(-5))
    ___SET_STK(-5,___STK(-4))
    ___SET_R1(___STK(-3))
    ___SET_R3(___SUB(30))
    ___SET_R2(___FAL)
-   ___SET_R0(___STK(-2))
+   ___SET_R0(___w0)
    ___ADJFP(-5)
    ___POLL(30)
 ___DEF_SLBL(30,___L30_c_23_check_2d_c_2d_type)
    ___GOTO(___L48_c_23_check_2d_c_2d_type)
 ___DEF_GLBL(___L65_c_23_check_2d_c_2d_type)
-   ___SET_STK(-2,___STK(-7))
+   ___SET_STK_W(-2,___w0,___STK(-7))
    ___SET_STK(-7,___STK(-6))
    ___SET_STK(-6,___STK(-5))
    ___SET_STK(-5,___STK(-4))
    ___SET_R1(___STK(-3))
    ___SET_R3(___SUB(31))
    ___SET_R2(___FAL)
-   ___SET_R0(___STK(-2))
+   ___SET_R0(___w0)
    ___ADJFP(-5)
    ___POLL(31)
 ___DEF_SLBL(31,___L31_c_23_check_2d_c_2d_type)
    ___GOTO(___L48_c_23_check_2d_c_2d_type)
 ___DEF_GLBL(___L66_c_23_check_2d_c_2d_type)
-   ___SET_STK(-2,___STK(-7))
+   ___SET_STK_W(-2,___w0,___STK(-7))
    ___SET_STK(-7,___STK(-6))
    ___SET_STK(-6,___STK(-5))
    ___SET_STK(-5,___STK(-4))
    ___SET_R1(___STK(-3))
    ___SET_R3(___SUB(32))
    ___SET_R2(___TRU)
-   ___SET_R0(___STK(-2))
+   ___SET_R0(___w0)
    ___ADJFP(-5)
    ___POLL(32)
 ___DEF_SLBL(32,___L32_c_23_check_2d_c_2d_type)
    ___GOTO(___L48_c_23_check_2d_c_2d_type)
 ___DEF_GLBL(___L67_c_23_check_2d_c_2d_type)
-   ___SET_STK(-2,___STK(-7))
+   ___SET_STK_W(-2,___w0,___STK(-7))
    ___SET_STK(-7,___STK(-6))
    ___SET_STK(-6,___STK(-5))
    ___SET_R2(___STK(-3))
    ___SET_R1(___STK(-4))
    ___SET_R3(___SUB(33))
-   ___SET_R0(___STK(-2))
+   ___SET_R0(___w0)
    ___ADJFP(-6)
    ___POLL(33)
 ___DEF_SLBL(33,___L33_c_23_check_2d_c_2d_type)
    ___GOTO(___L69_c_23_check_2d_c_2d_type)
 ___DEF_GLBL(___L68_c_23_check_2d_c_2d_type)
-   ___SET_STK(-2,___STK(-7))
+   ___SET_STK_W(-2,___w0,___STK(-7))
    ___SET_STK(-7,___STK(-6))
    ___SET_STK(-6,___STK(-5))
    ___SET_R2(___STK(-3))
    ___SET_R1(___STK(-4))
    ___SET_R3(___SUB(34))
-   ___SET_R0(___STK(-2))
+   ___SET_R0(___w0)
    ___ADJFP(-6)
    ___POLL(34)
 ___DEF_SLBL(34,___L34_c_23_check_2d_c_2d_type)
@@ -24465,9 +24609,9 @@ ___DEF_GLBL(___L69_c_23_check_2d_c_2d_type)
    ___SET_R1(___CADDR(___R1))
    ___SET_STK(-1,___R0)
    ___SET_STK(1,___R1)
-   ___SET_STK(2,___R2)
+   ___SET_STK_W(2,___w0,___R2)
    ___SET_R2(___STK(0))
-   ___SET_R1(___STK(2))
+   ___SET_R1(___w0)
    ___ADJFP(6)
    ___POLL(35)
 ___DEF_SLBL(35,___L35_c_23_check_2d_c_2d_type)
@@ -24495,8 +24639,8 @@ ___DEF_SLBL(38,___L38_c_23_check_2d_c_2d_type)
    ___ADJFP(-2)
    ___SET_NARGS(3) ___JUMPINTHOST(___NOTHING,___PRC(1768),___L0_c_23_c_2d_type_2d_pt_2d_syntax_2d_error,___H_c_23_c_2d_type_2d_pt_2d_syntax_2d_error)
 ___DEF_GLBL(___L72_c_23_check_2d_c_2d_type)
-   ___SET_STK(-2,___GLO_c_23_c_2d_interface_2d_types)
-   ___SET_R2(___STK(-2))
+   ___SET_STK_W(-2,___w0,___GLO_c_23_c_2d_interface_2d_types)
+   ___SET_R2(___w0)
    ___SET_R1(___STK(-3))
    ___SET_R0(___LBL(1))
    ___IF(___PAIRP(___R2))
@@ -24548,12 +24692,12 @@ ___DEF_GLBL(___L78_c_23_check_2d_c_2d_type)
    ___SET_R0(___LBL(9))
    ___JUMPGLONOTSAFE(___SET_NARGS(1),184,___G__23__23_source_2d_code)
 ___DEF_GLBL(___L79_c_23_check_2d_c_2d_type)
-   ___SET_STK(-4,___STK(-7))
+   ___SET_STK_W(-4,___w0,___STK(-7))
    ___SET_STK(-7,___STK(-6))
    ___SET_R3(___STK(-3))
    ___SET_R1(___STK(-5))
    ___SET_R2(___SUB(36))
-   ___SET_R0(___STK(-4))
+   ___SET_R0(___w0)
    ___POLL(42)
 ___DEF_SLBL(42,___L42_c_23_check_2d_c_2d_type)
    ___ADJFP(-7)
@@ -24570,13 +24714,13 @@ ___END_P_COD
 #undef ___PH_LBL0
 #define ___PH_LBL0 1834
 #undef ___PD_ALL
-#define ___PD_ALL ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4
+#define ___PD_ALL ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4 ___D_W(___w0)
 #undef ___PR_ALL
 #define ___PR_ALL ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3 ___W_R4
 #undef ___PV_ALL
-#define ___PV_ALL ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4
+#define ___PV_ALL ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4 ___D_W(___w0)
 #undef ___PF_ALL
 #define ___PF_ALL ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3 ___F_R4
 #undef ___PS_ALL
@@ -24629,8 +24773,8 @@ ___DEF_SLBL(5,___L5_c_23_resolve_2d_type)
    ___IF(___NOT(___NOTFALSEP(___R1)))
    ___GOTO(___L11_c_23_resolve_2d_type)
    ___END_IF
-   ___SET_STK(-4,___GLO_c_23_c_2d_interface_2d_types)
-   ___SET_R2(___STK(-4))
+   ___SET_STK_W(-4,___w0,___GLO_c_23_c_2d_interface_2d_types)
+   ___SET_R2(___w0)
    ___SET_R1(___STK(-5))
    ___SET_R0(___LBL(1))
    ___IF(___PAIRP(___R2))
@@ -24759,13 +24903,13 @@ ___END_P_COD
 #undef ___PH_LBL0
 #define ___PH_LBL0 1852
 #undef ___PD_ALL
-#define ___PD_ALL ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4
+#define ___PD_ALL ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4 ___D_W(___w0)
 #undef ___PR_ALL
 #define ___PR_ALL ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3 ___W_R4
 #undef ___PV_ALL
-#define ___PV_ALL ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4
+#define ___PV_ALL ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4 ___D_W(___w0)
 #undef ___PF_ALL
 #define ___PF_ALL ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3 ___F_R4
 #undef ___PS_ALL
@@ -24825,8 +24969,8 @@ ___DEF_SLBL(5,___L5_c_23_type_2d_needs_2d_cleanup_3f_)
    ___IF(___NOT(___NOTFALSEP(___R1)))
    ___GOTO(___L12_c_23_type_2d_needs_2d_cleanup_3f_)
    ___END_IF
-   ___SET_STK(-5,___GLO_c_23_c_2d_interface_2d_types)
-   ___SET_R2(___STK(-5))
+   ___SET_STK_W(-5,___w0,___GLO_c_23_c_2d_interface_2d_types)
+   ___SET_R2(___w0)
    ___SET_R1(___STK(-6))
    ___SET_R0(___LBL(1))
    ___ADJFP(-4)
@@ -24897,13 +25041,13 @@ ___END_P_COD
 #undef ___PH_LBL0
 #define ___PH_LBL0 1861
 #undef ___PD_ALL
-#define ___PD_ALL ___D_HEAP ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4
+#define ___PD_ALL ___D_HEAP ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4 ___D_W(___w0)
 #undef ___PR_ALL
 #define ___PR_ALL ___R_HEAP ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_HEAP ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3 ___W_R4
 #undef ___PV_ALL
-#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4
+#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4 ___D_W(___w0)
 #undef ___PF_ALL
 #define ___PF_ALL ___F_HEAP ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3 ___F_R4
 #undef ___PS_ALL
@@ -24970,8 +25114,8 @@ ___DEF_SLBL(5,___L5_c_23_type_2d_accessed_2d_indirectly_3f_)
    ___IF(___NOT(___NOTFALSEP(___R1)))
    ___GOTO(___L19_c_23_type_2d_accessed_2d_indirectly_3f_)
    ___END_IF
-   ___SET_STK(-5,___GLO_c_23_c_2d_interface_2d_types)
-   ___SET_R2(___STK(-5))
+   ___SET_STK_W(-5,___w0,___GLO_c_23_c_2d_interface_2d_types)
+   ___SET_R2(___w0)
    ___SET_R1(___STK(-6))
    ___SET_R0(___LBL(1))
    ___ADJFP(-4)
@@ -25388,13 +25532,15 @@ ___END_P_COD
 #undef ___PH_LBL0
 #define ___PH_LBL0 1907
 #undef ___PD_ALL
-#define ___PD_ALL ___D_HEAP ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4
+#define ___PD_ALL ___D_HEAP ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4 ___D_W(___w0) ___D_W( \
+___w1) ___D_W(___w2)
 #undef ___PR_ALL
 #define ___PR_ALL ___R_HEAP ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_HEAP ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3 ___W_R4
 #undef ___PV_ALL
-#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4
+#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4 ___D_W(___w0) ___D_W( \
+___w1) ___D_W(___w2)
 #undef ___PF_ALL
 #define ___PF_ALL ___F_HEAP ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3 ___F_R4
 #undef ___PS_ALL
@@ -25489,15 +25635,17 @@ ___DEF_SLBL(4,___L4_c_23_c_2d_type_2d_converter)
    ___IF(___NOT(___STRINGP(___R1)))
    ___GOTO(___L76_c_23_c_2d_type_2d_converter)
    ___END_IF
-   ___SET_STK(-5,___STK(-6))
-   ___SET_STK(-6,___STK(-4))
-   ___SET_STK(-4,___STK(-5))
-   ___SET_STK(-5,___STK(-3))
-   ___SET_STK(-3,___STK(-4))
+   ___SET_STK_W(-5,___w0,___STK(-6))
+   ___SET_W(___w1,___STK(-4))
+   ___SET_STK(-6,___w1)
+   ___SET_STK_W(-4,___w1,___w0)
+   ___SET_W(___w2,___STK(-3))
+   ___SET_STK(-5,___w2)
+   ___SET_STK_W(-3,___w2,___w1)
    ___SET_STK(-4,___GLO_c_23_type_2d_sym)
    ___SET_R3(___GLO_c_23_false_2d_object)
    ___SET_R2(___GLO_c_23_false_2d_object)
-   ___SET_R0(___STK(-3))
+   ___SET_R0(___w2)
    ___ADJFP(-4)
    ___POLL(5)
 ___DEF_SLBL(5,___L5_c_23_c_2d_type_2d_converter)
@@ -25600,8 +25748,8 @@ ___DEF_SLBL(18,___L18_c_23_c_2d_type_2d_converter)
    ___SET_R1(___CDR(___R1))
    ___GOTO(___L51_c_23_c_2d_type_2d_converter)
 ___DEF_GLBL(___L53_c_23_c_2d_type_2d_converter)
-   ___SET_STK(-5,___GLO_c_23_c_2d_interface_2d_release_2d_fn_2d_count)
-   ___SET_R1(___STK(-5))
+   ___SET_STK_W(-5,___w0,___GLO_c_23_c_2d_interface_2d_release_2d_fn_2d_count)
+   ___SET_R1(___w0)
    ___SET_R0(___LBL(19))
    ___JUMPPRM(___SET_NARGS(1),___PRM__23__23_number_2d__3e_string)
 ___DEF_SLBL(19,___L19_c_23_c_2d_type_2d_converter)
@@ -25684,10 +25832,10 @@ ___DEF_SLBL(22,___L22_c_23_c_2d_type_2d_converter)
    ___SET_R1(___STK(-7))
 ___DEF_GLBL(___L64_c_23_c_2d_type_2d_converter)
    ___SET_STK(-7,___R2)
-   ___SET_STK(-4,___STK(-5))
+   ___SET_STK_W(-4,___w0,___STK(-5))
    ___SET_STK(-5,___SUB(67))
    ___SET_R3(___R1)
-   ___SET_R1(___STK(-4))
+   ___SET_R1(___w0)
    ___SET_R2(___SUB(68))
    ___SET_R0(___STK(-3))
    ___POLL(23)
@@ -25779,8 +25927,8 @@ ___DEF_SLBL(30,___L30_c_23_c_2d_type_2d_converter)
    ___IF(___NOT(___NOTFALSEP(___R1)))
    ___GOTO(___L80_c_23_c_2d_type_2d_converter)
    ___END_IF
-   ___SET_STK(-2,___GLO_c_23_c_2d_interface_2d_types)
-   ___SET_R2(___STK(-2))
+   ___SET_STK_W(-2,___w0,___GLO_c_23_c_2d_interface_2d_types)
+   ___SET_R2(___w0)
    ___SET_R1(___STK(-5))
    ___SET_R0(___LBL(1))
    ___IF(___PAIRP(___R2))
@@ -25844,10 +25992,11 @@ ___DEF_SLBL(35,___L35_c_23_c_2d_type_2d_converter)
    ___JUMPGLONOTSAFE(___SET_NARGS(1),221,___G_c_23_compiler_2d_internal_2d_error)
 ___DEF_GLBL(___L82_c_23_c_2d_type_2d_converter)
    ___SET_STK(-4,___STK(-10))
-   ___SET_STK(-10,___STK(-8))
-   ___SET_STK(-8,___STK(-9))
+   ___SET_W(___w0,___STK(-8))
+   ___SET_STK(-10,___w0)
+   ___SET_STK_W(-8,___w0,___STK(-9))
    ___SET_STK(-9,___STK(-7))
-   ___SET_STK(-7,___STK(-8))
+   ___SET_STK(-7,___w0)
    ___SET_STK(-8,___STK(-5))
    ___SET_R2(___CADR(___STK(-6)))
    ___SET_STK(-5,___R1)
@@ -25916,16 +26065,17 @@ ___DEF_GLBL(___L89_c_23_c_2d_type_2d_converter)
    ___SET_R2(___SUB(81))
 ___DEF_GLBL(___L90_c_23_c_2d_type_2d_converter)
    ___SET_STK(-11,___R2)
-   ___SET_STK(-9,___STK(-10))
-   ___SET_STK(-10,___STK(-8))
-   ___SET_STK(-8,___STK(-9))
+   ___SET_STK_W(-9,___w0,___STK(-10))
+   ___SET_W(___w1,___STK(-8))
+   ___SET_STK(-10,___w1)
+   ___SET_STK_W(-8,___w1,___w0)
    ___SET_STK(-9,___SUB(82))
-   ___SET_STK(-6,___STK(-8))
+   ___SET_STK_W(-6,___w2,___w1)
    ___SET_STK(-8,___R1)
    ___SET_R2(___STK(-7))
    ___SET_R3(___SUB(83))
    ___SET_R1(___SUB(84))
-   ___SET_R0(___STK(-6))
+   ___SET_R0(___w2)
    ___POLL(41)
 ___DEF_SLBL(41,___L41_c_23_c_2d_type_2d_converter)
    ___ADJFP(-8)
@@ -25965,23 +26115,23 @@ ___DEF_GLBL(___L95_c_23_c_2d_type_2d_converter)
    ___GOTO(___L96_c_23_c_2d_type_2d_converter)
    ___END_IF
    ___SET_STK(-7,___VECTORREF(___R1,___FIX(2L)))
-   ___SET_STK(-5,___STK(-6))
+   ___SET_STK_W(-5,___w0,___STK(-6))
    ___SET_STK(-6,___SUB(85))
    ___SET_R3(___STK(-3))
    ___SET_R1(___STK(-4))
    ___SET_R2(___SUB(86))
-   ___SET_R0(___STK(-5))
+   ___SET_R0(___w0)
    ___POLL(44)
 ___DEF_SLBL(44,___L44_c_23_c_2d_type_2d_converter)
    ___GOTO(___L97_c_23_c_2d_type_2d_converter)
 ___DEF_GLBL(___L96_c_23_c_2d_type_2d_converter)
    ___SET_STK(-7,___VECTORREF(___R1,___FIX(3L)))
-   ___SET_STK(-5,___STK(-6))
+   ___SET_STK_W(-5,___w0,___STK(-6))
    ___SET_STK(-6,___SUB(87))
    ___SET_R3(___STK(-3))
    ___SET_R1(___STK(-4))
    ___SET_R2(___SUB(88))
-   ___SET_R0(___STK(-5))
+   ___SET_R0(___w0)
    ___POLL(45)
 ___DEF_SLBL(45,___L45_c_23_c_2d_type_2d_converter)
 ___DEF_GLBL(___L97_c_23_c_2d_type_2d_converter)
@@ -25995,13 +26145,13 @@ ___END_P_COD
 #undef ___PH_LBL0
 #define ___PH_LBL0 1954
 #undef ___PD_ALL
-#define ___PD_ALL ___D_FP ___D_R1 ___D_R2 ___D_R3
+#define ___PD_ALL ___D_FP ___D_R1 ___D_R2 ___D_R3 ___D_W(___w0)
 #undef ___PR_ALL
 #define ___PR_ALL ___R_FP ___R_R1 ___R_R2 ___R_R3
 #undef ___PW_ALL
 #define ___PW_ALL ___W_FP ___W_R1 ___W_R2 ___W_R3
 #undef ___PV_ALL
-#define ___PV_ALL ___V_FP ___V_R1 ___V_R2 ___V_R3
+#define ___PV_ALL ___V_FP ___V_R1 ___V_R2 ___V_R3 ___D_W(___w0)
 #undef ___PF_ALL
 #define ___PF_ALL ___F_FP ___F_R1 ___F_R2 ___F_R3
 #undef ___PS_ALL
@@ -26018,14 +26168,14 @@ ___DEF_SLBL(0,___L0_c_23_c_2d_preproc_2d_define)
    ___IF_NARGS_EQ(4,___NOTHING)
    ___WRONG_NARGS(0,4,0,0)
 ___DEF_GLBL(___L_c_23_c_2d_preproc_2d_define)
-   ___SET_STK(1,___STK(0))
+   ___SET_STK_W(1,___w0,___STK(0))
    ___SET_STK(0,___SUB(89))
    ___SET_STK(2,___R1)
    ___SET_STK(3,___SUB(90))
    ___SET_STK(4,___R2)
    ___SET_STK(5,___GLO_c_23_nl_2d_str)
    ___SET_STK(6,___R3)
-   ___SET_R2(___STK(1))
+   ___SET_R2(___w0)
    ___SET_R3(___GLO_c_23_nl_2d_str)
    ___SET_R1(___SUB(91))
    ___ADJFP(6)
@@ -26191,13 +26341,13 @@ ___END_P_COD
 #undef ___PH_LBL0
 #define ___PH_LBL0 1967
 #undef ___PD_ALL
-#define ___PD_ALL ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3
+#define ___PD_ALL ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_W(___w0)
 #undef ___PR_ALL
 #define ___PR_ALL ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3
 #undef ___PW_ALL
 #define ___PW_ALL ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3
 #undef ___PV_ALL
-#define ___PV_ALL ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3
+#define ___PV_ALL ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___D_W(___w0)
 #undef ___PF_ALL
 #define ___PF_ALL ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3
 #undef ___PS_ALL
@@ -26247,10 +26397,11 @@ ___DEF_SLBL(2,___L2_c_23_c_2d_declare_2d_argument)
    ___SET_R0(___LBL(3))
    ___JUMPINTFIXED(___SET_NARGS(2),___PRC(1963),___L_c_23_c_2d_argument,___H_c_23_c_2d_argument)
 ___DEF_SLBL(3,___L3_c_23_c_2d_declare_2d_argument)
-   ___SET_R2(___CAR(___STK(-5)))
+   ___SET_W(___w0,___STK(-5))
+   ___SET_R2(___CAR(___w0))
    ___SET_STK(-2,___R1)
    ___SET_STK(-1,___R2)
-   ___SET_R1(___CDR(___STK(-5)))
+   ___SET_R1(___CDR(___w0))
    ___SET_R0(___LBL(4))
    ___ADJFP(4)
    ___JUMPPRM(___SET_NARGS(1),___PRM__23__23_number_2d__3e_string)
@@ -26288,11 +26439,11 @@ ___DEF_GLBL(___L19_c_23_c_2d_declare_2d_argument)
    ___END_IF
    ___SET_R2(___SUB(103))
 ___DEF_GLBL(___L20_c_23_c_2d_declare_2d_argument)
-   ___SET_STK(-6,___STK(-8))
+   ___SET_STK_W(-6,___w0,___STK(-8))
    ___SET_STK(-8,___R2)
    ___SET_STK(-1,___STK(-7))
    ___SET_STK(-7,___SUB(104))
-   ___SET_STK(0,___STK(-6))
+   ___SET_STK(0,___w0)
    ___SET_STK(-6,___GLO_c_23_nl_2d_str)
    ___IF(___NOT(___NOTFALSEP(___R1)))
    ___GOTO(___L21_c_23_c_2d_declare_2d_argument)
@@ -26307,9 +26458,10 @@ ___DEF_GLBL(___L20_c_23_c_2d_declare_2d_argument)
    ___SET_STK(6,___SUB(105))
    ___SET_STK(7,___VECTORREF(___R1,___FIX(1L)))
    ___SET_STK(8,___SUB(106))
-   ___SET_STK(9,___STK(-1))
+   ___SET_W(___w0,___STK(-1))
+   ___SET_STK(9,___w0)
    ___SET_STK(10,___SUB(107))
-   ___SET_R1(___STK(-1))
+   ___SET_R1(___w0)
    ___SET_R3(___GLO_c_23_nl_2d_str)
    ___SET_R2(___SUB(108))
    ___SET_R0(___LBL(7))
@@ -26333,9 +26485,9 @@ ___DEF_GLBL(___L21_c_23_c_2d_declare_2d_argument)
    ___SET_R1(___STK(0))
 ___DEF_GLBL(___L22_c_23_c_2d_declare_2d_argument)
    ___SET_STK(-5,___R1)
-   ___SET_STK(-1,___STK(-4))
+   ___SET_STK_W(-1,___w0,___STK(-4))
    ___SET_STK(-4,___GLO_c_23_c_2d_id_2d_prefix)
-   ___IF(___NOT(___NOTFALSEP(___STK(-1))))
+   ___IF(___NOT(___NOTFALSEP(___w0)))
    ___GOTO(___L25_c_23_c_2d_declare_2d_argument)
    ___END_IF
    ___IF(___NOT(___NOTFALSEP(___STK(-2))))
@@ -26343,12 +26495,12 @@ ___DEF_GLBL(___L22_c_23_c_2d_declare_2d_argument)
    ___END_IF
    ___SET_R1(___SUB(111))
 ___DEF_GLBL(___L23_c_23_c_2d_declare_2d_argument)
-   ___SET_STK(-2,___STK(-3))
+   ___SET_STK_W(-2,___w0,___STK(-3))
    ___SET_STK(-3,___R1)
    ___SET_R1(___STK(-9))
    ___SET_R3(___GLO_c_23_nl_2d_str)
    ___SET_R2(___SUB(112))
-   ___SET_R0(___STK(-2))
+   ___SET_R0(___w0)
    ___POLL(9)
 ___DEF_SLBL(9,___L9_c_23_c_2d_declare_2d_argument)
    ___ADJFP(-3)
@@ -26382,13 +26534,14 @@ ___DEF_SLBL(10,___L10_c_23_c_2d_declare_2d_argument)
    ___JUMPPRM(___SET_NARGS(4),___PRM__23__23_string_2d_append)
 ___DEF_SLBL(11,___L11_c_23_c_2d_declare_2d_argument)
    ___SET_STK(1,___SUB(89))
-   ___SET_STK(2,___STK(-9))
+   ___SET_W(___w0,___STK(-9))
+   ___SET_STK(2,___w0)
    ___SET_STK(3,___SUB(119))
    ___SET_STK(4,___SUB(90))
    ___SET_STK(5,___R1)
    ___SET_STK(6,___GLO_c_23_nl_2d_str)
    ___SET_STK(7,___STK(-4))
-   ___SET_R2(___STK(-9))
+   ___SET_R2(___w0)
    ___SET_R3(___GLO_c_23_nl_2d_str)
    ___SET_R1(___SUB(91))
    ___SET_R0(___LBL(8))
@@ -26420,13 +26573,14 @@ ___DEF_SLBL(13,___L13_c_23_c_2d_declare_2d_argument)
    ___JUMPPRM(___SET_NARGS(5),___PRM__23__23_string_2d_append)
 ___DEF_SLBL(14,___L14_c_23_c_2d_declare_2d_argument)
    ___SET_STK(1,___SUB(89))
-   ___SET_STK(2,___STK(-5))
+   ___SET_W(___w0,___STK(-5))
+   ___SET_STK(2,___w0)
    ___SET_STK(3,___SUB(124))
    ___SET_STK(4,___SUB(90))
    ___SET_STK(5,___R1)
    ___SET_STK(6,___GLO_c_23_nl_2d_str)
    ___SET_STK(7,___STK(-4))
-   ___SET_R2(___STK(-5))
+   ___SET_R2(___w0)
    ___SET_R3(___GLO_c_23_nl_2d_str)
    ___SET_R1(___SUB(91))
    ___SET_R0(___LBL(8))
@@ -26494,13 +26648,15 @@ ___END_P_COD
 #undef ___PH_LBL0
 #define ___PH_LBL0 1986
 #undef ___PD_ALL
-#define ___PD_ALL ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3
+#define ___PD_ALL ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_W(___w0) ___D_W(___w1) ___D_W( \
+___w2)
 #undef ___PR_ALL
 #define ___PR_ALL ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3
 #undef ___PW_ALL
 #define ___PW_ALL ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3
 #undef ___PV_ALL
-#define ___PV_ALL ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3
+#define ___PV_ALL ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___D_W(___w0) ___D_W(___w1) ___D_W( \
+___w2)
 #undef ___PF_ALL
 #define ___PF_ALL ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3
 #undef ___PS_ALL
@@ -26549,9 +26705,9 @@ ___DEF_GLBL(___L6_c_23_c_2d_convert_2d_representation)
    ___SET_R0(___LBL(4))
    ___JUMPPRM(___SET_NARGS(4),___PRM__23__23_string_2d_append)
 ___DEF_SLBL(4,___L4_c_23_c_2d_convert_2d_representation)
-   ___SET_STK(-10,___STK(-11))
+   ___SET_STK_W(-10,___w0,___STK(-11))
    ___SET_STK(-11,___GLO_c_23_c_2d_id_2d_prefix)
-   ___IF(___NOT(___NOTFALSEP(___STK(-10))))
+   ___IF(___NOT(___NOTFALSEP(___w0)))
    ___GOTO(___L7_c_23_c_2d_convert_2d_representation)
    ___END_IF
    ___SET_R2(___SUB(134))
@@ -26559,13 +26715,13 @@ ___DEF_SLBL(4,___L4_c_23_c_2d_convert_2d_representation)
 ___DEF_GLBL(___L7_c_23_c_2d_convert_2d_representation)
    ___SET_R2(___SUB(135))
 ___DEF_GLBL(___L8_c_23_c_2d_convert_2d_representation)
-   ___SET_STK(-9,___STK(-10))
+   ___SET_STK_W(-9,___w0,___STK(-10))
    ___SET_STK(-10,___R2)
-   ___SET_STK(-8,___STK(-9))
+   ___SET_STK_W(-8,___w1,___w0)
    ___SET_STK(-9,___R1)
-   ___SET_STK(-5,___STK(-8))
+   ___SET_STK_W(-5,___w2,___w1)
    ___SET_STK(-8,___STK(-6))
-   ___IF(___NOT(___NOTFALSEP(___STK(-5))))
+   ___IF(___NOT(___NOTFALSEP(___w2)))
    ___GOTO(___L10_c_23_c_2d_convert_2d_representation)
    ___END_IF
    ___SET_R2(___SUB(136))
@@ -26594,13 +26750,15 @@ ___END_P_COD
 #undef ___PH_LBL0
 #define ___PH_LBL0 1993
 #undef ___PD_ALL
-#define ___PD_ALL ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4
+#define ___PD_ALL ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4 ___D_W(___w0) ___D_W(___w1) \
+ ___D_W(___w2) ___D_W(___w3) ___D_W(___w4) ___D_W(___w5)
 #undef ___PR_ALL
 #define ___PR_ALL ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3 ___W_R4
 #undef ___PV_ALL
-#define ___PV_ALL ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4
+#define ___PV_ALL ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4 ___D_W(___w0) ___D_W(___w1) \
+ ___D_W(___w2) ___D_W(___w3) ___D_W(___w4) ___D_W(___w5)
 #undef ___PF_ALL
 #define ___PF_ALL ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3 ___F_R4
 #undef ___PS_ALL
@@ -26658,8 +26816,9 @@ ___DEF_SLBL(5,___L5_c_23_c_2d_convert_2d_argument)
    ___IF(___NOTFALSEP(___R1))
    ___GOTO(___L11_c_23_c_2d_convert_2d_argument)
    ___END_IF
-   ___SET_STK(1,___STK(-10))
-   ___SET_STK(2,___STK(-10))
+   ___SET_W(___w0,___STK(-10))
+   ___SET_STK(1,___w0)
+   ___SET_STK(2,___w0)
    ___SET_STK(3,___STK(-7))
    ___SET_STK(4,___STK(-6))
    ___SET_R3(___STK(-8))
@@ -26687,22 +26846,23 @@ ___DEF_SLBL(7,___L7_c_23_c_2d_convert_2d_argument)
    ___ADJFP(1)
    ___JUMPPRM(___SET_NARGS(4),___PRM__23__23_string_2d_append)
 ___DEF_SLBL(8,___L8_c_23_c_2d_convert_2d_argument)
-   ___SET_STK(-9,___STK(-11))
+   ___SET_STK_W(-9,___w0,___STK(-11))
    ___SET_STK(-11,___SUB(89))
-   ___SET_STK(-8,___STK(-10))
-   ___SET_STK(-10,___STK(-6))
-   ___SET_STK(-7,___STK(-9))
+   ___SET_STK_W(-8,___w1,___STK(-10))
+   ___SET_W(___w2,___STK(-6))
+   ___SET_STK(-10,___w2)
+   ___SET_STK_W(-7,___w3,___w0)
    ___SET_STK(-9,___SUB(141))
-   ___SET_STK(-5,___STK(-8))
+   ___SET_STK(-5,___w1)
    ___SET_STK(-8,___SUB(90))
-   ___SET_STK(-4,___STK(-7))
+   ___SET_STK_W(-4,___w4,___w3)
    ___SET_STK(-7,___R1)
-   ___SET_STK(-3,___STK(-6))
+   ___SET_STK_W(-3,___w5,___w2)
    ___SET_STK(-6,___GLO_c_23_nl_2d_str)
-   ___SET_R2(___STK(-3))
+   ___SET_R2(___w5)
    ___SET_R3(___GLO_c_23_nl_2d_str)
    ___SET_R1(___SUB(91))
-   ___SET_R0(___STK(-4))
+   ___SET_R0(___w4)
    ___POLL(9)
 ___DEF_SLBL(9,___L9_c_23_c_2d_convert_2d_argument)
    ___ADJFP(-5)
@@ -26726,13 +26886,13 @@ ___END_P_COD
 #undef ___PH_LBL0
 #define ___PH_LBL0 2004
 #undef ___PD_ALL
-#define ___PD_ALL ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3
+#define ___PD_ALL ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_W(___w0) ___D_W(___w1)
 #undef ___PR_ALL
 #define ___PR_ALL ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3
 #undef ___PW_ALL
 #define ___PW_ALL ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3
 #undef ___PV_ALL
-#define ___PV_ALL ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3
+#define ___PV_ALL ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___D_W(___w0) ___D_W(___w1)
 #undef ___PF_ALL
 #define ___PF_ALL ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3
 #undef ___PS_ALL
@@ -26793,16 +26953,18 @@ ___DEF_SLBL(4,___L4_c_23_c_2d_set_2d_result)
    ___ADJFP(-8)
    ___JUMPPRM(___SET_NARGS(3),___PRM__23__23_string_2d_append)
 ___DEF_GLBL(___L12_c_23_c_2d_set_2d_result)
-   ___SET_R1(___BOOLEAN(___FALSEP(___STK(-6))))
+   ___SET_W(___w0,___STK(-6))
+   ___SET_R1(___BOOLEAN(___FALSEP(___w0)))
    ___SET_STK(-4,___R1)
-   ___SET_R2(___STK(-6))
-   ___SET_R1(___STK(-6))
+   ___SET_R2(___w0)
+   ___SET_R1(___w0)
    ___SET_R0(___LBL(5))
    ___JUMPINTFIXED(___SET_NARGS(2),___PRC(1960),___L_c_23_c_2d_result,___H_c_23_c_2d_result)
 ___DEF_SLBL(5,___L5_c_23_c_2d_set_2d_result)
    ___SET_STK(-3,___R1)
-   ___SET_R2(___BOOLEAN(___FALSEP(___STK(-6))))
-   ___SET_R1(___STK(-6))
+   ___SET_W(___w0,___STK(-6))
+   ___SET_R2(___BOOLEAN(___FALSEP(___w0)))
+   ___SET_R1(___w0)
    ___SET_R0(___LBL(6))
    ___JUMPINTFIXED(___SET_NARGS(2),___PRC(1960),___L_c_23_c_2d_result,___H_c_23_c_2d_result)
 ___DEF_SLBL(6,___L6_c_23_c_2d_set_2d_result)
@@ -26852,13 +27014,13 @@ ___DEF_SLBL(9,___L9_c_23_c_2d_set_2d_result)
 ___DEF_GLBL(___L15_c_23_c_2d_set_2d_result)
    ___SET_R2(___SUB(135))
 ___DEF_GLBL(___L16_c_23_c_2d_set_2d_result)
-   ___SET_STK(-8,___STK(-10))
+   ___SET_STK_W(-8,___w0,___STK(-10))
    ___SET_STK(-10,___R2)
    ___SET_STK(-7,___STK(-9))
    ___SET_STK(-9,___R1)
-   ___SET_STK(-6,___STK(-8))
+   ___SET_STK_W(-6,___w1,___w0)
    ___SET_STK(-8,___STK(-5))
-   ___IF(___NOT(___NOTFALSEP(___STK(-6))))
+   ___IF(___NOT(___NOTFALSEP(___w1)))
    ___GOTO(___L18_c_23_c_2d_set_2d_result)
    ___END_IF
    ___SET_R2(___SUB(136))
@@ -26891,13 +27053,15 @@ ___END_P_COD
 #undef ___PH_LBL0
 #define ___PH_LBL0 2016
 #undef ___PD_ALL
-#define ___PD_ALL ___D_HEAP ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4
+#define ___PD_ALL ___D_HEAP ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4 ___D_W(___w0) ___D_W( \
+___w1) ___D_W(___w2) ___D_W(___w3) ___D_W(___w4) ___D_W(___w5)
 #undef ___PR_ALL
 #define ___PR_ALL ___R_HEAP ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_HEAP ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3 ___W_R4
 #undef ___PV_ALL
-#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4
+#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4 ___D_W(___w0) ___D_W( \
+___w1) ___D_W(___w2) ___D_W(___w3) ___D_W(___w4) ___D_W(___w5)
 #undef ___PF_ALL
 #define ___PF_ALL ___F_HEAP ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3 ___F_R4
 #undef ___PS_ALL
@@ -26967,11 +27131,11 @@ ___DEF_SLBL(0,___L0_c_23_c_2d_make_2d_function)
    ___WRONG_NARGS(0,5,0,0)
 ___DEF_GLBL(___L_c_23_c_2d_make_2d_function)
    ___SET_STK(1,___R0)
-   ___SET_STK(2,___R1)
+   ___SET_STK_W(2,___w0,___R1)
    ___SET_STK(3,___R2)
    ___SET_STK(4,___R3)
    ___SET_R1(___LBL(52))
-   ___SET_R2(___STK(2))
+   ___SET_R2(___w0)
    ___ADJFP(10)
    ___POLL(1)
 ___DEF_SLBL(1,___L1_c_23_c_2d_make_2d_function)
@@ -27176,12 +27340,13 @@ ___DEF_SLBL(13,___L13_c_23_c_2d_make_2d_function)
    ___IF(___NOT(___PAIRP(___STK(-5))))
    ___GOTO(___L61_c_23_c_2d_make_2d_function)
    ___END_IF
-   ___SET_R2(___CAR(___STK(-5)))
+   ___SET_W(___w0,___STK(-5))
+   ___SET_R2(___CAR(___w0))
    ___SET_R2(___CONS(___R2,___NUL))
    ___SET_STK(1,___R1)
-   ___SET_R3(___CDR(___STK(-5)))
-   ___SET_STK(-10,___R2)
-   ___SET_R1(___STK(-10))
+   ___SET_R3(___CDR(___w0))
+   ___SET_STK_W(-10,___w1,___R2)
+   ___SET_R1(___w1)
    ___SET_R0(___LBL(17))
    ___ADJFP(1)
    ___CHECK_HEAP(14,4096)
@@ -27458,21 +27623,23 @@ ___DEF_GLBL(___L80_c_23_c_2d_make_2d_function)
    ___ADJFP(-4)
 ___DEF_GLBL(___L81_c_23_c_2d_make_2d_function)
    ___SET_STK(-11,___SUB(89))
-   ___SET_STK(-10,___STK(-4))
-   ___SET_STK(-8,___STK(-9))
+   ___SET_W(___w0,___STK(-4))
+   ___SET_STK(-10,___w0)
+   ___SET_STK_W(-8,___w1,___STK(-9))
    ___SET_STK(-9,___SUB(165))
-   ___SET_STK(-7,___STK(-8))
+   ___SET_STK_W(-7,___w2,___w1)
    ___SET_STK(-8,___SUB(90))
-   ___SET_STK(-6,___STK(-7))
-   ___SET_STK(-7,___STK(-3))
-   ___SET_STK(-5,___STK(-6))
+   ___SET_STK_W(-6,___w3,___w2)
+   ___SET_W(___w4,___STK(-3))
+   ___SET_STK(-7,___w4)
+   ___SET_STK_W(-5,___w5,___w3)
    ___SET_STK(-6,___GLO_c_23_nl_2d_str)
-   ___SET_STK(-3,___STK(-5))
+   ___SET_STK_W(-3,___w4,___w5)
    ___SET_STK(-5,___R1)
-   ___SET_R2(___STK(-4))
+   ___SET_R2(___w0)
    ___SET_R3(___GLO_c_23_nl_2d_str)
    ___SET_R1(___SUB(91))
-   ___SET_R0(___STK(-3))
+   ___SET_R0(___w4)
    ___POLL(42)
 ___DEF_SLBL(42,___L42_c_23_c_2d_make_2d_function)
    ___ADJFP(-5)
@@ -27772,13 +27939,13 @@ ___END_P_COD
 #undef ___PH_LBL0
 #define ___PH_LBL0 2081
 #undef ___PD_ALL
-#define ___PD_ALL ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4
+#define ___PD_ALL ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4 ___D_W(___w0)
 #undef ___PR_ALL
 #define ___PR_ALL ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3 ___W_R4
 #undef ___PV_ALL
-#define ___PV_ALL ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4
+#define ___PV_ALL ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4 ___D_W(___w0)
 #undef ___PF_ALL
 #define ___PF_ALL ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3 ___F_R4
 #undef ___PS_ALL
@@ -27896,9 +28063,9 @@ ___DEF_GLBL(___L28_c_23_c_2d_type_2d_decl)
    ___SET_R0(___STK(-7))
    ___ADJFP(-8)
 ___DEF_GLBL(___L29_c_23_c_2d_type_2d_decl)
-   ___SET_STK(1,___R2)
+   ___SET_STK_W(1,___w0,___R2)
    ___SET_R2(___R1)
-   ___SET_R1(___STK(1))
+   ___SET_R1(___w0)
    ___ADJFP(1)
    ___POLL(11)
 ___DEF_SLBL(11,___L11_c_23_c_2d_type_2d_decl)
@@ -28010,8 +28177,8 @@ ___DEF_SLBL(24,___L24_c_23_c_2d_type_2d_decl)
    ___IF(___NOT(___NOTFALSEP(___R1)))
    ___GOTO(___L30_c_23_c_2d_type_2d_decl)
    ___END_IF
-   ___SET_STK(-4,___GLO_c_23_c_2d_interface_2d_types)
-   ___SET_R2(___STK(-4))
+   ___SET_STK_W(-4,___w0,___GLO_c_23_c_2d_interface_2d_types)
+   ___SET_R2(___w0)
    ___SET_R1(___STK(-5))
    ___SET_R0(___LBL(6))
    ___IF(___PAIRP(___R2))
@@ -28226,13 +28393,13 @@ ___END_P_COD
 #undef ___PH_LBL0
 #define ___PH_LBL0 2126
 #undef ___PD_ALL
-#define ___PD_ALL ___D_HEAP ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3
+#define ___PD_ALL ___D_HEAP ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_W(___w0)
 #undef ___PR_ALL
 #define ___PR_ALL ___R_HEAP ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3
 #undef ___PW_ALL
 #define ___PW_ALL ___W_HEAP ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3
 #undef ___PV_ALL
-#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3
+#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___D_W(___w0)
 #undef ___PF_ALL
 #define ___PF_ALL ___F_HEAP ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3
 #undef ___PS_ALL
@@ -28360,9 +28527,9 @@ ___DEF_SLBL(11,___L11_c_23_c_2d_param_2d_list_2d_with_2d_ids)
 ___DEF_GLBL(___L30_c_23_c_2d_param_2d_list_2d_with_2d_ids)
    ___SET_STK(-3,___STK(-5))
    ___SET_STK(-5,___R1)
-   ___SET_STK(-2,___STK(-4))
+   ___SET_STK_W(-2,___w0,___STK(-4))
    ___SET_STK(-4,___SUB(211))
-   ___SET_R1(___STK(-2))
+   ___SET_R1(___w0)
    ___SET_R0(___LBL(14))
    ___ADJFP(4)
    ___IF(___NOT(___PAIRP(___R1)))
@@ -28459,13 +28626,15 @@ ___END_P_COD
 #undef ___PH_LBL0
 #define ___PH_LBL0 2152
 #undef ___PD_ALL
-#define ___PD_ALL ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3
+#define ___PD_ALL ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_W(___w0) ___D_W(___w1) ___D_W( \
+___w2) ___D_W(___w3)
 #undef ___PR_ALL
 #define ___PR_ALL ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3
 #undef ___PW_ALL
 #define ___PW_ALL ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3
 #undef ___PV_ALL
-#define ___PV_ALL ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3
+#define ___PV_ALL ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___D_W(___w0) ___D_W(___w1) ___D_W( \
+___w2) ___D_W(___w3)
 #undef ___PF_ALL
 #define ___PF_ALL ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3
 #undef ___PS_ALL
@@ -28519,20 +28688,21 @@ ___DEF_SLBL(5,___L5_c_23_c_2d_function_2d_decl)
    ___IF(___NOT(___NOTFALSEP(___STK(-6))))
    ___GOTO(___L8_c_23_c_2d_function_2d_decl)
    ___END_IF
-   ___SET_STK(-11,___STK(-7))
+   ___SET_W(___w0,___STK(-7))
+   ___SET_STK(-11,___w0)
    ___SET_STK(-10,___SUB(216))
-   ___SET_STK(-8,___STK(-9))
+   ___SET_STK_W(-8,___w1,___STK(-9))
    ___SET_STK(-9,___R1)
-   ___SET_STK(-7,___STK(-8))
+   ___SET_STK_W(-7,___w0,___w1)
    ___SET_STK(-8,___GLO_c_23_nl_2d_str)
-   ___SET_STK(-5,___STK(-7))
+   ___SET_STK_W(-5,___w2,___w0)
    ___SET_STK(-7,___SUB(217))
-   ___SET_STK(-4,___STK(-6))
+   ___SET_STK_W(-4,___w3,___STK(-6))
    ___SET_STK(-6,___GLO_c_23_nl_2d_str)
-   ___SET_R1(___STK(-4))
+   ___SET_R1(___w3)
    ___SET_R3(___GLO_c_23_nl_2d_str)
    ___SET_R2(___SUB(218))
-   ___SET_R0(___STK(-5))
+   ___SET_R0(___w2)
    ___POLL(6)
 ___DEF_SLBL(6,___L6_c_23_c_2d_function_2d_decl)
    ___ADJFP(-6)
@@ -28557,13 +28727,15 @@ ___END_P_COD
 #undef ___PH_LBL0
 #define ___PH_LBL0 2161
 #undef ___PD_ALL
-#define ___PD_ALL ___D_HEAP ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4
+#define ___PD_ALL ___D_HEAP ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4 ___D_W(___w0) ___D_W( \
+___w1) ___D_W(___w2)
 #undef ___PR_ALL
 #define ___PR_ALL ___R_HEAP ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_HEAP ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3
 #undef ___PV_ALL
-#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4
+#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4 ___D_W(___w0) ___D_W( \
+___w1) ___D_W(___w2)
 #undef ___PF_ALL
 #define ___PF_ALL ___F_HEAP ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3 ___F_R4
 #undef ___PS_ALL
@@ -28615,18 +28787,20 @@ ___DEF_GLBL(___L_c_23_c_2d_function)
    ___ADJFP(9)
    ___JUMPPRM(___SET_NARGS(6),___PRM__23__23_string_2d_append)
 ___DEF_SLBL(1,___L1_c_23_c_2d_function)
-   ___SET_STK(-2,___ALLOC_CLO(2UL))
-   ___BEGIN_SETUP_CLO(2,___STK(-2),7)
-   ___ADD_CLO_ELEM(0,___STK(-7))
-   ___ADD_CLO_ELEM(1,___STK(-6))
+   ___SET_STK_W(-2,___w0,___ALLOC_CLO(2UL))
+   ___SET_W(___w1,___STK(-7))
+   ___SET_W(___w2,___STK(-6))
+   ___BEGIN_SETUP_CLO(2,___w0,7)
+   ___ADD_CLO_ELEM(0,___w1)
+   ___ADD_CLO_ELEM(1,___w2)
    ___END_SETUP_CLO(2)
-   ___SET_STK(1,___STK(-7))
-   ___SET_STK(2,___STK(-6))
+   ___SET_STK(1,___w1)
+   ___SET_STK(2,___w2)
    ___SET_STK(9,___R1)
    ___SET_STK(10,___FAL)
-   ___SET_R3(___STK(-2))
-   ___SET_R2(___STK(-6))
-   ___SET_R1(___STK(-7))
+   ___SET_R3(___w0)
+   ___SET_R2(___w2)
+   ___SET_R1(___w1)
    ___ADJFP(10)
    ___CHECK_HEAP(2,4096)
 ___DEF_SLBL(2,___L2_c_23_c_2d_function)
@@ -28675,9 +28849,9 @@ ___DEF_SLBL(9,___L9_c_23_c_2d_function)
    ___END_IF
    ___GOTO(___L26_c_23_c_2d_function)
 ___DEF_SLBL(10,___L10_c_23_c_2d_function)
-   ___SET_STK(-6,___STK(-7))
+   ___SET_STK_W(-6,___w0,___STK(-7))
    ___SET_STK(-7,___R1)
-   ___SET_R2(___CDR(___STK(-6)))
+   ___SET_R2(___CDR(___w0))
    ___SET_R1(___STK(-4))
    ___SET_R0(___LBL(15))
    ___IF(___NOT(___NULLP(___R2)))
@@ -28754,12 +28928,12 @@ ___DEF_SLBL(18,___L18_c_23_c_2d_function)
    ___SET_R0(___LBL(10))
    ___JUMPINTFIXED(___SET_NARGS(2),___PRC(1963),___L_c_23_c_2d_argument,___H_c_23_c_2d_argument)
 ___DEF_SLBL(19,___L19_c_23_c_2d_function)
-   ___SET_STK(-2,___STK(-4))
+   ___SET_STK_W(-2,___w0,___STK(-4))
    ___SET_STK(-4,___R1)
    ___SET_R3(___GLO_c_23_nl_2d_str)
    ___SET_R2(___SUB(230))
    ___SET_R1(___GLO_c_23_c_2d_id_2d_prefix)
-   ___SET_R0(___STK(-2))
+   ___SET_R0(___w0)
    ___POLL(20)
 ___DEF_SLBL(20,___L20_c_23_c_2d_function)
    ___ADJFP(-3)
@@ -28781,13 +28955,13 @@ ___END_P_COD
 #undef ___PH_LBL0
 #define ___PH_LBL0 2183
 #undef ___PD_ALL
-#define ___PD_ALL ___D_HEAP ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4
+#define ___PD_ALL ___D_HEAP ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4 ___D_W(___w0)
 #undef ___PR_ALL
 #define ___PR_ALL ___R_HEAP ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_HEAP ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3 ___W_R4
 #undef ___PV_ALL
-#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4
+#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4 ___D_W(___w0)
 #undef ___PF_ALL
 #define ___PF_ALL ___F_HEAP ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3 ___F_R4
 #undef ___PS_ALL
@@ -28840,11 +29014,12 @@ ___DEF_SLBL(4,___L4_c_23_fn_2d_param_2d_converter)
    ___SET_R0(___LBL(5))
    ___JUMPGLONOTSAFE(___SET_NARGS(1),184,___G__23__23_source_2d_code)
 ___DEF_SLBL(5,___L5_c_23_fn_2d_param_2d_converter)
-   ___SET_R2(___CADDR(___STK(-6)))
-   ___SET_STK(-6,___GLO_c_23_c_2d_interface_2d_converter_2d_count)
+   ___SET_W(___w0,___STK(-6))
+   ___SET_R2(___CADDR(___w0))
+   ___SET_STK_W(-6,___w0,___GLO_c_23_c_2d_interface_2d_converter_2d_count)
    ___SET_STK(-4,___R1)
    ___SET_STK(-3,___R2)
-   ___SET_R1(___STK(-6))
+   ___SET_R1(___w0)
    ___SET_R0(___LBL(6))
    ___JUMPPRM(___SET_NARGS(1),___PRM__23__23_number_2d__3e_string)
 ___DEF_SLBL(6,___L6_c_23_fn_2d_param_2d_converter)
@@ -28961,13 +29136,15 @@ ___END_P_COD
 #undef ___PH_LBL0
 #define ___PH_LBL0 2200
 #undef ___PD_ALL
-#define ___PD_ALL ___D_HEAP ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4
+#define ___PD_ALL ___D_HEAP ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4 ___D_W(___w0) ___D_W( \
+___w1) ___D_W(___w2) ___D_W(___w3)
 #undef ___PR_ALL
 #define ___PR_ALL ___R_HEAP ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_HEAP ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3 ___W_R4
 #undef ___PV_ALL
-#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4
+#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4 ___D_W(___w0) ___D_W( \
+___w1) ___D_W(___w2) ___D_W(___w3)
 #undef ___PF_ALL
 #define ___PF_ALL ___F_HEAP ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3 ___F_R4
 #undef ___PS_ALL
@@ -29052,8 +29229,8 @@ ___DEF_GLBL(___L_c_23_build_2d_c_2d_lambda)
    ___ADJFP(8)
    ___JUMPPRM(___SET_NARGS(1),___PRM__23__23_number_2d__3e_string)
 ___DEF_SLBL(1,___L1_c_23_build_2d_c_2d_lambda)
-   ___SET_STK(-3,___GLO_c_23_c_2d_interface_2d_module_2d_ref)
-   ___IF(___SYMBOL2STRINGP_NOTFALSEP(___R2,___STK(-3)))
+   ___SET_STK_W(-3,___w0,___GLO_c_23_c_2d_interface_2d_module_2d_ref)
+   ___IF(___SYMBOL2STRINGP_NOTFALSEP(___R2,___w0))
    ___GOTO(___L61_c_23_build_2d_c_2d_lambda)
    ___END_IF
    ___SET_R2(___FAL)
@@ -29067,9 +29244,9 @@ ___DEF_SLBL(2,___L2_c_23_build_2d_c_2d_lambda)
    ___SET_R1(___STK(-6))
    ___ADJFP(-4)
 ___DEF_GLBL(___L61_c_23_build_2d_c_2d_lambda)
-   ___SET_STK(-3,___R1)
+   ___SET_STK_W(-3,___w0,___R1)
    ___SET_R1(___R2)
-   ___SET_R3(___STK(-3))
+   ___SET_R3(___w0)
    ___SET_R2(___SUB(235))
    ___SET_R0(___LBL(3))
    ___JUMPPRM(___SET_NARGS(3),___PRM__23__23_string_2d_append)
@@ -29108,20 +29285,23 @@ ___DEF_GLBL(___L64_c_23_build_2d_c_2d_lambda)
    ___SET_R1(___R2)
    ___JUMPRET(___R0)
 ___DEF_SLBL(8,___L8_c_23_build_2d_c_2d_lambda)
-   ___SET_STK(-5,___ALLOC_CLO(4UL))
-   ___BEGIN_SETUP_CLO(4,___STK(-5),13)
-   ___ADD_CLO_ELEM(0,___STK(-10))
+   ___SET_STK_W(-5,___w0,___ALLOC_CLO(4UL))
+   ___SET_W(___w1,___STK(-10))
+   ___SET_W(___w2,___STK(-9))
+   ___SET_W(___w3,___STK(-7))
+   ___BEGIN_SETUP_CLO(4,___w0,13)
+   ___ADD_CLO_ELEM(0,___w1)
    ___ADD_CLO_ELEM(1,___STK(-8))
-   ___ADD_CLO_ELEM(2,___STK(-9))
-   ___ADD_CLO_ELEM(3,___STK(-7))
+   ___ADD_CLO_ELEM(2,___w2)
+   ___ADD_CLO_ELEM(3,___w3)
    ___END_SETUP_CLO(4)
-   ___SET_STK(-3,___STK(-7))
+   ___SET_STK(-3,___w3)
    ___SET_STK(-8,___R1)
    ___SET_STK(1,___FAL)
    ___SET_STK(2,___STK(-6))
-   ___SET_R3(___STK(-5))
-   ___SET_R2(___STK(-9))
-   ___SET_R1(___STK(-10))
+   ___SET_R3(___w0)
+   ___SET_R2(___w2)
+   ___SET_R1(___w1)
    ___SET_R0(___LBL(10))
    ___ADJFP(2)
    ___CHECK_HEAP(9,4096)
@@ -29232,9 +29412,10 @@ ___DEF_SLBL(20,___L20_c_23_build_2d_c_2d_lambda)
    ___IF(___NOT(___NOTFALSEP(___R1)))
    ___GOTO(___L76_c_23_build_2d_c_2d_lambda)
    ___END_IF
-   ___SET_STK(-3,___CLO(___STK(-9),3))
-   ___SET_STK(1,___CLO(___STK(-9),2))
-   ___SET_R1(___CLO(___STK(-9),1))
+   ___SET_W(___w0,___STK(-9))
+   ___SET_STK(-3,___CLO(___w0,3))
+   ___SET_STK(1,___CLO(___w0,2))
+   ___SET_R1(___CLO(___w0,1))
    ___SET_R0(___LBL(21))
    ___ADJFP(4)
    ___JUMPINTFIXED(___SET_NARGS(1),___PRC(1901),___L_c_23_number_2d_from_2d_1,___H_c_23_number_2d_from_2d_1)
@@ -29324,22 +29505,23 @@ ___DEF_GLBL(___L71_c_23_build_2d_c_2d_lambda)
    ___GOTO(___L72_c_23_build_2d_c_2d_lambda)
    ___END_IF
    ___SET_STK(-7,___GLO_c_23_c_2d_id_2d_prefix)
-   ___SET_STK(-2,___STK(-6))
+   ___SET_STK_W(-2,___w0,___STK(-6))
    ___SET_STK(-6,___SUB(242))
-   ___SET_R1(___VECTORREF(___STK(-4),___FIX(0L)))
+   ___SET_W(___w1,___STK(-4))
+   ___SET_R1(___VECTORREF(___w1,___FIX(0L)))
    ___SET_STK(-1,___STK(-5))
    ___SET_STK(-5,___R1)
-   ___SET_STK(0,___STK(-4))
+   ___SET_STK_W(0,___w2,___w1)
    ___SET_STK(-4,___SUB(243))
-   ___SET_R1(___VECTORREF(___STK(0),___FIX(1L)))
-   ___SET_STK(0,___STK(-3))
+   ___SET_R1(___VECTORREF(___w2,___FIX(1L)))
+   ___SET_STK_W(0,___w2,___STK(-3))
    ___SET_STK(-3,___R1)
-   ___SET_STK(1,___STK(-2))
+   ___SET_STK_W(1,___w3,___w0)
    ___SET_STK(-2,___SUB(244))
-   ___SET_R2(___STK(0))
+   ___SET_R2(___w2)
    ___SET_R3(___SUB(245))
    ___SET_R1(___SUB(246))
-   ___SET_R0(___STK(1))
+   ___SET_R0(___w3)
    ___ADJFP(1)
    ___POLL(33)
 ___DEF_SLBL(33,___L33_c_23_build_2d_c_2d_lambda)
@@ -29347,31 +29529,32 @@ ___DEF_SLBL(33,___L33_c_23_build_2d_c_2d_lambda)
    ___JUMPPRM(___SET_NARGS(10),___PRM__23__23_string_2d_append)
 ___DEF_GLBL(___L72_c_23_build_2d_c_2d_lambda)
    ___SET_STK(-7,___GLO_c_23_c_2d_id_2d_prefix)
-   ___SET_STK(-2,___STK(-6))
+   ___SET_STK_W(-2,___w0,___STK(-6))
    ___SET_STK(-6,___SUB(247))
-   ___SET_R1(___VECTORREF(___STK(-4),___FIX(0L)))
-   ___SET_STK(-4,___STK(-5))
+   ___SET_W(___w1,___STK(-4))
+   ___SET_R1(___VECTORREF(___w1,___FIX(0L)))
+   ___SET_STK_W(-4,___w1,___STK(-5))
    ___SET_STK(-5,___R1)
-   ___SET_STK(-1,___STK(-4))
+   ___SET_STK_W(-1,___w2,___w1)
    ___SET_STK(-4,___SUB(248))
-   ___SET_STK(0,___STK(-3))
-   ___SET_STK(-3,___STK(-1))
-   ___SET_R2(___STK(0))
+   ___SET_STK_W(0,___w3,___STK(-3))
+   ___SET_STK(-3,___w2)
+   ___SET_R2(___w3)
    ___SET_R3(___SUB(249))
    ___SET_R1(___SUB(250))
-   ___SET_R0(___STK(-2))
+   ___SET_R0(___w0)
    ___POLL(34)
 ___DEF_SLBL(34,___L34_c_23_build_2d_c_2d_lambda)
    ___ADJFP(-3)
    ___JUMPPRM(___SET_NARGS(8),___PRM__23__23_string_2d_append)
 ___DEF_GLBL(___L73_c_23_build_2d_c_2d_lambda)
    ___SET_STK(-7,___GLO_c_23_c_2d_id_2d_prefix)
-   ___SET_STK(-4,___STK(-6))
+   ___SET_STK_W(-4,___w0,___STK(-6))
    ___SET_STK(-6,___SUB(251))
    ___SET_R2(___STK(-3))
    ___SET_R3(___SUB(252))
    ___SET_R1(___SUB(253))
-   ___SET_R0(___STK(-4))
+   ___SET_R0(___w0)
    ___POLL(35)
 ___DEF_SLBL(35,___L35_c_23_build_2d_c_2d_lambda)
    ___ADJFP(-5)
@@ -29403,14 +29586,15 @@ ___DEF_SLBL(38,___L38_c_23_build_2d_c_2d_lambda)
    ___JUMPINTFIXED(___SET_NARGS(4),___PRC(1954),___L_c_23_c_2d_preproc_2d_define,___H_c_23_c_2d_preproc_2d_define)
 ___DEF_SLBL(39,___L39_c_23_build_2d_c_2d_lambda)
    ___SET_STK(1,___SUB(92))
-   ___SET_STK(2,___STK(-4))
+   ___SET_W(___w0,___STK(-4))
+   ___SET_STK(2,___w0)
    ___SET_STK(3,___GLO_c_23_nl_2d_str)
    ___SET_STK(4,___R1)
    ___SET_STK(5,___SUB(93))
-   ___SET_STK(6,___STK(-4))
+   ___SET_STK(6,___w0)
    ___SET_STK(7,___GLO_c_23_nl_2d_str)
    ___SET_STK(8,___SUB(94))
-   ___SET_STK(9,___STK(-4))
+   ___SET_STK(9,___w0)
    ___SET_R3(___GLO_c_23_nl_2d_str)
    ___SET_R2(___SUB(95))
    ___SET_R1(___GLO_c_23_nl_2d_str)
@@ -29571,8 +29755,8 @@ ___DEF_GLBL(___L84_c_23_build_2d_c_2d_lambda)
    ___ADJFP(-4)
    ___GOTO(___L67_c_23_build_2d_c_2d_lambda)
 ___DEF_GLBL(___L85_c_23_build_2d_c_2d_lambda)
-   ___SET_STK(-5,___GLO_c_23_c_2d_interface_2d_types)
-   ___SET_R2(___STK(-5))
+   ___SET_STK_W(-5,___w0,___GLO_c_23_c_2d_interface_2d_types)
+   ___SET_R2(___w0)
    ___SET_R1(___STK(-6))
    ___SET_R0(___LBL(59))
    ___ADJFP(-4)
@@ -30409,13 +30593,13 @@ ___END_P_COD
 #undef ___PH_LBL0
 #define ___PH_LBL0 2312
 #undef ___PD_ALL
-#define ___PD_ALL ___D_HEAP ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4
+#define ___PD_ALL ___D_HEAP ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4 ___D_W(___w0)
 #undef ___PR_ALL
 #define ___PR_ALL ___R_HEAP ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_HEAP ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3 ___W_R4
 #undef ___PV_ALL
-#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4
+#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4 ___D_W(___w0)
 #undef ___PF_ALL
 #define ___PF_ALL ___F_HEAP ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3 ___F_R4
 #undef ___PS_ALL
@@ -30538,12 +30722,12 @@ ___DEF_SLBL(13,___L13_c_23_scheme_2d_id_2d__3e_c_2d_id)
 ___DEF_SLBL(14,___L14_c_23_scheme_2d_id_2d__3e_c_2d_id)
    ___GOTO(___L20_c_23_scheme_2d_id_2d__3e_c_2d_id)
 ___DEF_GLBL(___L23_c_23_scheme_2d_id_2d__3e_c_2d_id)
-   ___SET_STK(-3,___STK(-7))
+   ___SET_STK_W(-3,___w0,___STK(-7))
    ___SET_STK(-7,___STK(-6))
    ___SET_R3(___CONS(___CHR(95),___STK(-4)))
    ___SET_R2(___R1)
    ___SET_R1(___STK(-5))
-   ___SET_R0(___STK(-3))
+   ___SET_R0(___w0)
    ___ADJFP(-7)
    ___CHECK_HEAP(15,4096)
 ___DEF_SLBL(15,___L15_c_23_scheme_2d_id_2d__3e_c_2d_id)
@@ -30693,13 +30877,13 @@ ___END_P_COD
 #undef ___PH_LBL0
 #define ___PH_LBL0 2339
 #undef ___PD_ALL
-#define ___PD_ALL ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4
+#define ___PD_ALL ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4 ___D_W(___w0)
 #undef ___PR_ALL
 #define ___PR_ALL ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3 ___W_R4
 #undef ___PV_ALL
-#define ___PV_ALL ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4
+#define ___PV_ALL ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4 ___D_W(___w0)
 #undef ___PF_ALL
 #define ___PF_ALL ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3 ___F_R4
 #undef ___PS_ALL
@@ -30749,13 +30933,13 @@ ___DEF_SLBL(2,___L2_c_23_valid_2d_c_2d_id_3f_)
    ___IF(___NOT(___NOTFALSEP(___R1)))
    ___GOTO(___L29_c_23_valid_2d_c_2d_id_3f_)
    ___END_IF
-   ___SET_STK(-3,___STK(-7))
+   ___SET_STK_W(-3,___w0,___STK(-7))
    ___SET_STK(-7,___STK(-6))
    ___SET_STK(-6,___STK(-5))
    ___SET_R1(___STK(-4))
    ___SET_R3(___FIX(0L))
    ___SET_R2(___FIX(1L))
-   ___SET_R0(___STK(-3))
+   ___SET_R0(___w0)
    ___ADJFP(-6)
    ___POLL(3)
 ___DEF_SLBL(3,___L3_c_23_valid_2d_c_2d_id_3f_)
@@ -30779,17 +30963,17 @@ ___DEF_GLBL(___L17_c_23_valid_2d_c_2d_id_3f_)
    ___GOTO(___L28_c_23_valid_2d_c_2d_id_3f_)
    ___END_IF
    ___SET_R4(___STRINGREF(___STK(-1),___R2))
-   ___SET_STK(1,___FIXADD(___R2,___FIX(2L)))
+   ___SET_STK_W(1,___w0,___FIXADD(___R2,___FIX(2L)))
    ___ADJFP(1)
-   ___IF(___NOT(___FIXLT(___STK(0),___R1)))
+   ___IF(___NOT(___FIXLT(___w0,___R1)))
    ___GOTO(___L19_c_23_valid_2d_c_2d_id_3f_)
    ___END_IF
    ___IF(___NOT(___CHAREQP(___CHR(58),___R4)))
    ___GOTO(___L19_c_23_valid_2d_c_2d_id_3f_)
    ___END_IF
-   ___SET_STK(0,___FIXADD(___R2,___FIX(1L)))
-   ___SET_STK(0,___STRINGREF(___STK(-2),___STK(0)))
-   ___IF(___NOT(___CHAREQP(___CHR(58),___STK(0))))
+   ___SET_STK_W(0,___w0,___FIXADD(___R2,___FIX(1L)))
+   ___SET_STK_W(0,___w0,___STRINGREF(___STK(-2),___w0))
+   ___IF(___NOT(___CHAREQP(___CHR(58),___w0)))
    ___GOTO(___L19_c_23_valid_2d_c_2d_id_3f_)
    ___END_IF
    ___SET_STK(0,___R0)
@@ -30832,8 +31016,8 @@ ___DEF_GLBL(___L19_c_23_valid_2d_c_2d_id_3f_)
    ___GOTO(___L22_c_23_valid_2d_c_2d_id_3f_)
    ___END_IF
 ___DEF_GLBL(___L20_c_23_valid_2d_c_2d_id_3f_)
-   ___SET_STK(0,___FIXADD(___R2,___FIX(1L)))
-   ___IF(___NOT(___FIXLT(___STK(0),___R1)))
+   ___SET_STK_W(0,___w0,___FIXADD(___R2,___FIX(1L)))
+   ___IF(___NOT(___FIXLT(___w0,___R1)))
    ___GOTO(___L22_c_23_valid_2d_c_2d_id_3f_)
    ___END_IF
    ___IF(___NOT(___CHAREQP(___CHR(60),___R4)))
@@ -30871,8 +31055,8 @@ ___DEF_GLBL(___L21_c_23_valid_2d_c_2d_id_3f_)
    ___SET_R0(___STK(-9))
    ___ADJFP(-9)
 ___DEF_GLBL(___L22_c_23_valid_2d_c_2d_id_3f_)
-   ___SET_STK(0,___FIXADD(___R2,___FIX(1L)))
-   ___IF(___NOT(___FIXLT(___STK(0),___R1)))
+   ___SET_STK_W(0,___w0,___FIXADD(___R2,___FIX(1L)))
+   ___IF(___NOT(___FIXLT(___w0,___R1)))
    ___GOTO(___L23_c_23_valid_2d_c_2d_id_3f_)
    ___END_IF
    ___IF(___NOT(___CHAREQP(___CHR(44),___R4)))
@@ -31359,14 +31543,14 @@ ___END_P_COD
 #define ___PH_LBL0 2374
 #undef ___PD_ALL
 #define ___PD_ALL ___D_HEAP ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4 ___D_F64(___F64V1) ___D_F64( \
-___F64V2) ___D_F64(___F64V3)
+___F64V2) ___D_F64(___F64V3) ___D_W(___w0) ___D_W(___w1) ___D_W(___w2)
 #undef ___PR_ALL
 #define ___PR_ALL ___R_HEAP ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_HEAP ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3 ___W_R4
 #undef ___PV_ALL
 #define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4 ___D_F64(___F64V1) ___D_F64( \
-___F64V2) ___D_F64(___F64V3)
+___F64V2) ___D_F64(___F64V3) ___D_W(___w0) ___D_W(___w1) ___D_W(___w2)
 #undef ___PF_ALL
 #define ___PF_ALL ___F_HEAP ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3 ___F_R4
 #undef ___PS_ALL
@@ -31539,8 +31723,8 @@ ___DEF_SLBL(7,___L7_c_23_zero_2d_gc_2d_c99_2d_make_2d_c_2d_proc)
    ___IF(___NOT(___NOTFALSEP(___R1)))
    ___GOTO(___L95_c_23_zero_2d_gc_2d_c99_2d_make_2d_c_2d_proc)
    ___END_IF
-   ___SET_STK(-4,___GLO_c_23_c_2d_interface_2d_types)
-   ___SET_R2(___STK(-4))
+   ___SET_STK_W(-4,___w0,___GLO_c_23_c_2d_interface_2d_types)
+   ___SET_R2(___w0)
    ___SET_R1(___STK(-5))
    ___SET_R0(___LBL(9))
    ___IF(___NOT(___PAIRP(___R2)))
@@ -31611,14 +31795,15 @@ ___DEF_SLBL(11,___L11_c_23_zero_2d_gc_2d_c99_2d_make_2d_c_2d_proc)
    ___JUMPPRM(___SET_NARGS(2),___PRM__23__23_string_2d_append)
 ___DEF_SLBL(12,___L12_c_23_zero_2d_gc_2d_c99_2d_make_2d_c_2d_proc)
    ___SET_STK(1,___SUB(92))
-   ___SET_STK(2,___STK(-3))
+   ___SET_W(___w0,___STK(-3))
+   ___SET_STK(2,___w0)
    ___SET_STK(3,___GLO_c_23_nl_2d_str)
    ___SET_STK(4,___R1)
    ___SET_STK(5,___SUB(93))
-   ___SET_STK(6,___STK(-3))
+   ___SET_STK(6,___w0)
    ___SET_STK(7,___GLO_c_23_nl_2d_str)
    ___SET_STK(8,___SUB(94))
-   ___SET_STK(9,___STK(-3))
+   ___SET_STK(9,___w0)
    ___SET_R3(___GLO_c_23_nl_2d_str)
    ___SET_R2(___SUB(95))
    ___SET_R1(___GLO_c_23_nl_2d_str)
@@ -31626,9 +31811,9 @@ ___DEF_SLBL(12,___L12_c_23_zero_2d_gc_2d_c99_2d_make_2d_c_2d_proc)
    ___ADJFP(9)
    ___JUMPPRM(___SET_NARGS(12),___PRM__23__23_string_2d_append)
 ___DEF_SLBL(13,___L13_c_23_zero_2d_gc_2d_c99_2d_make_2d_c_2d_proc)
-   ___SET_STK(-4,___STK(-8))
+   ___SET_STK_W(-4,___w0,___STK(-8))
    ___SET_STK(-8,___R1)
-   ___IF(___NOTFALSEP(___CLO(___STK(-4),3)))
+   ___IF(___NOTFALSEP(___CLO(___w0,3)))
    ___GOTO(___L99_c_23_zero_2d_gc_2d_c99_2d_make_2d_c_2d_proc)
    ___END_IF
    ___SET_R1(___STK(-6))
@@ -31779,22 +31964,24 @@ ___DEF_SLBL(33,___L33_c_23_zero_2d_gc_2d_c99_2d_make_2d_c_2d_proc)
    ___SET_R2(___R1)
    ___SET_R1(___STK(-5))
 ___DEF_GLBL(___L106_c_23_zero_2d_gc_2d_c99_2d_make_2d_c_2d_proc)
-   ___SET_STK(-5,___ALLOC_CLO(6UL))
-   ___BEGIN_SETUP_CLO(6,___STK(-5),37)
+   ___SET_STK_W(-5,___w0,___ALLOC_CLO(6UL))
+   ___SET_W(___w1,___STK(-7))
+   ___SET_W(___w2,___STK(-6))
+   ___BEGIN_SETUP_CLO(6,___w0,37)
    ___ADD_CLO_ELEM(0,___R1)
    ___ADD_CLO_ELEM(1,___STK(-12))
    ___ADD_CLO_ELEM(2,___STK(-8))
-   ___ADD_CLO_ELEM(3,___STK(-7))
+   ___ADD_CLO_ELEM(3,___w1)
    ___ADD_CLO_ELEM(4,___R2)
-   ___ADD_CLO_ELEM(5,___STK(-6))
+   ___ADD_CLO_ELEM(5,___w2)
    ___END_SETUP_CLO(6)
    ___SET_GLO(59,___G_c_23_c_2d_interface_2d_types,___GLO_c_23_scheme_2d_to_2d_c_2d_notation)
    ___SET_STK(-12,___R1)
    ___SET_STK(-3,___FAL)
    ___SET_STK(-2,___R1)
-   ___SET_R3(___STK(-5))
-   ___SET_R2(___STK(-6))
-   ___SET_R1(___STK(-7))
+   ___SET_R3(___w0)
+   ___SET_R2(___w2)
+   ___SET_R1(___w1)
    ___SET_R0(___LBL(35))
    ___ADJFP(-2)
    ___CHECK_HEAP(34,4096)
@@ -31855,8 +32042,9 @@ ___DEF_SLBL(40,___L40_c_23_zero_2d_gc_2d_c99_2d_make_2d_c_2d_proc)
    ___GOTO(___L109_c_23_zero_2d_gc_2d_c99_2d_make_2d_c_2d_proc)
    ___END_IF
    ___SET_STK(-3,___R1)
-   ___SET_STK(1,___CLO(___STK(-8),2))
-   ___SET_R1(___CLO(___STK(-8),4))
+   ___SET_W(___w0,___STK(-8))
+   ___SET_STK(1,___CLO(___w0,2))
+   ___SET_R1(___CLO(___w0,4))
    ___SET_R0(___LBL(23))
    ___ADJFP(4)
    ___JUMPINTFIXED(___SET_NARGS(1),___PRC(1901),___L_c_23_number_2d_from_2d_1,___H_c_23_number_2d_from_2d_1)
@@ -32072,9 +32260,9 @@ ___DEF_SLBL(67,___L67_c_23_zero_2d_gc_2d_c99_2d_make_2d_c_2d_proc)
    ___SET_R0(___LBL(68))
    ___JUMPPRM(___SET_NARGS(2),___PRM__23__23_apply)
 ___DEF_SLBL(68,___L68_c_23_zero_2d_gc_2d_c99_2d_make_2d_c_2d_proc)
-   ___SET_STK(-7,___STK(-10))
+   ___SET_STK_W(-7,___w0,___STK(-10))
    ___SET_STK(-10,___R1)
-   ___IF(___EQP(___STK(-7),___SYM_void))
+   ___IF(___EQP(___w0,___SYM_void))
    ___GOTO(___L117_c_23_zero_2d_gc_2d_c99_2d_make_2d_c_2d_proc)
    ___END_IF
    ___SET_STK(1,___SUB(326))
@@ -32094,18 +32282,18 @@ ___DEF_SLBL(69,___L69_c_23_zero_2d_gc_2d_c99_2d_make_2d_c_2d_proc)
    ___ADJFP(1)
    ___JUMPPRM(___SET_NARGS(8),___PRM__23__23_string_2d_append)
 ___DEF_SLBL(70,___L70_c_23_zero_2d_gc_2d_c99_2d_make_2d_c_2d_proc)
-   ___SET_STK(-6,___STK(-9))
+   ___SET_STK_W(-6,___w0,___STK(-9))
    ___SET_STK(-9,___R1)
-   ___SET_STK(-4,___STK(-8))
-   ___SET_STK(-8,___STK(-6))
-   ___SET_STK(-6,___STK(-7))
+   ___SET_STK_W(-4,___w1,___STK(-8))
+   ___SET_STK(-8,___w0)
+   ___SET_STK_W(-6,___w0,___STK(-7))
    ___SET_STK(-7,___SUB(331))
-   ___SET_STK(-3,___STK(-6))
+   ___SET_STK_W(-3,___w2,___w0)
    ___SET_STK(-6,___STK(-5))
    ___SET_STK(-5,___SUB(332))
-   ___SET_STK(-2,___STK(-4))
+   ___SET_STK(-2,___w1)
    ___SET_STK(-4,___SUB(333))
-   ___IF(___NOT(___EQP(___STK(-3),___SYM_void)))
+   ___IF(___NOT(___EQP(___w2,___SYM_void)))
    ___GOTO(___L115_c_23_zero_2d_gc_2d_c99_2d_make_2d_c_2d_proc)
    ___END_IF
    ___SET_R3(___SUB(334))
@@ -32220,19 +32408,21 @@ ___DEF_SLBL(84,___L84_c_23_zero_2d_gc_2d_c99_2d_make_2d_c_2d_proc)
    ___GOTO(___L120_c_23_zero_2d_gc_2d_c99_2d_make_2d_c_2d_proc)
    ___END_IF
    ___SET_STK(1,___SUB(348))
-   ___SET_STK(2,___STK(-8))
+   ___SET_W(___w0,___STK(-8))
+   ___SET_STK(2,___w0)
    ___SET_STK(3,___SUB(349))
    ___SET_STK(4,___STK(-5))
    ___SET_STK(5,___SUB(350))
-   ___SET_STK(6,___STK(-8))
+   ___SET_STK(6,___w0)
    ___SET_STK(7,___SUB(351))
-   ___SET_STK(8,___STK(-6))
+   ___SET_W(___w1,___STK(-6))
+   ___SET_STK(8,___w1)
    ___SET_STK(9,___SUB(352))
    ___SET_STK(10,___STK(-4))
    ___SET_STK(11,___SUB(353))
-   ___SET_STK(12,___STK(-8))
+   ___SET_STK(12,___w0)
    ___SET_STK(13,___SUB(354))
-   ___SET_STK(14,___STK(-6))
+   ___SET_STK(14,___w1)
    ___SET_R2(___STK(-7))
    ___SET_R3(___SUB(355))
    ___SET_R1(___SUB(356))

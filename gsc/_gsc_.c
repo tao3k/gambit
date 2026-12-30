@@ -4738,6 +4738,7 @@
 "c#**declare-expr?"
 "c#**declare-scope-expr?"
 "c#**default-c-entry-limit"
+"c#**default-host-shard-weight"
 "c#**define-expr?"
 "c#**define-macro-expr?"
 "c#**define-syntax-expr?"
@@ -6224,6 +6225,7 @@
 "c#targ-begin-cod"
 "c#targ-begin-fr"
 "c#targ-begin-fr-simple"
+"c#targ-begin-shard-guard"
 "c#targ-bignum-digits"
 "c#targ-build-gc-map"
 "c#targ-build-gc-map-all-live"
@@ -6246,6 +6248,7 @@
 "c#targ-cast-to-fixnum32"
 "c#targ-ceiling-log2"
 "c#targ-cell-set!"
+"c#targ-cell-val"
 "c#targ-check-conditions"
 "c#targ-closure-space"
 "c#targ-code"
@@ -6255,6 +6258,7 @@
 "c#targ-code-list"
 "c#targ-code-seq"
 "c#targ-compactness"
+"c#targ-count-hot-entry-labels"
 "c#targ-define-count"
 "c#targ-define-prefix"
 "c#targ-denominator"
@@ -6308,16 +6312,21 @@
 "c#targ-emit-label-return-task"
 "c#targ-emit-label-simp"
 "c#targ-emit-label-subproc"
+"c#targ-emit-proc-resources"
 "c#targ-end-cod"
 "c#targ-end-dump"
 "c#targ-end-of-block-checks"
 "c#targ-end-of-block-checks-needed?"
+"c#targ-end-shard-guard"
 "c#targ-eq-testable?"
+"c#targ-extract-goto-targets"
+"c#targ-extract-lbl-refs"
 "c#targ-extract-primitives"
 "c#targ-f32->bits"
 "c#targ-f64->hi-lo-bits"
 "c#targ-finite?"
 "c#targ-fixed-arity"
+"c#targ-fixed-glbl-item?"
 "c#targ-fixnum32?"
 "c#targ-fixnum64?"
 "c#targ-float->bits"
@@ -6384,6 +6393,7 @@
 "c#targ-imag-part"
 "c#targ-integer?"
 "c#targ-internal-fs"
+"c#targ-item-has-jump?"
 "c#targ-jump-info"
 "c#targ-jump-inline"
 "c#targ-key-rsrc"
@@ -6409,6 +6419,7 @@
 "c#targ-make-target"
 "c#targ-max-small-allocation"
 "c#targ-max-words"
+"c#targ-meta-info-forces-single-host?"
 "c#targ-mod-demand-modules"
 "c#targ-mod-glo-rsrc"
 "c#targ-mod-key-rsrc"
@@ -6438,9 +6449,11 @@
 "c#targ-opnd"
 "c#targ-opnd*"
 "c#targ-out-of-line-frame?"
+"c#targ-partition-host-shards"
 "c#targ-pop-pcontext"
 "c#targ-prim-info"
 "c#targ-primitive-safety-check"
+"c#targ-proc-segments"
 "c#targ-push-pcontext"
 "c#targ-rd-fp"
 "c#targ-rd-reg"
@@ -6466,6 +6479,7 @@
 "c#targ-s64->hi-lo-bits"
 "c#targ-s64-to-u64"
 "c#targ-s8vector-space"
+"c#targ-scan-bb-stk-uses"
 "c#targ-scan-c-procedure"
 "c#targ-scan-procedure"
 "c#targ-scan-scheme-procedure"
@@ -6487,6 +6501,14 @@
 "c#targ-ssb-reserve-and-check"
 "c#targ-start-bb"
 "c#targ-start-dump"
+"c#targ-stk-cache-consume-read!"
+"c#targ-stk-cache-disable!"
+"c#targ-stk-cache-eligible?"
+"c#targ-stk-cache-enter"
+"c#targ-stk-cache-init!"
+"c#targ-stk-cache-invalidate"
+"c#targ-stk-cache-probe"
+"c#targ-stk-cache-var"
 "c#targ-string-space"
 "c#targ-sub-name"
 "c#targ-switch-testable?"
@@ -6498,6 +6520,7 @@
 "c#targ-unboxed-index->code"
 "c#targ-unboxed-loc->code"
 "c#targ-unboxed-loc->index"
+"c#targ-unconditional-terminator?"
 "c#targ-union-list-of-rsrc"
 "c#targ-union-rsrc"
 "c#targ-unique-name"
@@ -7989,6 +8012,7 @@
 "end1"
 "end2"
 "entry"
+"entry-0"
 "entry-hook"
 "entrypt"
 "entrypt_init"
@@ -8188,6 +8212,8 @@
 "first"
 "first-set-bit"
 "fixed"
+"fixed-body"
+"fixed-check"
 "fixnum"
 "fixnum->flonum"
 "fixnum-overflow-exception"
@@ -8391,6 +8417,7 @@
 "gnu"
 "go"
 "goto"
+"goto-lbl"
 "greater"
 "group"
 "group-info"
@@ -8449,6 +8476,8 @@
 "host-info-name"
 "host-info?"
 "host-name"
+"host-shard-weight"
+"host-shards"
 "host2foreign"
 "host2scm"
 "host2scm_call"
@@ -8901,6 +8930,7 @@
 "mr-"
 "ms-"
 "msg"
+"multi"
 "multiline"
 "multilisp"
 "multiple-c-return-exception"
@@ -8961,6 +8991,7 @@
 "no-colon"
 "no-comma"
 "no-comma-and-no-bar"
+"no-host-shards"
 "no-such-file-or-directory-exception"
 "no-such-file-or-directory-exception-arguments"
 "no-such-file-or-directory-exception-procedure"
@@ -9460,6 +9491,8 @@
 "result-history"
 "resume-thunk"
 "ret"
+"ret-internal"
+"ret-normal"
 "return"
 "return-handler"
 "return-internal"
@@ -9960,6 +9993,7 @@
 "subf64vector"
 "subf64vector-fill!"
 "subf64vector-move!"
+"subproc"
 "subs16vector"
 "subs16vector-fill!"
 "subs16vector-move!"
@@ -13843,6 +13877,7 @@
 "c#**declare-scope-sym"
 "c#**declare-sym"
 "c#**default-c-entry-limit"
+"c#**default-host-shard-weight"
 "c#**define-expr?"
 "c#**define-macro-expr?"
 "c#**define-macro-sym"
@@ -15456,8 +15491,11 @@
 "c#targ-apply-xcons"
 "c#targ-arg-check-avoidable?"
 "c#targ-bb-fresh-young-locs"
+"c#targ-bb-stk-uses"
 "c#targ-begin-cod"
+"c#targ-begin-fr"
 "c#targ-begin-fr-simple"
+"c#targ-begin-shard-guard"
 "c#targ-bignum-digits"
 "c#targ-box-space"
 "c#targ-build-gc-map"
@@ -15472,6 +15510,7 @@
 "c#targ-c-unsigned-long"
 "c#targ-ceiling-log2"
 "c#targ-cell-set!"
+"c#targ-cell-val"
 "c#targ-check-conditions"
 "c#targ-closure-space"
 "c#targ-cns-objs"
@@ -15482,6 +15521,7 @@
 "c#targ-code-list"
 "c#targ-code-seq"
 "c#targ-continuation-space"
+"c#targ-count-hot-entry-labels"
 "c#targ-cpxnum-space"
 "c#targ-current-filename"
 "c#targ-current-line-number"
@@ -15539,17 +15579,22 @@
 "c#targ-emit-label-return-internal"
 "c#targ-emit-label-return-task"
 "c#targ-emit-label-simp"
+"c#targ-emit-proc-resources"
 "c#targ-end-cod"
 "c#targ-end-dump"
 "c#targ-end-of-block-checks"
 "c#targ-end-of-block-checks-needed?"
+"c#targ-end-shard-guard"
 "c#targ-eq-testable?"
+"c#targ-extract-goto-targets"
+"c#targ-extract-lbl-refs"
 "c#targ-extract-primitives"
 "c#targ-f32->bits"
 "c#targ-f64->hi-lo-bits"
 "c#targ-filename"
 "c#targ-finite?"
 "c#targ-fixed-arity"
+"c#targ-fixed-glbl-item?"
 "c#targ-fixnum32?"
 "c#targ-fixnum64?"
 "c#targ-float->bits"
@@ -15602,6 +15647,8 @@
 "c#targ-heap-ref-obj"
 "c#targ-heap-reserve"
 "c#targ-heap-reserve-and-check"
+"c#targ-host-shard-weight"
+"c#targ-host-shards?"
 "c#targ-ifjump-apply"
 "c#targ-ifjump-apply-u"
 "c#targ-ifjump-fixflonums?"
@@ -15653,6 +15700,7 @@
 "c#targ-max-fixnum64"
 "c#targ-max-inline-fs"
 "c#targ-max-small-allocation"
+"c#targ-meta-info-forces-single-host?"
 "c#targ-min-adigit-width"
 "c#targ-min-fixnum32"
 "c#targ-min-fixnum64"
@@ -15664,11 +15712,13 @@
 "c#targ-mod-mods-and-flags"
 "c#targ-mod-name"
 "c#targ-mod-sym-rsrc"
+"c#targ-module-max-stk-cache-vars"
 "c#targ-module-rd-res"
 "c#targ-module-wr-res"
 "c#targ-msection-fudge"
 "c#targ-nb-arg-regs"
 "c#targ-nb-gvm-regs"
+"c#targ-nb-non-reg-res"
 "c#targ-need-heap"
 "c#targ-need-ssb"
 "c#targ-need-unboxed"
@@ -15687,6 +15737,7 @@
 "c#targ-opnd*"
 "c#targ-out-of-line-frame?"
 "c#targ-pair-space"
+"c#targ-partition-host-shards"
 "c#targ-pop-pcontext"
 "c#targ-port"
 "c#targ-prc-objs"
@@ -15709,9 +15760,12 @@
 "c#targ-proc-lbl-counter"
 "c#targ-proc-lbl-tbl"
 "c#targ-proc-lbl-tbl-ord"
+"c#targ-proc-max-stk-cache-vars"
 "c#targ-proc-rd-res"
+"c#targ-proc-segments"
 "c#targ-proc-ssb-reserved"
 "c#targ-proc-unique-name"
+"c#targ-proc-uses-c-code?"
 "c#targ-proc-wr-res"
 "c#targ-proc-zero-gc-allocated?"
 "c#targ-proc-zero-gc?"
@@ -15736,6 +15790,7 @@
 "c#targ-s64->hi-lo-bits"
 "c#targ-s64-to-u64"
 "c#targ-s8vector-space"
+"c#targ-scan-bb-stk-uses"
 "c#targ-scan-c-procedure"
 "c#targ-scan-procedure"
 "c#targ-scan-scheme-procedure"
@@ -15758,6 +15813,17 @@
 "c#targ-ssb-reserve"
 "c#targ-start-bb"
 "c#targ-start-dump"
+"c#targ-stk-cache"
+"c#targ-stk-cache-active?"
+"c#targ-stk-cache-consume-read!"
+"c#targ-stk-cache-disable!"
+"c#targ-stk-cache-eligible?"
+"c#targ-stk-cache-enabled?"
+"c#targ-stk-cache-enter"
+"c#targ-stk-cache-init!"
+"c#targ-stk-cache-invalidate"
+"c#targ-stk-cache-probe"
+"c#targ-stk-cache-var"
 "c#targ-string-space"
 "c#targ-sub-objs"
 "c#targ-switch-testable?"
@@ -15773,6 +15839,7 @@
 "c#targ-unboxed-index->code"
 "c#targ-unboxed-loc->code"
 "c#targ-unboxed-loc->index"
+"c#targ-unconditional-terminator?"
 "c#targ-union-rsrc"
 "c#targ-unique-name"
 "c#targ-unique-name-table"
@@ -19164,7 +19231,6 @@
 "c#targ-apply-simpflo-s"
 "c#targ-apply-simpflo2-s"
 "c#targ-apply-simpflo3-s"
-"c#targ-begin-fr"
 "c#targ-bits-per-byte"
 "c#targ-c-hex"
 "c#targ-c-id-key"
@@ -19180,6 +19246,7 @@
 "c#targ-combine-checks?"
 "c#targ-compactness"
 "c#targ-default-compactness"
+"c#targ-default-host-shard-weight"
 "c#targ-default-nb-arg-regs"
 "c#targ-default-nb-gvm-regs"
 "c#targ-emit-label-subproc"
@@ -19190,11 +19257,13 @@
 "c#targ-glo-tag"
 "c#targ-glo2-tag"
 "c#targ-header-words"
+"c#targ-host-prologue-weight"
 "c#targ-host-tag"
 "c#targ-ifjump-apply-s"
 "c#targ-ifjump-fold-s"
 "c#targ-inexact--2"
 "c#targ-inline-c-proc?"
+"c#targ-item-has-jump?"
 "c#targ-jump-inline"
 "c#targ-key-tag"
 "c#targ-key2-tag"
@@ -19214,7 +19283,6 @@
 "c#targ-mod-meta-info"
 "c#targ-mod-supply-modules"
 "c#targ-msection-biggest"
-"c#targ-nb-non-reg-res"
 "c#targ-new-lbl"
 "c#targ-obj-subtype-integer"
 "c#targ-op"
@@ -25386,6 +25454,7 @@ ___DEF_OLD_SYM_GLO(___S_c_23__2a__2a_declare_2d_scope_2d_expr_3f_,___G_c_23__2a_
 ___DEF_OLD_SYM_GLO(___S_c_23__2a__2a_declare_2d_scope_2d_sym,___G_c_23__2a__2a_declare_2d_scope_2d_sym)
 ___DEF_OLD_SYM_GLO(___S_c_23__2a__2a_declare_2d_sym,___G_c_23__2a__2a_declare_2d_sym)
 ___DEF_OLD_SYM_GLO(___S_c_23__2a__2a_default_2d_c_2d_entry_2d_limit,___G_c_23__2a__2a_default_2d_c_2d_entry_2d_limit)
+___DEF_OLD_SYM_GLO(___S_c_23__2a__2a_default_2d_host_2d_shard_2d_weight,___G_c_23__2a__2a_default_2d_host_2d_shard_2d_weight)
 ___DEF_OLD_SYM_GLO(___S_c_23__2a__2a_define_2d_expr_3f_,___G_c_23__2a__2a_define_2d_expr_3f_)
 ___DEF_OLD_SYM_GLO(___S_c_23__2a__2a_define_2d_macro_2d_expr_3f_,___G_c_23__2a__2a_define_2d_macro_2d_expr_3f_)
 ___DEF_OLD_SYM_GLO(___S_c_23__2a__2a_define_2d_macro_2d_sym,___G_c_23__2a__2a_define_2d_macro_2d_sym)
@@ -27331,9 +27400,11 @@ ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_apply_2d_vector_2d_u,___G_c_23_targ_2d_appl
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_apply_2d_xcons,___G_c_23_targ_2d_apply_2d_xcons)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_arg_2d_check_2d_avoidable_3f_,___G_c_23_targ_2d_arg_2d_check_2d_avoidable_3f_)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_bb_2d_fresh_2d_young_2d_locs,___G_c_23_targ_2d_bb_2d_fresh_2d_young_2d_locs)
+___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_bb_2d_stk_2d_uses,___G_c_23_targ_2d_bb_2d_stk_2d_uses)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_begin_2d_cod,___G_c_23_targ_2d_begin_2d_cod)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_begin_2d_fr,___G_c_23_targ_2d_begin_2d_fr)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_begin_2d_fr_2d_simple,___G_c_23_targ_2d_begin_2d_fr_2d_simple)
+___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_begin_2d_shard_2d_guard,___G_c_23_targ_2d_begin_2d_shard_2d_guard)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_bignum_2d_digits,___G_c_23_targ_2d_bignum_2d_digits)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_bits_2d_per_2d_byte,___G_c_23_targ_2d_bits_2d_per_2d_byte)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_box_2d_space,___G_c_23_targ_2d_box_2d_space)
@@ -27360,6 +27431,7 @@ ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_c_2d_unsigned_2d_long,___G_c_23_targ_2d_c_2
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_cast_2d_to_2d_fixnum32,___G_c_23_targ_2d_cast_2d_to_2d_fixnum32)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_ceiling_2d_log2,___G_c_23_targ_2d_ceiling_2d_log2)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_cell_2d_set_21_,___G_c_23_targ_2d_cell_2d_set_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_cell_2d_val,___G_c_23_targ_2d_cell_2d_val)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_check_2d_conditions,___G_c_23_targ_2d_check_2d_conditions)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_closure_2d_space,___G_c_23_targ_2d_closure_2d_space)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_cns_2d_objs,___G_c_23_targ_2d_cns_2d_objs)
@@ -27372,11 +27444,13 @@ ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_code_2d_seq,___G_c_23_targ_2d_code_2d_seq)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_combine_2d_checks_3f_,___G_c_23_targ_2d_combine_2d_checks_3f_)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_compactness,___G_c_23_targ_2d_compactness)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_continuation_2d_space,___G_c_23_targ_2d_continuation_2d_space)
+___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_count_2d_hot_2d_entry_2d_labels,___G_c_23_targ_2d_count_2d_hot_2d_entry_2d_labels)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_cpxnum_2d_space,___G_c_23_targ_2d_cpxnum_2d_space)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_current_2d_filename,___G_c_23_targ_2d_current_2d_filename)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_current_2d_line_2d_number,___G_c_23_targ_2d_current_2d_line_2d_number)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_debug_2d_info_2d_state,___G_c_23_targ_2d_debug_2d_info_2d_state)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_default_2d_compactness,___G_c_23_targ_2d_default_2d_compactness)
+___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_default_2d_host_2d_shard_2d_weight,___G_c_23_targ_2d_default_2d_host_2d_shard_2d_weight)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_default_2d_nb_2d_arg_2d_regs,___G_c_23_targ_2d_default_2d_nb_2d_arg_2d_regs)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_default_2d_nb_2d_gvm_2d_regs,___G_c_23_targ_2d_default_2d_nb_2d_gvm_2d_regs)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_define_2d_count,___G_c_23_targ_2d_define_2d_count)
@@ -27433,17 +27507,22 @@ ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_emit_2d_label_2d_return_2d_internal,___G_c_
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_emit_2d_label_2d_return_2d_task,___G_c_23_targ_2d_emit_2d_label_2d_return_2d_task)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_emit_2d_label_2d_simp,___G_c_23_targ_2d_emit_2d_label_2d_simp)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_emit_2d_label_2d_subproc,___G_c_23_targ_2d_emit_2d_label_2d_subproc)
+___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_emit_2d_proc_2d_resources,___G_c_23_targ_2d_emit_2d_proc_2d_resources)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_end_2d_cod,___G_c_23_targ_2d_end_2d_cod)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_end_2d_dump,___G_c_23_targ_2d_end_2d_dump)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_end_2d_of_2d_block_2d_checks,___G_c_23_targ_2d_end_2d_of_2d_block_2d_checks)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_end_2d_of_2d_block_2d_checks_2d_needed_3f_,___G_c_23_targ_2d_end_2d_of_2d_block_2d_checks_2d_needed_3f_)
+___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_end_2d_shard_2d_guard,___G_c_23_targ_2d_end_2d_shard_2d_guard)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_eq_2d_testable_3f_,___G_c_23_targ_2d_eq_2d_testable_3f_)
+___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_extract_2d_goto_2d_targets,___G_c_23_targ_2d_extract_2d_goto_2d_targets)
+___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_extract_2d_lbl_2d_refs,___G_c_23_targ_2d_extract_2d_lbl_2d_refs)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_extract_2d_primitives,___G_c_23_targ_2d_extract_2d_primitives)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_f32_2d__3e_bits,___G_c_23_targ_2d_f32_2d__3e_bits)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_f64_2d__3e_hi_2d_lo_2d_bits,___G_c_23_targ_2d_f64_2d__3e_hi_2d_lo_2d_bits)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_filename,___G_c_23_targ_2d_filename)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_finite_3f_,___G_c_23_targ_2d_finite_3f_)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_fixed_2d_arity,___G_c_23_targ_2d_fixed_2d_arity)
+___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_fixed_2d_glbl_2d_item_3f_,___G_c_23_targ_2d_fixed_2d_glbl_2d_item_3f_)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_fixnum32_3f_,___G_c_23_targ_2d_fixnum32_3f_)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_fixnum64_3f_,___G_c_23_targ_2d_fixnum64_3f_)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_float_2d__3e_bits,___G_c_23_targ_2d_float_2d__3e_bits)
@@ -27503,6 +27582,9 @@ ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_heap_2d_end_21_,___G_c_23_targ_2d_heap_2d_e
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_heap_2d_ref_2d_obj,___G_c_23_targ_2d_heap_2d_ref_2d_obj)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_heap_2d_reserve,___G_c_23_targ_2d_heap_2d_reserve)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_heap_2d_reserve_2d_and_2d_check,___G_c_23_targ_2d_heap_2d_reserve_2d_and_2d_check)
+___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_host_2d_prologue_2d_weight,___G_c_23_targ_2d_host_2d_prologue_2d_weight)
+___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_host_2d_shard_2d_weight,___G_c_23_targ_2d_host_2d_shard_2d_weight)
+___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_host_2d_shards_3f_,___G_c_23_targ_2d_host_2d_shards_3f_)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_host_2d_tag,___G_c_23_targ_2d_host_2d_tag)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_ifjump_2d_apply,___G_c_23_targ_2d_ifjump_2d_apply)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_ifjump_2d_apply_2d_s,___G_c_23_targ_2d_ifjump_2d_apply_2d_s)
@@ -27531,6 +27613,7 @@ ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_info_2d_port,___G_c_23_targ_2d_info_2d_port
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_inline_2d_c_2d_proc_3f_,___G_c_23_targ_2d_inline_2d_c_2d_proc_3f_)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_integer_3f_,___G_c_23_targ_2d_integer_3f_)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_internal_2d_fs,___G_c_23_targ_2d_internal_2d_fs)
+___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_item_2d_has_2d_jump_3f_,___G_c_23_targ_2d_item_2d_has_2d_jump_3f_)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_jump_2d_info,___G_c_23_targ_2d_jump_2d_info)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_jump_2d_inline,___G_c_23_targ_2d_jump_2d_inline)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_key_2d_objs,___G_c_23_targ_2d_key_2d_objs)
@@ -27573,6 +27656,7 @@ ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_max_2d_small_2d_allocation,___G_c_23_targ_2
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_max_2d_tag_2d_bits,___G_c_23_targ_2d_max_2d_tag_2d_bits)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_max_2d_word_2d_size,___G_c_23_targ_2d_max_2d_word_2d_size)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_max_2d_words,___G_c_23_targ_2d_max_2d_words)
+___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_meta_2d_info_2d_forces_2d_single_2d_host_3f_,___G_c_23_targ_2d_meta_2d_info_2d_forces_2d_single_2d_host_3f_)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_min_2d_adigit_2d_width,___G_c_23_targ_2d_min_2d_adigit_2d_width)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_min_2d_alignment,___G_c_23_targ_2d_min_2d_alignment)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_min_2d_fixnum32,___G_c_23_targ_2d_min_2d_fixnum32)
@@ -27588,6 +27672,7 @@ ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_mod_2d_mods_2d_and_2d_flags,___G_c_23_targ_
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_mod_2d_name,___G_c_23_targ_2d_mod_2d_name)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_mod_2d_supply_2d_modules,___G_c_23_targ_2d_mod_2d_supply_2d_modules)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_mod_2d_sym_2d_rsrc,___G_c_23_targ_2d_mod_2d_sym_2d_rsrc)
+___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_module_2d_max_2d_stk_2d_cache_2d_vars,___G_c_23_targ_2d_module_2d_max_2d_stk_2d_cache_2d_vars)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_module_2d_rd_2d_res,___G_c_23_targ_2d_module_2d_rd_2d_res)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_module_2d_wr_2d_res,___G_c_23_targ_2d_module_2d_wr_2d_res)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_msection_2d_biggest,___G_c_23_targ_2d_msection_2d_biggest)
@@ -27616,6 +27701,7 @@ ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_opnd,___G_c_23_targ_2d_opnd)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_opnd_2a_,___G_c_23_targ_2d_opnd_2a_)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_out_2d_of_2d_line_2d_frame_3f_,___G_c_23_targ_2d_out_2d_of_2d_line_2d_frame_3f_)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_pair_2d_space,___G_c_23_targ_2d_pair_2d_space)
+___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_partition_2d_host_2d_shards,___G_c_23_targ_2d_partition_2d_host_2d_shards)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_pop_2d_pcontext,___G_c_23_targ_2d_pop_2d_pcontext)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_port,___G_c_23_targ_2d_port)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_prc_2d_objs,___G_c_23_targ_2d_prc_2d_objs)
@@ -27639,9 +27725,12 @@ ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_proc_2d_instr_2d_node,___G_c_23_targ_2d_pro
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_proc_2d_lbl_2d_counter,___G_c_23_targ_2d_proc_2d_lbl_2d_counter)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_proc_2d_lbl_2d_tbl,___G_c_23_targ_2d_proc_2d_lbl_2d_tbl)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_proc_2d_lbl_2d_tbl_2d_ord,___G_c_23_targ_2d_proc_2d_lbl_2d_tbl_2d_ord)
+___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_proc_2d_max_2d_stk_2d_cache_2d_vars,___G_c_23_targ_2d_proc_2d_max_2d_stk_2d_cache_2d_vars)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_proc_2d_rd_2d_res,___G_c_23_targ_2d_proc_2d_rd_2d_res)
+___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_proc_2d_segments,___G_c_23_targ_2d_proc_2d_segments)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_proc_2d_ssb_2d_reserved,___G_c_23_targ_2d_proc_2d_ssb_2d_reserved)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_proc_2d_unique_2d_name,___G_c_23_targ_2d_proc_2d_unique_2d_name)
+___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_proc_2d_uses_2d_c_2d_code_3f_,___G_c_23_targ_2d_proc_2d_uses_2d_c_2d_code_3f_)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_proc_2d_wr_2d_res,___G_c_23_targ_2d_proc_2d_wr_2d_res)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_proc_2d_zero_2d_gc_2d_allocated_3f_,___G_c_23_targ_2d_proc_2d_zero_2d_gc_2d_allocated_3f_)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_proc_2d_zero_2d_gc_3f_,___G_c_23_targ_2d_proc_2d_zero_2d_gc_3f_)
@@ -27672,6 +27761,7 @@ ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_s32_2d_to_2d_u32,___G_c_23_targ_2d_s32_2d_t
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_s64_2d__3e_hi_2d_lo_2d_bits,___G_c_23_targ_2d_s64_2d__3e_hi_2d_lo_2d_bits)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_s64_2d_to_2d_u64,___G_c_23_targ_2d_s64_2d_to_2d_u64)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_s8vector_2d_space,___G_c_23_targ_2d_s8vector_2d_space)
+___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_scan_2d_bb_2d_stk_2d_uses,___G_c_23_targ_2d_scan_2d_bb_2d_stk_2d_uses)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_scan_2d_c_2d_procedure,___G_c_23_targ_2d_scan_2d_c_2d_procedure)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_scan_2d_procedure,___G_c_23_targ_2d_scan_2d_procedure)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_scan_2d_scheme_2d_procedure,___G_c_23_targ_2d_scan_2d_scheme_2d_procedure)
@@ -27697,6 +27787,17 @@ ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_ssb_2d_reserve,___G_c_23_targ_2d_ssb_2d_res
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_ssb_2d_reserve_2d_and_2d_check,___G_c_23_targ_2d_ssb_2d_reserve_2d_and_2d_check)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_start_2d_bb,___G_c_23_targ_2d_start_2d_bb)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_start_2d_dump,___G_c_23_targ_2d_start_2d_dump)
+___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_stk_2d_cache,___G_c_23_targ_2d_stk_2d_cache)
+___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_stk_2d_cache_2d_active_3f_,___G_c_23_targ_2d_stk_2d_cache_2d_active_3f_)
+___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_stk_2d_cache_2d_consume_2d_read_21_,___G_c_23_targ_2d_stk_2d_cache_2d_consume_2d_read_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_stk_2d_cache_2d_disable_21_,___G_c_23_targ_2d_stk_2d_cache_2d_disable_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_stk_2d_cache_2d_eligible_3f_,___G_c_23_targ_2d_stk_2d_cache_2d_eligible_3f_)
+___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_stk_2d_cache_2d_enabled_3f_,___G_c_23_targ_2d_stk_2d_cache_2d_enabled_3f_)
+___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_stk_2d_cache_2d_enter,___G_c_23_targ_2d_stk_2d_cache_2d_enter)
+___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_stk_2d_cache_2d_init_21_,___G_c_23_targ_2d_stk_2d_cache_2d_init_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_stk_2d_cache_2d_invalidate,___G_c_23_targ_2d_stk_2d_cache_2d_invalidate)
+___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_stk_2d_cache_2d_probe,___G_c_23_targ_2d_stk_2d_cache_2d_probe)
+___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_stk_2d_cache_2d_var,___G_c_23_targ_2d_stk_2d_cache_2d_var)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_string_2d_space,___G_c_23_targ_2d_string_2d_space)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_sub_2d_name,___G_c_23_targ_2d_sub_2d_name)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_sub_2d_objs,___G_c_23_targ_2d_sub_2d_objs)
@@ -27716,6 +27817,7 @@ ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_u64_2d_to_2d_s64,___G_c_23_targ_2d_u64_2d_t
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_unboxed_2d_index_2d__3e_code,___G_c_23_targ_2d_unboxed_2d_index_2d__3e_code)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_unboxed_2d_loc_2d__3e_code,___G_c_23_targ_2d_unboxed_2d_loc_2d__3e_code)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_unboxed_2d_loc_2d__3e_index,___G_c_23_targ_2d_unboxed_2d_loc_2d__3e_index)
+___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_unconditional_2d_terminator_3f_,___G_c_23_targ_2d_unconditional_2d_terminator_3f_)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_union_2d_list_2d_of_2d_rsrc,___G_c_23_targ_2d_union_2d_list_2d_of_2d_rsrc)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_union_2d_rsrc,___G_c_23_targ_2d_union_2d_rsrc)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_unique_2d_name,___G_c_23_targ_2d_unique_2d_name)
@@ -29421,6 +29523,7 @@ ___DEF_OLD_SYM_GLO(___S_end_2d_of_2d_char_2d_set_3f_,___G_end_2d_of_2d_char_2d_s
 ___DEF_OLD_SYM_GLO(___S_end1,___G_end1)
 ___DEF_OLD_SYM_GLO(___S_end2,___G_end2)
 ___DEF_OLD_SYM_GLO(___S_entry,___G_entry)
+___DEF_OLD_SYM_GLO(___S_entry_2d_0,___G_entry_2d_0)
 ___DEF_OLD_SYM_GLO(___S_entry_2d_hook,___G_entry_2d_hook)
 ___DEF_OLD_SYM_GLO(___S_entrypt,___G_entrypt)
 ___DEF_OLD_SYM_GLO(___S_entrypt__init,___G_entrypt__init)
@@ -29621,6 +29724,8 @@ ___DEF_OLD_SYM_GLO(___S_finite_3f_,___G_finite_3f_)
 ___DEF_OLD_SYM_GLO(___S_first,___G_first)
 ___DEF_OLD_SYM_GLO(___S_first_2d_set_2d_bit,___G_first_2d_set_2d_bit)
 ___DEF_OLD_SYM_GLO(___S_fixed,___G_fixed)
+___DEF_OLD_SYM_GLO(___S_fixed_2d_body,___G_fixed_2d_body)
+___DEF_OLD_SYM_GLO(___S_fixed_2d_check,___G_fixed_2d_check)
 ___DEF_OLD_SYM_GLO(___S_fixnum,___G_fixnum)
 ___DEF_OLD_SYM_GLO(___S_fixnum_2d__3e_flonum,___G_fixnum_2d__3e_flonum)
 ___DEF_OLD_SYM_GLO(___S_fixnum_2d_overflow_2d_exception,___G_fixnum_2d_overflow_2d_exception)
@@ -29825,6 +29930,7 @@ ___DEF_OLD_SYM_GLO(___S_globals_2d_s_2d_nd,___G_globals_2d_s_2d_nd)
 ___DEF_OLD_SYM_GLO(___S_gnu,___G_gnu)
 ___DEF_OLD_SYM_GLO(___S_go,___G_go)
 ___DEF_OLD_SYM_GLO(___S_goto,___G_goto)
+___DEF_OLD_SYM_GLO(___S_goto_2d_lbl,___G_goto_2d_lbl)
 ___DEF_OLD_SYM_GLO(___S_greater,___G_greater)
 ___DEF_OLD_SYM_GLO(___S_group,___G_group)
 ___DEF_OLD_SYM_GLO(___S_group_2d_info,___G_group_2d_info)
@@ -29884,6 +29990,8 @@ ___DEF_OLD_SYM_GLO(___S_host_2d_info_2d_aliases,___G_host_2d_info_2d_aliases)
 ___DEF_OLD_SYM_GLO(___S_host_2d_info_2d_name,___G_host_2d_info_2d_name)
 ___DEF_OLD_SYM_GLO(___S_host_2d_info_3f_,___G_host_2d_info_3f_)
 ___DEF_OLD_SYM_GLO(___S_host_2d_name,___G_host_2d_name)
+___DEF_OLD_SYM_GLO(___S_host_2d_shard_2d_weight,___G_host_2d_shard_2d_weight)
+___DEF_OLD_SYM_GLO(___S_host_2d_shards,___G_host_2d_shards)
 ___DEF_OLD_SYM_GLO(___S_host2foreign,___G_host2foreign)
 ___DEF_OLD_SYM_GLO(___S_host2scm,___G_host2scm)
 ___DEF_OLD_SYM_GLO(___S_host2scm__call,___G_host2scm__call)
@@ -30337,6 +30445,7 @@ ___DEF_OLD_SYM_GLO(___S_movable2,___G_movable2)
 ___DEF_OLD_SYM_GLO(___S_mr_2d_,___G_mr_2d_)
 ___DEF_OLD_SYM_GLO(___S_ms_2d_,___G_ms_2d_)
 ___DEF_OLD_SYM_GLO(___S_msg,___G_msg)
+___DEF_OLD_SYM_GLO(___S_multi,___G_multi)
 ___DEF_OLD_SYM_GLO(___S_multiline,___G_multiline)
 ___DEF_OLD_SYM_GLO(___S_multilisp,___G_multilisp)
 ___DEF_OLD_SYM_GLO(___S_multiple_2d_c_2d_return_2d_exception,___G_multiple_2d_c_2d_return_2d_exception)
@@ -30397,6 +30506,7 @@ ___DEF_OLD_SYM_GLO(___S_no_2d_c_2d_entries,___G_no_2d_c_2d_entries)
 ___DEF_OLD_SYM_GLO(___S_no_2d_colon,___G_no_2d_colon)
 ___DEF_OLD_SYM_GLO(___S_no_2d_comma,___G_no_2d_comma)
 ___DEF_OLD_SYM_GLO(___S_no_2d_comma_2d_and_2d_no_2d_bar,___G_no_2d_comma_2d_and_2d_no_2d_bar)
+___DEF_OLD_SYM_GLO(___S_no_2d_host_2d_shards,___G_no_2d_host_2d_shards)
 ___DEF_OLD_SYM_GLO(___S_no_2d_such_2d_file_2d_or_2d_directory_2d_exception,___G_no_2d_such_2d_file_2d_or_2d_directory_2d_exception)
 ___DEF_OLD_SYM_GLO(___S_no_2d_such_2d_file_2d_or_2d_directory_2d_exception_2d_arguments,___G_no_2d_such_2d_file_2d_or_2d_directory_2d_exception_2d_arguments)
 ___DEF_OLD_SYM_GLO(___S_no_2d_such_2d_file_2d_or_2d_directory_2d_exception_2d_procedure,___G_no_2d_such_2d_file_2d_or_2d_directory_2d_exception_2d_procedure)
@@ -30903,6 +31013,8 @@ ___DEF_OLD_SYM_GLO(___S_result,___G_result)
 ___DEF_OLD_SYM_GLO(___S_result_2d_history,___G_result_2d_history)
 ___DEF_OLD_SYM_GLO(___S_resume_2d_thunk,___G_resume_2d_thunk)
 ___DEF_OLD_SYM_GLO(___S_ret,___G_ret)
+___DEF_OLD_SYM_GLO(___S_ret_2d_internal,___G_ret_2d_internal)
+___DEF_OLD_SYM_GLO(___S_ret_2d_normal,___G_ret_2d_normal)
 ___DEF_OLD_SYM_GLO(___S_return,___G_return)
 ___DEF_OLD_SYM_GLO(___S_return_2d_handler,___G_return_2d_handler)
 ___DEF_OLD_SYM_GLO(___S_return_2d_internal,___G_return_2d_internal)
@@ -31403,6 +31515,7 @@ ___DEF_OLD_SYM_GLO(___S_subf32vector_2d_move_21_,___G_subf32vector_2d_move_21_)
 ___DEF_OLD_SYM_GLO(___S_subf64vector,___G_subf64vector)
 ___DEF_OLD_SYM_GLO(___S_subf64vector_2d_fill_21_,___G_subf64vector_2d_fill_21_)
 ___DEF_OLD_SYM_GLO(___S_subf64vector_2d_move_21_,___G_subf64vector_2d_move_21_)
+___DEF_OLD_SYM_GLO(___S_subproc,___G_subproc)
 ___DEF_OLD_SYM_GLO(___S_subs16vector,___G_subs16vector)
 ___DEF_OLD_SYM_GLO(___S_subs16vector_2d_fill_21_,___G_subs16vector_2d_fill_21_)
 ___DEF_OLD_SYM_GLO(___S_subs16vector_2d_move_21_,___G_subs16vector_2d_move_21_)
