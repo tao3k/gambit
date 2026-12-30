@@ -822,29 +822,40 @@ case "$1" in
     if test "${GAMBUILD_CAN_SHARD}" = "yes"; then
       compile_sharded_c_file "${BUILD_OBJ_INPUT_FILENAMES_PARAM}" "${BUILD_OBJ_OUTPUT_FILENAME_PARAM}" "${GAMBITDIR_INCLUDE}" "${DEFS_OBJ}" "${GAMBUILD_CC_OPTIONS}" "${GAMBUILD_RAW_CC_OPTIONS}" "${GAMBUILD_HOST_SHARDS}"
     else
+      _gamb_mir_pids=""
       case "${C_COMPILER}" in
         c2m|*/c2m)
           for _gamb_in in ${BUILD_OBJ_INPUT_FILENAMES_PARAM}; do
             _gamb_mir="${_gamb_in%.c}.mir"
             if test "${_gamb_mir}" != "${_gamb_in}" && test -f "${_gamb_mir}"; then
               BUILD_OBJ_CC_OPTIONS_PARAM="-D___GAMBIT_DIRECT_MIR ${BUILD_OBJ_CC_OPTIONS_PARAM}"
-              eval "${C_COMPILER} ${FLAGS_OPT} -c -o \"\${BUILD_OBJ_OUTPUT_FILENAME_PARAM}.mir.bmir\" $(shell_string_encode "${_gamb_mir}")" || exit $?
+              eval "${C_COMPILER} ${FLAGS_OPT} -c -o \"\${BUILD_OBJ_OUTPUT_FILENAME_PARAM}.mir.bmir\" $(shell_string_encode "${_gamb_mir}")" &
+              _gamb_mir_pids="${_gamb_mir_pids} $!"
             fi
           done
           ;;
       esac
+      _gamb_obj_rc=0
       if test "${BUILD_OBJ}" = "${GAMBUILD_DEFAULT_BUILD_OBJ}" && test -z "${GAMBUILD_VERBOSE}"; then
         _gamb_in_q=""
         for _gamb_in in ${BUILD_OBJ_INPUT_FILENAMES_PARAM}; do
           _gamb_in_q="${_gamb_in_q} $(shell_string_encode "${_gamb_in}")"
         done
-        eval "${C_COMPILER} ${FLAGS_OPT} ${FLAGS_OBJ} ${DEFS_OBJ} -I\"\${GAMBITDIR_INCLUDE}\" -c -o \"\${BUILD_OBJ_OUTPUT_FILENAME_PARAM}\" ${BUILD_OBJ_CC_OPTIONS_PARAM}${_gamb_in_q}"
+        eval "${C_COMPILER} ${FLAGS_OPT} ${FLAGS_OBJ} ${DEFS_OBJ} -I\"\${GAMBITDIR_INCLUDE}\" -c -o \"\${BUILD_OBJ_OUTPUT_FILENAME_PARAM}\" ${BUILD_OBJ_CC_OPTIONS_PARAM}${_gamb_in_q}" || _gamb_obj_rc=$?
       else
         BUILD_OBJ_CMD="$(substitute_obj "$BUILD_OBJ")"
         if test ! -z "${GAMBUILD_VERBOSE}"; then
           printf "%s\n" "${BUILD_OBJ_CMD}"
         fi
-        eval "${BUILD_OBJ_CMD}"
+        eval "${BUILD_OBJ_CMD}" || _gamb_obj_rc=$?
+      fi
+      for _gamb_mpid in ${_gamb_mir_pids}; do
+        if ! wait "${_gamb_mpid}"; then
+          _gamb_obj_rc=1
+        fi
+      done
+      if test "${_gamb_obj_rc}" -ne 0; then
+        exit "${_gamb_obj_rc}"
       fi
     fi
     ;;
@@ -973,15 +984,49 @@ case "$1" in
       c2m|*/c2m)
         _gamb_exe_inputs=""
         _gamb_has_mir="no"
+        _gamb_n_inputs=0
         for _gamb_in in ${BUILD_EXE_INPUT_FILENAMES_PARAM}; do
           _gamb_exe_inputs="${_gamb_exe_inputs}${_gamb_exe_inputs:+ }${_gamb_in}"
+          _gamb_n_inputs=$((_gamb_n_inputs + 1))
           if test -f "${_gamb_in}.mir.bmir"; then
             _gamb_exe_inputs="${_gamb_exe_inputs} ${_gamb_in}.mir.bmir"
+            _gamb_n_inputs=$((_gamb_n_inputs + 1))
           elif test "${_gamb_in%.c}" != "${_gamb_in}" && test -f "${_gamb_in%.c}.mir"; then
             _gamb_exe_inputs="${_gamb_exe_inputs} ${_gamb_in%.c}.mir"
             _gamb_has_mir="yes"
+            _gamb_n_inputs=$((_gamb_n_inputs + 1))
           fi
         done
+        if test "${_gamb_n_inputs}" -ge 2; then
+          _gamb_lpt_sorted="$(
+            for _gamb_f in ${_gamb_exe_inputs}; do
+              if test -f "${_gamb_f}"; then
+                _gamb_sz="$(wc -c < "${_gamb_f}" | tr -d ' \t\r\n')"
+                printf "%s\t%s\n" "${_gamb_sz:-0}" "${_gamb_f}"
+              else
+                printf "0\t%s\n" "${_gamb_f}"
+              fi
+            done | sort -t '	' -k1,1nr | cut -f2- | tr '\n' ' '
+          )"
+          if test -n "${_gamb_lpt_sorted}"; then
+            _gamb_exe_inputs="${_gamb_lpt_sorted}"
+          fi
+          case " ${BUILD_EXE_CC_OPTIONS_PARAM} " in
+            *" -p"*) ;;
+            *)
+              _gamb_c2m_p="$(detect_gambuild_jobs)"
+              case "${_gamb_c2m_p}" in
+                ''|*[!0-9]*|0) _gamb_c2m_p=4 ;;
+              esac
+              if test "${_gamb_c2m_p}" -gt "${_gamb_n_inputs}"; then
+                _gamb_c2m_p="${_gamb_n_inputs}"
+              fi
+              if test "${_gamb_c2m_p}" -gt 1; then
+                BUILD_EXE_CC_OPTIONS_PARAM="-p${_gamb_c2m_p} ${BUILD_EXE_CC_OPTIONS_PARAM}"
+              fi
+              ;;
+          esac
+        fi
         BUILD_EXE_INPUT_FILENAMES_PARAM="${_gamb_exe_inputs}"
         if test "${_gamb_has_mir}" = "yes"; then
           BUILD_EXE_CC_OPTIONS_PARAM="-D___GAMBIT_DIRECT_MIR ${BUILD_EXE_CC_OPTIONS_PARAM}"
