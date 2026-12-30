@@ -29,6 +29,7 @@ FLAGS_OPT = @FLAGS_OPT_MF@
 FLAGS_OPT_RTS = @FLAGS_OPT_RTS_MF@
 DEFS_OBJ =
 DEFS_OBJ_GAMBUILD = @DEFS_OBJ_GAMBUILD_MF@
+DEFS_DYN_GAMBUILD = @DEFS_DYN_GAMBUILD_MF@
 DEFS = @DEFS@
 GAMBIT_PCH_MODE = @GAMBIT_PCH_MODE@
 GAMBIT_PCH_TARGETS = @GAMBIT_PCH_TARGETS@
@@ -166,18 +167,24 @@ install-post: core
 	  $(INSTALL_DATA) "$(srcdirpfx)$$file" "$$t_includedir/$$file"; \
 	done; \
 	if test "$(GAMBIT_PCH_MODE)" = "include-pch"; then \
+	  if test -z "$(DESTDIR)"; then rt_includedir="$$(cd "$$t_includedir" && pwd -P)"; else rt_includedir="$(includedir)"; if test "@ENABLE_SYMLINKS@" = "yes"; then rt_includedir="$(prefix)/include"; fi; fi; \
 	  printf '%s\n' '#define ___GAMBIT_PCH_BUILD' '#include "gambit.h"' > "$$t_includedir/gambit-pch.h"; \
-	  $(C_COMPILER) $(FLAGS_OPT) $(FLAGS_OBJ) $(DEFS_OBJ_GAMBUILD) -I"$$t_includedir" -x c-header "$$t_includedir/gambit-pch.h" -o "$$t_includedir/gambit.h.pch" || rm -f "$$t_includedir/gambit-pch.h" "$$t_includedir/gambit.h.pch"; \
+	  $(C_COMPILER) $(FLAGS_OPT) $(FLAGS_OBJ) $(DEFS_OBJ_GAMBUILD) -I"$$t_includedir" -x c-header "$$t_includedir/gambit-pch.h" -o "$$t_includedir/gambit.h.pch" && printf '%s\n' "$$rt_includedir" > "$$t_includedir/gambit.pch.dir" || rm -f "$$t_includedir/gambit-pch.h" "$$t_includedir/gambit.h.pch" "$$t_includedir/gambit.pch.dir"; \
+	  printf '%s\n' '#define ___GAMBIT_PCH_BUILD' '#include "gambit.h"' > "$$t_includedir/gambit-dyn-pch.h"; \
+	  $(C_COMPILER) $(FLAGS_OPT) $(FLAGS_OBJ) $(DEFS_DYN_GAMBUILD) -I"$$t_includedir" -x c-header "$$t_includedir/gambit-dyn-pch.h" -o "$$t_includedir/gambit-dyn.h.pch" && printf '%s\n' "$$rt_includedir" > "$$t_includedir/gambit-dyn.pch.dir" || rm -f "$$t_includedir/gambit-dyn-pch.h" "$$t_includedir/gambit-dyn.h.pch" "$$t_includedir/gambit-dyn.pch.dir"; \
 	elif test "$(GAMBIT_PCH_MODE)" = "include-gch"; then \
+	  if test -z "$(DESTDIR)"; then rt_includedir="$$(cd "$$t_includedir" && pwd -P)"; else rt_includedir="$(includedir)"; if test "@ENABLE_SYMLINKS@" = "yes"; then rt_includedir="$(prefix)/include"; fi; fi; \
 	  printf '%s\n' '#define ___GAMBIT_PCH_BUILD' '#include "gambit.h"' > "$$t_includedir/gambit-pch.h"; \
-	  $(C_COMPILER) $(FLAGS_OPT) $(FLAGS_OBJ) $(DEFS_OBJ_GAMBUILD) -I"$$t_includedir" -x c-header "$$t_includedir/gambit-pch.h" -o "$$t_includedir/gambit-pch.h.gch" || rm -f "$$t_includedir/gambit-pch.h" "$$t_includedir/gambit-pch.h.gch"; \
+	  $(C_COMPILER) $(FLAGS_OPT) $(FLAGS_OBJ) $(DEFS_OBJ_GAMBUILD) -I"$$t_includedir" -x c-header "$$t_includedir/gambit-pch.h" -o "$$t_includedir/gambit-pch.h.gch" && printf '%s\n' "$$rt_includedir" > "$$t_includedir/gambit.pch.dir" || rm -f "$$t_includedir/gambit-pch.h" "$$t_includedir/gambit-pch.h.gch" "$$t_includedir/gambit.pch.dir"; \
+	  printf '%s\n' '#define ___GAMBIT_PCH_BUILD' '#include "gambit.h"' > "$$t_includedir/gambit-dyn-pch.h"; \
+	  $(C_COMPILER) $(FLAGS_OPT) $(FLAGS_OBJ) $(DEFS_DYN_GAMBUILD) -I"$$t_includedir" -x c-header "$$t_includedir/gambit-dyn-pch.h" -o "$$t_includedir/gambit-dyn-pch.h.gch" && printf '%s\n' "$$rt_includedir" > "$$t_includedir/gambit-dyn.pch.dir" || rm -f "$$t_includedir/gambit-dyn-pch.h" "$$t_includedir/gambit-dyn-pch.h.gch" "$$t_includedir/gambit-dyn.pch.dir"; \
 	fi; \
 	if test "$$t_includedir" != "$$i_includedir"; then \
 	  r_includedir=`$(rootfromhere)/relpath "$$t_includedir" "$$i_includedir" @ENABLE_MULTIPLE_VERSIONS@`; \
 	  for file in gambit.h gambit-not$$version_num.h; do \
 	    (cd "$$i_includedir" && $(LN_S) "$$r_includedir$$file" "$$file"); \
 	  done; \
-	  for pch_file in gambit.h.pch gambit-pch.h gambit-pch.h.gch; do \
+	  for pch_file in gambit.h.pch gambit-pch.h gambit-pch.h.gch gambit.pch.dir gambit-dyn.h.pch gambit-dyn-pch.h gambit-dyn-pch.h.gch gambit-dyn.pch.dir; do \
 	    if test -f "$$t_includedir/$$pch_file"; then \
 	      (cd "$$i_includedir" && $(LN_S) "$$r_includedir$$pch_file" "$$pch_file"); \
 	    fi; \
@@ -197,11 +204,11 @@ uninstall-post:
 	if test "@ENABLE_SYMLINKS@" = "yes"; then \
 	  t_includedir="$$c_includedir"; \
 	fi; \
-	for file in gambit.h gambit.h.pch gambit-pch.h gambit-pch.h.gch gambit-not$$version_num.h; do \
+	for file in gambit.h gambit.h.pch gambit-pch.h gambit-pch.h.gch gambit.pch.dir gambit-dyn.h.pch gambit-dyn-pch.h gambit-dyn-pch.h.gch gambit-dyn.pch.dir gambit-not$$version_num.h; do \
 	  rm -f "$$t_includedir/$$file"; \
 	done; \
 	if test "$$t_includedir" != "$$i_includedir"; then \
-	  for file in gambit.h gambit.h.pch gambit-pch.h gambit-pch.h.gch gambit-not$$version_num.h; do \
+	  for file in gambit.h gambit.h.pch gambit-pch.h gambit-pch.h.gch gambit.pch.dir gambit-dyn.h.pch gambit-dyn-pch.h gambit-dyn-pch.h.gch gambit-dyn.pch.dir gambit-not$$version_num.h; do \
 	    rm -f "$$i_includedir/$$file"; \
 	  done; \
 	fi; \
@@ -432,6 +439,11 @@ gambit-pch.h: gambit.h
 	printf '%s\n' '#define ___GAMBIT_PCH_BUILD' '#include "gambit.h"' > "$$tmp"; \
 	if test -f gambit-pch.h && cmp -s "$$tmp" gambit-pch.h; then rm -f "$$tmp"; else mv -f "$$tmp" gambit-pch.h; fi
 
+gambit-dyn-pch.h: gambit.h
+	@tmp="gambit-dyn-pch.h.tmp.$$$$"; \
+	printf '%s\n' '#define ___GAMBIT_PCH_BUILD' '#include "gambit.h"' > "$$tmp"; \
+	if test -f gambit-dyn-pch.h && cmp -s "$$tmp" gambit-dyn-pch.h; then rm -f "$$tmp"; else mv -f "$$tmp" gambit-dyn-pch.h; fi
+
 gambit-build-pch.h: gambit.h
 	@tmp="gambit-build-pch.h.tmp.$$$$"; \
 	printf '%s\n' '#define ___GAMBIT_PCH_BUILD' '#include "gambit.h"' > "$$tmp"; \
@@ -443,7 +455,11 @@ gambit-build.h.pch: gambit-pch.h gambit.h config.h makefile
 
 gambit.h.pch: gambit-pch.h gambit.h makefile
 	@tmp="gambit.h.pch.tmp.$$$$"; \
-	$(C_COMPILER) $(FLAGS_OPT) $(FLAGS_OBJ) $(DEFS_OBJ_GAMBUILD) -I. -I$(srcdir) -x c-header gambit-pch.h -o "$$tmp" && mv -f "$$tmp" gambit.h.pch
+	$(C_COMPILER) $(FLAGS_OPT) $(FLAGS_OBJ) $(DEFS_OBJ_GAMBUILD) -I. -I$(srcdir) -x c-header gambit-pch.h -o "$$tmp" && mv -f "$$tmp" gambit.h.pch && pwd -P > gambit.pch.dir
+
+gambit-dyn.h.pch: gambit-dyn-pch.h gambit.h makefile
+	@tmp="gambit-dyn.h.pch.tmp.$$$$"; \
+	$(C_COMPILER) $(FLAGS_OPT) $(FLAGS_OBJ) $(DEFS_DYN_GAMBUILD) -I. -I$(srcdir) -x c-header gambit-dyn-pch.h -o "$$tmp" && mv -f "$$tmp" gambit-dyn.h.pch && pwd -P > gambit-dyn.pch.dir
 
 gambit-build-pch.h.gch: gambit-build-pch.h gambit.h config.h makefile
 	@tmp="gambit-build-pch.h.gch.tmp.$$$$"; \
@@ -451,7 +467,11 @@ gambit-build-pch.h.gch: gambit-build-pch.h gambit.h config.h makefile
 
 gambit-pch.h.gch: gambit-pch.h gambit.h makefile
 	@tmp="gambit-pch.h.gch.tmp.$$$$"; \
-	$(C_COMPILER) $(FLAGS_OPT) $(FLAGS_OBJ) $(DEFS_OBJ_GAMBUILD) -I. -I$(srcdir) -x c-header gambit-pch.h -o "$$tmp" && mv -f "$$tmp" gambit-pch.h.gch
+	$(C_COMPILER) $(FLAGS_OPT) $(FLAGS_OBJ) $(DEFS_OBJ_GAMBUILD) -I. -I$(srcdir) -x c-header gambit-pch.h -o "$$tmp" && mv -f "$$tmp" gambit-pch.h.gch && pwd -P > gambit.pch.dir
+
+gambit-dyn-pch.h.gch: gambit-dyn-pch.h gambit.h makefile
+	@tmp="gambit-dyn-pch.h.gch.tmp.$$$$"; \
+	$(C_COMPILER) $(FLAGS_OPT) $(FLAGS_OBJ) $(DEFS_DYN_GAMBUILD) -I. -I$(srcdir) -x c-header gambit-dyn-pch.h -o "$$tmp" && mv -f "$$tmp" gambit-dyn-pch.h.gch && pwd -P > gambit-dyn.pch.dir
 
 # Tell versions [3.59,3.63) of GNU make not to export all variables.
 # Otherwise a system limit (for SysV at least) may be exceeded.
