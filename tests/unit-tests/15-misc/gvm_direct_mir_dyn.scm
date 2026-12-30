@@ -121,6 +121,43 @@
                 (display "(define (ofd-test a b c d e f g h i j k l m n o p q r s t u v w)\n" p)
                 (display "  (let* ((x1 (fib-tail 10 0 1)) (x2 (tree-sum 3)))\n" p)
                 (display "    (+ a b c d e f g h i j k l m n o p q r s t u v w x1 x2)))\n" p)
+                (display "(define mir-gvar-val 12345)\n" p)
+                (display "(define (shift-and-force-test x y)\n" p)
+                (display "  (let* ((p (delay (+ x (* y 10))))\n" p)
+                (display "         (f1 (force p))\n" p)
+                (display "         (f2 (force p))\n" p)
+                (display "         (f3 (force 99))\n" p)
+                (display "         (out (open-output-string))\n" p)
+                (display "         (_ (begin (write-char #\\A out) (write-char #\\B out)))\n" p)
+                (display "         (in (open-input-string (get-output-string out)))\n" p)
+                (display "         (c0 (peek-char in))\n" p)
+                (display "         (c1 (read-char in))\n" p)
+                (display "         (c2 (read-char in))\n" p)
+                (display "         (c3 (read-char in))\n" p)
+                (display "         (gv (##make-global-var 'mir-gvar-val))\n" p)
+                (display "         (g0 (##global-var-ref gv))\n" p)
+                (display "         (_2 (##global-var-set! gv (+ g0 1)))\n" p)
+                (display "         (g1 (##global-var-ref gv))\n" p)
+                (display "         (_3 (##global-var-set! gv g0)))\n" p)
+                (display "    (list (##fxarithmetic-shift-left? x y)\n" p)
+                (display "          (##fxarithmetic-shift-left? 1 61)\n" p)
+                (display "          (##fxarithmetic-shift-left? -1 61)\n" p)
+                (display "          (##fxarithmetic-shift-left? 1 -1)\n" p)
+                (display "          (##fxarithmetic-shift-right? -16 2)\n" p)
+                (display "          (##fxarithmetic-shift-right? -16 100)\n" p)
+                (display "          (##fxarithmetic-shift-right? 16 -1)\n" p)
+                (display "          (##fxwraplogical-shift-right? -16 2)\n" p)
+                (display "          (##fxarithmetic-shift x y)\n" p)
+                (display "          (##fxarithmetic-shift -16 -2)\n" p)
+                (display "          (##fxarithmetic-shift? x y)\n" p)
+                (display "          (##fxarithmetic-shift? -16 -2)\n" p)
+                (display "          (##fxarithmetic-shift? 1 61)\n" p)
+                (display "          (##fxarithmetic-shift? 1 -100)\n" p)
+                (display "          (##fxwraparithmetic-shift-left? x y)\n" p)
+                (display "          (##flonum? 3.25) (##flonum? x)\n" p)
+                (display "          g0 g1\n" p)
+                (display "          c0 c1 c2 (eof-object? c3)\n" p)
+                (display "          f1 f2 f3)))\n" p)
                 (display "(define consts\n" p)
                 (display "  (list '#(1 2 \"hello-utf8\" #s8(-128 127) #u8(1 2 255)\n" p)
                 (display "           #s16(-32768 32767) #u16(0 65535)\n" p)
@@ -143,25 +180,30 @@
                 (display "        (vector-length (car consts))\n" p)
                 (display "        (cadr consts) (caddr consts) (cadddr consts)\n" p)
                 (display "        (mir-pt-x (list-ref consts 6))\n" p)
-                (display "        (uninterned-symbol? (list-ref consts 7))))\n" p)))
+                (display "        (uninterned-symbol? (list-ref consts 7))\n" p)
+                (display "        (shift-and-force-test 7 3)))\n" p)))
 
-            ;; Malformed #!GMIR1 file must always raise a clean Scheme exception
-            ;; (never abort or crash), whether libmir is available or not.
-            (call-with-output-file bad-o1
-              (lambda (p)
-                (display "#!GMIR1\nBROKEN SYNTAX $$$ @@@\n" p)))
-            (let ((bad-out
-                   (extract-after-sentinel
-                    (run-process-checked
-                     gsi-bin
-                     (list "-e"
-                           (string-append
-                            "(let ((r (with-exception-catcher "
-                            "(lambda (e) (if (os-exception? e) \"CAUGHT\" \"OTHER\")) "
-                            "(lambda () (load \"" bad-o1 "\") \"NOERR\")))) "
-                            "(display \"===GMIR_OUT===\") (display r))")))
-                    "===GMIR_OUT===")))
-              (test-equal "CAUGHT" bad-out))
+            ;; Malformed #!GMIR1 and #!GMIRB files must always raise clean Scheme
+            ;; exceptions (never abort or crash), whether libmir is available or not.
+            (for-each
+             (lambda (hdr)
+               (call-with-output-file bad-o1
+                 (lambda (p)
+                   (display hdr p)
+                   (display "BROKEN SYNTAX $$$ @@@\n" p)))
+               (let ((bad-out
+                      (extract-after-sentinel
+                       (run-process-checked
+                        gsi-bin
+                        (list "-e"
+                              (string-append
+                               "(let ((r (with-exception-catcher "
+                               "(lambda (e) (if (os-exception? e) \"CAUGHT\" \"OTHER\")) "
+                               "(lambda () (load \"" bad-o1 "\") \"NOERR\")))) "
+                               "(display \"===GMIR_OUT===\") (display r))")))
+                       "===GMIR_OUT===")))
+                 (test-equal "CAUGHT" bad-out)))
+             '("#!GMIR1\n" "#!GMIRB\n"))
 
             ;; Native C oracle .o1 (GAMBIT_DIRECT_MIR unset).
             (dynamic-wind
