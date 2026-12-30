@@ -43,8 +43,10 @@
  *   modifying external heap memory on immediate-only containers (atomic-flag,
  *   atomic-fxbox). Never falsely marks `local_young_escaped_`.
  * - `___SRFI230_PRE_WRITE`: fail-closed Zero-GC enclave trap PLUS marks
- *   `local_young_escaped_ = 1` BEFORE publishing any heap-allocated pointer
- *   to sibling cores.
+ *   `local_young_escaped_ = 1` BEFORE publishing any young nursery
+ *   (`___MOVABLE0`) or still (`___STILL`) object to sibling cores. Mature
+ *   (`___MOVABLE1`) and permanent (`___PERM`) objects never reside in the
+ *   core-private local nursery and must not poison Zero-STW local collection.
  */
 #ifndef ___SRFI230_PRE_WRITE_IMM
 #ifdef ___GC_WRITE_BARRIER
@@ -63,9 +65,14 @@
 #ifdef ___GC_WRITE_BARRIER
 #define ___SRFI230_PRE_WRITE(ps, slot_ptr, newval) \
   do { \
+    ___SCMOBJ ___s230_nv = (newval); \
     ___SRFI230_PRE_WRITE_IMM ((ps), (slot_ptr)); \
-    if (___MEM_ALLOCATED(newval)) \
-      ___WORD_STORE_RELAXED (&(ps)->mem.local_young_escaped_, 1); \
+    if (___MEM_ALLOCATED(___s230_nv)) { \
+      int ___s230_typ = ___HD_TYP(___WORD_LOAD_RELAXED( \
+        ___CAST(___VOLATILE ___WORD*, ___BODY0(___s230_nv) - 1))); \
+      if (___s230_typ == ___MOVABLE0 || ___s230_typ == ___STILL) \
+        ___WORD_STORE_RELAXED (&(ps)->mem.local_young_escaped_, 1); \
+    } \
   } while (0)
 #else
 #define ___SRFI230_PRE_WRITE(ps, slot_ptr, newval) \

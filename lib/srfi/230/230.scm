@@ -13,8 +13,11 @@
 (##include "~~lib/_gambit#.scm")
 (##include "230#.scm")
 
+(declare (standard-bindings))
 (declare (extended-bindings))
 (declare (block))
+(declare (not safe))
+(declare (inlining-limit 400))
 
 ;;;----------------------------------------------------------------------------
 ;;; Memory orders
