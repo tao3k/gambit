@@ -82,7 +82,7 @@
 #endif
 #endif
 
-#if defined(___SHARED) && !defined(___PRIMAL) && !defined(___DYNAMIC_TLS) && defined(___THREAD_LOCAL_STORAGE_CLASS)
+#if !defined(___SINGLE_THREADED_VMS) && defined(___SHARED) && !defined(___PRIMAL) && !defined(___DYNAMIC_TLS) && defined(___THREAD_LOCAL_STORAGE_CLASS)
 #undef ___USE_THREAD_LOCAL_STORAGE_GETTER_SETTER
 #define ___USE_THREAD_LOCAL_STORAGE_GETTER_SETTER
 #undef ___GET_REAL_PSTATE
