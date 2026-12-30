@@ -23,6 +23,7 @@
 #include <string.h>
 #include <stdarg.h>
 #include <setjmp.h>
+#include <unistd.h>
 #endif
 
 

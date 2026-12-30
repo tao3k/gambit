@@ -759,4 +759,5 @@
         (display "  ret r\n  endfunc\n" port)
 
         (display "endmodule\n" port)
-        (close-output-port port)))))
+        (close-output-port port)
+        (**mir-pack-o1-file out-filename)))))

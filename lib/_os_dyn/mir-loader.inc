@@ -161,8 +161,9 @@ ___HIDDEN int gmir_try_load_file (const char *cpath,
                                   void **linker,
                                   ___SCMOBJ *result)
 {
-  FILE *f;
+  FILE *volatile f;
   char magic[___GMIR_FILE_MAGIC_LEN];
+  int is_bin = 0;
   long fsize;
   char *volatile buf = 0;
   size_t nread;
@@ -177,44 +178,58 @@ ___HIDDEN int gmir_try_load_file (const char *cpath,
   if (f == 0)
     return 0;
 
-  if (fread (magic, 1, ___GMIR_FILE_MAGIC_LEN, f) != ___GMIR_FILE_MAGIC_LEN ||
-      memcmp (magic, ___GMIR_FILE_MAGIC, ___GMIR_FILE_MAGIC_LEN) != 0)
+  if (fread (magic, 1, ___GMIR_FILE_MAGIC_LEN, f) != ___GMIR_FILE_MAGIC_LEN)
     {
       fclose (f);
       return 0;
     }
 
-  if (fseek (f, 0, SEEK_END) != 0 || (fsize = ftell (f)) < ___GMIR_FILE_MAGIC_LEN ||
-      fseek (f, ___GMIR_FILE_MAGIC_LEN, SEEK_SET) != 0)
+  if (memcmp (magic, ___GMIR_BIN_MAGIC, ___GMIR_FILE_MAGIC_LEN) == 0)
+    is_bin = 1;
+  else if (memcmp (magic, ___GMIR_FILE_MAGIC, ___GMIR_FILE_MAGIC_LEN) != 0)
     {
       fclose (f);
-      if ((e = ___NONNULLCHARSTRING_to_SCMOBJ
-                 (___PSTATE, "Direct-MIR loader failed to size module file",
-                  result, ___RETURN_POS)) != ___FIX(___NO_ERR))
-        *result = e;
-      return 1;
+      return 0;
     }
 
-  {
-    size_t body_len = (size_t)(fsize - ___GMIR_FILE_MAGIC_LEN);
-    buf = (char *)___ALLOC_MEM(body_len + 1);
-    if (buf == 0)
+  if (!is_bin)
+    {
+      if (fseek (f, 0, SEEK_END) != 0 || (fsize = ftell (f)) < ___GMIR_FILE_MAGIC_LEN ||
+          fseek (f, ___GMIR_FILE_MAGIC_LEN, SEEK_SET) != 0)
+        {
+          fclose (f);
+          if ((e = ___NONNULLCHARSTRING_to_SCMOBJ
+                     (___PSTATE, "Direct-MIR loader failed to size module file",
+                      result, ___RETURN_POS)) != ___FIX(___NO_ERR))
+            *result = e;
+          return 1;
+        }
+
       {
+        size_t body_len = (size_t)(fsize - ___GMIR_FILE_MAGIC_LEN);
+        buf = (char *)___ALLOC_MEM(body_len + 1);
+        if (buf == 0)
+          {
+            fclose (f);
+            *result = ___FIX(___HEAP_OVERFLOW_ERR);
+            return 1;
+          }
+        nread = fread (buf, 1, body_len, f);
         fclose (f);
-        *result = ___FIX(___HEAP_OVERFLOW_ERR);
-        return 1;
+        f = 0;
+        buf[nread] = '\0';
       }
-    nread = fread (buf, 1, body_len, f);
-    fclose (f);
-    buf[nread] = '\0';
-  }
+    }
 
   GMIR_LOCK ();
 
-  if (!gmir_ensure_libmir_locked ())
+  if (!gmir_ensure_libmir_locked () || (is_bin && gmir_api.read_bin == 0))
     {
       GMIR_UNLOCK ();
-      ___FREE_MEM(buf);
+      if (f != 0)
+        fclose (f);
+      if (buf != 0)
+        ___FREE_MEM((void *)buf);
       if ((e = ___NONNULLCHARSTRING_to_SCMOBJ
                  (___PSTATE, "Direct-MIR module requires libmir (set GAMBIT_LIBMIR or install libmir)",
                   result, ___RETURN_POS)) != ___FIX(___NO_ERR))
@@ -230,6 +245,11 @@ ___HIDDEN int gmir_try_load_file (const char *cpath,
       if (ctx != 0)
         gmir_api.finish_ctx (ctx);
       GMIR_UNLOCK ();
+      if (f != 0)
+        {
+          fclose (f);
+          f = 0;
+        }
       if (buf != 0)
         {
           ___FREE_MEM((void *)buf);
@@ -247,15 +267,27 @@ ___HIDDEN int gmir_try_load_file (const char *cpath,
   if (ctx == 0)
     {
       GMIR_UNLOCK ();
-      ___FREE_MEM(buf);
+      if (f != 0)
+        fclose (f);
+      if (buf != 0)
+        ___FREE_MEM((void *)buf);
       *result = ___FIX(___HEAP_OVERFLOW_ERR);
       return 1;
     }
 
   gmir_api.set_error_func (ctx, gmir_error_handler);
-  gmir_api.scan_string (ctx, buf);
-  ___FREE_MEM((void *)buf);
-  buf = 0;
+  if (is_bin)
+    {
+      gmir_api.read_bin (ctx, f);
+      fclose (f);
+      f = 0;
+    }
+  else
+    {
+      gmir_api.scan_string (ctx, buf);
+      ___FREE_MEM((void *)buf);
+      buf = 0;
+    }
 
   mod_list = gmir_api.get_module_list (ctx);
   mod = (mod_list != 0) ? mod_list[0] : 0;
@@ -354,3 +386,148 @@ ___HIDDEN void gmir_cleanup_all ___PVOID
 }
 
 #endif /* USE_dlopen && ___WORD_WIDTH == 64 */
+
+/*
+ * Repack an emitted "#!GMIR1\n" text dynamic module file in place into
+ * compressed binary "#!GMIRB\n" via libmir's MIR_write. Atomic via temp
+ * sibling + rename; leaves the original text file intact on any failure.
+ */
+___EXP_FUNC(___BOOL,___mir_pack_o1_file)
+   ___P((const char *cpath),
+        (cpath)
+const char *cpath;)
+{
+#if defined(USE_dlopen) && ___WORD_WIDTH == 64 && !(defined(___GENERATIONAL_GC) && ___GENERATIONAL_GC)
+  static unsigned long gmir_pack_seq = 0;
+  unsigned long seq;
+  FILE *f = 0;
+  FILE *volatile out = 0;
+  char magic[___GMIR_FILE_MAGIC_LEN];
+  long fsize;
+  char *volatile buf = 0;
+  char *volatile tmp_path = 0;
+  void *volatile ctx = 0;
+  size_t plen;
+
+  if (cpath == 0 || cpath[0] == '\0')
+    return 0;
+
+  f = fopen (cpath, "rb");
+  if (f == 0)
+    return 0;
+
+  if (fread (magic, 1, ___GMIR_FILE_MAGIC_LEN, f) != ___GMIR_FILE_MAGIC_LEN ||
+      memcmp (magic, ___GMIR_FILE_MAGIC, ___GMIR_FILE_MAGIC_LEN) != 0 ||
+      fseek (f, 0, SEEK_END) != 0 ||
+      (fsize = ftell (f)) < ___GMIR_FILE_MAGIC_LEN ||
+      fseek (f, ___GMIR_FILE_MAGIC_LEN, SEEK_SET) != 0)
+    {
+      fclose (f);
+      return 0;
+    }
+
+  {
+    size_t body_len = (size_t)(fsize - ___GMIR_FILE_MAGIC_LEN);
+    size_t nread;
+    buf = (char *)___ALLOC_MEM(body_len + 1);
+    if (buf == 0)
+      {
+        fclose (f);
+        return 0;
+      }
+    nread = fread (buf, 1, body_len, f);
+    fclose (f);
+    buf[nread] = '\0';
+  }
+
+  plen = strlen (cpath);
+  tmp_path = (char *)___ALLOC_MEM(plen + 48);
+  if (tmp_path == 0)
+    {
+      ___FREE_MEM((void *)buf);
+      return 0;
+    }
+
+  GMIR_LOCK ();
+
+  seq = ++gmir_pack_seq;
+  snprintf ((char *)tmp_path, plen + 48, "%s.bmir.%lu.%lu",
+            cpath, (unsigned long)getpid (), seq);
+
+  if (!gmir_ensure_libmir_locked () || gmir_api.write_bin == 0)
+    {
+      GMIR_UNLOCK ();
+      ___FREE_MEM((void *)buf);
+      ___FREE_MEM((void *)tmp_path);
+      return 0;
+    }
+
+  gmir_err_msg[0] = '\0';
+  if (setjmp (gmir_err_jmp) != 0)
+    {
+      if (ctx != 0)
+        gmir_api.finish_ctx (ctx);
+      GMIR_UNLOCK ();
+      if (out != 0)
+        fclose (out);
+      remove ((const char *)tmp_path);
+      if (buf != 0)
+        ___FREE_MEM((void *)buf);
+      ___FREE_MEM((void *)tmp_path);
+      return 0;
+    }
+
+  ctx = gmir_api.init_ctx (0, 0);
+  if (ctx == 0)
+    {
+      GMIR_UNLOCK ();
+      ___FREE_MEM((void *)buf);
+      ___FREE_MEM((void *)tmp_path);
+      return 0;
+    }
+
+  gmir_api.set_error_func (ctx, gmir_error_handler);
+  gmir_api.scan_string (ctx, buf);
+  ___FREE_MEM((void *)buf);
+  buf = 0;
+
+  out = fopen ((const char *)tmp_path, "wb");
+  if (out == 0 ||
+      fwrite (___GMIR_BIN_MAGIC, 1, ___GMIR_FILE_MAGIC_LEN, out) != ___GMIR_FILE_MAGIC_LEN)
+    {
+      gmir_api.finish_ctx (ctx);
+      GMIR_UNLOCK ();
+      if (out != 0)
+        fclose (out);
+      remove ((const char *)tmp_path);
+      ___FREE_MEM((void *)tmp_path);
+      return 0;
+    }
+
+  gmir_api.write_bin (ctx, out);
+  gmir_api.finish_ctx (ctx);
+  ctx = 0;
+  GMIR_UNLOCK ();
+
+  if (fflush (out) != 0 || fclose (out) != 0)
+    {
+      remove ((const char *)tmp_path);
+      ___FREE_MEM((void *)tmp_path);
+      return 0;
+    }
+  out = 0;
+
+  if (rename ((const char *)tmp_path, cpath) != 0)
+    {
+      remove ((const char *)tmp_path);
+      ___FREE_MEM((void *)tmp_path);
+      return 0;
+    }
+
+  ___FREE_MEM((void *)tmp_path);
+  return 1;
+#else
+  (void)cpath;
+  return 0;
+#endif
+}
