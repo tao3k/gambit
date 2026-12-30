@@ -54,12 +54,18 @@
                          (mir-abi-glo-val layout)
                          (mir-abi-glo-prm layout)))
                 (gid (targ-mir-glo-c-id (cdr e)))
-                (cached (table-ref (mir-ctx-glo-addr-tbl ctx) gid #f)))
-           (if cached
-               (mir-emit-op! ctx "mov" dst (mir-mem-i64 cached off))
-               (begin
-                 (mir-emit-op! ctx "mov" dst gid)
-                 (mir-emit-op! ctx "mov" dst (mir-mem-i64 dst off))))
+                (cached (table-ref (mir-ctx-glo-addr-tbl ctx) gid #f))
+                (git (mir-ctx-glo-idx-tbl ctx)))
+           (cond (cached
+                  (mir-emit-op! ctx "mov" dst (mir-mem-i64 cached off)))
+                 (git
+                  (let ((idx (table-ref git gid #f)))
+                    (mir-ctx-need-glo?-set! ctx #t)
+                    (mir-emit-op! ctx "mov" dst (mir-mem-i64 "v_glo" (* idx ws)))
+                    (mir-emit-op! ctx "mov" dst (mir-mem-i64 dst off))))
+                 (else
+                  (mir-emit-op! ctx "mov" dst gid)
+                  (mir-emit-op! ctx "mov" dst (mir-mem-i64 dst off))))
            dst))
         ((eq? (car e) 'c-id-sym2)
          (mir-ctx-need-sym?-set! ctx #t)

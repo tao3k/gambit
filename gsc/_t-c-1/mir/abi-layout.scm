@@ -8,6 +8,17 @@
 ;;;============================================================================
 
 (define targ-direct-mir-override? #f)
+(define targ-direct-mir-dyn-output #f)
+(define targ-direct-mir-dyn-emitted? #f)
+
+(define (targ-direct-mir-override?-set! v)
+  (set! targ-direct-mir-override? v))
+
+(define (targ-direct-mir-dyn-output-set! v)
+  (set! targ-direct-mir-dyn-output v))
+
+(define (targ-direct-mir-dyn-emitted?-set! v)
+  (set! targ-direct-mir-dyn-emitted? v))
 
 ;; Named accessors for the layout vector returned by (**host-mir-abi-layout).
 ;; Every value is derived from gambit.h via C sizeof/offsetof/constants at gsc
@@ -132,10 +143,25 @@
 (define (mir-abi-big-endian v)       (vector-ref v 116))
 (define (mir-abi-t-string v)         (vector-ref v 117))
 (define (mir-abi-padding-size v)     (vector-ref v 118))
+(define (mir-abi-version v)          (vector-ref v 119))
+(define (mir-abi-label-size v)       (vector-ref v 120))
+(define (mir-abi-flags v)            (vector-ref v 121))
+(define (mir-abi-t-mem1 v)           (vector-ref v 122))
+(define (mir-abi-t-mem2 v)           (vector-ref v 123))
+(define (mir-abi-symbol-size v)      (vector-ref v 124))
+(define (mir-abi-keyword-size v)     (vector-ref v 125))
+
+(define (targ-direct-mir-dyn-enabled?)
+  (**direct-mir-dyn-enabled?))
 
 (define (targ-direct-mir-layout meta-info)
   (and (or targ-direct-mir-override?
            (**direct-mir-enabled?))
        (not targ-c-entries?)
+       (not (targ-meta-info-forces-single-host? meta-info))
+       (**host-mir-abi-layout)))
+
+(define (targ-direct-mir-dyn-layout meta-info)
+  (and targ-direct-mir-dyn-output
        (not (targ-meta-info-forces-single-host? meta-info))
        (**host-mir-abi-layout)))

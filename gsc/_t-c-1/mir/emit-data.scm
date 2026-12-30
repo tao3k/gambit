@@ -117,11 +117,8 @@
               (emit! e1 e0))
           (loop (+ i 2))))))
 
-(define (mir-dump-one-sub-data! port linker-name entry layout)
-  (let* ((obj (car entry))
-         (idx (targ-cell-val (caddr entry)))
-         (sym-name (targ-mir-sub-id linker-name idx))
-         (subtype (targ-obj-subtype obj))
+(define (mir-dump-one-sub-data-named! port sym-name obj layout)
+  (let* ((subtype (targ-obj-subtype obj))
          (big-endian? (not (= (mir-abi-big-endian layout) 0)))
          (col 0)
          (first-line? #t))
@@ -233,6 +230,13 @@
         "mir-dump-one-sub-data!, unexpected subtype" subtype)))
 
     (if (> col 0) (newline port))))
+
+(define (mir-dump-one-sub-data! port linker-name entry layout)
+  (mir-dump-one-sub-data-named!
+   port
+   (targ-mir-sub-id linker-name (targ-cell-val (caddr entry)))
+   (car entry)
+   layout))
 
 (define (mir-dump-sub-data-exports! port linker-name mir-data-subs)
   (let loop ((lst mir-data-subs))

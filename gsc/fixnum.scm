@@ -26,9 +26,11 @@
 **comply-to-standard-scheme?
 **default-c-entry-limit
 **default-host-shard-weight
+**direct-mir-dyn-enabled?
 **direct-mir-enabled?
 **display-message-with-locat
 **host-mir-abi-layout
+**mir-loader-available?
 **in-new-compilation-ctx
 **locat-start-position ;; TODO: remove after bootstrap
 **locat-end-position ;; TODO: remove after bootstrap
@@ -2048,7 +2050,13 @@ targ-item-has-jump?
 targ-proc-segments
 targ-unconditional-terminator?
 targ-delay-promise-space
+targ-direct-mir-dyn-emitted?
+targ-direct-mir-dyn-emitted?-set!
+targ-direct-mir-dyn-enabled?
+targ-direct-mir-dyn-output
+targ-direct-mir-dyn-output-set!
 targ-direct-mir-override?
+targ-direct-mir-override?-set!
 targ-flonum-space
 targ-frame-alignment
 targ-frame-reserve

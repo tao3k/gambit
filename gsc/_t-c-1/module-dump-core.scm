@@ -670,31 +670,47 @@
              (length sub-list)
              targ-lbl-alloc
              ofd-count))
-         (mir-layout
-          (targ-direct-mir-layout module-meta-info))
-         (mir-eligible
-          (if mir-layout
-              (keep (lambda (obj) (targ-proc-mir-eligible? obj mir-layout))
+         (mir-dyn-layout
+          (targ-direct-mir-dyn-layout module-meta-info))
+         (mir-dyn-eligible
+          (if mir-dyn-layout
+              (keep (lambda (obj) (targ-proc-mir-eligible? obj mir-dyn-layout))
                     prc-list)
               '()))
+         (mir-dyn-active?
+          (and mir-dyn-layout
+               (targ-module-mir-dyn-eligible?
+                mir-dyn-layout module-meta-info
+                prc-list mir-dyn-eligible sub-list
+                c-decls c-inits c-objs)))
+         (mir-layout
+          (if mir-dyn-active?
+              #f
+              (targ-direct-mir-layout module-meta-info)))
+         (mir-eligible
+          (cond (mir-dyn-active? mir-dyn-eligible)
+                (mir-layout
+                 (keep (lambda (obj) (targ-proc-mir-eligible? obj mir-layout))
+                       prc-list))
+                (else '())))
          (mir-data-subs
           (if (and mir-layout (pair? mir-eligible))
               (keep (lambda (x) (targ-sub-mir-data-eligible? x mir-layout))
                     sub-list)
               '()))
          (mir-active?
-          (pair? mir-eligible))
+          (and mir-layout (pair? mir-eligible)))
          (mir-eligible-tbl
-          (and mir-active?
+          (and (or mir-dyn-active? mir-active?)
                (let ((tbl (make-table 'test: eq?)))
                  (for-each (lambda (obj) (table-set! tbl obj #t)) mir-eligible)
                  tbl)))
          (mir-clusters
-          (if mir-active?
+          (if (or mir-dyn-active? mir-active?)
               (targ-partition-mir-clusters prc-list mir-eligible-tbl linker-name)
               '()))
          (mir-host-map-tbl
-          (and mir-active?
+          (and (or mir-dyn-active? mir-active?)
                (let ((tbl (make-table 'test: eq?)))
                  (for-each
                   (lambda (cl)
@@ -753,9 +769,29 @@
                                    (number->string (length prc-list))))))
               meta-with-dfixed)))
 
-    (if *zero-gc-c99-bare-mode*
-        (targ-dump-zero-gc-bare-unit filename)
-        (begin
+    (cond
+     (*zero-gc-c99-bare-mode*
+      (targ-dump-zero-gc-bare-unit filename))
+     (mir-dyn-active?
+      (targ-dump-mir-dyn-o1
+       targ-direct-mir-dyn-output
+       module-name
+       linker-name
+       module-descr
+       module-meta-info
+       sym-list
+       key-list
+       glo-list
+       cns-list
+       sub-list
+       prc-list
+       prm-list
+       mir-clusters
+       mir-host-map-tbl
+       ofd-count
+       mir-dyn-layout)
+      (set! targ-direct-mir-dyn-emitted? #t))
+     (else
           (targ-start-dump
            filename
            module-name

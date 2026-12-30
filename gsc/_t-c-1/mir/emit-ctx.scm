@@ -3,7 +3,7 @@
 ;;; Explicit per-procedure MIR emitter context and low-level emission helpers.
 ;;;============================================================================
 
-;; Context vector layout (31 slots):
+;; Context vector layout (33 slots):
 ;;  0: layout          1: lpfx            2: ph-lbl0        3: l-fixed
 ;;  4: l-exit          5: self-reg        6: i64-locals-tbl 7: i64-locals-rev
 ;;  8: f64-locals-tbl  9: f64-locals-rev 10: f32-locals-tbl 11: f32-locals-rev
@@ -12,10 +12,11 @@
 ;; 20: need-sym?      21: need-key?      22: dirty-hp?      23: dirty-fp?
 ;; 24: glo-addr-tbl   25: list-alloc-off 26: l-cdisp        27: cluster-fixed-tbl
 ;; 28: cluster-lbl-tbl 29: cluster-can-cdisp? 30: dirty-regs-vec
+;; 31: glo-idx-tbl    32: need-glo?
 
 (define (make-mir-ctx layout lpfx ph-lbl0 l-fixed l-exit self-reg
                       glo-addr-tbl l-cdisp cluster-fixed-tbl cluster-lbl-tbl
-                      cluster-can-cdisp? nb-gvm-regs)
+                      cluster-can-cdisp? nb-gvm-regs glo-idx-tbl)
   (vector layout lpfx ph-lbl0 l-fixed l-exit self-reg
           (make-table 'test: equal?) '()
           (make-table 'test: equal?) '()
@@ -24,7 +25,8 @@
           #f #f #f #f #f #f #f
           glo-addr-tbl 0
           l-cdisp cluster-fixed-tbl cluster-lbl-tbl cluster-can-cdisp?
-          (make-vector nb-gvm-regs #f)))
+          (make-vector nb-gvm-regs #f)
+          glo-idx-tbl #f))
 
 (define (mir-ctx-layout ctx)             (vector-ref ctx 0))
 (define (mir-ctx-lpfx ctx)               (vector-ref ctx 1))
@@ -76,6 +78,9 @@
 (define (mir-ctx-cluster-lbl-tbl ctx)    (vector-ref ctx 28))
 (define (mir-ctx-cluster-can-cdisp? ctx) (vector-ref ctx 29))
 (define (mir-ctx-dirty-regs-vec ctx)     (vector-ref ctx 30))
+(define (mir-ctx-glo-idx-tbl ctx)        (vector-ref ctx 31))
+(define (mir-ctx-need-glo? ctx)          (vector-ref ctx 32))
+(define (mir-ctx-need-glo?-set! c v)     (vector-set! c 32 v))
 
 (define (mir-mark-reg-dirty! ctx k)
   (let ((dv (mir-ctx-dirty-regs-vec ctx)))
@@ -107,8 +112,15 @@
   (let* ((gid (targ-mir-glo-c-id name-str))
          (cached (table-ref (mir-ctx-glo-addr-tbl ctx) gid #f)))
     (or cached
-        (let ((ga (mir-fresh-t! ctx)))
-          (mir-emit-op! ctx "mov" ga gid)
+        (let ((ga (mir-fresh-t! ctx))
+              (git (mir-ctx-glo-idx-tbl ctx)))
+          (if git
+              (let ((idx (table-ref git gid #f)))
+                (mir-ctx-need-glo?-set! ctx #t)
+                (mir-emit-op! ctx "mov" ga
+                              (mir-mem-i64 "v_glo"
+                                           (* idx (mir-abi-ws (mir-ctx-layout ctx))))))
+              (mir-emit-op! ctx "mov" ga gid))
           ga))))
 
 (define (mir-reg-i64! ctx name)

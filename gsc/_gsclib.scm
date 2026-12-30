@@ -360,57 +360,103 @@
             (if linker-name
                 options
                 (##cons (##list 'linker-name link-name) options))))
-      (and (or input-is-target-file?
-               (let ((is-c2m?
-                      (and (##string? cc)
-                           (let ((n (##string-length cc)))
-                             (or (##string=? cc "c2m")
-                                 (and (##fx>= n 4)
-                                      (##string=? (##substring cc (##fx- n 4) n)
-                                                  "/c2m")))))))
-                 (if is-c2m?
-                     (let ((prev c#targ-direct-mir-override?))
-                       (set! c#targ-direct-mir-override? #t)
-                       (let ((res (c#cf filename-or-source
-                                        options
-                                        (lambda () target-filename))))
-                         (set! c#targ-direct-mir-override? prev)
-                         res))
-                     (c#cf filename-or-source
-                           options
-                           (lambda () target-filename)))))
-           (let* ((target-filename-relative-to-output-dir
-                   (##path-relative-to-dir target-filename output-dir))
-                  (exit-status
-                   (##gambuild
-                    (c#target-name target)
-                    type
-                    output-dir
-                    (##assq 'verbose options)
-                    (##gambuild-params
-                     (##base-library-from-base base)
-                     (##list target-filename-relative-to-output-dir)
-                     output-filename-no-dir
-                     cc
-                     cc-options
-                     ld-options-prelude
-                     ld-options
-                     pkg-config
-                     pkg-config-path
-                     target-filename-relative-to-output-dir))))
-             (if (and (##not (##assq 'keep-temp options))
-                      (##not (##string=? filename target-filename)))
-                 (let ((mir-filename
-                        (##string-append (##path-strip-extension target-filename)
-                                         ".mir")))
-                   (##delete-file target-filename)
-                   (if (##file-exists? mir-filename)
-                       (##delete-file mir-filename))))
-             (if (##fx= exit-status 0)
+      (let* ((opt-empty?
+              (lambda (x)
+                (or (##not x)
+                    (##null? x)
+                    (and (##string? x) (##string=? x "")))))
+             (simple-cc-opts?
+              (or (opt-empty? cc-options)
+                  (and (##string? cc-options)
+                       (##string=? cc-options "-g"))
+                  (and (##pair? cc-options)
+                       (##null? (##cdr cc-options))
+                       (##string? (##car cc-options))
+                       (##string=? (##car cc-options) "-g"))))
+             (try-mir-dyn?
+              (and (##not input-is-target-file?)
+                   (##eq? (c#target-name target) 'C)
+                   (##eq? type 'dyn)
+                   (opt-empty? cc)
+                   simple-cc-opts?
+                   (opt-empty? ld-options-prelude)
+                   (opt-empty? ld-options)
+                   (opt-empty? pkg-config)
+                   (opt-empty? pkg-config-path)
+                   (##not (##assq 'keep-temp options))
+                   (c#targ-direct-mir-dyn-enabled?)))
+             (mir-dyn-emitted? #f)
+             (compiled-ok?
+              (or input-is-target-file?
+                  (if try-mir-dyn?
+                      (let ((prev-out c#targ-direct-mir-dyn-output)
+                            (prev-em  c#targ-direct-mir-dyn-emitted?))
+                        (##dynamic-wind
+                         (lambda ()
+                           (c#targ-direct-mir-dyn-output-set! output-filename)
+                           (c#targ-direct-mir-dyn-emitted?-set! #f))
+                         (lambda ()
+                           (let ((res (c#cf filename-or-source
+                                            options
+                                            (lambda () target-filename))))
+                             (set! mir-dyn-emitted? c#targ-direct-mir-dyn-emitted?)
+                             res))
+                         (lambda ()
+                           (c#targ-direct-mir-dyn-output-set! prev-out)
+                           (c#targ-direct-mir-dyn-emitted?-set! prev-em))))
+                      (let ((is-c2m?
+                             (and (##string? cc)
+                                  (let ((n (##string-length cc)))
+                                    (or (##string=? cc "c2m")
+                                        (and (##fx>= n 4)
+                                             (##string=? (##substring cc (##fx- n 4) n)
+                                                         "/c2m")))))))
+                        (if is-c2m?
+                            (let ((prev c#targ-direct-mir-override?))
+                              (c#targ-direct-mir-override?-set! #t)
+                              (let ((res (c#cf filename-or-source
+                                               options
+                                               (lambda () target-filename))))
+                                (c#targ-direct-mir-override?-set! prev)
+                                res))
+                            (c#cf filename-or-source
+                                  options
+                                  (lambda () target-filename))))))))
+        (and compiled-ok?
+             (if mir-dyn-emitted?
                  output-filename
-                 (##raise-error-exception
-                  "target compilation or link failed while compiling"
-                  (##list filename))))))))
+                 (let* ((target-filename-relative-to-output-dir
+                         (##path-relative-to-dir target-filename output-dir))
+                        (exit-status
+                         (##gambuild
+                          (c#target-name target)
+                          type
+                          output-dir
+                          (##assq 'verbose options)
+                          (##gambuild-params
+                           (##base-library-from-base base)
+                           (##list target-filename-relative-to-output-dir)
+                           output-filename-no-dir
+                           cc
+                           cc-options
+                           ld-options-prelude
+                           ld-options
+                           pkg-config
+                           pkg-config-path
+                           target-filename-relative-to-output-dir))))
+                   (if (and (##not (##assq 'keep-temp options))
+                            (##not (##string=? filename target-filename)))
+                       (let ((mir-filename
+                              (##string-append (##path-strip-extension target-filename)
+                                               ".mir")))
+                         (##delete-file target-filename)
+                         (if (##file-exists? mir-filename)
+                             (##delete-file mir-filename))))
+                   (if (##fx= exit-status 0)
+                       output-filename
+                       (##raise-error-exception
+                        "target compilation or link failed while compiling"
+                        (##list filename))))))))))
 
 (define (##build-module path target options)
   (let ((options
