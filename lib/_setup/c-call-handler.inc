@@ -212,7 +212,14 @@ ___SCMOBJ thunk;)
   if ((___err = ___make_sfun_stack_marker (___ps, &marker, thunk))
       == ___FIX(___NO_ERR))
     {
+#ifndef ___SINGLE_THREADED_VMS
+      ___SCMOBJ prev_marker = ___ps->os_thread.data_scmobj;
+      ___ps->os_thread.data_scmobj = marker;
+#endif
       ___err = ___call (___PSP 0, ___VECTORELEM(marker, 0), marker);
+#ifndef ___SINGLE_THREADED_VMS
+      ___ps->os_thread.data_scmobj = prev_marker;
+#endif
       ___kill_sfun_stack_marker (marker);
     }
 

@@ -529,6 +529,7 @@ ___thread *self;)
 {
   ___processor_state ___ps = ___CAST(___processor_state,self->data_ptr);
   ___SCMOBJ thunk = self->data_scmobj;
+  self->data_scmobj = ___FAL;
 #ifndef ___SINGLE_THREADED_VMS
   ___virtual_machine_state ___vms = ___VMSTATE_FROM_PSTATE(___ps);
   ___vm_lifecycle *life = ___CAST(___vm_lifecycle*, ___vms->lifecycle);

@@ -502,6 +502,11 @@ ___WORD target_processor_count;)
         {
           ___processor_state ps_i = ___PSTATE_FROM_PROCESSOR_ID(i, ___vms);
           unlink_retiring_processor_deq (ps_i);
+          if (ps_i->os_thread.data_scmobj != ___FAL)
+            {
+              ___kill_sfun_stack_marker (ps_i->os_thread.data_scmobj);
+              ps_i->os_thread.data_scmobj = ___FAL;
+            }
           ___transfer_mem_pstate_on_shrink (p0, ps_i);
         }
     }
