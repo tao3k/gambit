@@ -20,19 +20,24 @@
           ((file-exists? inst-gsc) inst-gsc)
           (else #f))))
 
-(define (file-contains-substring? path needle)
-  (let* ((content (call-with-input-file path
-                    (lambda (p) (read-line p #f))))
-         (n (if (string? content) (string-length content) 0))
-         (m (string-length needle)))
+(define (string-index-substring content needle)
+  (let ((n (if (string? content) (string-length content) 0))
+        (m (string-length needle)))
     (let loop ((i 0))
       (and (<= (+ i m) n)
-           (or (let check ((j 0))
+           (if (let check ((j 0))
                  (or (= j m)
                      (and (char=? (string-ref content (+ i j))
                                   (string-ref needle j))
                           (check (+ j 1)))))
+               i
                (loop (+ i 1)))))))
+
+(define (file-contains-substring? path needle)
+  (and (string-index-substring
+        (call-with-input-file path (lambda (p) (read-line p #f)))
+        needle)
+       #t))
 
 (define (run-process-checked prog args)
   (let* ((p (open-process
@@ -64,6 +69,9 @@
       (display "(define (shared-internal-name x #!key (k 'alpha))\n" p)
       (display "  (list x k '(1 2 3) #(10 20 30) 3.5))\n" p)
       ;; Emit 12 pure GVM procedures so -host-shard-weight 64 partitions into >= 3 shards.
+      ;; Include ##gc-hash-table-set! / ##gc-hash-table-ref (which lower to ___EXT(...)
+      ;; through ___local_gstate in dynamic .o1 modules) in a late pure procedure so that
+      ;; non-zero shards exercise shared ___SHARD_DATA ___local_gstate.
       (let loop ((i 0))
         (if (< i 12)
             (begin
@@ -81,6 +89,11 @@
                     (display " (- n 1) next" p)))
               (display "))))\n" p)
               (loop (+ i 1)))))
+      (display "(define (gcht-shard-ext-check k val)\n" p)
+      (display "  (let ((t (make-table test: eq?)))\n" p)
+      (display "    (table-set! t k val)\n" p)
+      (display "    (let ((gcht (##unchecked-structure-ref t 5 #f #f)))\n" p)
+      (display "      (##gc-hash-table-ref gcht k))))\n" p)
       ;; Mutual 100,001-hop tail loop spanning procedures in distinct shards.
       (display "(define (ping-a n acc) (if (fx= n 0) acc (pong-b (fx- n 1) (fx+ acc 1))))\n" p)
       (display "(define (pong-b n acc) (if (fx= n 0) acc (" p)
@@ -95,8 +108,9 @@
       (display "  (let* ((s1 (c-bump! 5))\n" p)
       (display "         (s2 (c-read-inline 7))\n" p)
       (display "         (p  (pure-step-0 15 0))\n" p)
+      (display "         (g  (gcht-shard-ext-check (cons 'k 1) (+ s1 s2)))\n" p)
       (display "         (t  (ping-a 100001 0)))\n" p)
-      (display "    (list s1 s2 p t)))\n" p))))
+      (display "    (list s1 s2 p t g)))\n" p))))
 
 (let ((gsc-bin (find-gsc-binary)))
   (if (and gsc-bin
@@ -129,8 +143,8 @@
           (call-with-output-file main-scm
             (lambda (p)
               (display "(let ((ra (run-mod-a)) (rb (run-mod-b)))\n" p)
-              (display "  (if (not (and (equal? ra '(105 112 440 200001))\n" p)
-              (display "                (equal? rb '(205 212 440 200001))))\n" p)
+              (display "  (if (not (and (equal? ra '(105 112 440 200001 217))\n" p)
+              (display "                (equal? rb '(205 212 440 200001 417))))\n" p)
               (display "      (error \"unexpected sharded execution result\" ra rb))\n" p)
               (display "  (println \"SHARD_UT_OK\"))\n" p)))
 
@@ -142,6 +156,11 @@
           (test-assert (file-contains-substring? mod-a-c "host-shards"))
           (test-assert (file-contains-substring? mod-a-c "GAMBIT_SHARD == 1"))
           (test-assert (file-contains-substring? mod-b-c "GAMBIT_SHARD == 1"))
+          ;; Ensure ___GCHASHTABLEREF (___EXT via ___local_gstate) actually landed in a non-zero shard.
+          (let* ((txt (call-with-input-file mod-a-c (lambda (p) (read-line p #f))))
+                 (pos-s1 (string-index-substring txt "GAMBIT_SHARD == 1"))
+                 (pos-ht (string-index-substring txt "___GCHASHTABLEREF")))
+            (test-assert (and pos-s1 pos-ht (> pos-ht pos-s1))))
 
           ;; 2. Verify -no-host-shards omits all shard guards cleanly.
           (let ((unsharded-c (path-expand "mod_a_unsharded.c" tmpdir)))
@@ -185,10 +204,10 @@
             (test-assert (file-exists? dyn-g-o1))
             (let ((v1 (load dyn-o1)))
               (test-assert (string? v1))
-              (test-equal '(105 112 440 200001) (eval '(run-mod-a))))
+              (test-equal '(105 112 440 200001 217) (eval '(run-mod-a))))
             (let ((v2 (load dyn-g-o1)))
               (test-assert (string? v2))
-              (test-equal '(205 212 440 200001) (eval '(run-mod-b)))))
+              (test-equal '(205 212 440 200001 417) (eval '(run-mod-b)))))
           ;; Clean up temporary directory.
           (delete-file-or-directory tmpdir #t)))
       (test-eqv 42 (+ 20 22))))
