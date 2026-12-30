@@ -105,6 +105,36 @@
                      (or (contains-single-host? (car xs))
                          (loop (cdr xs)))))))))
 
+(define (targ-sub-obj-weight obj)
+  ;; Approximate the emitted C initializer chunk lines for a subtyped literal
+  ;; so large static data tables (e.g. Unicode u8vectors in lib/_std) carry
+  ;; their true Shard-0 compilation weight in LPT balancing.
+  (case (targ-obj-subtype obj)
+    ((s8vector)  (+ 1 (quotient (s8vect-length obj) targ-max-word-size)))
+    ((u8vector)  (+ 1 (quotient (u8vect-length obj) targ-max-word-size)))
+    ((s16vector) (+ 1 (quotient (s16vect-length obj) (quotient targ-max-word-size 2))))
+    ((u16vector) (+ 1 (quotient (u16vect-length obj) (quotient targ-max-word-size 2))))
+    ((s32vector) (+ 1 (quotient (s32vect-length obj) (quotient targ-max-word-size 4))))
+    ((u32vector) (+ 1 (quotient (u32vect-length obj) (quotient targ-max-word-size 4))))
+    ((s64vector) (+ 1 (s64vect-length obj)))
+    ((u64vector) (+ 1 (u64vect-length obj)))
+    ((f32vector) (+ 1 (quotient (f32vect-length obj) (quotient targ-max-word-size 4))))
+    ((f64vector) (+ 1 (f64vect-length obj)))
+    ((string)    (+ 1 (quotient (string-length obj) targ-max-word-size)))
+    ((vector)    (+ 1 (vector-length obj)))
+    ((structure) (+ 1 (length (structure->list obj))))
+    ((bignum bigfixnum)
+     (+ 1 (quotient (length (targ-bignum-digits obj))
+                    (quotient targ-max-adigit-width
+                              targ-min-adigit-width))))
+    (else 1)))
+
+(define (targ-sub-list-weight sub-list)
+  (let loop ((lst sub-list) (acc 0))
+    (if (pair? lst)
+        (loop (cdr lst) (+ acc (targ-sub-obj-weight (car (car lst)))))
+        acc)))
+
 (define (targ-partition-host-shards prc-list anchor-weight c-decls c-inits meta-info)
   (if (or (not targ-host-shards?)
           (null? prc-list)
@@ -432,10 +462,48 @@
       (if end-name (targ-code* (list end-name))))))
 
 (define targ-packed-cns-threshold 16)
+(define targ-packed-sub-threshold 16)
 
 (define targ-cns-hex-digits "0123456789abcdef")
 
-(define (targ-dump-cns-packed objs)
+(define (targ-sub-packable? x mir-data-sub-tbl)
+  (and (not (and mir-data-sub-tbl (table-ref mir-data-sub-tbl x #f)))
+       (case (targ-obj-subtype (car x))
+         ((vector structure box string ratnum cpxnum symbol keyword) #t)
+         (else #f))))
+
+;; Return #(packed-count unpacked-count fixed-words str-count str-chars).
+(define (targ-sub-pack-stats objs mir-data-sub-tbl)
+  (let loop ((lst objs) (p-cnt 0) (u-cnt 0) (f-words 0) (s-cnt 0) (s-chars 0))
+    (if (pair? lst)
+        (let ((x (car lst)))
+          (if (targ-sub-packable? x mir-data-sub-tbl)
+              (let* ((obj (car x))
+                     (subtype (targ-obj-subtype obj)))
+                (case subtype
+                  ((vector)
+                   (loop (cdr lst) (+ p-cnt 1) u-cnt
+                         (+ f-words (vector-length obj)) s-cnt s-chars))
+                  ((structure)
+                   (loop (cdr lst) (+ p-cnt 1) u-cnt
+                         (+ f-words (length (structure->list obj))) s-cnt s-chars))
+                  ((box)
+                   (loop (cdr lst) (+ p-cnt 1) u-cnt (+ f-words 1) s-cnt s-chars))
+                  ((ratnum cpxnum)
+                   (loop (cdr lst) (+ p-cnt 1) u-cnt (+ f-words 2) s-cnt s-chars))
+                  ((symbol)
+                   (loop (cdr lst) (+ p-cnt 1) u-cnt (+ f-words 4) s-cnt s-chars))
+                  ((keyword)
+                   (loop (cdr lst) (+ p-cnt 1) u-cnt (+ f-words 3) s-cnt s-chars))
+                  ((string)
+                   (loop (cdr lst) (+ p-cnt 1) u-cnt f-words
+                         (+ s-cnt 1) (+ s-chars (string-length obj))))
+                  (else
+                   (loop (cdr lst) p-cnt (+ u-cnt 1) f-words s-cnt s-chars))))
+              (loop (cdr lst) p-cnt (+ u-cnt 1) f-words s-cnt s-chars)))
+        (vector p-cnt u-cnt f-words s-cnt s-chars))))
+
+(define (targ-with-packed-u32 begin-macro end-macro body-fn)
   (let ((b0 0) (b1 0) (b2 0) (b3 0)
         (bcount 0)
         (wcount 0))
@@ -526,7 +594,7 @@
     (define (encode-ref! obj pair-idx)
       (define (err)
         (compiler-internal-error
-          "targ-dump-cns-packed, object was not scanned 'obj'" obj))
+          "targ-with-packed-u32, object was not scanned 'obj'" obj))
       (define (sub-idx sub-obj)
         (let ((x (ordered-table-lookup targ-sub-objs sub-obj)))
           (if x
@@ -538,7 +606,7 @@
            (let ((x (ordered-table-lookup targ-cns-objs obj)))
              (if x
                  (let ((idx (targ-cell-val (cadr x))))
-                   (if (= idx (+ pair-idx 1))
+                   (if (and pair-idx (= idx (+ pair-idx 1)))
                        (emit-special! 15)
                        (emit-tagged! 0 idx)))
                  (err))))
@@ -597,16 +665,23 @@
           (else       (err)))))
 
     (targ-line)
-    (targ-code* (list "BEGIN_CNS_PACKED"))
-    (let loop ((i 0) (lst objs))
-      (if (pair? lst)
-          (let ((pair (caar lst)))
-            (encode-ref! (car pair) i)
-            (encode-ref! (cdr pair) i)
-            (loop (+ i 1) (cdr lst)))))
+    (targ-code* (list begin-macro))
+    (body-fn emit-byte! emit-uleb! encode-ref!)
     (if (> bcount 0) (flush-word!))
     (targ-line)
-    (targ-code* (list "END_CNS_PACKED"))))
+    (targ-code* (list end-macro))))
+
+(define (targ-dump-cns-packed objs)
+  (targ-with-packed-u32
+   "BEGIN_CNS_PACKED"
+   "END_CNS_PACKED"
+   (lambda (emit-byte! emit-uleb! encode-ref!)
+     (let loop ((i 0) (lst objs))
+       (if (pair? lst)
+           (let ((pair (caar lst)))
+             (encode-ref! (car pair) i)
+             (encode-ref! (cdr pair) i)
+             (loop (+ i 1) (cdr lst))))))))
 
 (define (targ-dump-cns objs)
   (if (>= (length objs) targ-packed-cns-threshold)
@@ -618,7 +693,139 @@
                               (targ-heap-ref-obj (car obj))
                               (targ-heap-ref-obj (cdr obj)))))))))
 
-(define (targ-dump-sub objs linker-name mir-data-sub-tbl)
+(define (targ-dump-sub-entry obj id)
+  (let ((subtype (targ-obj-subtype obj)))
+    (case subtype
+      ((symbol)
+       (targ-dump-symbol obj id))
+      ((keyword)
+       (targ-dump-keyword obj id))
+      ((string)
+       (targ-dump-string obj id))
+      ((bignum)
+       (targ-dump-bignum obj id))
+      ((bigfixnum)
+       (targ-dump-bigfixnum obj id))
+      ((ratnum)
+       (targ-dump-ratnum obj id))
+      ((flonum)
+       (targ-dump-flonum obj id))
+      ((cpxnum)
+       (targ-dump-cpxnum obj id))
+      ((vector
+        s8vector
+        u8vector
+        s16vector
+        u16vector
+        s32vector
+        u32vector
+        s64vector
+        u64vector
+        f32vector
+        f64vector
+        structure
+        box)
+       (targ-dump-vector subtype obj id))
+      (else
+       (compiler-internal-error
+         "targ-dump, unknown subtype" subtype)))))
+
+(define (targ-dump-sub-packed objs packed-count mir-data-sub-tbl)
+  (let ((unpacked-rev '()))
+    (for-each
+     (lambda (x)
+       (if (not (targ-sub-packable? x mir-data-sub-tbl))
+           (set! unpacked-rev (cons x unpacked-rev))))
+     objs)
+    (let ((unpacked (reverse unpacked-rev)))
+      (let sub-loop ((lst unpacked) (in-mir-skip? #f))
+        (if (pair? lst)
+            (let* ((x (car lst))
+                   (skip? (and mir-data-sub-tbl
+                               (table-ref mir-data-sub-tbl x #f)))
+                   (obj (car x))
+                   (id (targ-sub-name (caddr x))))
+              (if (and skip? (not in-mir-skip?))
+                  (begin
+                    (targ-display "#ifndef ")
+                    (targ-display-no-line-info c-id-prefix)
+                    (targ-display-no-line-info "GAMBIT_DIRECT_MIR")
+                    (targ-line)))
+              (if (and (not skip?) in-mir-skip?)
+                  (begin
+                    (targ-display "#endif /* !")
+                    (targ-display-no-line-info c-id-prefix)
+                    (targ-display-no-line-info "GAMBIT_DIRECT_MIR */")
+                    (targ-line)))
+              (targ-dump-sub-entry obj id)
+              (sub-loop (cdr lst) skip?))
+            (if in-mir-skip?
+                (begin
+                  (targ-display "#endif /* !")
+                  (targ-display-no-line-info c-id-prefix)
+                  (targ-display-no-line-info "GAMBIT_DIRECT_MIR */")
+                  (targ-line)))))
+      (if (pair? unpacked)
+          (targ-dump-section "BEGIN_SUB_UNPACKED" "END_SUB_UNPACKED" #t unpacked
+            (lambda (i x)
+              (let ((idx (targ-cell-val (caddr x)))
+                    (id (targ-sub-name (caddr x))))
+                (targ-code* (list "DEF_SUB_UNPACKED" idx id))))))
+      (targ-with-packed-u32
+       "BEGIN_SUB_PACKED"
+       "END_SUB_PACKED"
+       (lambda (emit-byte! emit-uleb! encode-ref!)
+         (define (emit-hdr! idx prev-idx kind len)
+           (let* ((delta (- idx (+ prev-idx 1)))
+                  (gap-bit (if (> delta 0) 128 0))
+                  (len-nib (if (< len 15) len 15)))
+             (emit-byte! (+ gap-bit (* kind 16) len-nib))
+             (if (> delta 0) (emit-uleb! delta))
+             (if (>= len 15) (emit-uleb! (- len 15)))))
+         (emit-uleb! packed-count)
+         (let loop ((lst objs) (prev-idx -1))
+           (if (pair? lst)
+               (let ((x (car lst)))
+                 (if (targ-sub-packable? x mir-data-sub-tbl)
+                     (let* ((obj (car x))
+                            (idx (targ-cell-val (caddr x)))
+                            (subtype (targ-obj-subtype obj)))
+                       (case subtype
+                         ((vector)
+                          (let ((elems (vect->list obj)))
+                            (emit-hdr! idx prev-idx 0 (length elems))
+                            (for-each (lambda (e) (encode-ref! e #f)) elems)))
+                         ((structure)
+                          (let ((elems (structure->list obj)))
+                            (emit-hdr! idx prev-idx 1 (length elems))
+                            (for-each (lambda (e) (encode-ref! e #f)) elems)))
+                         ((box)
+                          (emit-hdr! idx prev-idx 2 1)
+                          (encode-ref! (unbox-object obj) #f))
+                         ((string)
+                          (let ((chars (str->list obj)))
+                            (emit-hdr! idx prev-idx 3 (length chars))
+                            (for-each (lambda (c) (emit-uleb! (character->unicode c))) chars)))
+                         ((ratnum)
+                          (emit-hdr! idx prev-idx 4 2)
+                          (encode-ref! (targ-numerator obj) #f)
+                          (encode-ref! (targ-denominator obj) #f))
+                         ((cpxnum)
+                          (emit-hdr! idx prev-idx 5 2)
+                          (encode-ref! (targ-real-part obj) #f)
+                          (encode-ref! (targ-imag-part obj) #f))
+                         ((symbol)
+                          (emit-hdr! idx prev-idx 6 4)
+                          (encode-ref! (symbol->string obj) #f)
+                          (encode-ref! (symbol-object-hash obj) #f))
+                         ((keyword)
+                          (emit-hdr! idx prev-idx 7 3)
+                          (encode-ref! (keyword-object->string obj) #f)
+                          (encode-ref! (keyword-object-hash obj) #f)))
+                       (loop (cdr lst) idx))
+                     (loop (cdr lst) prev-idx))))))))))
+
+(define (targ-dump-sub objs linker-name mir-data-sub-tbl sub-pack-stats)
   (if (not (null? objs))
     (begin
       (targ-line)
@@ -650,71 +857,41 @@
             (targ-display-no-line-info c-id-prefix)
             (targ-display-no-line-info "GAMBIT_DIRECT_MIR */")
             (targ-line)))
-      (let sub-loop ((lst objs) (in-mir-skip? #f))
-        (if (pair? lst)
-            (let* ((x (car lst))
-                   (skip? (and mir-data-sub-tbl
-                               (table-ref mir-data-sub-tbl x #f)))
-                   (obj (car x))
-                   (id (targ-sub-name (caddr x)))
-                   (subtype (targ-obj-subtype obj)))
-              (if (and skip? (not in-mir-skip?))
-                  (begin
-                    (targ-display "#ifndef ")
-                    (targ-display-no-line-info c-id-prefix)
-                    (targ-display-no-line-info "GAMBIT_DIRECT_MIR")
-                    (targ-line)))
-              (if (and (not skip?) in-mir-skip?)
-                  (begin
-                    (targ-display "#endif /* !")
-                    (targ-display-no-line-info c-id-prefix)
-                    (targ-display-no-line-info "GAMBIT_DIRECT_MIR */")
-                    (targ-line)))
-              (case subtype
-                ((symbol)
-                 (targ-dump-symbol obj id))
-                ((keyword)
-                 (targ-dump-keyword obj id))
-                ((string)
-                 (targ-dump-string obj id))
-                ((bignum)
-                 (targ-dump-bignum obj id))
-                ((bigfixnum)
-                 (targ-dump-bigfixnum obj id))
-                ((ratnum)
-                 (targ-dump-ratnum obj id))
-                ((flonum)
-                 (targ-dump-flonum obj id))
-                ((cpxnum)
-                 (targ-dump-cpxnum obj id))
-                ((vector
-                  s8vector
-                  u8vector
-                  s16vector
-                  u16vector
-                  s32vector
-                  u32vector
-                  s64vector
-                  u64vector
-                  f32vector
-                  f64vector
-                  structure
-                  box)
-                 (targ-dump-vector subtype obj id))
-                (else
-                 (compiler-internal-error
-                   "targ-dump, unknown subtype" subtype)))
-              (sub-loop (cdr lst) skip?))
-            (if in-mir-skip?
-                (begin
-                  (targ-display "#endif /* !")
-                  (targ-display-no-line-info c-id-prefix)
-                  (targ-display-no-line-info "GAMBIT_DIRECT_MIR */")
-                  (targ-line)))))
-      (targ-dump-section "BEGIN_SUB" "END_SUB" #t objs
-        (lambda (i x)
-          (let ((id (targ-sub-name (caddr x))))
-            (targ-code* (list "DEF_SUB" id)))))
+      (let ((packed-count (if sub-pack-stats (vector-ref sub-pack-stats 0) 0)))
+        (if (>= packed-count targ-packed-sub-threshold)
+            (targ-dump-sub-packed objs packed-count mir-data-sub-tbl)
+            (begin
+              (let sub-loop ((lst objs) (in-mir-skip? #f))
+                (if (pair? lst)
+                    (let* ((x (car lst))
+                           (skip? (and mir-data-sub-tbl
+                                       (table-ref mir-data-sub-tbl x #f)))
+                           (obj (car x))
+                           (id (targ-sub-name (caddr x))))
+                      (if (and skip? (not in-mir-skip?))
+                          (begin
+                            (targ-display "#ifndef ")
+                            (targ-display-no-line-info c-id-prefix)
+                            (targ-display-no-line-info "GAMBIT_DIRECT_MIR")
+                            (targ-line)))
+                      (if (and (not skip?) in-mir-skip?)
+                          (begin
+                            (targ-display "#endif /* !")
+                            (targ-display-no-line-info c-id-prefix)
+                            (targ-display-no-line-info "GAMBIT_DIRECT_MIR */")
+                            (targ-line)))
+                      (targ-dump-sub-entry obj id)
+                      (sub-loop (cdr lst) skip?))
+                    (if in-mir-skip?
+                        (begin
+                          (targ-display "#endif /* !")
+                          (targ-display-no-line-info c-id-prefix)
+                          (targ-display-no-line-info "GAMBIT_DIRECT_MIR */")
+                          (targ-line)))))
+              (targ-dump-section "BEGIN_SUB" "END_SUB" #t objs
+                (lambda (i x)
+                  (let ((id (targ-sub-name (caddr x))))
+                    (targ-code* (list "DEF_SUB" id))))))))
       (targ-line))))
 
 (define (targ-vector-like-object def-name id chunk-name elems convert cycle)

@@ -34,6 +34,17 @@ ___SHARD_DEF ___FAKEWORD ___subtbl[]={
 #define ___DEF_SUB(id)___CAST_WORDPTR_TO_FAKEWORD(id)
 #define ___END_SUB };
 
+#define ___BEGIN_SUB_PACKED \
+___LOCAL const ___U32 ___subtbl_packed[]={
+#define ___END_SUB_PACKED }; \
+___LOCAL ___WORD ___subtbl_pool[___SUB_PACKED_WORDS+(___SUB_PACKED_OBJS*___SUBTYPED_BODY)+(((___CAST(___SIZE_T,___SUB_PACKED_STR_CHARS))<<___LCS)>>___LWS)+___SUB_PACKED_STRS+___PADDING_SIZE]; \
+___SHARD_DEF ___FAKEWORD ___subtbl[___SUBCOUNT];
+
+#define ___BEGIN_SUB_UNPACKED \
+___LOCAL const ___sub_unpacked_entry ___subtbl_unpacked[]={
+#define ___DEF_SUB_UNPACKED(idx,id){idx,___CAST_WORDPTR_TO_FAKEWORD(id)}
+#define ___END_SUB_UNPACKED ,{-1,0}};
+
 #define ___DEF_SUB_VEC(id,n) \
 ___LOCAL ___WORD id[]={___MAKE_HD((n<<___LWS),___sVECTOR,___PERM)
 
@@ -501,10 +512,18 @@ ___MAKE_HD(((nbclosed+1)<<___NBPARMS_WIDTH)+nbparms,___sPROCEDURE,___PERM)
 #endif
 
 #ifdef ___SUBCOUNT
-#define ___SUBTBL ___subtbl,___SUBCOUNT
+#ifdef ___SUB_PACKED
+#ifdef ___SUB_UNPACKED
+#define ___SUBTBL ___subtbl,___SUBCOUNT,___subtbl_packed,___subtbl_pool,___subtbl_unpacked
+#else
+#define ___SUBTBL ___subtbl,___SUBCOUNT,___subtbl_packed,___subtbl_pool,0
+#endif
+#else
+#define ___SUBTBL ___subtbl,___SUBCOUNT,0,0,0
+#endif
 #else
 #define ___SUBCOUNT 0
-#define ___SUBTBL 0,0
+#define ___SUBTBL 0,0,0,0,0
 #endif
 
 #define ___BEGIN_MOD_PRM ___LOCAL ___WORD ___setup_mod ___PVOID {

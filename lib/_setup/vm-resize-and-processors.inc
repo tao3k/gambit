@@ -437,13 +437,16 @@ ___U64 u;)
 ___HIDDEN ___SCMOBJ cns_packed_decode_ref
    ___P((const ___U32 *packed,
          ___SIZE_TS *pos,
-         int pair_idx),
+         int pair_idx,
+         int subcount),
         (packed,
          pos,
-         pair_idx)
+         pair_idx,
+         subcount)
 const ___U32 *packed;
 ___SIZE_TS *pos;
-int pair_idx;)
+int pair_idx;
+int subcount;)
 {
   ___U8 h = cns_packed_next_u8 (packed, pos);
   unsigned int tag = h & 7U;
@@ -494,7 +497,7 @@ int pair_idx;)
     case 1:  return ___REF_SYM(___CAST(___WORD, val), 0);
     case 2:  return ___REF_KEY(___CAST(___WORD, val), 0);
     case 3:  return ___REF_SUB(___CAST(___WORD, val));
-    case 4:  return ___REF_PRC(___CAST(___WORD, val));
+    case 4:  return ___REF_MEM(___CAST(___WORD, subcount) + ___CAST(___WORD, val), ___tMEM1);
     case 5:  return ___REF_FIX(___CAST(___WORD, cns_packed_zigzag_s64 (val)));
     default: return ___REF_CHR(___CAST(___WORD, val));
     }
@@ -503,13 +506,16 @@ int pair_idx;)
 ___HIDDEN void decode_packed_cnstbl
    ___P((___SCMOBJ *cnstbl,
          int cnscount,
-         const ___U32 *packed),
+         const ___U32 *packed,
+         int subcount),
         (cnstbl,
          cnscount,
-         packed)
+         packed,
+         subcount)
 ___SCMOBJ *cnstbl;
 int cnscount;
-const ___U32 *packed;)
+const ___U32 *packed;
+int subcount;)
 {
   ___SIZE_TS pos = 0;
   ___SCMOBJ hd = ___MAKE_HD((___PAIR_SIZE << ___LWS), ___sPAIR, ___PERM);
@@ -519,8 +525,112 @@ const ___U32 *packed;)
     {
       ___SCMOBJ *cell = cnstbl + i * (___PAIR_BODY + ___PAIR_SIZE);
       cell[0] = hd;
-      cell[___PAIR_BODY + ___PAIR_CAR] = cns_packed_decode_ref (packed, &pos, i);
-      cell[___PAIR_BODY + ___PAIR_CDR] = cns_packed_decode_ref (packed, &pos, i);
+      cell[___PAIR_BODY + ___PAIR_CAR] = cns_packed_decode_ref (packed, &pos, i, subcount);
+      cell[___PAIR_BODY + ___PAIR_CDR] = cns_packed_decode_ref (packed, &pos, i, subcount);
+    }
+}
+
+/*
+ * Portable packed subtyped-object table decoder.
+ * Decodes packable permanent subtyped literals (vectors, structures, boxes,
+ * strings, ratnums, cpxnums, uninterned symbols/keywords) from the .rodata
+ * ___U32 stream into the module's .bss pool and populates ___subtbl before
+ * align_subtyped() and fixrefs() run.
+ */
+
+___HIDDEN void decode_packed_subtbl
+   ___P((___FAKEWORD *subtbl,
+         int subcount,
+         const ___U32 *packed,
+         ___WORD *pool),
+        (subtbl,
+         subcount,
+         packed,
+         pool)
+___FAKEWORD *subtbl;
+int subcount;
+const ___U32 *packed;
+___WORD *pool;)
+{
+  ___SIZE_TS pos = 0;
+  ___WORD *dst = ___ALIGNUP(pool, ___WS);
+  ___U64 count = cns_packed_read_uleb (packed, &pos, 0, 0);
+  int idx = -1;
+  ___U64 n;
+
+  for (n = 0; n < count; n++)
+    {
+      ___U8 h = cns_packed_next_u8 (packed, &pos);
+      unsigned int kind = (h >> 4) & 7U;
+      ___SIZE_TS len = ___CAST(___SIZE_TS, h & 0x0fU);
+      ___SIZE_TS k;
+
+      if ((h & 0x80U) != 0)
+        idx += 1 + ___CAST(int, cns_packed_read_uleb (packed, &pos, 0, 0));
+      else
+        idx += 1;
+
+      if (len == 15)
+        len = 15 + ___CAST(___SIZE_TS, cns_packed_read_uleb (packed, &pos, 0, 0));
+
+      subtbl[idx] = ___CAST_WORDPTR_TO_FAKEWORD(dst);
+
+      switch (kind)
+        {
+        case 0: /* vector */
+          dst[0] = ___MAKE_HD((___CAST(___WORD, len) << ___LWS), ___sVECTOR, ___PERM);
+          for (k = 0; k < len; k++)
+            dst[___SUBTYPED_BODY + k] = cns_packed_decode_ref (packed, &pos, -1, subcount);
+          dst += ___SUBTYPED_BODY + len;
+          break;
+        case 1: /* structure */
+          dst[0] = ___MAKE_HD((___CAST(___WORD, len) << ___LWS), ___sSTRUCTURE, ___PERM);
+          for (k = 0; k < len; k++)
+            dst[___SUBTYPED_BODY + k] = cns_packed_decode_ref (packed, &pos, -1, subcount);
+          dst += ___SUBTYPED_BODY + len;
+          break;
+        case 2: /* box */
+          dst[0] = ___MAKE_HD((1 << ___LWS), ___sBOXVALUES, ___PERM);
+          dst[___SUBTYPED_BODY] = cns_packed_decode_ref (packed, &pos, -1, subcount);
+          dst += ___SUBTYPED_BODY + 1;
+          break;
+        case 3: /* string */
+          dst[0] = ___MAKE_HD((___CAST(___WORD, len) << ___LCS), ___sSTRING, ___PERM);
+          for (k = 0; k < len; k++)
+            {
+              ___U64 cp = cns_packed_read_uleb (packed, &pos, 0, 0);
+              ___STORE_C(dst + ___SUBTYPED_BODY, k, ___CAST(___C, cp));
+            }
+          dst += ___SUBTYPED_BODY + ___WORDS(len << ___LCS);
+          break;
+        case 4: /* ratnum */
+          dst[0] = ___MAKE_HD((___RATNUM_SIZE << ___LWS), ___sRATNUM, ___PERM);
+          dst[___SUBTYPED_BODY] = cns_packed_decode_ref (packed, &pos, -1, subcount);
+          dst[___SUBTYPED_BODY + 1] = cns_packed_decode_ref (packed, &pos, -1, subcount);
+          dst += ___SUBTYPED_BODY + ___RATNUM_SIZE;
+          break;
+        case 5: /* cpxnum */
+          dst[0] = ___MAKE_HD((___CPXNUM_SIZE << ___LWS), ___sCPXNUM, ___PERM);
+          dst[___SUBTYPED_BODY] = cns_packed_decode_ref (packed, &pos, -1, subcount);
+          dst[___SUBTYPED_BODY + 1] = cns_packed_decode_ref (packed, &pos, -1, subcount);
+          dst += ___SUBTYPED_BODY + ___CPXNUM_SIZE;
+          break;
+        case 6: /* uninterned symbol */
+          dst[0] = ___MAKE_HD((___SYMBOL_SIZE << ___LWS), ___sSYMBOL, ___PERM);
+          dst[___SUBTYPED_BODY] = cns_packed_decode_ref (packed, &pos, -1, subcount);
+          dst[___SUBTYPED_BODY + 1] = cns_packed_decode_ref (packed, &pos, -1, subcount);
+          dst[___SUBTYPED_BODY + 2] = ___FAL;
+          dst[___SUBTYPED_BODY + 3] = 0;
+          dst += ___SUBTYPED_BODY + ___SYMBOL_SIZE;
+          break;
+        default: /* 7: uninterned keyword */
+          dst[0] = ___MAKE_HD((___KEYWORD_SIZE << ___LWS), ___sKEYWORD, ___PERM);
+          dst[___SUBTYPED_BODY] = cns_packed_decode_ref (packed, &pos, -1, subcount);
+          dst[___SUBTYPED_BODY + 1] = cns_packed_decode_ref (packed, &pos, -1, subcount);
+          dst[___SUBTYPED_BODY + 2] = ___FAL;
+          dst += ___SUBTYPED_BODY + ___KEYWORD_SIZE;
+          break;
+        }
     }
 }
 
@@ -642,7 +752,7 @@ ___module_struct *module;)
     {
       cnstbl = ___ALIGNUP(cnstbl, ___WS);
       module->cnstbl = cnstbl;
-      decode_packed_cnstbl (cnstbl, cnscount, module->cns_packed);
+      decode_packed_cnstbl (cnstbl, cnscount, module->cns_packed, subcount);
     }
   else
     {
@@ -717,6 +827,23 @@ ___module_struct *module;)
     }
 
   /* Setup module's subtyped object table */
+
+  if (module->sub_packed != 0)
+    {
+      decode_packed_subtbl (module->subtbl,
+                            subcount,
+                            module->sub_packed,
+                            module->sub_pool);
+      if (module->sub_unpacked != 0)
+        {
+          const ___sub_unpacked_entry *u = module->sub_unpacked;
+          while (u->idx >= 0)
+            {
+              module->subtbl[u->idx] = u->ptr;
+              u++;
+            }
+        }
+    }
 
   for (i=subcount-1; i>=0; i--)
     subtbl[i] = align_subtyped (___CAST(___SCMOBJ*,subtbl[i]));
