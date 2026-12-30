@@ -5,12 +5,22 @@
 ;;; - Wills with young vs mature testators across Minor & Full GC
 ;;; - Live mature heap stability under sustained nursery churn
 
+(define *churn-escape-sink* #f)
+
 (define (churn-nursery! rounds)
-  (let loop ((i 0) (acc 0))
-    (if (fx< i rounds)
-        (let ((v (vector i (cons i (fx+ i 1)) (make-vector 8 i))))
-          (loop (fx+ i 1) (fx+ acc (vector-ref v 0))))
-        acc)))
+  (let ((g0 (f64vector-ref (##process-statistics) 6)))
+    (let outer ((acc 0))
+      (let loop ((i 0) (a acc))
+        (if (fx< i rounds)
+            (let ((v (vector i (cons i (fx+ i 1)) (make-vector 8 i))))
+              (if (fx= (fxand i 511) 0)
+                  (set! *churn-escape-sink* v))
+              (loop (fx+ i 1) (fx+ a (vector-ref v 0))))
+            (begin
+              (set! *churn-escape-sink* #f)
+              (if (< (- (f64vector-ref (##process-statistics) 6) g0) 2.0)
+                  (outer a)
+                  a)))))))
 
 ;; 1. Weak tables: dead YOUNG entries reclaimed on Minor GC; live mature entries
 ;;    survive; dead MATURE entries reclaimed on explicit Full GC.
