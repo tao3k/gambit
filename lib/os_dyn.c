@@ -16,6 +16,14 @@
 #include "os_files.h"
 #include "os_dyn.h"
 
+#if defined(USE_dlopen) && ___WORD_WIDTH == 64
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <stdarg.h>
+#include <setjmp.h>
+#endif
+
 
 /*---------------------------------------------------------------------------*/
 
@@ -41,8 +49,16 @@ ___HIDDEN void setup_dynamic_load ___PVOID
 
   ___dyn_mod.dl_list = 0;
 
+#if defined(USE_dlopen) && ___WORD_WIDTH == 64 && !defined(___USE_NO_THREAD_SYSTEM)
+  ___MUTEX_INIT(___dyn_mod.mir_mut);
+#endif
+
 #endif
 }
+
+#include "_os_dyn/mir-api.inc"
+#include "_os_dyn/mir-bridge.inc"
+#include "_os_dyn/mir-loader.inc"
 
 
 ___HIDDEN ___SCMOBJ dynamic_load_module
@@ -72,6 +88,10 @@ void **linker;)
 
   if (p == 0)
     return ___FIX(___HEAP_OVERFLOW_ERR);
+
+#if defined(USE_dlopen) && ___WORD_WIDTH == 64
+  p->mir_ctx = 0;
+#endif
 
 #ifdef USE_shl_load
 
@@ -254,27 +274,32 @@ void **linker;)
 
 #ifdef USE_dlopen
 
+#if ___WORD_WIDTH == 64
+  if (!gmir_try_load_file (cpath, clinkername, p, linker, &result))
+#endif
+    {
 #ifdef RTLD_NOW
-  p->descr = dlopen (cpath, RTLD_NOW);
+      p->descr = dlopen (cpath, RTLD_NOW);
 #else
-  p->descr = dlopen (cpath, 1);
+      p->descr = dlopen (cpath, 1);
 #endif
 
-  if (p->descr != 0 &&
-      (*linker = dlsym (p->descr, clinkername)) != 0)
-    result = ___FIX(___NO_ERR);
-  else
-    {
-      if ((e = ___NONNULLCHARSTRING_to_SCMOBJ
-                 (___PSTATE,
-                  ___CAST(char*,dlerror ()),
-                  &result,
-                  ___RETURN_POS))
-          != ___FIX(___NO_ERR))
-        result = e;
+      if (p->descr != 0 &&
+          (*linker = dlsym (p->descr, clinkername)) != 0)
+        result = ___FIX(___NO_ERR);
+      else
+        {
+          if ((e = ___NONNULLCHARSTRING_to_SCMOBJ
+                     (___PSTATE,
+                      ___CAST(char*,dlerror ()),
+                      &result,
+                      ___RETURN_POS))
+              != ___FIX(___NO_ERR))
+            result = e;
 
-      if (p->descr != 0)
-        dlclose (p->descr);
+          if (p->descr != 0)
+            dlclose (p->descr);
+        }
     }
 
 #endif
@@ -442,7 +467,13 @@ ___HIDDEN void cleanup_dynamic_load ___PVOID
 #endif
 
 #ifdef USE_dlopen
-      dlclose (p->descr);
+#if ___WORD_WIDTH == 64
+      if (p->mir_ctx != 0)
+        gmir_finish_ctx (p->mir_ctx);
+      else
+#endif
+      if (p->descr != 0)
+        dlclose (p->descr);
 #endif
 
 #ifdef USE_NSLinkModule
@@ -454,6 +485,10 @@ ___HIDDEN void cleanup_dynamic_load ___PVOID
     }
 
   ___dyn_mod.dl_list = 0;
+
+#if defined(USE_dlopen) && ___WORD_WIDTH == 64
+  gmir_cleanup_all ();
+#endif
 
 #endif
 

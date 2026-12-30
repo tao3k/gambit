@@ -710,6 +710,7 @@ ___module_struct *module;)
         }
 
       *lp = ___SUBTYPED_FROM_BODY(&new_lbltbl[0].entry_or_descr);
+      ___mir_register_module_labels (module);
     }
 
   return ___FIX(___NO_ERR);

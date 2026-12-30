@@ -665,6 +665,8 @@ ___IMP_FUNC(___SCMOBJ,___call)
 ___IMP_FUNC(___SCMOBJ,___run)
    ___P((___SCMOBJ thunk),
         ());
+#define ___HAS_MIR_DYN_LOADER 1
+___IMP_FUNC(___BOOL,___mir_loader_available) ___PVOID;
 #ifdef ___USE_UNWIND_C_STACK_TO_TRAMPOLINE
 ___IMP_FUNC(void ___HOST_ABI,___unwind_c_stack_to_trampoline)
    ___P((___HOST_PROC_PARAMS_ANSI),

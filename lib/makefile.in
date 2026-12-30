@@ -94,6 +94,7 @@ OS_IO_SOURCES = _os_io/device-groups.inc _os_io/nonblocking-pumps.inc \
   _os_io/process-sigchld-and-pty.inc _os_io/process-spawn.inc _os_io/process-exec-helpers.inc \
   _os_io/device-open-core.inc _os_io/device-open-net-dir.inc \
   _os_io/device-select-loop.inc _os_io/module-setup.inc
+OS_DYN_SOURCES = _os_dyn/mir-api.inc _os_dyn/mir-bridge.inc _os_dyn/mir-loader.inc
 MEMORY_GEN_SOURCES = _mem/adaptive-scaling.inc.c \
   _mem/aligned-and-rc-allocation.inc.c \
   _mem/collection-round.inc.c \
@@ -141,7 +142,7 @@ SETUP_SOURCES = _setup/global-state-and-vm.inc _setup/interrupts-and-sync.inc \
   _setup/math-fallbacks.inc _setup/c-call-handler.inc _setup/lowlevel-exec.inc \
   _setup/subprocedure-intro.inc _setup/pstate-vmstate-setup.inc \
   _setup/runtime-options.inc _setup/gstate-runtime-exports.inc _setup/program-setup.inc
-NORMAL_INC = $(OS_IO_SOURCES) $(MEMORY_LEGACY_SOURCES) $(MEMORY_GEN_SOURCES) $(SETUP_SOURCES)
+NORMAL_INC = $(OS_IO_SOURCES) $(OS_DYN_SOURCES) $(MEMORY_LEGACY_SOURCES) $(MEMORY_GEN_SOURCES) $(SETUP_SOURCES)
 NORMAL_H = setup.h mem.h os.h os_setup.h os_base.h os_thread.h os_time.h os_shell.h os_files.h os_dyn.h os_tty.h os_io.h c_intf.h actlog.h dead.h
 NORMAL_O = main@obj@ setup@obj@ mem@obj@ c_intf@obj@ actlog@obj@ os_setup@obj@ os_base@obj@ os_thread@obj@ os_time@obj@ os_shell@obj@ os_files@obj@ os_dyn@obj@ os_tty@obj@ os_io@obj@
 NORMAL_O_PLUS = +main@obj@ +setup@obj@ +mem@obj@ +c_intf@obj@ +actlog@obj@ +os_setup@obj@ +os_base@obj@ +os_thread@obj@ +os_time@obj@ +os_shell@obj@ +os_files@obj@ +os_dyn@obj@ +os_tty@obj@ +os_io@obj@
@@ -459,7 +460,7 @@ os_shell@obj@: os_shell.c os.h os_setup.h os_base.h os_shell.h os_files.h
 os_files@obj@: os_files.c os.h os_base.h os_shell.h os_files.h setup.h
 	@BUILD_OBJ_RTS@ -D___LIBRARY
 
-os_dyn@obj@: os_dyn.c os.h os_base.h os_shell.h os_files.h os_dyn.h
+os_dyn@obj@: os_dyn.c $(OS_DYN_SOURCES) os.h os_base.h os_shell.h os_files.h os_dyn.h
 	@BUILD_OBJ_RTS@ -D___LIBRARY
 
 os_tty@obj@: os_tty.c os.h os_setup.h os_thread.h os_base.h os_tty.h os_shell.h os_io.h mem.h c_intf.h
