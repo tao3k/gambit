@@ -25,6 +25,9 @@ typedef struct ___gmir_mod_wrapper
   {
     ___module_struct mod;
     void **mir_hosts;
+    ___WORD *cluster_spans;
+    void *mod_handle;
+    int indexed_lazy;
     struct ___gmir_mod_wrapper *next;
   } ___gmir_mod_wrapper;
 
@@ -33,6 +36,10 @@ ___HIDDEN ___gmir_mod_wrapper *gmir_wrappers_head = 0;
 #if ___GMIR_USE_BRIDGE
 
 #ifdef ___SUPPORT_LABEL_VALUES
+
+___HIDDEN void gmir_lazy_compile_trampoline (___processor_state ___ps);
+___HIDDEN void gmir_lazy_register_locked (___gmir_mod_wrapper *w);
+___HIDDEN void gmir_lazy_cleanup_locked ___PVOID;
 
 ___HIDDEN void ___HOST_ABI ___mir_preserve_none_bridge
    ___P((___HOST_PROC_PARAMS_ANSI),
@@ -45,9 +52,15 @@ ___HOST_PROC_PARAMS_KR)
   for (;;)
     {
       ___SCMOBJ pc = ___ps->pc;
+#if defined(__GNUC__) || defined(__clang__)
+      void *h = ___CAST_VOIDPTR(__atomic_load_n (&___LABEL_HOST_LABEL_GET(pc), __ATOMIC_ACQUIRE));
+      if (h == (void *)___mir_preserve_none_bridge)
+        h = ___CAST_VOIDPTR(__atomic_load_n (&___LABEL_HOST_LABEL_GET(___FIXED_ENTRY_PC(pc)), __ATOMIC_ACQUIRE));
+#else
       void *h = ___CAST_VOIDPTR(___LABEL_HOST_LABEL_GET(pc));
       if (h == (void *)___mir_preserve_none_bridge)
         h = ___CAST_VOIDPTR(___LABEL_HOST_LABEL_GET(___FIXED_ENTRY_PC(pc)));
+#endif
       ((void (*) (___processor_state))h) (___ps);
       next_host = ___LABEL_HOST_GET(___ps->pc);
       if (next_host != ___mir_preserve_none_bridge)
@@ -78,95 +91,7 @@ typedef struct ___gmir_range_table
 
 ___HIDDEN ___gmir_range_table *volatile gmir_ranges_cur = 0;
 ___HIDDEN ___gmir_range_table *gmir_ranges_retired = 0;
-___HIDDEN volatile ___UWORD gmir_ranges_epoch = 1;
 
-#ifdef ___THREAD_LOCAL_STORAGE_CLASS
-#define ___GMIR_PC_CACHE_SIZE 4096
-#define ___GMIR_PC_CACHE_MASK (___GMIR_PC_CACHE_SIZE - 1)
-
-/* Shift by log2(___LABEL_SIZE * ___WS) so consecutive labels hash to
-   consecutive buckets instead of striding by 4 and wasting 75% of slots. */
-#if ___LABEL_SIZE == 4 && ___WORD_WIDTH == 64
-#define ___GMIR_PC_HASH(upc) ((((upc) >> 5) ^ ((upc) >> 17)) & ___GMIR_PC_CACHE_MASK)
-#else
-#define ___GMIR_PC_HASH(upc) ((((upc) >> 4) ^ ((upc) >> 16)) & ___GMIR_PC_CACHE_MASK)
-#endif
-
-typedef struct ___gmir_pc_cache_entry
-  {
-    ___UWORD pc;
-    void (*fn) (___processor_state);
-  } ___gmir_pc_cache_entry;
-
-typedef struct ___gmir_tls_state
-  {
-    ___UWORD epoch;
-    ___UWORD last_lo;
-    ___UWORD last_hi;
-    void **last_hosts;
-    ___gmir_pc_cache_entry cache[___GMIR_PC_CACHE_SIZE];
-  } ___gmir_tls_state;
-
-static ___THREAD_LOCAL_STORAGE_CLASS ___gmir_tls_state gmir_tls;
-
-___HIDDEN void (*gmir_lookup_host_slow (___UWORD upc, ___gmir_tls_state *tls)) (___processor_state)
-{
-  ___UWORD cur_epoch = gmir_ranges_epoch;
-  if (___EXPECT_FALSE(tls->epoch != cur_epoch))
-    {
-      memset (tls->cache, 0, sizeof (tls->cache));
-      tls->last_lo = 0;
-      tls->last_hi = 0;
-      tls->last_hosts = 0;
-      tls->epoch = cur_epoch;
-    }
-
-  if (___EXPECT_TRUE(upc >= tls->last_lo && upc < tls->last_hi))
-    {
-      void (*fn) (___processor_state) = (void (*)(___processor_state))
-        tls->last_hosts[(upc - tls->last_lo) / (___LABEL_SIZE * ___WS)];
-      ___UWORD idx = ___GMIR_PC_HASH(upc);
-      tls->cache[idx].pc = upc;
-      tls->cache[idx].fn = fn;
-      return fn;
-    }
-
-  {
-#if defined(__GNUC__) || defined(__clang__)
-    ___gmir_range_table *tbl = __atomic_load_n (&gmir_ranges_cur, __ATOMIC_ACQUIRE);
-#else
-    ___gmir_range_table *tbl = gmir_ranges_cur;
-#endif
-    if (tbl != 0)
-      {
-        size_t lo = 0;
-        size_t hi = tbl->count;
-        while (lo < hi)
-          {
-            size_t mid = lo + ((hi - lo) >> 1);
-            ___gmir_range_entry *e = &tbl->entries[mid];
-            if (upc < e->lo)
-              hi = mid;
-            else if (upc >= e->hi)
-              lo = mid + 1;
-            else
-              {
-                void (*fn) (___processor_state) = (void (*)(___processor_state))
-                  e->hosts[(upc - e->lo) / (___LABEL_SIZE * ___WS)];
-                ___UWORD idx = ___GMIR_PC_HASH(upc);
-                tls->last_lo = e->lo;
-                tls->last_hi = e->hi;
-                tls->last_hosts = e->hosts;
-                tls->cache[idx].pc = upc;
-                tls->cache[idx].fn = fn;
-                return fn;
-              }
-          }
-      }
-  }
-  return 0;
-}
-#else
 ___HIDDEN void (*gmir_lookup_host_slow (___UWORD upc)) (___processor_state)
 {
 #if defined(__GNUC__) || defined(__clang__)
@@ -193,7 +118,6 @@ ___HIDDEN void (*gmir_lookup_host_slow (___UWORD upc)) (___processor_state)
     }
   return 0;
 }
-#endif
 
 ___HIDDEN void ___HOST_ABI ___mir_preserve_none_bridge
    ___P((___HOST_PROC_PARAMS_ANSI),
@@ -203,43 +127,6 @@ ___HOST_PROC_PARAMS_KR)
   ___V_PC
   ___HOST_PROC_PARAMS_CB
   ___host next_host = 0;
-#ifdef ___THREAD_LOCAL_STORAGE_CLASS
-  {
-    ___gmir_tls_state *tls = &gmir_tls;
-    ___gmir_pc_cache_entry *cache = tls->cache;
-    ___UWORD cur_epoch = gmir_ranges_epoch;
-    if (___EXPECT_FALSE(tls->epoch != cur_epoch))
-      {
-        memset (cache, 0, sizeof (tls->cache));
-        tls->last_lo = 0;
-        tls->last_hi = 0;
-        tls->last_hosts = 0;
-        tls->epoch = cur_epoch;
-      }
-    for (;;)
-      {
-        ___UWORD upc = (___UWORD)(___ps->pc);
-        ___gmir_pc_cache_entry *slot = &cache[___GMIR_PC_HASH(upc)];
-        void (*fn) (___processor_state);
-        if (___EXPECT_TRUE(slot->pc == upc && cur_epoch == gmir_ranges_epoch))
-          fn = slot->fn;
-        else
-          {
-            fn = gmir_lookup_host_slow (upc, tls);
-            cur_epoch = tls->epoch;
-            if (___EXPECT_FALSE(fn == 0))
-              {
-                next_host = ___LABEL_HOST_GET(___ps->pc);
-                break;
-              }
-          }
-        fn (___ps);
-        next_host = ___LABEL_HOST_GET(___ps->pc);
-        if (next_host != ___mir_preserve_none_bridge)
-          break;
-      }
-  }
-#else
   for (;;)
     {
       void (*fn) (___processor_state) = gmir_lookup_host_slow ((___UWORD)(___ps->pc));
@@ -253,7 +140,6 @@ ___HOST_PROC_PARAMS_KR)
       if (next_host != ___mir_preserve_none_bridge)
         break;
     }
-#endif
   ___R_PC
   ___HOST_PROC_PARAMS_R
 #ifdef ___USE_PROPER_TAIL_CALL_EXCLUSIVELY_TO_EXIT_HOST
@@ -279,8 +165,6 @@ ___HIDDEN void gmir_bridge_cleanup_locked ___PVOID
     t = gmir_ranges_cur;
     gmir_ranges_cur = 0;
 #endif
-    gmir_ranges_epoch++;
-
     if (t != 0)
       ___FREE_MEM(t);
 
@@ -293,6 +177,10 @@ ___HIDDEN void gmir_bridge_cleanup_locked ___PVOID
       }
     gmir_ranges_retired = 0;
   }
+#endif
+
+#if ___GMIR_USE_BRIDGE && defined(___SUPPORT_LABEL_VALUES)
+  gmir_lazy_cleanup_locked ();
 #endif
 
   w = gmir_wrappers_head;
@@ -324,18 +212,33 @@ ___module_struct *module;)
     if (&w->mod == module)
       break;
 
-  if (w != 0 && w->mir_hosts != 0)
+  if (w != 0 && (w->mir_hosts != 0 || (w->indexed_lazy && w->cluster_spans != 0)))
     {
 #ifdef ___SUPPORT_LABEL_VALUES
       int i;
       ___label_struct *ltbl = module->lbltbl;
-      for (i = 0; i < module->lblcount; i++)
+      if (w->indexed_lazy && w->cluster_spans != 0)
         {
-          ___SCMOBJ lbl = ___SUBTYPED_FROM_BODY(&ltbl[i].entry_or_descr);
-          if (___TESTHEADERTAG(___SUBTYPED_HEADER(lbl), ___sVECTOR) ||
-              ___CAST_VOIDPTR(___LABEL_HOST_LABEL_GET(lbl)) != (void *)___mir_preserve_none_bridge)
-            ___LABEL_HOST_LABEL_SET(lbl,
-                                    ___CAST_VOIDPTR_TO_FAKEVOIDPTR(w->mir_hosts[i]));
+          for (i = 0; i < module->lblcount; i++)
+            {
+              ___SCMOBJ lbl = ___SUBTYPED_FROM_BODY(&ltbl[i].entry_or_descr);
+              if (___TESTHEADERTAG(___SUBTYPED_HEADER(lbl), ___sVECTOR) ||
+                  ___CAST_VOIDPTR(___LABEL_HOST_LABEL_GET(lbl)) != (void *)___mir_preserve_none_bridge)
+                ___LABEL_HOST_LABEL_SET(lbl,
+                                        ___CAST_VOIDPTR_TO_FAKEVOIDPTR((void *)gmir_lazy_compile_trampoline));
+            }
+          gmir_lazy_register_locked (w);
+        }
+      else
+        {
+          for (i = 0; i < module->lblcount; i++)
+            {
+              ___SCMOBJ lbl = ___SUBTYPED_FROM_BODY(&ltbl[i].entry_or_descr);
+              if (___TESTHEADERTAG(___SUBTYPED_HEADER(lbl), ___sVECTOR) ||
+                  ___CAST_VOIDPTR(___LABEL_HOST_LABEL_GET(lbl)) != (void *)___mir_preserve_none_bridge)
+                ___LABEL_HOST_LABEL_SET(lbl,
+                                        ___CAST_VOIDPTR_TO_FAKEVOIDPTR(w->mir_hosts[i]));
+            }
         }
 #else
       ___UWORD lo = (___UWORD)(*module->lp);

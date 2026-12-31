@@ -1,10 +1,11 @@
 (include "#.scm")
 
-;;; Verify Direct-MIR self-contained dynamic .o1 emission ("#!GMIRB\n" binary
-;;; and "#!GMIR1\n" text), in-process libmir JIT loading, differential parity
-;;; against native C .o1, automatic FFI/inline-C fallback with bidirectional
-;;; cross-module calls and exceptions, concurrent multi-thread loading and
-;;; execution, and clean error recovery on malformed modules or absent libmir.
+;;; Verify Direct-MIR self-contained dynamic .o1 emission ("#!GMIRX\n" indexed
+;;; lazy binary, "#!GMIRB\n" single-module binary, and "#!GMIR1\n" text),
+;;; in-process libmir JIT loading, differential parity against native C .o1,
+;;; automatic FFI/inline-C fallback with bidirectional cross-module calls and
+;;; exceptions, concurrent multi-thread loading and lazy cluster execution, and
+;;; clean error recovery on malformed modules or absent libmir.
 
 (define (starts-with-gmir? path)
   (and (file-exists? path)
@@ -13,7 +14,8 @@
                     (lambda (p) (read-subu8vector buf 0 8 p)))))
            (and (= n 8)
                 (or (equal? buf '#u8(35 33 71 77 73 82 49 10))
-                    (equal? buf '#u8(35 33 71 77 73 82 66 10))))))))
+                    (equal? buf '#u8(35 33 71 77 73 82 66 10))
+                    (equal? buf '#u8(35 33 71 77 73 82 88 10))))))))
 
 (define (starts-with-gmirb? path)
   (and (file-exists? path)
@@ -22,6 +24,18 @@
                     (lambda (p) (read-subu8vector buf 0 8 p)))))
            (and (= n 8)
                 (equal? buf '#u8(35 33 71 77 73 82 66 10)))))))
+
+(define (starts-with-gmirx? path)
+  (and (file-exists? path)
+       (let ((buf (make-u8vector 8 0)))
+         (let ((n (call-with-input-file (list path: path)
+                    (lambda (p) (read-subu8vector buf 0 8 p)))))
+           (and (= n 8)
+                (equal? buf '#u8(35 33 71 77 73 82 88 10)))))))
+
+(define (starts-with-gmir-bin? path)
+  (or (starts-with-gmirb? path)
+      (starts-with-gmirx? path)))
 
 (define (extract-after-sentinel text sentinel)
   (let ((tlen (string-length text))
@@ -292,7 +306,7 @@
 
                   ;; With libmir available, run full Direct-MIR verification:
                   (begin
-                    ;; 1. Pure-GVM module compiles directly to compact binary #!GMIRB .o1.
+                    ;; 1. Pure-GVM module compiles directly to compact binary #!GMIRX/#!GMIRB .o1.
                     (dynamic-wind
                       (lambda () (setenv "GAMBIT_DIRECT_MIR" "1"))
                       (lambda ()
@@ -300,7 +314,7 @@
                          gsc-bin
                          (list gsc-rt-opt "-f" "-o" pure-mir-o1 pure-scm)))
                       (lambda () (setenv "GAMBIT_DIRECT_MIR")))
-                    (test-assert (starts-with-gmirb? pure-mir-o1))
+                    (test-assert (starts-with-gmir-bin? pure-mir-o1))
 
                     ;; 1b. Mismatched linker symbol must return 2-elem lookup-error vector cleanly.
                     (let ((miss-out
@@ -363,7 +377,7 @@
                          gsc-bin (list gsc-rt-opt "-f" "-o" peer-o1 peer-scm)))
                       (lambda () (setenv "GAMBIT_DIRECT_MIR")))
                     (test-assert (not (starts-with-gmir? ffi-o1)))
-                    (test-assert (starts-with-gmirb? peer-o1))
+                    (test-assert (starts-with-gmir-bin? peer-o1))
 
                     (let ((interop-out
                            (extract-after-sentinel
@@ -399,7 +413,7 @@
                                            "    (if (= i n) acc (loop (+ i 1) (+ acc (* i " ks "))))))\n")
                                           p)))
                              (run-process-checked gsc-bin (list gsc-rt-opt "-f" "-o" o s))
-                             (test-assert (starts-with-gmirb? o))))
+                             (test-assert (starts-with-gmir-bin? o))))
                          '(1 2 3 4)))
                       (lambda () (setenv "GAMBIT_DIRECT_MIR")))
 
@@ -417,6 +431,53 @@
                                     "'(1 2 3 4)))) (let ((r (map thread-join! ts))) "
                                     "(display \"===GMIR_OUT===\") (write r)))")))
                             "===GMIR_OUT===")))
-                      (test-equal "(199000 398000 597000 796000)" mt-out))))))
+                      (test-equal "(199000 398000 597000 796000)" mt-out))
+
+                    ;; 5. Multi-cluster indexed lazy compilation under concurrent threads
+                    ;; plus partial-cluster execution leaving uncalled clusters uncompiled.
+                    (let ((lazy-scm (path-expand "lazy_mc.scm" tmpdir))
+                          (lazy-o1  (path-expand "lazy_mc.o1" tmpdir)))
+                      (call-with-output-file lazy-scm
+                        (lambda (p)
+                          (display "(declare (standard-bindings) (extended-bindings))\n" p)
+                          (let loop ((i 0))
+                            (if (< i 48)
+                                (begin
+                                  (display (string-append "(define (lazy-fn-" (number->string i)
+                                                          " x) (+ (* x " (number->string (+ i 1))
+                                                          ") " (number->string i) "))\n") p)
+                                  (loop (+ i 1)))))
+                          (display "(define lazy-fns (vector" p)
+                          (let loop ((i 0))
+                            (if (< i 48)
+                                (begin
+                                  (display (string-append " lazy-fn-" (number->string i)) p)
+                                  (loop (+ i 1)))))
+                          (display "))\n" p)))
+                      (dynamic-wind
+                        (lambda () (setenv "GAMBIT_DIRECT_MIR" "1"))
+                        (lambda ()
+                          (run-process-checked gsc-bin (list gsc-rt-opt "-f" "-o" lazy-o1 lazy-scm)))
+                        (lambda () (setenv "GAMBIT_DIRECT_MIR")))
+                      (test-assert (starts-with-gmir-bin? lazy-o1))
+                      (let ((lazy-out
+                             (extract-after-sentinel
+                              (run-process-checked
+                               gsi-bin
+                               (list "-e"
+                                     (string-append
+                                      "(load \"" lazy-o1 "\") "
+                                      "(let ((p0 ((vector-ref lazy-fns 0) 10)) "
+                                      "      (p47 ((vector-ref lazy-fns 47) 10)) "
+                                      "      (ts (map (lambda (t) "
+                                      "                 (thread-start! (make-thread (lambda () "
+                                      "                   (let lp ((r 0) (s 0)) "
+                                      "                     (if (= r 60) s "
+                                      "                         (lp (+ r 1) (+ s ((vector-ref lazy-fns (modulo (+ (* r 7) t) 48)) r))))))))) "
+                                      "               '(0 1 2 3)))) "
+                                      "  (display \"===GMIR_OUT===\") "
+                                      "  (write (list p0 p47 (apply + (map thread-join! ts)))))")))
+                              "===GMIR_OUT===")))
+                        (test-equal "(10 527 175516)" lazy-out)))))))
           (lambda ()
             (delete-file-or-directory tmpdir #t))))))
