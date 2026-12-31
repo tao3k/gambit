@@ -49,3 +49,55 @@
   (test-equal (string #\a #\b (integer->char #xe9) #\c) (read-line port #f))
   (test-assert (eof-object? (read-char port)))
   (test-equal (u8vector 97 98 195 169 99) u8vect))
+
+;; SMP fast-path read-char/peek-char/write-char mutual exclusion and close-port safety
+
+(let* ((n 4000)
+       (s (make-string n #\a))
+       (port (open-input-string s)))
+  (let loop ((i 0))
+    (if (< i n)
+        (begin
+          (string-set! s i (integer->char (+ 65 (modulo i 26))))
+          (loop (+ i 1)))))
+  (let* ((port (open-input-string s))
+         (workers
+          (map (lambda (_)
+                 (thread-start!
+                  (make-thread
+                   (lambda ()
+                     (let lp ((cnt 0))
+                       (let ((c (read-char port)))
+                         (if (eof-object? c)
+                             cnt
+                             (lp (+ cnt 1)))))))))
+               '(1 2 3 4)))
+         (total (apply + (map thread-join! workers))))
+    (test-equal n total)))
+
+(let loop ((i 0))
+  (if (< i 100)
+      (let* ((port (open-input-string (make-string 1024 #\x)))
+             (reader
+              (thread-start!
+               (make-thread
+                (lambda ()
+                  (with-exception-catcher
+                   (lambda (e) #t)
+                   (lambda ()
+                     (let lp ()
+                       (let ((c (read-char port)))
+                         (if (eof-object? c)
+                             #t
+                             (begin
+                               (if (not (char=? c #\x))
+                                   (error "corrupt char" c))
+                               (lp)))))))))))
+             (closer
+              (thread-start!
+               (make-thread
+                (lambda ()
+                  (close-input-port port))))))
+        (test-equal #t (thread-join! reader))
+        (thread-join! closer)
+        (loop (+ i 1)))))

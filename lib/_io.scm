@@ -5113,8 +5113,10 @@
   `(macro-case-target
     ((C)
      (##c-code
-      "___ps->type_cache[___CHAR_INPUT_PORT_TYPE_CACHE] = ___ARG1;"
-      (##structure-type ,port)))
+      "___ps->type_cache[___CHAR_INPUT_PORT_TYPE_CACHE] = ___ARG1;
+       ___ps->type_cache[___MUTEX_NOT_ABANDONED_SYM_CACHE] = ___ARG2;"
+      (##structure-type ,port)
+      (macro-mutex-state-not-abandoned)))
     (else
      #f)))
 
@@ -5122,8 +5124,10 @@
   `(macro-case-target
     ((C)
      (##c-code
-      "___ps->type_cache[___CHAR_OUTPUT_PORT_TYPE_CACHE] = ___ARG1;"
-      (##structure-type ,port)))
+      "___ps->type_cache[___CHAR_OUTPUT_PORT_TYPE_CACHE] = ___ARG1;
+       ___ps->type_cache[___MUTEX_NOT_ABANDONED_SYM_CACHE] = ___ARG2;"
+      (##structure-type ,port)
+      (macro-mutex-state-not-abandoned)))
     (else
      #f)))
 
