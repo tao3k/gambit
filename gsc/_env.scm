@@ -61,11 +61,22 @@
   (lambda ()
     (env-frame #f '())))
 
+(define (env-build-vars-table vars)
+  (let ((tbl (make-table 'test: eq?)))
+    (let loop ((lst vars))
+      (if (pair? lst)
+          (let* ((v (car lst))
+                 (n (var-name v)))
+            (if (not (table-ref tbl n #f))
+                (table-set! tbl n v))
+            (loop (cdr lst)))))
+    tbl))
+
 (define (env-frame env vars)
   (vector
-   ;; cell containing variables in this frame and an association between each
-   ;; symbol and it's namespace
-   (cons vars #f)
+   ;; cell containing variables in this frame and an optional eq? lookup table
+   ;; (populated on the global frame to avoid O(N^2) lookups in large modules)
+   (cons vars (if (not env) (env-build-vars-table vars) #f))
    ;; macro definitions
    '()
    ;; declarations
@@ -77,12 +88,18 @@
    ;; externals. This field is only used in the global environment, but many
    ;; functional setter functions assume `make-global-environment` and
    ;; `env-frame` return the same shape of object.
-   (if env (env-externals-ref env) (make-table))))
+   (if env (env-externals-ref env) (make-table))
+   ;; lazily built eq? lookup table for large macro lists (e.g. global macros)
+   #f))
 
 (define (env-new-var! env name source)
   (let* ((glob (not (env-parent-ref env)))
-         (var (make-var name (not glob) (ptset-empty) (ptset-empty) source #f)))
-    (env-vars-set! env (cons var (env-vars-ref env)))
+         (var (make-var name (not glob) (ptset-empty) (ptset-empty) source #f))
+         (cell (vector-ref env 0)))
+    (set-car! cell (cons var (car cell)))
+    (let ((tbl (cdr cell)))
+      (if tbl
+          (table-set! tbl name var)))
     var))
 
 (define (env-macro env name def)
@@ -97,7 +114,8 @@
           (env-decl-ref env)
           (env-namespace-ref env)
           (env-parent-ref env)
-          (env-externals-ref env)))
+          (env-externals-ref env)
+          #f))
 
 (define (env-declare env d)
   (env-decl-set env (cons d (env-decl-ref env))))
@@ -108,7 +126,8 @@
           decl
           (env-namespace-ref env)
           (env-parent-ref env)
-          (env-externals-ref env)))
+          (env-externals-ref env)
+          (vector-ref env 6)))
 
 (define (env-namespace env n)
   (env-namespace-set env (cons n (env-namespace-ref env))))
@@ -119,10 +138,15 @@
           (env-decl-ref env)
           namespace
           (env-parent-ref env)
-          (env-externals-ref env)))
+          (env-externals-ref env)
+          (vector-ref env 6)))
 
 (define (env-vars-ref env)              (car (vector-ref env 0)))
-(define (env-vars-set! env vars)        (set-car! (vector-ref env 0) vars))
+(define (env-vars-set! env vars)
+  (let ((cell (vector-ref env 0)))
+    (set-car! cell vars)
+    (if (cdr cell)
+        (set-cdr! cell (env-build-vars-table vars)))))
 (define (env-macros-ref env)            (vector-ref env 1))
 (define (env-decl-ref env)              (vector-ref env 2))
 (define (env-namespace-ref env)         (vector-ref env 3))
@@ -176,27 +200,59 @@
 
   (define (search* env name full?)
 
-    (define (search-macros macros)
+    (define (search-parent)
+      (let ((env* (env-parent-ref env)))
+        (if (or stop-at-first-frame? (not env*))
+            (proc env name #f)
+            (search env* name full?))))
+
+    (define (search-vars)
+      (let* ((cell (vector-ref env 0))
+             (tbl (cdr cell)))
+        (if tbl
+            (let ((v (table-ref tbl name #f)))
+              (if v
+                  (proc env name v)
+                  (search-parent)))
+            (let loop ((vars (car cell)))
+              (if (pair? vars)
+                  (let* ((v (car vars))
+                         (vn (var-name v)))
+                    (if (eq? vn name)
+                        (proc env name v)
+                        (loop (cdr vars))))
+                  (search-parent))))))
+
+    (let ((macros (env-macros-ref env)))
       (if (pair? macros)
-          (let ((m (car macros)))
-            (if (eq? (car m) name)
-                (proc env name (cdr m))
-                (search-macros (cdr macros))))
-          (search-vars (env-vars-ref env))))
-
-    (define (search-vars vars)
-      (if (pair? vars)
-          (let* ((v (car vars))
-                 (vn (var-name v)))
-            (if (eq? vn name)
-                (proc env name v)
-                (search-vars (cdr vars))))
-          (let ((env* (env-parent-ref env)))
-            (if (or stop-at-first-frame? (not env*))
-                (proc env name #f)
-                (search env* name full?)))))
-
-    (search-macros (env-macros-ref env)))
+          (let ((mtbl (vector-ref env 6)))
+            (if mtbl
+                (let ((m (table-ref mtbl name #f)))
+                  (if m
+                      (proc env name (cdr m))
+                      (search-vars)))
+                (let loop ((lst macros) (n 0))
+                  (if (pair? lst)
+                      (let ((m (car lst)))
+                        (if (eq? (car m) name)
+                            (proc env name (cdr m))
+                            (if (< n 8)
+                                (loop (cdr lst) (+ n 1))
+                                (let ((tbl (make-table 'test: eq?)))
+                                  (let fill ((xs macros))
+                                    (if (pair? xs)
+                                        (let* ((p (car xs))
+                                               (k (car p)))
+                                          (if (not (table-ref tbl k #f))
+                                              (table-set! tbl k p))
+                                          (fill (cdr xs)))))
+                                  (vector-set! env 6 tbl)
+                                  (let ((hit (table-ref tbl name #f)))
+                                    (if hit
+                                        (proc env name (cdr hit))
+                                        (search-vars)))))))
+                      (search-vars)))))
+          (search-vars))))
 
   (search env name (full-name? name)))
 
@@ -243,17 +299,19 @@
                     (env-new-var! env name source)))))
 
 (define (env-lookup-global-var env name)
-  (let ((env* (env-global-env env)))
-
-    (define (search-vars vars)
-      (if (pair? vars)
-          (let ((v (car vars)))
-            (if (eq? (var-name v) name)
-                v
-                (search-vars (cdr vars))))
-          (env-new-var! env* name #f)))
-
-    (search-vars (env-vars-ref env*))))
+  (let* ((env* (env-global-env env))
+         (cell (vector-ref env* 0))
+         (tbl (cdr cell)))
+    (if tbl
+        (or (table-ref tbl name #f)
+            (env-new-var! env* name #f))
+        (let loop ((vars (car cell)))
+          (if (pair? vars)
+              (let ((v (car vars)))
+                (if (eq? (var-name v) name)
+                    v
+                    (loop (cdr vars))))
+              (env-new-var! env* name #f))))))
 
 (define (env-global-variables env)
   (env-vars-ref (env-global-env env)))
