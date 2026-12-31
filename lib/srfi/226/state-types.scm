@@ -390,9 +390,10 @@
           (let lp ((i 0) (tail (%st-mc-tail st)))
             (if (fx< i sp)
                 (let* ((b (fx* i 9))
+                       (k (##vector-ref slots b))
                        (fr (%make-mc-frame-9
-                            (##vector-ref slots b)
-                            (##vector-ref slots (fx+ b 1))
+                            k
+                            (if (eq? k 'underflow) #f (##vector-ref slots (fx+ b 1)))
                             (##vector-ref slots (fx+ b 2))
                             (##vector-ref slots (fx+ b 3))
                             (##vector-ref slots (fx+ b 4))

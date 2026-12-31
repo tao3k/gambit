@@ -231,4 +231,119 @@
               (enable-interrupts!)
               (list a b c d e (current-interrupt-level)))))))))))
 
+;;; One-shot composable underflow reclaim & poisoned-break chain unwind tests
+(let ((pt (make-continuation-prompt-tag 'oneshot-chain)))
+  ;; 1. Repeated 5000-iteration O(1) tail-call composable 1cc cycle
+  (test-equal
+   5000
+   (let lp ((i 0) (acc 0))
+     (if (< i 5000)
+         (let ((v (call-with-continuation-prompt
+                   (lambda ()
+                     (+ 1 (srfi/226#call-with-one-shot-composable-continuation
+                           (lambda (k) (k i))
+                           pt)))
+                   pt)))
+           (if (not (= v (+ i 2)))
+               (error "bad composable chain result" v i))
+           (lp (+ i 1) (+ acc 1)))
+         acc)))
+
+  ;; 2. Non-tail composable 1cc invocation (+ 2 (k i)) => (+ 1 (+ 2 (+ 1 10))) = 14
+  (test-equal
+   14
+   (call-with-continuation-prompt
+    (lambda ()
+      (+ 1 (srfi/226#call-with-one-shot-composable-continuation
+            (lambda (k) (+ 2 (k 10)))
+            pt)))
+    pt))
+
+  ;; 3. Escaped unconsumed 1-shot composable continuation MUST NOT be poisoned
+  (let ((escaped
+         (call-with-continuation-prompt
+          (lambda ()
+            (+ 10 (srfi/226#call-with-one-shot-composable-continuation
+                   (lambda (k)
+                     (abort-current-continuation pt k))
+                   pt)))
+          pt
+          (lambda (x) x))))
+    (test-equal 52 (escaped 42)))
+
+  ;; 4. Escaped unconsumed 1-shot via normal return out of prompt
+  (let ((holder #f))
+    (call-with-continuation-prompt
+     (lambda ()
+       (+ 5 (srfi/226#call-with-one-shot-composable-continuation
+             (lambda (k) (set! holder k) 100)
+             pt)))
+     pt)
+    (test-equal 12 (holder 7)))
+
+  ;; 5. Promoted multi-shot composable continuation MUST NOT be poisoned
+  (let ((promoted #f))
+    (test-equal
+     22
+     (call-with-continuation-prompt
+      (lambda ()
+        (+ 1 (srfi/226#call-with-one-shot-composable-continuation
+              (lambda (k)
+                (srfi/226#promote-one-shot-continuation! k)
+                (set! promoted k)
+                (k 20))
+              pt)))
+      pt))
+    (test-equal '(11 21 31)
+                (list (promoted 10) (promoted 20) (promoted 30))))
+
+  ;; 6. Nested live capture inside 1-shot composable replay MUST remain intact
+  (let ((inner-k #f))
+    (test-equal
+     103
+     (call-with-continuation-prompt
+      (lambda ()
+        (let ((x (srfi/226#call-with-one-shot-composable-continuation
+                  (lambda (k) (k 100))
+                  pt)))
+          (+ 1 (if inner-k
+                   x
+                   (srfi/226#call-with-one-shot-composable-continuation
+                    (lambda (k2) (set! inner-k k2) (+ x 1))
+                    pt)))))
+      pt))
+    ;; inner-k captures both inner `(+ 1 [])` and enclosing underflow `(+ 1 [])` => 50 + 2 = 52
+    (test-equal 52 (inner-k 50)))
+
+  ;; 7. Abort out of 1-shot composable replay
+  (test-equal
+   'aborted-replay
+   (call-with-continuation-prompt
+    (lambda ()
+      (let ((v (srfi/226#call-with-one-shot-composable-continuation
+                (lambda (k) (k 'trigger))
+                pt)))
+        (if (eq? v 'trigger)
+            (abort-current-continuation pt 'aborted-replay)
+            v)))
+    pt
+    (lambda (x) x)))
+
+  ;; 8. Double-invoke consumed error preserves exact continuation identity
+  (let ((saved-k #f))
+    (call-with-continuation-prompt
+     (lambda ()
+       (+ 1 (srfi/226#call-with-one-shot-composable-continuation
+             (lambda (k) (set! saved-k k) (k 3))
+             pt)))
+     pt)
+    (test-assert
+     (call-with-current-continuation
+      (lambda (esc)
+        (with-exception-handler
+         (lambda (e)
+           (esc (and (srfi/226#consumed-continuation-error? e)
+                     (eq? (srfi/226#consumed-continuation-error-continuation e) saved-k))))
+         (lambda () (saved-k 99) #f)))))))
+
 (test-end)

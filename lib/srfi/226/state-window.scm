@@ -8,9 +8,10 @@
     (let lp ((i 0) (tail (%st-mc-tail st)))
       (if (fx< i 8)
           (let* ((b (fx* i 9))
+                 (k (##vector-ref slots b))
                  (fr (%make-mc-frame-9
-                      (##vector-ref slots b)
-                      (##vector-ref slots (fx+ b 1))
+                      k
+                      (if (eq? k 'underflow) #f (##vector-ref slots (fx+ b 1)))
                       (##vector-ref slots (fx+ b 2))
                       (##vector-ref slots (fx+ b 3))
                       (##vector-ref slots (fx+ b 4))
@@ -206,6 +207,7 @@
      ___WORD *___tcf = ___BODY_AS(___st, ___tSTRUCTURE);
      ___WORD ___sp = ___INT(___tcf[14]);
      ___WORD *___sb = ___BODY_AS(___tcf[13], ___tVECTOR) + ((___sp - 1) * 9);
+     ___SCMOBJ ___tag = ___sb[1];
      ___SCMOBJ ___ek = ___sb[3];
      ___SCMOBJ ___m  = ___sb[4];
      ___SCMOBJ ___b  = ___sb[5];
@@ -257,7 +259,9 @@
            ___WORD ___ra;
            ___WORD *___new_fp;
 #ifdef ___SRFI226_HAS_ONESHOT_RECLAIM
-           if (___EXT(___try_return_oneshot_fiber_cont)(___ps, ___ek, &___ra, &___new_fp)) {
+           if (___CONTINUATIONP(___tag)
+                 ? ___EXT(___try_return_oneshot_underflow_cont)(___ps, ___ek, ___tag, &___ra, &___new_fp)
+                 : ___EXT(___try_return_oneshot_fiber_cont)(___ps, ___ek, &___ra, &___new_fp)) {
              ___SET_FP(___new_fp)
              ___SET_R1(___val)
 #if ___NB_GVM_REGS > 2

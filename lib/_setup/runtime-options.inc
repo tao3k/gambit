@@ -494,6 +494,9 @@ ___HIDDEN void setup_dynamic_linking ___PVOID
   ___GSTATE->___try_return_oneshot_fiber_cont
     = ___try_return_oneshot_fiber_cont;
 
+  ___GSTATE->___try_return_oneshot_underflow_cont
+    = ___try_return_oneshot_underflow_cont;
+
   ___GSTATE->___gc_hash_table_union_find
     = ___gc_hash_table_union_find;
 

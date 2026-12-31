@@ -107,8 +107,10 @@
     (if (%mc-same-dynwind-fast? sub-k)
         (begin
           ;; Push underflow directly into the shadow window (zero pframe/cons
-          ;; allocation and zero window freeze); %mc-return1 pops it in O(1).
-          (%mc-win-push-prompt! cst 'underflow #f #t caller-k eh-scope)
+          ;; allocation and zero window freeze); pass exclusive consumed
+          ;; `raw-sub-k` in slot 1 so %mc-return1 reclaims `caller-k` in-place
+          ;; and atomically poisons `raw-sub-k` with its outer_sb delta link.
+          (%mc-win-push-prompt! cst 'underflow raw-sub-k #t caller-k eh-scope)
           (##continuation-return sub-k v1))
         (let* ((caller-mc (%st-mc cst))
                (caller-marks (%st-marks cst))

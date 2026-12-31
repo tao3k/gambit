@@ -41,7 +41,7 @@
     (proc (let () (declare (inlining-limit 0)) (%make-composable-closure cell)))))
 
 (define (%capture-composable-fast! sub-k proc)
-  (let ((cell (%make-one-shot-cell-9 %CONT-MULTISHOT-COW 'composable sub-k '() '() '() '() #f #f)))
+  (let ((cell (%make-one-shot-cell-5 %CONT-MULTISHOT-COW 'composable sub-k #f #f)))
     (proc (let () (declare (inlining-limit 0)) (%make-composable-closure cell)))))
 
 (define (%capture-raw-cont! sub-k proc cell-template)
@@ -233,35 +233,42 @@
               ;; Exclusive one-shot winner: extract locals and immediately clear cell
               ;; slots so retaining the consumed closure leaks zero stack frames/marks.
               (let ((sub-k (%osc-sub-k-fast cell))
-                    (prefix (%osc-prefix-fast cell))
-                    (marks (%osc-marks-fast cell))
-                    (barriers (%osc-barriers-fast cell))
-                    (handlers (%osc-handlers-fast cell))
-                    (tag (%osc-tag-fast cell))
-                    (denv-delta (%osc-denv-delta-fast cell)))
-                (%osc-clear-consumed! cell)
-                (cond
-                  ((eq? kind 'composable)
-                   (if (and (null? prefix) (null? marks) (null? handlers) (not denv-delta)
-                            (not (eq? v1 %ABSENT)) (eq? v2 %ABSENT))
-                       (##continuation-capture %composable-oneshot-replay-1! sub-k v1)
-                       (%invoke-composable-parts sub-k prefix marks handlers denv-delta v1 v2 v3 more)))
-                  ((eq? kind 'noncomp)
-                   (cond
-                     ((and (fx>= fast-win-idx 0)
-                           (null? prefix) (null? marks) (null? barriers) (null? handlers)
-                           (not denv-delta)
-                           (not (eq? v1 %ABSENT)) (eq? v2 %ABSENT))
-                      (%commit-noncomp-oneshot-window-fast-1! fast-cst fast-win-idx sub-k tag v1))
-                     ((and fast-pframe
-                           (null? prefix) (null? marks) (null? barriers) (null? handlers)
-                           (not denv-delta)
-                           (not (eq? v1 %ABSENT)) (eq? v2 %ABSENT))
-                      (%commit-noncomp-oneshot-fast-1! fast-cst fast-pframe fast-rest sub-k v1))
-                     (else
-                      (%invoke-noncomp-parts sub-k prefix marks barriers handlers tag denv-delta v1 v2 v3 more))))
-                  (else
-                   (%invoke-raw-parts sub-k prefix marks barriers handlers #t v1 v2 v3 more)))))
+                    (ext (%osc-ext-fast cell)))
+                (if (not ext)
+                    (begin
+                      (%osc-clear-consumed! cell)
+                      (cond
+                        ((eq? kind 'composable)
+                         (if (and (not (eq? v1 %ABSENT)) (eq? v2 %ABSENT))
+                             (##continuation-capture %composable-oneshot-replay-1! sub-k v1)
+                             (%invoke-composable-parts sub-k '() '() '() #f v1 v2 v3 more)))
+                        ((eq? kind 'noncomp)
+                         (let ((tag (%osc-tag-fast cell)))
+                           (cond
+                             ((and (fx>= fast-win-idx 0)
+                                   (not (eq? v1 %ABSENT)) (eq? v2 %ABSENT))
+                              (%commit-noncomp-oneshot-window-fast-1! fast-cst fast-win-idx sub-k tag v1))
+                             ((and fast-pframe
+                                   (not (eq? v1 %ABSENT)) (eq? v2 %ABSENT))
+                              (%commit-noncomp-oneshot-fast-1! fast-cst fast-pframe fast-rest sub-k v1))
+                             (else
+                              (%invoke-noncomp-parts sub-k '() '() '() '() tag #f v1 v2 v3 more)))))
+                        (else
+                         (%invoke-raw-parts sub-k '() '() '() '() #t v1 v2 v3 more))))
+                    (let ((prefix (##vector-ref ext 0))
+                          (marks (##vector-ref ext 1))
+                          (barriers (##vector-ref ext 2))
+                          (handlers (##vector-ref ext 3))
+                          (denv-delta (##vector-ref ext 4))
+                          (tag (%osc-tag-fast cell)))
+                      (%osc-clear-consumed! cell)
+                      (cond
+                        ((eq? kind 'composable)
+                         (%invoke-composable-parts sub-k prefix marks handlers denv-delta v1 v2 v3 more))
+                        ((eq? kind 'noncomp)
+                         (%invoke-noncomp-parts sub-k prefix marks barriers handlers tag denv-delta v1 v2 v3 more))
+                        (else
+                         (%invoke-raw-parts sub-k prefix marks barriers handlers #t v1 v2 v3 more)))))))
              ((fx= prev %CONT-MULTISHOT-COW)
               ;; Promoted multi-shot continuation: never clear shared cell slots!
               (cond
@@ -436,11 +443,11 @@
     (proc (let () (declare (inlining-limit 0)) (%make-one-shot-closure cell)))))
 
 (define (%capture-1cc-noncomp-fast! sub-k proc tag)
-  (let ((cell (%make-one-shot-cell-9 %CONT-ONE-SHOT-LIVE 'noncomp sub-k '() '() '() '() tag #f)))
+  (let ((cell (%make-one-shot-cell-5 %CONT-ONE-SHOT-LIVE 'noncomp sub-k tag #f)))
     (proc (let () (declare (inlining-limit 0)) (%make-one-shot-closure cell)))))
 
 (define (%capture-1shot-comp-fast! sub-k proc)
-  (let ((cell (%make-one-shot-cell-9 %CONT-ONE-SHOT-LIVE 'composable sub-k '() '() '() '() #f #f)))
+  (let ((cell (%make-one-shot-cell-5 %CONT-ONE-SHOT-LIVE 'composable sub-k #f #f)))
     (proc (let () (declare (inlining-limit 0)) (%make-one-shot-closure cell)))))
 
 (define (%capture-1shot-comp! sub-k proc cell-template)
