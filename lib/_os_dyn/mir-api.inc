@@ -30,12 +30,59 @@ typedef void (*gmir_err_fn_t) (int, const char *, ...);
 typedef void (*gmir_set_iface_fn_t) (void *, void *);
 typedef void *(*gmir_resolver_fn_t) (const char *);
 
+/* ABI-exact mirrors of MIR 0.19-0.21 mir-alloc.h, mir-code-alloc.h, and mir.h */
+typedef struct ___gmir_alloc_vtbl
+  {
+    void *(*malloc_fn) (size_t, void *);
+    void *(*calloc_fn) (size_t, size_t, void *);
+    void *(*realloc_fn) (void *, size_t, size_t, void *);
+    void (*free_fn) (void *, void *);
+    void *user_data;
+  } ___gmir_alloc_vtbl;
+
+typedef enum ___gmir_mem_protect
+  {
+    ___GMIR_PROT_WRITE_EXEC = 0,
+    ___GMIR_PROT_READ_EXEC = 1
+  } ___gmir_mem_protect;
+
+typedef struct ___gmir_code_alloc_vtbl
+  {
+    void *(*mem_map) (size_t, void *);
+    int (*mem_unmap) (void *, size_t, void *);
+    int (*mem_protect) (void *, size_t, ___gmir_mem_protect, void *);
+    void *user_data;
+  } ___gmir_code_alloc_vtbl;
+
+typedef struct ___gmir_mir_item
+  {
+    void *data;
+    void *module;
+    struct ___gmir_mir_item *prev;
+    struct ___gmir_mir_item *next;
+    int item_type;
+    void *ref_def;
+    void *addr;
+    char export_p;
+    char section_head_p;
+    void *u_ptr;
+  } ___gmir_mir_item;
+
+typedef struct ___gmir_mir_module
+  {
+    void *data;
+    const char *name;
+    ___gmir_mir_item *items_head;
+    ___gmir_mir_item *items_tail;
+  } ___gmir_mir_module;
+
 typedef struct ___gmir_api_struct
   {
     int state; /* 0 = untried, 1 = loaded, -1 = unavailable */
     void *dl_handle;
     double (*get_api_version) (void);
     void *(*init_ctx) (void *, void *);
+    void (*other_finish) (void *);
     void (*finish_ctx) (void *);
     void (*set_error_func) (void *, gmir_err_fn_t);
     void (*scan_string) (void *, const char *);
@@ -151,6 +198,7 @@ ___HIDDEN int gmir_ensure_libmir_locked ___PVOID
 
   gmir_api.get_api_version = (double (*)(void))dlsym (h, "_MIR_get_api_version");
   gmir_api.init_ctx = (void *(*)(void *, void *))dlsym (h, "_MIR_init");
+  gmir_api.other_finish = (void (*)(void *))dlsym (h, "MIR_other_finish");
   gmir_api.finish_ctx = (void (*)(void *))dlsym (h, "MIR_finish");
   gmir_api.set_error_func = (void (*)(void *, gmir_err_fn_t))dlsym (h, "MIR_set_error_func");
   gmir_api.scan_string = (void (*)(void *, const char *))dlsym (h, "MIR_scan_string");

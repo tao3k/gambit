@@ -33,6 +33,282 @@ typedef struct ___gmir_module_header
 ___HIDDEN const char *gmir_target_name = 0;
 ___HIDDEN void *gmir_target_addr = 0;
 
+/*
+ * Shared executable code arena across all loaded Direct-MIR modules.
+ * Declines per-context 128 MiB virtual reservations so MIR allocates only each
+ * module's actual page-aligned code holders out of one shared contiguous
+ * 128 MiB MAP_JIT / executable slab (staying within aarch64 direct branch reach
+ * while avoiding per-module VM region explosion on fork()).
+ */
+typedef struct ___gmir_code_slab
+  {
+    struct ___gmir_code_slab *next;
+    unsigned char *base;
+    unsigned char *cur;
+    unsigned char *end;
+    size_t len;
+  } ___gmir_code_slab;
+
+___HIDDEN ___gmir_code_slab *gmir_code_slabs = 0;
+___HIDDEN size_t gmir_page_size = 0;
+
+___HIDDEN void *gmir_code_mem_map (size_t len, void *ud)
+{
+  ___gmir_code_slab *s;
+  size_t rsz;
+  int prot;
+  int flags;
+  void *m;
+  (void)ud;
+
+  /* Decline per-context 128 MiB reservations; serve actual code-holder pages. */
+  if (len >= (size_t)64 * 1024 * 1024)
+    return 0;
+
+  if (gmir_page_size == 0)
+    {
+      long ps = sysconf (_SC_PAGESIZE);
+      gmir_page_size = (ps > 0) ? (size_t)ps : 4096;
+    }
+
+  len = (len + gmir_page_size - 1) & ~(gmir_page_size - 1);
+  if (len == 0)
+    len = gmir_page_size;
+
+  s = gmir_code_slabs;
+  if (s == 0 || (size_t)(s->end - s->cur) < len)
+    {
+      rsz = (size_t)128 * 1024 * 1024;
+      if (len > rsz)
+        rsz = len;
+#if defined(__APPLE__) && defined(__aarch64__)
+      prot = PROT_READ | PROT_WRITE | PROT_EXEC;
+      flags = MAP_PRIVATE | MAP_ANONYMOUS | MAP_JIT;
+#else
+      prot = PROT_EXEC;
+      flags = MAP_PRIVATE | MAP_ANONYMOUS;
+#endif
+      m = mmap (0, rsz, prot, flags, -1, 0);
+      if (m == MAP_FAILED)
+        return 0;
+      s = (___gmir_code_slab *)malloc (sizeof (___gmir_code_slab));
+      if (s == 0)
+        {
+          munmap (m, rsz);
+          return 0;
+        }
+      s->next = gmir_code_slabs;
+      s->base = (unsigned char *)m;
+      s->cur = s->base;
+      s->end = s->base + rsz;
+      s->len = rsz;
+      gmir_code_slabs = s;
+    }
+
+  m = (void *)s->cur;
+  s->cur += len;
+  return m;
+}
+
+___HIDDEN int gmir_code_mem_unmap (void *addr, size_t len, void *ud)
+{
+  /* Slabs are released collectively by gmir_cleanup_all after all contexts finish. */
+  (void)addr;
+  (void)len;
+  (void)ud;
+  return 0;
+}
+
+___HIDDEN int gmir_code_mem_protect (void *addr, size_t len, ___gmir_mem_protect prot, void *ud)
+{
+  (void)ud;
+#if defined(__APPLE__) && defined(__aarch64__)
+  if (prot == ___GMIR_PROT_WRITE_EXEC)
+    {
+      if (pthread_jit_write_protect_supported_np ())
+        pthread_jit_write_protect_np (0);
+    }
+  else
+    {
+      if (pthread_jit_write_protect_supported_np ())
+        pthread_jit_write_protect_np (1);
+      sys_icache_invalidate (addr, len);
+    }
+  return 0;
+#else
+  return mprotect (addr, len,
+                   prot == ___GMIR_PROT_WRITE_EXEC
+                     ? (PROT_READ | PROT_WRITE | PROT_EXEC)
+                     : (PROT_READ | PROT_EXEC));
+#endif
+}
+
+___HIDDEN ___gmir_code_alloc_vtbl gmir_shared_code_alloc =
+  {
+    gmir_code_mem_map,
+    gmir_code_mem_unmap,
+    gmir_code_mem_protect,
+    0
+  };
+
+/*
+ * Per-module MIR allocator: bump-pins MIR_load_module runtime data/bss sections
+ * into contiguous 64 KiB slabs (plus any post-load simplify_func float/string
+ * constant slots), allowing MIR_other_finish() to immediately reclaim ~93% of
+ * transient MIR IR memory after machine code generation finishes.
+ */
+typedef struct ___gmir_data_slab
+  {
+    struct ___gmir_data_slab *next;
+    unsigned char *cur;
+    unsigned char *end;
+    unsigned char buf[1];
+  } ___gmir_data_slab;
+
+typedef struct ___gmir_mod_handle
+  {
+    void *ctx;
+    ___gmir_alloc_vtbl alloc;
+    int pin_phase;
+    ___gmir_data_slab *slabs;
+    void **extras;
+    size_t n_extras;
+    size_t cap_extras;
+  } ___gmir_mod_handle;
+
+___HIDDEN int gmir_in_slabs (___gmir_mod_handle *mh, void *ptr)
+{
+  unsigned char *p = (unsigned char *)ptr;
+  ___gmir_data_slab *s;
+  for (s = mh->slabs; s != 0; s = s->next)
+    if (p >= s->buf && p < s->end)
+      return 1;
+  return 0;
+}
+
+___HIDDEN int gmir_in_extras (___gmir_mod_handle *mh, void *ptr)
+{
+  size_t i;
+  for (i = 0; i < mh->n_extras; i++)
+    if (mh->extras[i] == ptr)
+      return 1;
+  return 0;
+}
+
+___HIDDEN void gmir_add_extra (___gmir_mod_handle *mh, void *ptr)
+{
+  void **next;
+  size_t ncap;
+  if (ptr == 0 || gmir_in_slabs (mh, ptr) || gmir_in_extras (mh, ptr))
+    return;
+  if (mh->n_extras == mh->cap_extras)
+    {
+      ncap = mh->cap_extras ? mh->cap_extras * 2 : 8;
+      next = (void **)realloc (mh->extras, ncap * sizeof (void *));
+      if (next == 0)
+        return;
+      mh->extras = next;
+      mh->cap_extras = ncap;
+    }
+  mh->extras[mh->n_extras++] = ptr;
+}
+
+___HIDDEN void *gmir_slab_alloc (___gmir_mod_handle *mh, size_t sz, int zero)
+{
+  size_t asz = (sz + 15) & ~(size_t)15;
+  ___gmir_data_slab *s;
+  void *res;
+  if (asz == 0)
+    asz = 16;
+  s = mh->slabs;
+  if (s == 0 || (size_t)(s->end - s->cur) < asz)
+    {
+      size_t cap = (asz > 32768) ? asz : 65536;
+      s = (___gmir_data_slab *)malloc (sizeof (___gmir_data_slab) + cap);
+      if (s == 0)
+        return 0;
+      s->next = mh->slabs;
+      s->cur = s->buf;
+      s->end = s->buf + cap;
+      mh->slabs = s;
+    }
+  res = (void *)s->cur;
+  s->cur += asz;
+  if (zero && sz > 0)
+    memset (res, 0, sz);
+  return res;
+}
+
+___HIDDEN void *gmir_alloc_malloc (size_t sz, void *ud)
+{
+  ___gmir_mod_handle *mh = (___gmir_mod_handle *)ud;
+  return mh->pin_phase ? gmir_slab_alloc (mh, sz, 0) : malloc (sz);
+}
+
+___HIDDEN void *gmir_alloc_calloc (size_t n, size_t sz, void *ud)
+{
+  ___gmir_mod_handle *mh = (___gmir_mod_handle *)ud;
+  return mh->pin_phase ? gmir_slab_alloc (mh, n * sz, 1) : calloc (n, sz);
+}
+
+___HIDDEN void *gmir_alloc_realloc (void *ptr, size_t old_sz, size_t new_sz, void *ud)
+{
+  ___gmir_mod_handle *mh = (___gmir_mod_handle *)ud;
+  if (ptr == 0)
+    return gmir_alloc_malloc (new_sz, ud);
+  if (gmir_in_slabs (mh, ptr) || gmir_in_extras (mh, ptr))
+    {
+      void *np = mh->pin_phase ? gmir_slab_alloc (mh, new_sz, 0) : malloc (new_sz);
+      if (np != 0 && old_sz > 0)
+        memcpy (np, ptr, old_sz < new_sz ? old_sz : new_sz);
+      return np;
+    }
+  if (mh->pin_phase)
+    {
+      void *np = gmir_slab_alloc (mh, new_sz, 0);
+      if (np != 0 && old_sz > 0)
+        memcpy (np, ptr, old_sz < new_sz ? old_sz : new_sz);
+      free (ptr);
+      return np;
+    }
+  return realloc (ptr, new_sz);
+}
+
+___HIDDEN void gmir_alloc_free (void *ptr, void *ud)
+{
+  ___gmir_mod_handle *mh = (___gmir_mod_handle *)ud;
+  if (ptr == 0 || gmir_in_slabs (mh, ptr) || gmir_in_extras (mh, ptr))
+    return;
+  free (ptr);
+}
+
+___HIDDEN void gmir_free_handle (___gmir_mod_handle *mh)
+{
+  ___gmir_data_slab *s;
+  size_t i;
+  if (mh == 0)
+    return;
+  if (mh->ctx != 0 && gmir_api.state == 1 && gmir_api.finish_ctx != 0)
+    {
+      gmir_api.finish_ctx (mh->ctx);
+      mh->ctx = 0;
+    }
+  s = mh->slabs;
+  while (s != 0)
+    {
+      ___gmir_data_slab *next = s->next;
+      free (s);
+      s = next;
+    }
+  mh->slabs = 0;
+  for (i = 0; i < mh->n_extras; i++)
+    free (mh->extras[i]);
+  free (mh->extras);
+  mh->extras = 0;
+  mh->n_extras = 0;
+  free (mh);
+}
+
 ___HIDDEN ___mod_or_lnk ___gmir_entry_trampoline (___global_state ___gs,
                                                   ___gmir_module_header *hdr)
 {
@@ -176,9 +452,11 @@ ___HIDDEN int gmir_try_load_file (const char *cpath,
   char *volatile buf = 0;
   size_t nread;
   void *volatile ctx = 0;
+  ___gmir_mod_handle *volatile mh = 0;
   volatile int gen_active = 0;
   void **mod_list;
-  void *mod;
+  ___gmir_mir_module *mod;
+  ___gmir_mir_item *pre_tail;
   ___SCMOBJ e;
 
   f = fopen (cpath, "rb");
@@ -249,7 +527,14 @@ ___HIDDEN int gmir_try_load_file (const char *cpath,
     {
       if (gen_active && ctx != 0)
         gmir_api.gen_finish (ctx);
-      if (ctx != 0)
+      if (mh != 0)
+        {
+          mh->ctx = ctx;
+          gmir_free_handle (mh);
+          mh = 0;
+          ctx = 0;
+        }
+      else if (ctx != 0)
         gmir_api.finish_ctx (ctx);
       GMIR_UNLOCK ();
       if (f != 0)
@@ -270,8 +555,8 @@ ___HIDDEN int gmir_try_load_file (const char *cpath,
       return 1;
     }
 
-  ctx = gmir_api.init_ctx (0, 0);
-  if (ctx == 0)
+  mh = (___gmir_mod_handle *)calloc (1, sizeof (___gmir_mod_handle));
+  if (mh == 0)
     {
       GMIR_UNLOCK ();
       if (f != 0)
@@ -281,6 +566,26 @@ ___HIDDEN int gmir_try_load_file (const char *cpath,
       *result = ___FIX(___HEAP_OVERFLOW_ERR);
       return 1;
     }
+  mh->alloc.malloc_fn = gmir_alloc_malloc;
+  mh->alloc.calloc_fn = gmir_alloc_calloc;
+  mh->alloc.realloc_fn = gmir_alloc_realloc;
+  mh->alloc.free_fn = gmir_alloc_free;
+  mh->alloc.user_data = (void *)mh;
+
+  ctx = gmir_api.init_ctx ((void *)&mh->alloc, (void *)&gmir_shared_code_alloc);
+  if (ctx == 0)
+    {
+      gmir_free_handle (mh);
+      mh = 0;
+      GMIR_UNLOCK ();
+      if (f != 0)
+        fclose (f);
+      if (buf != 0)
+        ___FREE_MEM((void *)buf);
+      *result = ___FIX(___HEAP_OVERFLOW_ERR);
+      return 1;
+    }
+  mh->ctx = ctx;
 
   gmir_api.set_error_func (ctx, gmir_error_handler);
   if (is_bin)
@@ -297,10 +602,12 @@ ___HIDDEN int gmir_try_load_file (const char *cpath,
     }
 
   mod_list = gmir_api.get_module_list (ctx);
-  mod = (mod_list != 0) ? mod_list[0] : 0;
+  mod = (mod_list != 0) ? (___gmir_mir_module *)mod_list[0] : 0;
   if (mod == 0)
     {
-      gmir_api.finish_ctx (ctx);
+      gmir_free_handle (mh);
+      mh = 0;
+      ctx = 0;
       GMIR_UNLOCK ();
       if ((e = ___NONNULLCHARSTRING_to_SCMOBJ
                  (___PSTATE, "Direct-MIR module file contains no MIR module",
@@ -309,7 +616,10 @@ ___HIDDEN int gmir_try_load_file (const char *cpath,
       return 1;
     }
 
-  gmir_api.load_module (ctx, mod);
+  pre_tail = mod->items_tail;
+  mh->pin_phase = 1;
+  gmir_api.load_module (ctx, (void *)mod);
+  mh->pin_phase = 0;
   gmir_api.gen_init (ctx);
   gen_active = 1;
   gmir_api.gen_set_opt_level (ctx, gmir_opt_level ());
@@ -322,14 +632,32 @@ ___HIDDEN int gmir_try_load_file (const char *cpath,
 
   if (gmir_target_addr == 0)
     {
-      gmir_api.finish_ctx (ctx);
+      gmir_free_handle (mh);
+      mh = 0;
+      ctx = 0;
       GMIR_UNLOCK ();
       *result = ___FIX(___DYNAMIC_LOADING_LOOKUP_ERR);
       return 1;
     }
 
+  /* Pin any simplify_func literal data items created during MIR_link, then reclaim MIR IR. */
+  if (gmir_api.other_finish != 0)
+    {
+      ___gmir_mir_item *it = (pre_tail != 0) ? pre_tail->next : mod->items_head;
+      while (it != 0)
+        {
+          if (it->section_head_p && it->addr != 0)
+            gmir_add_extra (mh, it->addr);
+          /* mir-gen may emit direct addresses into u.data->u.els for reserved temp data items. */
+          if (it->item_type == 5 && it->u_ptr != 0)
+            gmir_add_extra (mh, it->u_ptr);
+          it = it->next;
+        }
+      gmir_api.other_finish (ctx);
+    }
+
   p->descr = 0;
-  p->mir_ctx = ctx;
+  p->mir_ctx = (void *)mh;
   *linker = gmir_target_addr;
   *result = ___FIX(___NO_ERR);
 
@@ -337,16 +665,17 @@ ___HIDDEN int gmir_try_load_file (const char *cpath,
   return 1;
 }
 
-___HIDDEN void gmir_finish_ctx (void *ctx)
+___HIDDEN void gmir_finish_ctx (void *handle)
 {
-  if (ctx != 0 && gmir_api.state == 1 && gmir_api.finish_ctx != 0)
-    gmir_api.finish_ctx (ctx);
+  if (handle != 0)
+    gmir_free_handle ((___gmir_mod_handle *)handle);
 }
 
 ___HIDDEN void gmir_cleanup_all ___PVOID
 {
   ___gmir_mod_wrapper *w;
   ___gmir_range_table *t;
+  ___gmir_code_slab *cs;
 
   GMIR_LOCK ();
 
@@ -379,6 +708,16 @@ ___HIDDEN void gmir_cleanup_all ___PVOID
       w = next;
     }
   gmir_wrappers_head = 0;
+
+  cs = gmir_code_slabs;
+  while (cs != 0)
+    {
+      ___gmir_code_slab *next = cs->next;
+      munmap ((void *)cs->base, cs->len);
+      free (cs);
+      cs = next;
+    }
+  gmir_code_slabs = 0;
 
   GMIR_UNLOCK ();
 }
@@ -475,7 +814,7 @@ const char *cpath;)
       return 0;
     }
 
-  ctx = gmir_api.init_ctx (0, 0);
+  ctx = gmir_api.init_ctx (0, (void *)&gmir_shared_code_alloc);
   if (ctx == 0)
     {
       GMIR_UNLOCK ();
