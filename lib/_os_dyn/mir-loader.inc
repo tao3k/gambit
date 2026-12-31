@@ -673,41 +673,11 @@ ___HIDDEN void gmir_finish_ctx (void *handle)
 
 ___HIDDEN void gmir_cleanup_all ___PVOID
 {
-  ___gmir_mod_wrapper *w;
-  ___gmir_range_table *t;
   ___gmir_code_slab *cs;
 
   GMIR_LOCK ();
 
-#if defined(__GNUC__) || defined(__clang__)
-  t = __atomic_load_n (&gmir_ranges_cur, __ATOMIC_ACQUIRE);
-  __atomic_store_n (&gmir_ranges_cur, (___gmir_range_table *)0, __ATOMIC_RELEASE);
-#else
-  t = gmir_ranges_cur;
-  gmir_ranges_cur = 0;
-#endif
-  gmir_ranges_epoch++;
-
-  if (t != 0)
-    ___FREE_MEM(t);
-
-  t = gmir_ranges_retired;
-  while (t != 0)
-    {
-      ___gmir_range_table *next = t->retired_next;
-      ___FREE_MEM(t);
-      t = next;
-    }
-  gmir_ranges_retired = 0;
-
-  w = gmir_wrappers_head;
-  while (w != 0)
-    {
-      ___gmir_mod_wrapper *next = w->next;
-      ___FREE_MEM(w);
-      w = next;
-    }
-  gmir_wrappers_head = 0;
+  gmir_bridge_cleanup_locked ();
 
   cs = gmir_code_slabs;
   while (cs != 0)
