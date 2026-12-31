@@ -329,8 +329,15 @@
             (table-set! glo-idx-tbl (targ-mir-glo-c-id name) i)
             (loop (+ i 1) (cdr lst)))))
 
-    (let* ((scan (mir-scan-clusters-imports mir-clusters #f #f))
-           (math-imports (vector-ref scan 0))
+    (let* ((indexed-lazy? (and uses-bridge?
+                               has-label-values?
+                               (> lblcount 0)
+                               (pair? mir-clusters)
+                               (pair? (cdr mir-clusters))))
+           (scan (if indexed-lazy?
+                     #f
+                     (mir-scan-clusters-imports mir-clusters #f #f)))
+           (math-imports (if indexed-lazy? '() (vector-ref scan 0)))
            (port (open-output-file-preserving-case out-filename)))
 
       (define (write-u64-line! hl)
@@ -403,7 +410,8 @@
 
       ;; 3. Prototypes & sole exported linker entry symbol.
       (display "  p_gmir_entry: proto i64, i64:gs, i64:hdr\n" port)
-      (mir-emit-extra-protos! port scan)
+      (if (not indexed-lazy?)
+          (mir-emit-extra-protos! port scan))
       (display "  export " port)
       (display linker-c-id port)
       (newline port)
@@ -543,8 +551,10 @@
                prc-list)
               (if (> col 0) (newline port))))
 
-        ;; 9. MIR host clusters (emitted before D_lbltbl/D_mir_hosts so no forward decls needed).
-        (mir-emit-clusters! port mir-clusters layout #f glo-idx-tbl)
+        ;; 9. MIR host clusters (for non-indexed single-module builds, emitted
+        ;; before D_lbltbl/D_mir_hosts so no forward decls are needed).
+        (if (not indexed-lazy?)
+            (mir-emit-clusters! port mir-clusters layout #f glo-idx-tbl))
 
         ;; 10. Label table (D_lbltbl) matching ___label_struct layout verbatim.
         (if (> lblcount 0)
@@ -659,29 +669,46 @@
                     val-lbls)))
                prc-list)))
 
-        ;; 11. Per-label MIR cluster host pointer array for bridge dispatch.
-        (if (and uses-bridge? (> lblcount 0))
-            (let ((first-h? #t))
-              (define (emit-host! fn-id)
-                (if first-h?
-                    (begin
-                      (display "D_mir_hosts: ref " port)
-                      (set! first-h? #f))
-                    (display "  ref " port))
-                (display fn-id port)
-                (display ", 0\n" port))
-              (for-each
-               (lambda (obj)
-                 (let ((fn-id (table-ref mir-host-map-tbl obj #f))
-                       (n-val (length (vector-ref (cadr obj) 1))))
-                   ;; INTRO slot + all val-lbl slots point to the owning cluster.
-                   (emit-host! fn-id)
-                   (let loop ((k 0))
-                     (if (< k n-val)
-                         (begin
-                           (emit-host! fn-id)
-                           (loop (+ k 1)))))))
-               prc-list)))
+        ;; 11. Per-label host pointers (non-indexed) or per-cluster label spans (indexed lazy).
+        (cond (indexed-lazy?
+               (display "D_cluster_spans: u64 " port)
+               (display (length mir-clusters) port)
+               (newline port)
+               (let loop-c ((lst mir-clusters) (start 0))
+                 (if (pair? lst)
+                     (let ((cnt (let loop-o ((objs (cdar lst)) (n 0))
+                                  (if (pair? objs)
+                                      (loop-o (cdr objs)
+                                              (+ n 1 (length (vector-ref (cadr (car objs)) 1))))
+                                      n))))
+                       (display "  u64 " port)
+                       (display start port)
+                       (display ", " port)
+                       (display cnt port)
+                       (newline port)
+                       (loop-c (cdr lst) (+ start cnt))))))
+              ((and uses-bridge? (> lblcount 0))
+               (let ((first-h? #t))
+                 (define (emit-host! fn-id)
+                   (if first-h?
+                       (begin
+                         (display "D_mir_hosts: ref " port)
+                         (set! first-h? #f))
+                       (display "  ref " port))
+                   (display fn-id port)
+                   (display ", 0\n" port))
+                 (for-each
+                  (lambda (obj)
+                    (let ((fn-id (table-ref mir-host-map-tbl obj #f))
+                          (n-val (length (vector-ref (cadr obj) 1))))
+                      ;; INTRO slot + all val-lbl slots point to the owning cluster.
+                      (emit-host! fn-id)
+                      (let loop ((k 0))
+                        (if (< k n-val)
+                            (begin
+                              (emit-host! fn-id)
+                              (loop (+ k 1)))))))
+                  prc-list))))
 
         ;; 12. setup_mod and init_mod functions.
         (let ((emit-mod-bind-fn!
@@ -716,8 +743,11 @@
           (emit-mod-bind-fn! "D_setup_mod" #f (mir-abi-glo-prm layout))
           (emit-mod-bind-fn! "D_init_mod"  #t (mir-abi-glo-val layout)))
 
-        ;; 13. Self-contained ___gmir_module_header (exact 30-word ABI match).
-        (display "D_gmir_hdr: u64 0x474d495230303031\n" port)
+        ;; 13. Self-contained ___gmir_module_header (exact 31-word ABI match).
+        (display (if indexed-lazy?
+                     "D_gmir_hdr: u64 0x474d495249445800\n"
+                     "D_gmir_hdr: u64 0x474d495230303031\n")
+                 port)
         (write-u64-int! (mir-abi-version layout))
         (write-u64-int! (mir-abi-label-size layout))
         (write-u64-int! abi-flags)
@@ -745,9 +775,10 @@
         (write-ref-line! "D_setup_mod")
         (write-ref-line! "D_init_mod")
         (write-u64-line! (mir-dyn-heap-ref-hi-lo module-descr layout subcount))
-        (if (and uses-bridge? (> lblcount 0))
-            (write-ref-line! "D_mir_hosts")
-            (write-u64-int! 0))
+        (cond (indexed-lazy? (write-ref-line! "D_cluster_spans"))
+              ((and uses-bridge? (> lblcount 0)) (write-ref-line! "D_mir_hosts"))
+              (else (write-u64-int! 0)))
+        (write-u64-int! 0)
         (write-u64-int! 0)
 
         ;; 14. Exported Gambit module linker entry function.
@@ -758,5 +789,10 @@
         (display "  ret r\n  endfunc\n" port)
 
         (display "endmodule\n" port)
+
+        ;; 15. Standalone per-cluster MIR modules for indexed lazy JIT.
+        (if indexed-lazy?
+            (mir-emit-cluster-modules! port mir-clusters layout glo-idx-tbl))
+
         (close-output-port port)
         (**mir-pack-o1-file out-filename)))))

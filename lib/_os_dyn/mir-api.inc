@@ -23,8 +23,10 @@
 
 #define ___GMIR_FILE_MAGIC "#!GMIR1\n"
 #define ___GMIR_BIN_MAGIC  "#!GMIRB\n"
+#define ___GMIR_IDX_MAGIC  "#!GMIRX\n"
 #define ___GMIR_FILE_MAGIC_LEN 8
-#define ___GMIR_HDR_MAGIC ((___WORD)0x474d495230303031LL)
+#define ___GMIR_HDR_MAGIC     ((___WORD)0x474d495230303031LL)
+#define ___GMIR_IDX_HDR_MAGIC ((___WORD)0x474d495249445800LL)
 
 typedef void (*gmir_err_fn_t) (int, const char *, ...);
 typedef void (*gmir_set_iface_fn_t) (void *, void *);
@@ -74,6 +76,8 @@ typedef struct ___gmir_mir_module
     const char *name;
     ___gmir_mir_item *items_head;
     ___gmir_mir_item *items_tail;
+    struct ___gmir_mir_module *prev;
+    struct ___gmir_mir_module *next;
   } ___gmir_mir_module;
 
 typedef struct ___gmir_api_struct
@@ -87,11 +91,12 @@ typedef struct ___gmir_api_struct
     void (*set_error_func) (void *, gmir_err_fn_t);
     void (*scan_string) (void *, const char *);
     void (*write_bin) (void *, FILE *);
+    void (*write_module) (void *, FILE *, void *);
     void (*read_bin) (void *, FILE *);
+    void (*read_with_func) (void *, int (*) (void *));
     void **(*get_module_list) (void *);
     const char *(*item_name) (void *, void *);
     void (*load_module) (void *, void *);
-    void (*load_external) (void *, const char *, void *);
     void (*link) (void *, gmir_set_iface_fn_t, gmir_resolver_fn_t);
     void (*gen_init) (void *);
     void (*gen_set_opt_level) (void *, unsigned int);
@@ -203,11 +208,12 @@ ___HIDDEN int gmir_ensure_libmir_locked ___PVOID
   gmir_api.set_error_func = (void (*)(void *, gmir_err_fn_t))dlsym (h, "MIR_set_error_func");
   gmir_api.scan_string = (void (*)(void *, const char *))dlsym (h, "MIR_scan_string");
   gmir_api.write_bin = (void (*)(void *, FILE *))dlsym (h, "MIR_write");
+  gmir_api.write_module = (void (*)(void *, FILE *, void *))dlsym (h, "MIR_write_module");
   gmir_api.read_bin = (void (*)(void *, FILE *))dlsym (h, "MIR_read");
+  gmir_api.read_with_func = (void (*)(void *, int (*) (void *)))dlsym (h, "MIR_read_with_func");
   gmir_api.get_module_list = (void **(*)(void *))dlsym (h, "MIR_get_module_list");
   gmir_api.item_name = (const char *(*)(void *, void *))dlsym (h, "MIR_item_name");
   gmir_api.load_module = (void (*)(void *, void *))dlsym (h, "MIR_load_module");
-  gmir_api.load_external = (void (*)(void *, const char *, void *))dlsym (h, "MIR_load_external");
   gmir_api.link = (void (*)(void *, gmir_set_iface_fn_t, gmir_resolver_fn_t))dlsym (h, "MIR_link");
   gmir_api.gen_init = (void (*)(void *))dlsym (h, "MIR_gen_init");
   gmir_api.gen_set_opt_level = (void (*)(void *, unsigned int))dlsym (h, "MIR_gen_set_optimize_level");
@@ -223,7 +229,6 @@ ___HIDDEN int gmir_ensure_libmir_locked ___PVOID
       gmir_api.get_module_list == 0 ||
       gmir_api.item_name == 0 ||
       gmir_api.load_module == 0 ||
-      gmir_api.load_external == 0 ||
       gmir_api.link == 0 ||
       gmir_api.gen_init == 0 ||
       gmir_api.gen_set_opt_level == 0 ||
