@@ -911,6 +911,24 @@ ___virtual_machine_state ___vms;)
     {
       ___processor_state ___ps = ___PSTATE_FROM_PROCESSOR_ID(i, ___vms);
 
+      if (___vms->mem.gc_tier_ != ___GC_TIER_FLAT_COPY &&
+          !___sync_processor_active(___vms, i))
+        {
+          heap_msection = 0;
+          ___GC_SET_ALLOC_MSECTION_BASE (___ps, 0);
+          alloc_heap_start = 0;
+          alloc_heap_ptr = 0;
+          alloc_heap_limit = 0;
+          alloc_heap_chunk_start = 0;
+          alloc_heap_chunk_limit = 0;
+          ___ps->mem.promo_chunk_words_ = 0;
+          scan_ptr = 0;
+          heap_chunks_to_scan = NULL_CHUNK_LINK;
+          heap_chunks_to_scan_head = &heap_chunks_to_scan;
+          heap_chunks_to_scan_tail = &heap_chunks_to_scan;
+          continue;
+        }
+
       if (___vms->mem.gc_tier_ == ___GC_TIER_FLAT_COPY &&
           ((np == 1 && gc_tier1_stack_fits_shared (___ps)) ||
            alloc == 0 || ___U8_LOAD_ACQUIRE(&alloc->gc_role) == 8 || ___U8_LOAD_ACQUIRE(&alloc->gc_role) == 9))

@@ -1,16 +1,3 @@
-static void drain_parked_scan_queues
-   ___P((___processor_state pps),
-        (pps)
-___processor_state pps;)
-{
-  do
-    {
-      scan_still_objs_to_scan (___PSANC(pps));
-      scan_movable_objs_to_scan (___PSANC(pps));
-    } while (___CAST(___WORD*, pps->mem.still_objs_to_scan_) != 0);
-}
-
-
 ___HIDDEN void garbage_collect_mark_strong_phase
    ___P((___PSDNC),
         (___PSVNC)
@@ -71,7 +58,9 @@ ___PSDKR)
       scan_dirty_mature_stills (___PSPNC);
     }
 
-  /* Coordinator proxies strong roots and local scan queues of parked FFI processors. */
+  /* Coordinator proxies strong roots of parked processors directly into the
+   * coordinator's own promotion msection and scan queues so parked idle cores
+   * never allocate 1 MiB promotion sections during STW GC. */
   if (is_coord)
     {
       int k;
@@ -82,15 +71,14 @@ ___PSDKR)
             ___processor_state pps = ___PSTATE_FROM_PROCESSOR_ID(k, ___vms);
             pps->mem.reached_gc_hash_tables_ = ___GCHASHTABLE_LIST_END;
             pps->mem.traverse_weak_refs_ = 0;
-            mark_rc (___PSANC(pps));
-            mark_continuation (___PSANC(pps));
-            mark_registers (___PSANC(pps));
-            mark_saved (___PSANC(pps));
-            mark_type_cache (___PSANC(pps));
-            mark_processor_scmobj (___PSANC(pps));
+            mark_rc_from (___PSP pps);
+            mark_continuation_from (___PSP pps);
+            mark_registers_from (___PSP pps);
+            mark_saved_from (___PSP pps);
+            mark_type_cache_from (___PSP pps);
+            mark_processor_scmobj_from (___PSP pps);
             if (gc_is_minor)
-              scan_dirty_mature_stills (___PSANC(pps));
-            drain_parked_scan_queues (pps);
+              scan_dirty_mature_stills_from (___PSP pps);
           }
     }
 
@@ -141,8 +129,7 @@ ___PSDKR)
           {
             ___processor_state pps = ___PSTATE_FROM_PROCESSOR_ID(k, ___vms);
             pps->mem.traverse_weak_refs_ = 1;
-            process_wills (___PSANC(pps));
-            drain_parked_scan_queues (pps);
+            process_wills_from (___PSP pps);
           }
     }
 

@@ -424,6 +424,25 @@ ___processor_state ___ps;)
 }
 
 
+#ifndef ___SINGLE_THREADED_VMS
+static inline void ffi_try_reacquire_solo_lease
+   ___P((___processor_state ___ps,
+         ___virtual_machine_state ___vms),
+        (___ps,
+         ___vms)
+___processor_state ___ps;
+___virtual_machine_state ___vms;)
+{
+  if (___ps->mem.smp_active_ != 0 &&
+      ___ps->mem.wb_solo_lease_ == 0 &&
+      ___ps->zero_gc_region_depth_ == 0 &&
+      ___ps->mem.satb_active_ == 0 &&
+      ___AW_LOAD_RELAXED (&___vms->untimed_idle_count_) == ___vms->processor_count - 1)
+    ___vm_try_acquire_solo_lease (___ps);
+}
+#endif
+
+
 ___EXP_FUNC(void,___leave_blocking_ffi)
    ___P((___processor_state ___ps),
         (___ps)
@@ -481,6 +500,7 @@ ___processor_state ___ps;)
       sync_ffi_gate_leave (life);
       if (___EXPECT_FALSE(mph >= ___GC_MAJOR_IM_SYNC1))
         ___gc_poll_async_major_handshake (___ps, 1);
+      ffi_try_reacquire_solo_lease (___ps, ___vms);
       return;
     }
 
@@ -515,6 +535,7 @@ ___processor_state ___ps;)
       sync_ffi_gate_leave (life);
       if (___EXPECT_FALSE(mph >= ___GC_MAJOR_IM_SYNC1))
         ___gc_poll_async_major_handshake (___ps, 1);
+      ffi_try_reacquire_solo_lease (___ps, ___vms);
       return;
     }
 
@@ -545,6 +566,7 @@ ___processor_state ___ps;)
     SYNC_PART_WAKE (life, wake_prev);
     if (___EXPECT_FALSE(mph >= ___GC_MAJOR_IM_SYNC1))
       ___gc_poll_async_major_handshake (___ps, 1);
+    ffi_try_reacquire_solo_lease (___ps, ___vms);
   }
 #else
   if (___ps != NULL && ___ps->ffi_park_depth > 0)

@@ -906,13 +906,12 @@ ___virtual_machine_state ___vms;)
     {
       ___processor_state ___ps = ___PSTATE_FROM_PROCESSOR_ID(i, ___vms);
       ___BOOL lazy_idle_promo =
-        (___GSTATE->setup_params.max_heap != 0 &&
-         ___PROCESSOR_CURRENT_THREAD_FIELD(___PROCESSOR_SCMOBJ(___ps)) == ___FAL &&
-         ___ps->mem.words_prev_msections_ == 0 &&
-         ___ps->mem.alloc_heap_ptr_ <= ___ps->mem.alloc_heap_start_);
+        !___sync_processor_active(___vms, i);
 
       if (lazy_idle_promo)
         {
+          heap_msection = 0;
+          ___GC_SET_ALLOC_MSECTION_BASE (___ps, 0);
           alloc_heap_start = 0;
           alloc_heap_ptr = 0;
           alloc_heap_limit = 0;

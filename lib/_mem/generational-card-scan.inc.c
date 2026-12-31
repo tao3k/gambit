@@ -788,10 +788,13 @@ int evacuating;)
  * own pairwise-disjoint hint log in O(dirty); otherwise falls back to scanning
  * dirty entries in its own mature still_objs_ list.
  */
-___HIDDEN void scan_dirty_mature_stills
-   ___P((___PSDNC),
-        (___PSVNC)
-___PSDKR)
+___HIDDEN void scan_dirty_mature_stills_from
+   ___P((___PSD
+         ___processor_state src_ps),
+        (___PSV
+         src_ps)
+___PSDKR
+___processor_state src_ps;)
 {
   ___PSGET
   ___virtual_machine_state ___vms = ___VMSTATE_FROM_PSTATE(___ps);
@@ -806,12 +809,12 @@ ___PSDKR)
     {
       ___WORD *base;
       /* O(1) skip when no pointer-bearing stills exist or EVAC_TRACKED proved none point into E. */
-      if (___ps->mem.still_ptr_count_ == 0 ||
+      if (src_ps->mem.still_ptr_count_ == 0 ||
           (___vms->mem.evac_use_inbound_remset_ != 0 &&
            ___WORD_LOAD_ACQUIRE(&___vms->mem.evac_inbound_still_dirty_) == 0 &&
            ___WORD_LOAD_ACQUIRE(&___vms->mem.still_dirty_any_) == 0))
         return;
-      base = ___CAST(___WORD*, still_objs);
+      base = ___CAST(___WORD*, src_ps->mem.still_objs_);
       while (base != 0)
         {
           if (___subtype_has_scmobj_ptrs(___HD_SUBTYPE(base[___STILL_HEADER])))
@@ -840,23 +843,33 @@ ___PSDKR)
   if (!any_overflow)
     {
       unsigned int i;
-      unsigned int n = ___ps->mem.gc_still_hints_.count;
+      unsigned int n = src_ps->mem.gc_still_hints_.count;
       for (i = 0; i < n; i++)
         {
-          ___WORD *base = ___ps->mem.gc_still_hints_.entries[i];
+          ___WORD *base = src_ps->mem.gc_still_hints_.entries[i];
           if (base != 0)
             gc_scan_mature_still (___PSP base, 0);
         }
     }
   else
     {
-      ___WORD *base = ___CAST(___WORD*, still_objs);
+      ___WORD *base = ___CAST(___WORD*, src_ps->mem.still_objs_);
       while (base != 0)
         {
           gc_scan_mature_still (___PSP base, 0);
           base = ___CAST(___WORD*, base[___STILL_LINK]);
         }
     }
+}
+
+
+___HIDDEN void scan_dirty_mature_stills
+   ___P((___PSDNC),
+        (___PSVNC)
+___PSDKR)
+{
+  ___PSGET
+  scan_dirty_mature_stills_from (___PSP ___ps);
 }
 
 /*---------------------------------------------------------------------------*/

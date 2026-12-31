@@ -589,10 +589,13 @@ ___BOOL force_contract;)
 }
 
 
-___HIDDEN void mark_registers
-   ___P((___PSDNC),
-        (___PSVNC)
-___PSDKR)
+___HIDDEN void mark_registers_from
+   ___P((___PSD
+         ___processor_state src_ps),
+        (___PSV
+         src_ps)
+___PSDKR
+___processor_state src_ps;)
 {
   ___PSGET
 
@@ -600,7 +603,35 @@ ___PSDKR)
   reference_location = IN_REGISTER;
 #endif
 
-  mark_array (___PSP ___ps->r, sizeof(___ps->r)/sizeof(*___ps->r));
+  mark_array (___PSP src_ps->r, sizeof(src_ps->r)/sizeof(*src_ps->r));
+}
+
+
+___HIDDEN void mark_registers
+   ___P((___PSDNC),
+        (___PSVNC)
+___PSDKR)
+{
+  ___PSGET
+  mark_registers_from (___PSP ___ps);
+}
+
+
+___HIDDEN void mark_saved_from
+   ___P((___PSD
+         ___processor_state src_ps),
+        (___PSV
+         src_ps)
+___PSDKR
+___processor_state src_ps;)
+{
+  ___PSGET
+
+#ifdef ENABLE_CONSISTENCY_CHECKS
+  reference_location = IN_SAVED;
+#endif
+
+  mark_array (___PSP src_ps->saved, sizeof(src_ps->saved)/sizeof(*src_ps->saved));
 }
 
 
@@ -610,12 +641,25 @@ ___HIDDEN void mark_saved
 ___PSDKR)
 {
   ___PSGET
+  mark_saved_from (___PSP ___ps);
+}
+
+
+___HIDDEN void mark_type_cache_from
+   ___P((___PSD
+         ___processor_state src_ps),
+        (___PSV
+         src_ps)
+___PSDKR
+___processor_state src_ps;)
+{
+  ___PSGET
 
 #ifdef ENABLE_CONSISTENCY_CHECKS
-  reference_location = IN_SAVED;
+  reference_location = IN_TYPE_CACHE;
 #endif
 
-  mark_array (___PSP ___ps->saved, sizeof(___ps->saved)/sizeof(*___ps->saved));
+  mark_array (___PSP src_ps->type_cache, sizeof(src_ps->type_cache)/sizeof(*src_ps->type_cache));
 }
 
 
@@ -625,12 +669,27 @@ ___HIDDEN void mark_type_cache
 ___PSDKR)
 {
   ___PSGET
+  mark_type_cache_from (___PSP ___ps);
+}
+
+
+___HIDDEN void mark_processor_scmobj_from
+   ___P((___PSD
+         ___processor_state src_ps),
+        (___PSV
+         src_ps)
+___PSDKR
+___processor_state src_ps;)
+{
+  ___PSGET
 
 #ifdef ENABLE_CONSISTENCY_CHECKS
-  reference_location = IN_TYPE_CACHE;
+  reference_location = IN_PROCESSOR_SCMOBJ;
 #endif
 
-  mark_array (___PSP ___ps->type_cache, sizeof(___ps->type_cache)/sizeof(*___ps->type_cache));
+  mark_array (___PSP
+              ___BODY0_AS(___PROCESSOR_SCMOBJ(src_ps),___tSTRUCTURE),
+              ___PROCESSOR_SIZE);
 }
 
 
@@ -640,14 +699,7 @@ ___HIDDEN void mark_processor_scmobj
 ___PSDKR)
 {
   ___PSGET
-
-#ifdef ENABLE_CONSISTENCY_CHECKS
-  reference_location = IN_PROCESSOR_SCMOBJ;
-#endif
-
-  mark_array (___PSP
-              ___BODY0_AS(___PROCESSOR_SCMOBJ(___ps),___tSTRUCTURE),
-              ___PROCESSOR_SIZE);
+  mark_processor_scmobj_from (___PSP ___ps);
 }
 
 
