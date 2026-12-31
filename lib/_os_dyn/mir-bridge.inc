@@ -35,54 +35,58 @@ ___HIDDEN volatile ___UWORD gmir_ranges_epoch = 1;
 
 #if ___GMIR_USE_BRIDGE
 
-___HIDDEN void (*gmir_lookup_host (___WORD pc)) (___processor_state)
-{
-  ___UWORD upc = (___UWORD)pc;
 #ifdef ___THREAD_LOCAL_STORAGE_CLASS
-  static ___THREAD_LOCAL_STORAGE_CLASS ___UWORD mru_epoch = 0;
-  static ___THREAD_LOCAL_STORAGE_CLASS ___UWORD mru_lo = 0;
-  static ___THREAD_LOCAL_STORAGE_CLASS ___UWORD mru_hi = 0;
-  static ___THREAD_LOCAL_STORAGE_CLASS void **mru_hosts = 0;
-  ___UWORD cur_epoch = gmir_ranges_epoch;
+#define ___GMIR_PC_CACHE_SIZE 256
+#define ___GMIR_PC_CACHE_MASK (___GMIR_PC_CACHE_SIZE - 1)
 
-  if (___EXPECT_TRUE(mru_epoch == cur_epoch && upc >= mru_lo && upc < mru_hi))
-    return (void (*)(___processor_state))
-      mru_hosts[(upc - mru_lo) / (___LABEL_SIZE * ___WS)];
-#endif
-
+typedef struct ___gmir_pc_cache_entry
   {
-#if defined(__GNUC__) || defined(__clang__)
-    ___gmir_range_table *tbl = __atomic_load_n (&gmir_ranges_cur, __ATOMIC_ACQUIRE);
-#else
-    ___gmir_range_table *tbl = gmir_ranges_cur;
-#endif
-    if (tbl != 0)
-      {
-        size_t lo = 0;
-        size_t hi = tbl->count;
-        while (lo < hi)
-          {
-            size_t mid = lo + ((hi - lo) >> 1);
-            ___gmir_range_entry *e = &tbl->entries[mid];
-            if (upc < e->lo)
-              hi = mid;
-            else if (upc >= e->hi)
-              lo = mid + 1;
-            else
-              {
-#ifdef ___THREAD_LOCAL_STORAGE_CLASS
-                mru_epoch = cur_epoch;
-                mru_lo = e->lo;
-                mru_hi = e->hi;
-                mru_hosts = e->hosts;
-#endif
-                return (void (*)(___processor_state))
-                  e->hosts[(upc - e->lo) / (___LABEL_SIZE * ___WS)];
-              }
-          }
-      }
-  }
+    ___UWORD pc;
+    void (*fn) (___processor_state);
+  } ___gmir_pc_cache_entry;
 
+static ___THREAD_LOCAL_STORAGE_CLASS ___UWORD gmir_tls_epoch = 0;
+static ___THREAD_LOCAL_STORAGE_CLASS ___gmir_pc_cache_entry gmir_tls_cache[___GMIR_PC_CACHE_SIZE];
+#endif
+
+___HIDDEN void (*gmir_lookup_host_slow (___UWORD upc)) (___processor_state)
+{
+#if defined(__GNUC__) || defined(__clang__)
+  ___gmir_range_table *tbl = __atomic_load_n (&gmir_ranges_cur, __ATOMIC_ACQUIRE);
+#else
+  ___gmir_range_table *tbl = gmir_ranges_cur;
+#endif
+  if (tbl != 0)
+    {
+      size_t lo = 0;
+      size_t hi = tbl->count;
+      while (lo < hi)
+        {
+          size_t mid = lo + ((hi - lo) >> 1);
+          ___gmir_range_entry *e = &tbl->entries[mid];
+          if (upc < e->lo)
+            hi = mid;
+          else if (upc >= e->hi)
+            lo = mid + 1;
+          else
+            {
+              void (*fn) (___processor_state) = (void (*)(___processor_state))
+                e->hosts[(upc - e->lo) / (___LABEL_SIZE * ___WS)];
+#ifdef ___THREAD_LOCAL_STORAGE_CLASS
+              ___UWORD idx = ((upc >> 3) ^ (upc >> 11)) & ___GMIR_PC_CACHE_MASK;
+              ___UWORD cur_epoch = gmir_ranges_epoch;
+              if (___EXPECT_FALSE(gmir_tls_epoch != cur_epoch))
+                {
+                  memset (gmir_tls_cache, 0, sizeof (gmir_tls_cache));
+                  gmir_tls_epoch = cur_epoch;
+                }
+              gmir_tls_cache[idx].pc = upc;
+              gmir_tls_cache[idx].fn = fn;
+#endif
+              return fn;
+            }
+        }
+    }
   return 0;
 }
 
@@ -93,15 +97,44 @@ ___HOST_PROC_PARAMS_KR)
 {
   ___V_PC
   ___HOST_PROC_PARAMS_CB
+#ifdef ___THREAD_LOCAL_STORAGE_CLASS
+  {
+    ___gmir_pc_cache_entry *cache = gmir_tls_cache;
+    ___UWORD cur_epoch = gmir_ranges_epoch;
+    if (___EXPECT_FALSE(gmir_tls_epoch != cur_epoch))
+      {
+        memset (cache, 0, sizeof (gmir_tls_cache));
+        gmir_tls_epoch = cur_epoch;
+      }
+    for (;;)
+      {
+        ___UWORD upc = (___UWORD)(___ps->pc);
+        ___gmir_pc_cache_entry *slot = &cache[((upc >> 3) ^ (upc >> 11)) & ___GMIR_PC_CACHE_MASK];
+        void (*fn) (___processor_state);
+        if (___EXPECT_TRUE(slot->pc == upc && gmir_tls_epoch == gmir_ranges_epoch))
+          fn = slot->fn;
+        else
+          {
+            fn = gmir_lookup_host_slow (upc);
+            if (___EXPECT_FALSE(fn == 0))
+              break;
+          }
+        fn (___ps);
+        if (___LABEL_HOST_GET(___ps->pc) != ___mir_preserve_none_bridge)
+          break;
+      }
+  }
+#else
   for (;;)
     {
-      void (*fn) (___processor_state) = gmir_lookup_host (___ps->pc);
+      void (*fn) (___processor_state) = gmir_lookup_host_slow ((___UWORD)(___ps->pc));
       if (___EXPECT_FALSE(fn == 0))
         break;
       fn (___ps);
       if (___LABEL_HOST_GET(___ps->pc) != ___mir_preserve_none_bridge)
         break;
     }
+#endif
   ___R_PC
   ___HOST_PROC_PARAMS_R
 #ifdef ___USE_PROPER_TAIL_CALL_EXCLUSIVELY_TO_EXIT_HOST
