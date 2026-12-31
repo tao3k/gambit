@@ -68,6 +68,8 @@ ___WORD **to_ptr_p;)
               if (dh >= old_lo && dh < old_hi)
                 local_nursery_copy_slot (___ps, &___CONTINUATION_DENV_FIELD(obj),
                                          old_lo, old_hi, to_ptr_p);
+              else if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0))
+                ___gc_satb_barrier_val (___ps, c_denv);
             }
           if (___MEM_ALLOCATED(c_frame))
             {
@@ -75,6 +77,8 @@ ___WORD **to_ptr_p;)
               if (fh >= old_lo && fh < old_hi)
                 local_nursery_copy_slot (___ps, &___CONTINUATION_FRAME_FIELD(obj),
                                          old_lo, old_hi, to_ptr_p);
+              else if (___EXPECT_FALSE(___ps->mem.satb_active_ != 0))
+                ___gc_satb_barrier_val (___ps, c_frame);
             }
           return;
         }

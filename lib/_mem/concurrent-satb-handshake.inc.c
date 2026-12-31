@@ -82,9 +82,8 @@ int my_id;)
         continue;
       {
         ___processor_state pps = ___PSTATE_FROM_PROCESSOR_ID(k, ___vms);
-        ___WORD *ss = ___PTR_LOAD_ACQUIRE(&pps->stack_start);
-        if (ss != 0)
-          ___PTR_STORE_RELEASE(&pps->stack_trip, ss);
+        if (___PTR_LOAD_ACQUIRE(&pps->stack_start) != 0)
+          ___PTR_STORE_RELEASE(&pps->stack_trip, ___STACK_TRIP_MAX);
       }
     }
 #else

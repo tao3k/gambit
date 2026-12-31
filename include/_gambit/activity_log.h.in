@@ -467,8 +467,7 @@ static __inline__ ___WORD ___scmobj_slot_load_acquire(___VOLATILE ___WORD *___p)
   (((flags) & ___AW_SIGNAL_LOAD_ACQUIRE(&___ps->intr_enabled) & \
     ~___AW_SIGNAL_LOAD_ACQUIRE(&___ps->intr_mask)) != ___FIX(0))
 #define ___SIGNAL_SAFE_STACK_TRIP_ON() \
-  ___SIGNAL_SAFE_PTR_STORE_RELEASE(&___ps->stack_trip, \
-                                   ___SIGNAL_SAFE_PTR_LOAD_ACQUIRE(&___ps->stack_start))
+  ___SIGNAL_SAFE_PTR_STORE_RELEASE(&___ps->stack_trip, ___STACK_TRIP_MAX)
 
 #else
 
@@ -484,7 +483,7 @@ static __inline__ ___WORD ___scmobj_slot_load_acquire(___VOLATILE ___WORD *___p)
 #define ___SIGNAL_SAFE_WORD_INC(p) do { (*(p))++; } while (0)
 #define ___SIGNAL_SAFE_INTERRUPT_REQ(flags) (1)
 #define ___SIGNAL_SAFE_STACK_TRIP_ON() \
-  do { ___ps->stack_trip = ___ps->stack_start; } while (0)
+  do { ___ps->stack_trip = ___STACK_TRIP_MAX; } while (0)
 
 #endif
 

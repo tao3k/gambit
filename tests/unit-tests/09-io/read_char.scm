@@ -101,3 +101,32 @@
         (test-equal #t (thread-join! reader))
         (thread-join! closer)
         (loop (+ i 1)))))
+
+;; Solo-mutator lease -> active SMP transition on read-char/peek-char/write-char
+(let* ((s (make-string 2048 #\z))
+       (in (open-input-string s))
+       (out (open-output-string)))
+  ;; Phase 1: run solo so P0 acquires wb_solo_lease_ and hits lockless fast path
+  (let lp ((i 0))
+    (if (< i 512)
+        (begin
+          (test-equal #\z (peek-char in))
+          (write-char (read-char in) out)
+          (lp (+ i 1)))))
+  ;; Phase 2: wake peer threads to force solo-lease revocation mid-stream
+  (let* ((workers
+          (map (lambda (_)
+                 (thread-start!
+                  (make-thread
+                   (lambda ()
+                     (let lp ((cnt 0))
+                       (let ((c (read-char in)))
+                         (if (eof-object? c)
+                             cnt
+                             (begin
+                               (write-char c out)
+                               (lp (+ cnt 1))))))))))
+               '(1 2 3)))
+         (rest (apply + (map thread-join! workers))))
+    (test-equal 1536 rest)
+    (test-equal 2048 (string-length (get-output-string out)))))

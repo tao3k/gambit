@@ -129,11 +129,9 @@ ___virtual_machine_state ___vms;)
         {
           ___processor_state ops =
             ___PSTATE_FROM_PROCESSOR_ID (___CAST(int, owner), ___vms);
-          ___WORD *ss;
           ___AW_SIGNAL_STORE_RELEASE (&___vms->solo_lease_revoke_req_, 1);
-          ss = ___SIGNAL_SAFE_PTR_LOAD_ACQUIRE (&ops->stack_start);
-          if (ss != 0)
-            ___SIGNAL_SAFE_PTR_STORE_RELEASE (&ops->stack_trip, ss);
+          if (___SIGNAL_SAFE_PTR_LOAD_ACQUIRE (&ops->stack_start) != 0)
+            ___SIGNAL_SAFE_PTR_STORE_RELEASE (&ops->stack_trip, ___STACK_TRIP_MAX);
         }
     }
 #else
@@ -408,9 +406,8 @@ ___WORD expected_epoch;)
                     if (kps != ___ps &&
                         ___AW_LOAD_RELAXED (&kps->idle_parked_) == 0)
                       {
-                        ___WORD *ss = ___PTR_LOAD_ACQUIRE (&kps->stack_start);
-                        if (ss != 0)
-                          ___PTR_STORE_RELEASE (&kps->stack_trip, ss);
+                        if (___PTR_LOAD_ACQUIRE (&kps->stack_start) != 0)
+                          ___PTR_STORE_RELEASE (&kps->stack_trip, ___STACK_TRIP_MAX);
                         break;
                       }
                   }

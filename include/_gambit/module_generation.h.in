@@ -359,8 +359,14 @@ do { \
   ___STACK_TRIP_ON_IF_INTERRUPT_REQ(); \
 } while (0)
 
+/* Address-independent upper-bound sentinel for stack_trip.  Using ~0 instead of
+ * a snapshot of stack_start eliminates the SMP TOCTOU race where a remote nudge
+ * reads stack_start on an old stack_msection and writes that stale address into
+ * stack_trip after the target processor relocates to a higher-address msection. */
+#define ___STACK_TRIP_MAX \
+___CAST(___WORD*,~___CAST(___UWORD,0))
 #define ___STACK_TRIP_ON() \
-___PTR_STORE_RELEASE(&___ps->stack_trip, ___PTR_LOAD_ACQUIRE(&___ps->stack_start))
+___PTR_STORE_RELEASE(&___ps->stack_trip, ___STACK_TRIP_MAX)
 #define ___STACK_TRIP_OFF() \
 ___PTR_STORE_RELEASE(&___ps->stack_trip, ___ps->stack_limit)
 /* Relaxed load on the untripped hot poll path avoids serializing ldapr on
