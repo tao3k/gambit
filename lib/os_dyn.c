@@ -24,6 +24,11 @@
 #include <stdarg.h>
 #include <setjmp.h>
 #include <unistd.h>
+#include <sys/mman.h>
+#if defined(__APPLE__) && defined(__aarch64__)
+#include <libkern/OSCacheControl.h>
+#include <pthread.h>
+#endif
 #endif
 
 
