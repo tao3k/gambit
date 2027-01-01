@@ -95,7 +95,7 @@
 
 ;; Emit inline production ___GENERATIONAL_GC=1 write barrier for global store.
 ;; Precondition: slot-reg = X64-R9 (&___G_foo.val), val-reg = X64-R10 (value).
-;; Clobbers X64-RAX, X64-R11, X64-SCR; preserves all 9 GVM regs.
+;; Clobbers X64-R11 and X64-SCR; preserves X64-RAX, X64-R9, X64-R10, and all 9 GVM regs.
 (define (x64-emit-set-glo! c slot-reg val-reg)
   (let ((t   (nctx-text c))
         (abi (nctx-abi c)))
@@ -130,21 +130,21 @@
           (nbuf-label! t lbl-satb-pop)
           (x64-restore-c-regs! t)
           (nbuf-label! t lbl-satb-done)
-          ;; 2. Generational young-escape check
+          ;; 2. Generational young-escape check (uses X64-SCR so X64-RAX stays live!)
           (x64-test-imm t val-reg 1)
           (x64-jcc t X64-E lbl-imm)
-          (x64-mov t X64-RAX val-reg)
-          (x64-and-imm t X64-RAX (nabi-tag-clear-mask abi))
-          (x64-load64 t X64-RAX X64-RAX 0)
-          (x64-and-imm t X64-RAX (- (arithmetic-shift 1 (nabi-htb abi)) 1))
+          (x64-mov t X64-SCR val-reg)
+          (x64-and-imm t X64-SCR (nabi-tag-clear-mask abi))
+          (x64-load64 t X64-SCR X64-SCR 0)
+          (x64-and-imm t X64-SCR (- (arithmetic-shift 1 (nabi-htb abi)) 1))
           (if (= (nabi-movable0 abi) 0)
               (begin
-                (x64-test-rr t X64-RAX X64-RAX)
+                (x64-test-rr t X64-SCR X64-SCR)
                 (x64-jcc t X64-E lbl-esc-mark))
               (begin
-                (x64-cmp-imm t X64-RAX (nabi-movable0 abi))
+                (x64-cmp-imm t X64-SCR (nabi-movable0 abi))
                 (x64-jcc t X64-E lbl-esc-mark)))
-          (x64-cmp-imm t X64-RAX (nabi-still abi))
+          (x64-cmp-imm t X64-SCR (nabi-still abi))
           (x64-jcc t X64-NE lbl-esc-done)
           (nbuf-label! t lbl-esc-mark)
           (x64-mov-imm64 t X64-R11 1)
@@ -156,6 +156,39 @@
           (nbuf-label! t lbl-imm)
           (x64-store64 t slot-reg 0 val-reg)
           (nbuf-label! t lbl-done)))))
+
+;; Store src-reg to a global cell while preserving live X64-RAX (depth >= 1),
+;; live X64-R9 (depth >= 2), and live xmm0..(dt-1) across cold SATB C calls.
+(define (x64-emit-set-glo-preserving! c glo-c-id src-reg depth)
+  (let* ((t        (nctx-text c))
+         (abi      (nctx-abi c))
+         (save-r9? (>= depth 2))
+         (live-f64 (nctx-dtmp-lo c))
+         (fbytes   (bitwise-and (+ (* live-f64 8) 15) (bitwise-not 15))))
+    (x64-mov t X64-R10 src-reg)
+    (if save-r9?
+        (x64-store64 t X64-RSP (x64-spill-off c depth) X64-R9))
+    (if (> fbytes 0)
+        (begin
+          (x64-sub-imm t X64-RSP fbytes)
+          (let lp ((i 0))
+            (if (< i live-f64)
+                (begin
+                  (x64-store-sd t X64-RSP (* i 8) i)
+                  (lp (+ i 1)))))))
+    (x64-got-load t X64-R9 (native-glo-c-id glo-c-id))
+    (x64-add-offset t X64-R9 X64-R9 (nabi-glo-val abi))
+    (x64-emit-set-glo! c X64-R9 X64-R10)
+    (if (> fbytes 0)
+        (begin
+          (let lp ((i 0))
+            (if (< i live-f64)
+                (begin
+                  (x64-load-sd t i X64-RSP (* i 8))
+                  (lp (+ i 1)))))
+          (x64-add-imm t X64-RSP fbytes)))
+    (if save-r9?
+        (x64-load64 t X64-R9 X64-RSP (x64-spill-off c depth)))))
 
 ;; Emit SysV AMD64 C-ABI module entry/init routines (___setup_mod, ___init_mod,
 ;; ___LNK_<mod>) into nobj-text. Called from module-meta.scm when arch == 'x86-64.

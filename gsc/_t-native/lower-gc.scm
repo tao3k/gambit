@@ -159,3 +159,45 @@
           (nbuf-label! t lbl-imm)
           (a64-str-imm t val-reg slot-reg 0)
           (nbuf-label! t lbl-done)))))
+
+;; Store src-reg to a global cell while preserving all live caller integer
+;; scratch x0..(tmp-2) and live caller FP scratch d0..(dt-1) across both
+;; inline barrier scratch regs and cold SATB C helper calls.
+;; Zero stack overhead in the common statement-level case (tmp <= 1, dt == 0).
+(define (nlow-emit-set-glo-preserving! c glo-c-id src-reg tmp)
+  (let* ((t        (nctx-text c))
+         (abi      (nctx-abi c))
+         (live-int (max 0 (- tmp 1)))
+         (live-f64 (nctx-dtmp-lo c))
+         (xpairs   (quotient (+ live-int 1) 2))
+         (fbytes   (bitwise-and (+ (* live-f64 8) 15) (bitwise-not 15))))
+    (let lp ((i 0))
+      (if (< i xpairs)
+          (begin
+            (a64-stp-pre t (* i 2) (+ (* i 2) 1) A64-SP -16)
+            (lp (+ i 1)))))
+    (if (> fbytes 0)
+        (begin
+          (a64-sub-sp-imm t fbytes)
+          (let lp ((i 0))
+            (if (< i live-f64)
+                (begin
+                  (a64-str-d-imm t i A64-SP (* i 8))
+                  (lp (+ i 1)))))))
+    (a64-mov t A64-X9 src-reg)
+    (a64-got-load t A64-X8 (native-glo-c-id glo-c-id))
+    (a64-add-imm t A64-X8 A64-X8 (nabi-glo-val abi))
+    (nlow-emit-set-glo! c A64-X8 A64-X9)
+    (if (> fbytes 0)
+        (begin
+          (let lp ((i 0))
+            (if (< i live-f64)
+                (begin
+                  (a64-ldr-d-imm t i A64-SP (* i 8))
+                  (lp (+ i 1)))))
+          (a64-add-sp-imm t fbytes)))
+    (let lp ((i (- xpairs 1)))
+      (if (>= i 0)
+          (begin
+            (a64-ldp-post t (* i 2) (+ (* i 2) 1) A64-SP 16)
+            (lp (- i 1)))))))

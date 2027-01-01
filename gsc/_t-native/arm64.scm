@@ -189,8 +189,16 @@
     ((and (< off 0) (> off (- (* 4096 4096))) (= (bitwise-and (- off) 4095) 0))
      (a64-sub-imm b rd rn (arithmetic-shift (- off) -12) #t))
     (else
+     (if (= rn scratch)
+         (error "a64-add-offset: rn aliases scratch" rn off))
      (a64-mov-imm64 b scratch off)
      (a64-add-reg b rd rn scratch))))
+
+;; ADD Xd, SP, Xm, UXTX  (SP-safe register offset without aliasing SP)
+(define (a64-add-sp-reg b rd rm)
+  (a64-emit b (bitwise-ior #x8b2063e0
+                           (a64-bits (a64-mask 5 rm) 16)
+                           (a64-mask 5 rd))))
 
 (define (a64-cmp-imm b rn imm12)
   (if (>= imm12 0)

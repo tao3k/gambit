@@ -132,14 +132,14 @@
   (if (and (>= off 0) (< off 32768) (= (bitwise-and off 7) 0))
       (a64-ldr-d-imm b dt A64-SP off)
       (begin
-        (a64-mov-sp b scratch A64-SP)
-        (a64-add-offset b scratch scratch off scratch)
+        (a64-mov-imm64 b scratch off)
+        (a64-add-sp-reg b scratch scratch)
         (a64-ldr-d-imm b dt scratch 0))))
 
 (define (a64-str-d-sp-off b dt off scratch)
   (if (and (>= off 0) (< off 32768) (= (bitwise-and off 7) 0))
       (a64-str-d-imm b dt A64-SP off)
       (begin
-        (a64-mov-sp b scratch A64-SP)
-        (a64-add-offset b scratch scratch off scratch)
+        (a64-mov-imm64 b scratch off)
+        (a64-add-sp-reg b scratch scratch)
         (a64-str-d-imm b dt scratch 0))))

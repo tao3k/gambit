@@ -1,0 +1,69 @@
+(include "#.scm")
+
+;; Regression tests for ARM64 & x86-64 direct native .o backend fixes
+;; (module stays 100% eligible for genuine native .o emission on both arches):
+;; - #N1: Cross-domain Int<->F64 live FP scratch (d0/xmm0) watermark isolation
+;; - #N2: ARM64 F64VECTORSET left-to-right evaluation order & live FP isolation
+;; - #N5: x86-64 3-arg mutable store frame depth & global-dest overflow store
+;;        caller-scratch preservation
+
+(declare (standard-bindings) (extended-bindings) (not safe))
+
+(define *native-glo-a* 0)
+(define *native-glo-b* 0)
+
+;; #N1: Nested F64 -> Int -> F64 expressions (F64TOFIX, F64VECTORREF, F64ODDP,
+;; F64INTEGERP, F64BOX inside outer F64ADD/F64SUB/F64MUL).
+(define (test-f64-cross-domain-nesting a b fv)
+  (let* ((r1 (##fl+ a (##fixnum->flonum (##flonum->fixnum b))))
+         (r2 (##fl+ (##fl* a 2.0)
+                    (##f64vector-ref fv (##flonum->fixnum (##fl+ b 0.0)))))
+         (r3 (##fl+ a
+                    (##fl+ (if (##flodd? b) 10.5 20.5)
+                           (if (##flinteger? (##fl+ b 0.5)) 100.0 1.25))))
+         (r4 (##fl- (##fl+ a b)
+                    (##fl/ (##f64vector-ref fv (##fx+ (##flonum->fixnum b) 1))
+                           (##fixnum->flonum (##fx+ (##flonum->fixnum a) 1))))))
+    (list r1 r2 r3 r4)))
+
+;; #N2: F64VECTORSET with nested index & value expressions and side-effect ordering.
+(define (test-f64vectorset-order fv a b)
+  (let ((idx-cell (##box 1)))
+    (##f64vector-set!
+      fv
+      (let ((k (##unbox idx-cell)))
+        (##set-box! idx-cell (##fx+ k 1))
+        (##fx+ k (##flonum->fixnum (##fl+ a 0.0))))
+      (##fl+ (##fl* a b) (##fixnum->flonum (##unbox idx-cell))))
+    (list (##unbox idx-cell) (##f64vector-ref fv 3))))
+
+;; #N5: 3-arg mutable stores with nested quotient/remainder/shift/f64 expressions
+;; and overflow-checked global assignments inside nested expressions.
+(define (test-3arg-stores-and-glo-ovf v u fv a b c)
+  (##vector-set! v (##fx+ 1 0) (##fx+ (##fxquotient a b) (##fxremainder c b)))
+  (##u8vector-set! u (##fx+ 1 1) (##fxmodulo (##fx+ (##fxquotient a b) c) 251))
+  (##f64vector-set! fv (##fx+ 2 0)
+                    (##fl+ (##f64vector-ref fv 0)
+                           (##flsqrt (##fixnum->flonum (##fx+ (##fxquotient a b) 9)))))
+  (let ((x (+ a b)))
+    (set! *native-glo-a* (+ x c))
+    (let ((q (##fxquotient *native-glo-a* b)))
+      (set! *native-glo-b* (##fx+ q
+                                  (if (> (+ a c) 10)
+                                      (begin (set! *native-glo-a* (+ a 1)) *native-glo-a*)
+                                      0)))))
+  (list (##vector-ref v 1)
+        (##u8vector-ref u 2)
+        (##f64vector-ref fv 2)
+        *native-glo-a*
+        *native-glo-b*))
+
+(let ((fv (list->f64vector '(1.5 2.5 3.5 4.5 5.5 6.5 7.5 8.5 9.5 10.5)))
+      (mv (make-vector 4 0))
+      (mu (make-u8vector 4 0)))
+  (test-equal (list 6.25 11.0 15.0 4.875)
+              (test-f64-cross-domain-nesting 3.25 3.0 fv))
+  (test-equal (list 2 10.0)
+              (test-f64vectorset-order (list->f64vector '(0.0 0.0 0.0 0.0 0.0)) 2.0 4.0))
+  (test-equal (list 8 20 5.5 22 34)
+              (test-3arg-stores-and-glo-ovf mv mu (list->f64vector '(1.5 2.5 0.0)) 21 3 13)))

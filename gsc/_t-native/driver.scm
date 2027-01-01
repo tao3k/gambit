@@ -96,7 +96,7 @@
                          ((x86-64) x64-emit-proc!)
                          (else (error "targ-try-emit-native-obj!: unsupported arch" arch))))
                      (ctx (vector o abi sym-idx-tbl key-idx-tbl fixed-tbl entry-tbl
-                                  0 #f '() 0 "" #f #f #f #f #f #f 0 0 '()))
+                                  0 #f '() 0 "" #f #f #f #f #f #f 0 0 '() 0))
                      (proc-lbl-info
                        (let loop ((xs prc-list) (i 0) (acc '()))
                          (if (null? xs)

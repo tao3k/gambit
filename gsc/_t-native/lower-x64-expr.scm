@@ -143,10 +143,9 @@
         (x64-shr-imm t dst (+ (nabi-lf abi) elem-shift))
         (x64-shl-imm t dst (nabi-tb-fixnum abi)))))
 
-;; Store src-reg into a Gambit destination location (reg, STK, w<k>, or global).
-;; Note: when loc is c-id-glo2, may clobber rax/r9/r10/r11/rbx (used in
-;; statement-level overflow stores at depth=0).
-(define (x64-store-loc! c loc-expr src-reg)
+;; Store src-reg into a Gambit destination location (reg, STK, w<k>, or global),
+;; preserving all live caller scratch registers at `depth` and `nctx-dtmp-lo`.
+(define (x64-store-loc! c loc-expr src-reg depth)
   (let ((t   (nctx-text c))
         (abi (nctx-abi c))
         (u   (nlow-unwrap loc-expr)))
@@ -168,10 +167,7 @@
             => (lambda (idx) (x64-store-w! c idx src-reg)))
            (else (error "x64-store-loc!: unsupported loc" u)))))
       ((and (pair? u) (eq? (car u) 'c-id-glo2))
-       (x64-mov t X64-R10 src-reg)
-       (x64-got-load t X64-R9 (native-glo-c-id (cdr u)))
-       (x64-add-offset t X64-R9 X64-R9 (nabi-glo-val abi))
-       (x64-emit-set-glo! c X64-R9 X64-R10))
+       (x64-emit-set-glo-preserving! c (cdr u) src-reg depth))
       (else (error "x64-store-loc!: unknown loc" u)))))
 
 ;; Evaluate a Scheme/word expression into integer register dst at `depth`.

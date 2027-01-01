@@ -282,9 +282,9 @@
                   (a64-strh-reg t A64-X2 A64-X0 A64-X1))
 
                  ((string=? h "F64VECTORSET")
-                  (nlow-f64! c (caddr args) 0 1 A64-X0)
                   (nlow-val! c (car args) A64-X0 A64-X1)
                   (nlow-val! c (cadr args) A64-X1 A64-X2)
+                  (nlow-f64! c (caddr args) 0 1 A64-X2)
                   (a64-asr-imm t A64-X1 A64-X1 (nabi-tb-fixnum abi))
                   (a64-lsl-imm t A64-X1 A64-X1 3)
                   (a64-add-reg t A64-X0 A64-X0 A64-X1)
