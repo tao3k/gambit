@@ -20,14 +20,22 @@
 #define ___SUBTYPESET(x,y) \
 do { \
   ___temp=(x); \
-  if (___EXPECT_FALSE(___ps->zero_gc_region_active_ != 0)) \
-    { \
-      ___WORD *___sts_ptr = ___UNTAG(___temp); \
-      if (___sts_ptr < ___ps->zero_gc_arena_base_ || \
-          ___sts_ptr >= ___ps->zero_gc_arena_end_) \
-        ___EXT(___zero_gc_region_trap)(___ps, ___ZERO_GC_VIOLATION_WRITE_BARRIER); \
-    } \
-  ___HEADER_SET(___temp,(___HEADER(___temp)&~___SMASK)+((y)<<(___HTB-___TB_FIXNUM))); \
+  { \
+    ___WORD *___sts_hp = &___HEADER(___temp); \
+    ___WORD ___sts_oh = ___WORD_LOAD_RELAXED(___CAST(___VOLATILE ___WORD*, ___sts_hp)); \
+    ___WORD ___sts_nh = (___sts_oh & ~___SMASK) + ((y) << (___HTB - ___TB_FIXNUM)); \
+    int ___sts_ns = ___INT(y); \
+    ___UWORD ___sts_a = ___CAST(___UWORD, ___sts_hp); \
+    ___UWORD ___sts_lo = ___CAST(___UWORD, ___ps->mem.alloc_heap_start_); \
+    ___UWORD ___sts_hi = ___CAST(___UWORD, ___ps->mem.alloc_heap_limit_); \
+    if (___EXPECT_FALSE(___ps->zero_gc_region_active_ != 0 || \
+                        ___ps->mem.satb_active_ != 0 || \
+                        ___sts_ns == ___sWEAK || \
+                        ___sts_a - ___sts_lo >= ___sts_hi - ___sts_lo)) \
+      ___EXT(___gc_shrink_object_slow)(___ps, ___temp, ___sts_hp, ___sts_nh); \
+    else \
+      ___WORD_STORE_RELEASE(___CAST(___VOLATILE ___WORD*, ___sts_hp), ___sts_nh); \
+  } \
 } while (0);
 
 /* IFJUMP-able operations */
