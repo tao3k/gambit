@@ -332,7 +332,11 @@
                             (let* ((addr     (list-ref rel 0))
                                    (kind     (list-ref rel 1))
                                    (sym-name (list-ref rel 2))
+                                   (addend   (list-ref rel 3))
                                    (sidx     (table-ref sym-idx-tbl sym-name)))
+                              (if (and (not (= addend 0)) (not (eq? kind 'abs64)))
+                                  (error "nobj->macho64: non-zero addend unsupported for reloc kind"
+                                         kind sym-name addend))
                               (call-with-values
                                 (lambda () (macho-reloc-spec arch kind))
                                 (lambda (pcrel len mtype)

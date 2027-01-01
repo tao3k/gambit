@@ -72,24 +72,24 @@
 
 ;; SP-safe stack frame adjustment & spill-slot load/store (rn=31 means SP here).
 (define (a64-sub-sp-imm b bytes)
-  (cond
-    ((= bytes 0) #f)
-    ((< bytes 4096) (a64-sub-imm b A64-SP A64-SP bytes))
-    (else
-     (let ((hi (arithmetic-shift bytes -12))
-           (lo (bitwise-and bytes 4095)))
-       (if (> hi 0) (a64-sub-imm b A64-SP A64-SP hi #t))
-       (if (> lo 0) (a64-sub-imm b A64-SP A64-SP lo))))))
+  (let loop ((rem bytes))
+    (cond
+      ((<= rem 0) #f)
+      ((< rem 4096) (a64-sub-imm b A64-SP A64-SP rem))
+      (else
+       (let ((hi (min 4095 (arithmetic-shift rem -12))))
+         (a64-sub-imm b A64-SP A64-SP hi #t)
+         (loop (- rem (arithmetic-shift hi 12))))))))
 
 (define (a64-add-sp-imm b bytes)
-  (cond
-    ((= bytes 0) #f)
-    ((< bytes 4096) (a64-add-imm b A64-SP A64-SP bytes))
-    (else
-     (let ((hi (arithmetic-shift bytes -12))
-           (lo (bitwise-and bytes 4095)))
-       (if (> hi 0) (a64-add-imm b A64-SP A64-SP hi #t))
-       (if (> lo 0) (a64-add-imm b A64-SP A64-SP lo))))))
+  (let loop ((rem bytes))
+    (cond
+      ((<= rem 0) #f)
+      ((< rem 4096) (a64-add-imm b A64-SP A64-SP rem))
+      (else
+       (let ((hi (min 4095 (arithmetic-shift rem -12))))
+         (a64-add-imm b A64-SP A64-SP hi #t)
+         (loop (- rem (arithmetic-shift hi 12))))))))
 
 (define (a64-ldr-sp-off b rt off scratch)
   (if (and (>= off 0) (< off 32768) (= (bitwise-and off 7) 0))

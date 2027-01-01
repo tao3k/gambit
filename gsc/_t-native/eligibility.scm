@@ -259,10 +259,13 @@
                 (note-int! (+ tmp-lo 1))
                 (note-f64! dtmp-lo)
                 (walk-f64 (car args) tmp-lo (+ dtmp-lo 1)))
-               ((member h '("F64ZEROP" "F64POSITIVEP" "F64NEGATIVEP"
-                            "F64INTEGERP" "F64ODDP" "F64EVENP"))
+               ((member h '("F64ZEROP" "F64POSITIVEP" "F64NEGATIVEP" "F64INTEGERP"))
                 (note-int! (+ tmp-lo 1))
                 (note-f64! (+ dtmp-lo 1))
+                (walk-f64 (car args) tmp-lo (+ dtmp-lo 1)))
+               ((member h '("F64ODDP" "F64EVENP"))
+                (note-int! (+ tmp-lo 1))
+                (note-f64! (+ dtmp-lo (if (eq? arch 'arm64) 2 1)))
                 (walk-f64 (car args) tmp-lo (+ dtmp-lo 1)))
                ((member h '("F64LT" "F64LE" "F64GT" "F64GE" "F64EQ"))
                 (note-f64! (+ dtmp-lo 1))
@@ -294,7 +297,8 @@
                 (note-int! (+ tmp-lo 3))
                 (walk-int (car args) (+ tmp-lo 1) dtmp-lo)
                 (walk-int (cadr args) (+ tmp-lo 2) dtmp-lo))
-               ((member h '("FIXREM" "FIXREMCONSTY" "FIXMOD" "FIXMODCONSTY"
+               ((member h '("FIXQUO" "FIXQUOCONSTY" "FIXWRAPQUO" "FIXWRAPQUOCONSTY"
+                            "FIXREM" "FIXREMCONSTY" "FIXMOD" "FIXMODCONSTY"
                             "CONS" "XCONS" "STRINGREF" "U8VECTORREF" "U16VECTORREF" "TYPECAST"))
                 (note-int! (+ tmp-lo 2))
                 (walk-eval (car args) tmp-lo dtmp-lo)
@@ -361,14 +365,23 @@
                                 "SETCDR_INIT" "SETBOX" "SETBOX_INIT"))
                     (walk-int (car args) 1 0)
                     (walk-int (cadr args) 2 0))
-                   ((member h '("SET_STK" "SET_STK_W" "SET_W"))
+                   ((member h '("SET_STK" "SET_W"))
                     (walk-int (cadr args) 1 0))
+                   ((string=? h "SET_STK_W")
+                    (walk-int (caddr args) 1 0))
                    ((string=? h "SET_GLO")
                     (walk-int (caddr args) 0 0))
-                   ((member h '("PUSH" "ADD_VECTOR_ELEM" "ADD_STRUCTURE_ELEM"
-                                "ADD_VALUES_ELEM" "ADD_LIST_ELEM" "ADD_STRING_ELEM"
-                                "ADD_U8VECTOR_ELEM" "ADD_CLO_ELEM"))
+                   ((member h '("PUSH" "MAKEVECTORSMALL1" "MAKESTRINGSMALL1" "MAKEU8VECTORSMALL1"))
                     (walk-int (car args) 1 0))
+                   ((member h '("MAKEVECTORSMALL2" "MAKESTRINGSMALL2" "MAKEU8VECTORSMALL2"))
+                    (walk-int (car args) 1 0)
+                    (walk-int (cadr args) 2 0))
+                   ((member h '("BEGIN_ALLOC_LIST" "ADD_VECTOR_ELEM" "ADD_STRUCTURE_ELEM"
+                                "ADD_VALUES_ELEM" "ADD_LIST_ELEM" "ADD_STRING_ELEM"
+                                "ADD_U8VECTOR_ELEM" "ADD_CLO_ELEM" "FORCE1"))
+                    (walk-int (cadr args) 1 0))
+                   ((string=? h "BEGIN_SETUP_CLO")
+                    (walk-int (cadr args) 0 0))
                    (else
                     (for-each (lambda (a) (walk-int a 0 0)) args)))))))))
     (stretchable-vector-for-each

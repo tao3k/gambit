@@ -201,9 +201,20 @@
                            (a64-mask 5 rd))))
 
 (define (a64-cmp-imm b rn imm12)
+  (if (or (< imm12 -4095) (> imm12 4095))
+      (error "a64-cmp-imm: immediate out of signed 12-bit range" imm12))
   (if (>= imm12 0)
       (a64-subs-imm b A64-XZR rn imm12)
       (a64-adds-imm b A64-XZR rn (- imm12))))
+
+(define (a64-cmp-imm-scratch b rn imm scratch)
+  (if (and (>= imm -4095) (<= imm 4095))
+      (a64-cmp-imm b rn imm)
+      (begin
+        (if (= rn scratch)
+            (error "a64-cmp-imm-scratch: rn aliases scratch" rn imm))
+        (a64-mov-imm64 b scratch imm)
+        (a64-cmp-reg b rn scratch))))
 
 (define (a64-add-reg b rd rn rm)
   (a64-emit b (bitwise-ior #x8b000000
