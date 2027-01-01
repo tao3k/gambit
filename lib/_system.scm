@@ -2339,13 +2339,20 @@ end-of-code
                                     next-probe2)
                                 (or deleted2 probe2))))
                       ((test key k)
-                       (found table key gcht probe2 val))
+                       (cond ((##not (##eq? (macro-table-gcht table) gcht))
+                              (loop1 h))
+                             ((##eq? (macro-gc-hash-table-key-ref gcht probe2) k)
+                              (found table key gcht probe2 val))
+                             (else
+                              (loop2 probe2 deleted2))))
                       (else
-                       (let ((next-probe2 (##fx- probe2 step2)))
-                         (loop2 (if (##fx< next-probe2 0)
-                                    (##fx+ next-probe2 size2)
-                                    next-probe2)
-                                deleted2)))))))))))
+                       (if (##not (##eq? (macro-table-gcht table) gcht))
+                           (loop1 h)
+                           (let ((next-probe2 (##fx- probe2 step2)))
+                             (loop2 (if (##fx< next-probe2 0)
+                                        (##fx+ next-probe2 size2)
+                                        next-probe2)
+                                    deleted2))))))))))))
 
 (define-prim (##table-ref
               table
