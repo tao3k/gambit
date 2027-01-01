@@ -292,7 +292,7 @@ ___BOOL allow_single_local;)
   ___WORD_STORE_RELEASE(&___vms->mem.post_snap_sec_hint_overflow_, 0);
   gc_compact_weak_sec_hints_vmstate (___vms);
   gc_reset_hole_sec_hints_vmstate (___vms);
-  gc_arm_evac_tracked_cohort_vmstate (___vms);
+  gc_arm_evac_tracked_cohort_vmstate_ex (___vms, 0);
   gc_reset_evac_cand_hints_vmstate (___vms);
   ___WORD_STORE_RELEASE(&___vms->mem.major_sweep_dead_secs_, 0);
   ___WORD_STORE_RELEASE(&___vms->mem.major_sweep_recycled_dead_, 0);
@@ -359,16 +359,31 @@ ___BOOL allow_single_local;)
       ___WORD_STORE_RELEASE(
         &ps->mem.snap_still_head_,
         ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, &ps->mem.still_objs_)));
-      if (ps->mem.still_major_bits_clean_ == 0)
+      if (___U8_LOAD_ACQUIRE(&ps->mem.still_major_bits_clean_) == 0)
         {
-          ___WORD *base = ___CAST(___WORD*, ps->mem.still_objs_);
+          ___WORD *base = ___CAST(___WORD*,
+            ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, &ps->mem.still_objs_)));
           while (base != 0)
             {
+#ifndef ___SINGLE_THREADED_VMS
+              ___VOLATILE ___WORD *mp =
+                ___CAST(___VOLATILE ___WORD*, &base[___STILL_MARK]);
+              ___WORD cur = ___WORD_LOAD_RELAXED(mp);
+              while ((cur & ___STILL_MAJOR_MARK_BIT) != 0)
+                {
+                  ___WORD next = cur & ~___CAST(___WORD, ___STILL_MAJOR_MARK_BIT);
+                  ___WORD prev = ___COMPARE_AND_SWAP_WORD(mp, cur, next);
+                  if (prev == cur)
+                    break;
+                  cur = prev;
+                }
+#else
               base[___STILL_MARK] &= ~___CAST(___WORD, ___STILL_MAJOR_MARK_BIT);
+#endif
               base = ___CAST(___WORD*, base[___STILL_LINK]);
             }
         }
-      ps->mem.still_major_bits_clean_ = 0;
+      ___U8_STORE_RELEASE(&ps->mem.still_major_bits_clean_, 0);
       ps->mem.still_bloom_lo_ = ~___CAST(___UWORD, 0);
       ps->mem.still_bloom_hi_ = 0;
       ___WORD_STORE_RELEASE(&ps->mem.major_hs_ack_, 0);
@@ -719,6 +734,13 @@ int regs_flushed;)
           ___ps->mem.satb_active_ = 1;
           ___GC_SYNC_WB_FLAGS (___ps);
         }
+      else if (___EXPECT_FALSE(phase == ___GC_MAJOR_IDLE &&
+                               ___ps->mem.satb_active_ == 0 &&
+                               ___ps->mem.wb_fast_base_ <= 1u &&
+                               ___GC_ATOMIC_LOAD_ACQUIRE(&___vms->mem.evac_tracked_state_) == 0))
+        {
+          ___GC_SYNC_WB_FLAGS (___ps);
+        }
       if (___EXPECT_FALSE(___ps->mem.major_hs_need_regs_ != 0 && regs_flushed))
         {
           ___ps->stack_limit = ___ps->mem.major_hs_saved_stack_limit_;
@@ -763,6 +785,8 @@ int regs_flushed;)
           ___ps->mem.satb_active_ = 2;
           if (___ps->mem.local_private_dirty_ != 0)
             ___WORD_STORE_RELAXED(&___ps->mem.local_young_escaped_, 1);
+          if (___GC_ATOMIC_LOAD_ACQUIRE(&___vms->mem.evac_tracked_state_) != 0)
+            memset (___ps->mem.wb_card_cache_, 0, sizeof (___ps->mem.wb_card_cache_));
           ___GC_SYNC_WB_FLAGS (___ps);
           if (___ps->mem.still_objs_ != 0 &&
               ___GC_ATOMIC_LOAD_ACQUIRE(&___vms->mem.major_phase_) == ___GC_MAJOR_IM_SYNC1)

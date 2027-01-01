@@ -51,6 +51,22 @@ ___SIZE_TS *freed_words_out;)
             ___WORD_STORE_RELEASE(___CAST(___VOLATILE ___WORD*, last), link);
           else
             *last = link;
+          {
+            /* Invalidate any processor's wb_hot_still_obj_ matching this dead
+             * still BEFORE free_mem_aligned_heap() can return its address to
+             * malloc (eliminates cross-processor ABA write-barrier elision). */
+            ___virtual_machine_state ___vms = ___VMSTATE_FROM_PSTATE(pps);
+            ___SCMOBJ dead_obj =
+              ___TAG(base + ___STILL_BODY - ___REFERENCE_TO_BODY, ___tSUBTYPED);
+            int np_k = (___vms->processor_count > 0) ? ___vms->processor_count : 1;
+            int pk_i;
+            for (pk_i = 0; pk_i < np_k; pk_i++)
+              {
+                ___processor_state pk = ___PSTATE_FROM_PROCESSOR_ID(pk_i, ___vms);
+                if (___WORD_LOAD_RELAXED(___CAST(___VOLATILE ___WORD*, &pk->mem.wb_hot_still_obj_)) == dead_obj)
+                  ___WORD_STORE_RELEASE(___CAST(___VOLATILE ___WORD*, &pk->mem.wb_hot_still_obj_), ___FAL);
+              }
+          }
           if (___HD_SUBTYPE(head) == ___sFOREIGN)
             ___release_foreign
               (___TAG(base + ___STILL_BODY - ___REFERENCE_TO_BODY, ___tSUBTYPED));
@@ -354,7 +370,10 @@ ___processor_state ___ps;)
           if (ready_cnt > 0)
             ___GC_ATOMIC_STORE_RELEASE(&___vms->mem.evac_tracked_state_, 2);
           else
-            gc_reset_evac_tracked_vmstate (___vms);
+            {
+              gc_reset_evac_tracked_vmstate_ex (___vms, 0);
+              ___GC_SYNC_WB_FLAGS (___ps);
+            }
         }
       {
         int cap_secs = gc_policy_heap_cap_sections (
