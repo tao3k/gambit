@@ -215,7 +215,7 @@
     (nbuf-reloc! b off1 'page21 sym-name 0)
     (a64-emit b (bitwise-ior #x90000000 (a64-mask 5 rd))))
   (let ((off2 (nbuf-len b)))
-    (nbuf-reloc! b off2 'pageoff12 sym-name 0)
+    (nbuf-reloc! b off2 'pageoff12-add sym-name 0)
     (a64-add-imm b rd rd 0)))
 
 ;; Load 64-bit value from local symbol: ADRP rd, sym + LDR rd, [rd, sym@PAGEOFF]
@@ -224,7 +224,7 @@
     (nbuf-reloc! b off1 'page21 sym-name 0)
     (a64-emit b (bitwise-ior #x90000000 (a64-mask 5 rd))))
   (let ((off2 (nbuf-len b)))
-    (nbuf-reloc! b off2 'pageoff12 sym-name 0)
+    (nbuf-reloc! b off2 'pageoff12-ldr64 sym-name 0)
     (a64-ldr-imm b rd rd 0)))
 
 ;; Load address of external symbol via GOT: ADRP rd, sym@GOTPAGE + LDR rd, [rd, sym@GOTPAGEOFF]

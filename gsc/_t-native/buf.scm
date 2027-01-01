@@ -156,10 +156,20 @@
               (loop (+ i 1)))))
       (vector-set! b 1 (+ len width)))))
 
-(define (nbuf-align! b align)
+(define (nbuf-align! b align #!optional (fill 0))
   (let ((rem (modulo (vector-ref b 1) align)))
     (if (> rem 0)
-        (nbuf-zeros! b (- align rem)))))
+        (let ((n (- align rem)))
+          (if (= fill 0)
+              (nbuf-zeros! b n)
+              (let loop ((i 0))
+                (if (< i n)
+                    (begin
+                      (nbuf-u8! b fill)
+                      (loop (+ i 1))))))))))
+
+(define (x64-align-nop! b align)
+  (nbuf-align! b align #x90))
 
 (define (nbuf-label! b lbl)
   (table-set! (vector-ref b 2) lbl (vector-ref b 1)))
@@ -180,3 +190,44 @@
          (out (make-u8vector len 0)))
     (subu8vector-move! (vector-ref b 0) 0 len out 0)
     out))
+
+;; Container-neutral object file builder (shared by Mach-O64 and ELF64 writers).
+;; Sections:
+;;   text    : nbuf (.text / __TEXT,__text)
+;;   cstring : nbuf (.rodata.str1.1 / __TEXT,__cstring)
+;;   const   : nbuf (.rodata / __TEXT,__const)
+;;   data    : nbuf (.data / __DATA,__data)
+;;   bss-len : integer (.bss / __DATA,__bss)
+;;   defs    : list of (name sect-sym offset global?)
+(define (nobj-align-up x align)
+  (let ((mask (- align 1)))
+    (bitwise-and (+ x mask) (bitwise-not mask))))
+
+(define (make-nobj)
+  (vector (make-nbuf 1024) ;; 0: text
+          (make-nbuf 128)  ;; 1: cstring
+          (make-nbuf 128)  ;; 2: const
+          (make-nbuf 512)  ;; 3: data
+          0                ;; 4: bss-len
+          '()))            ;; 5: defs
+
+(define (nobj-text o)    (vector-ref o 0))
+(define (nobj-cstring o) (vector-ref o 1))
+(define (nobj-const o)   (vector-ref o 2))
+(define (nobj-data o)    (vector-ref o 3))
+(define (nobj-bss-len o) (vector-ref o 4))
+(define (nobj-defs o)    (vector-ref o 5))
+
+(define (nobj-def-sym! o name sect-sym offset global?)
+  (vector-set! o 5 (cons (list name sect-sym offset global?) (vector-ref o 5))))
+
+(define (nobj-alloc-bss! o name size #!optional (align 8) (global? #f))
+  (let* ((cur (nobj-align-up (vector-ref o 4) align)))
+    (vector-set! o 4 (+ cur size))
+    (nobj-def-sym! o name 'bss cur global?)
+    cur))
+
+(define (nobj-add-cstring! o sym-name str)
+  (let ((off (nbuf-cstring! (nobj-cstring o) str)))
+    (nobj-def-sym! o sym-name 'cstring off #f)
+    off))

@@ -254,8 +254,8 @@
 
 (define (native-module-eligible? abi prc-list c-decls c-inits c-objs)
   (and abi
-       (eq? (nabi-arch abi) 'arm64)
-       (eq? (nabi-obj-fmt abi) 'macho64)
+       (memq (nabi-arch abi) '(arm64 x86-64))
+       (memq (nabi-obj-fmt abi) '(macho64 elf64))
        (nabi-preserve-none? abi)
        (= (nabi-nb-gvm-regs abi) 5)
        (= (nabi-clo-tramp-size abi) 0)

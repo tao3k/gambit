@@ -205,64 +205,66 @@
               (tot (nabi-sizeof-module abi)))
           (if (< cur tot) (nbuf-zeros! data (- tot cur))))))
 
-    ;; 8. Emit C-ABI ___setup_mod (sets ___G_foo.prm = ___lp + idx * lbl_size)
-    (nbuf-align! text 4)
-    (nobj-def-sym! o "___setup_mod" 'text (nbuf-len text) #f)
-    (if (not (null? mod-prms))
-        (begin
-          (a64-adrp-ldr text A64-X8 "___lp")
-          (for-each
-            (lambda (mp)
-              (let ((glo-sym (car mp))
-                    (lbl-idx (cadr mp)))
-                (a64-add-offset text A64-X9 A64-X8 (* lbl-idx lbl-size) A64-X11)
-                (a64-got-load text A64-X10 glo-sym)
-                (a64-str-imm text A64-X9 A64-X10 (nabi-glo-prm abi))))
-            mod-prms)))
-    (a64-movz text A64-X0 0 0) ;; return ___FIX(___NO_ERR) == 0
-    (a64-ret text)
+    ;; 8..10. Emit C-ABI ___setup_mod, ___init_mod, and exported ___LNK_<mod>
+    (case (nabi-arch abi)
+      ((arm64)
+       (nbuf-align! text 4)
+       (nobj-def-sym! o "___setup_mod" 'text (nbuf-len text) #f)
+       (if (not (null? mod-prms))
+           (begin
+             (a64-adrp-ldr text A64-X8 "___lp")
+             (for-each
+               (lambda (mp)
+                 (let ((glo-sym (car mp))
+                       (lbl-idx (cadr mp)))
+                   (a64-add-offset text A64-X9 A64-X8 (* lbl-idx lbl-size) A64-X11)
+                   (a64-got-load text A64-X10 glo-sym)
+                   (a64-str-imm text A64-X9 A64-X10 (nabi-glo-prm abi))))
+               mod-prms)))
+       (a64-movz text A64-X0 0 0) ;; return ___FIX(___NO_ERR) == 0
+       (a64-ret text)
 
-    ;; 9. Emit C-ABI ___init_mod (sets ___G_foo.val = ___lp + idx * lbl_size)
-    (nbuf-align! text 4)
-    (nobj-def-sym! o "___init_mod" 'text (nbuf-len text) #f)
-    (if (not (null? mod-glos))
-        (begin
-          (a64-adrp-ldr text A64-X8 "___lp")
-          (for-each
-            (lambda (mg)
-              (let ((glo-sym (car mg))
-                    (lbl-idx (cadr mg)))
-                (a64-add-offset text A64-X9 A64-X8 (* lbl-idx lbl-size) A64-X11)
-                (a64-got-load text A64-X10 glo-sym)
-                (a64-str-imm text A64-X9 A64-X10 (nabi-glo-val abi))))
-            mod-glos)))
-    (a64-movz text A64-X0 0 0)
-    (a64-ret text)
+       (nbuf-align! text 4)
+       (nobj-def-sym! o "___init_mod" 'text (nbuf-len text) #f)
+       (if (not (null? mod-glos))
+           (begin
+             (a64-adrp-ldr text A64-X8 "___lp")
+             (for-each
+               (lambda (mg)
+                 (let ((glo-sym (car mg))
+                       (lbl-idx (cadr mg)))
+                   (a64-add-offset text A64-X9 A64-X8 (* lbl-idx lbl-size) A64-X11)
+                   (a64-got-load text A64-X10 glo-sym)
+                   (a64-str-imm text A64-X9 A64-X10 (nabi-glo-val abi))))
+               mod-glos)))
+       (a64-movz text A64-X0 0 0)
+       (a64-ret text)
 
-    ;; 10. Emit exported C-ABI ___LNK_<mod>(___global_state ___gs)
-    ;;     Populates ___symtbl[i] = &___S_<sym>, ___keytbl[i] = &___K_<key>,
-    ;;     and returns (___mod_or_lnk)&___module_descr.
-    (nbuf-align! text 4)
-    (nobj-def-sym! o linker-sym 'text (nbuf-len text) #t)
-    (if (> symcount 0)
-        (begin
-          (a64-adrp-add text A64-X8 "___symtbl")
-          (for-each
-            (lambda (s)
-              (let ((idx  (car s))
-                    (csym (cadr s)))
-                (a64-got-load text A64-X9 csym)
-                (a64-str-off text A64-X9 A64-X8 (* idx ws) A64-X10)))
-            syms)))
-    (if (> keycount 0)
-        (begin
-          (a64-adrp-add text A64-X8 "___keytbl")
-          (for-each
-            (lambda (k)
-              (let ((idx  (car k))
-                    (ckey (cadr k)))
-                (a64-got-load text A64-X9 ckey)
-                (a64-str-off text A64-X9 A64-X8 (* idx ws) A64-X10)))
-            keys)))
-    (a64-adrp-add text A64-X0 "___module_descr")
-    (a64-ret text)))
+       (nbuf-align! text 4)
+       (nobj-def-sym! o linker-sym 'text (nbuf-len text) #t)
+       (if (> symcount 0)
+           (begin
+             (a64-adrp-add text A64-X8 "___symtbl")
+             (for-each
+               (lambda (s)
+                 (let ((idx  (car s))
+                       (csym (cadr s)))
+                   (a64-got-load text A64-X9 csym)
+                   (a64-str-off text A64-X9 A64-X8 (* idx ws) A64-X10)))
+               syms)))
+       (if (> keycount 0)
+           (begin
+             (a64-adrp-add text A64-X8 "___keytbl")
+             (for-each
+               (lambda (k)
+                 (let ((idx  (car k))
+                       (ckey (cadr k)))
+                   (a64-got-load text A64-X9 ckey)
+                   (a64-str-off text A64-X9 A64-X8 (* idx ws) A64-X10)))
+               keys)))
+       (a64-adrp-add text A64-X0 "___module_descr")
+       (a64-ret text))
+      ((x86-64)
+       (nmeta-emit-x64-entry-procs! o abi linker-sym syms keys mod-prms mod-glos))
+      (else
+       (error "nmeta-emit-static-module!: unsupported arch" (nabi-arch abi))))))

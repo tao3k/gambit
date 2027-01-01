@@ -1,10 +1,13 @@
 ;;;============================================================================
 ;;; File: "_t-native/macho64.scm"
-;;; Minimal, Apple-ld64-clean relocatable ARM64 Mach-O64 (.o) writer.
+;;; Minimal, Apple-ld64-clean relocatable Mach-O64 (.o) writer
+;;; supporting both ARM64 and x86-64.
 ;;;============================================================================
 
-;; Mach-O64 constants (ARM64, macOS)
+;; Mach-O64 constants (ARM64 & x86-64, macOS)
 (define MH-MAGIC-64         #xfeedfacf)
+(define CPU-TYPE-X86-64     #x01000007)
+(define CPU-SUBTYPE-X86-64  3)
 (define CPU-TYPE-ARM64      #x0100000c)
 (define CPU-SUBTYPE-ARM64   0)
 (define MH-OBJECT           1)
@@ -37,46 +40,11 @@
 (define ARM64-RELOC-GOT-LOAD-PAGE21   5)
 (define ARM64-RELOC-GOT-LOAD-PAGEOFF12 6)
 
-(define (macho-align-up x align)
-  (let ((mask (- align 1)))
-    (bitwise-and (+ x mask) (bitwise-not mask))))
-
-;; Object container for building a single relocatable object file.
-;; Sections:
-;;   text    : nbuf (__TEXT,__text, align 4)
-;;   cstring : nbuf (__TEXT,__cstring, align 1)
-;;   const   : nbuf (__TEXT,__const, align 8)
-;;   data    : nbuf (__DATA,__data, align 8)
-;;   bss-len : integer (__DATA,__bss, align 8)
-;;   defs    : list of (name sect-sym offset global?)
-(define (make-nobj)
-  (vector (make-nbuf 1024) ;; 0: text
-          (make-nbuf 128)  ;; 1: cstring
-          (make-nbuf 128)  ;; 2: const
-          (make-nbuf 512)  ;; 3: data
-          0                ;; 4: bss-len
-          '()))            ;; 5: defs
-
-(define (nobj-text o)    (vector-ref o 0))
-(define (nobj-cstring o) (vector-ref o 1))
-(define (nobj-const o)   (vector-ref o 2))
-(define (nobj-data o)    (vector-ref o 3))
-(define (nobj-bss-len o) (vector-ref o 4))
-(define (nobj-defs o)    (vector-ref o 5))
-
-(define (nobj-def-sym! o name sect-sym offset global?)
-  (vector-set! o 5 (cons (list name sect-sym offset global?) (vector-ref o 5))))
-
-(define (nobj-alloc-bss! o name size #!optional (align 8) (global? #f))
-  (let* ((cur (macho-align-up (vector-ref o 4) align)))
-    (vector-set! o 4 (+ cur size))
-    (nobj-def-sym! o name 'bss cur global?)
-    cur))
-
-(define (nobj-add-cstring! o sym-name str)
-  (let ((off (nbuf-cstring! (nobj-cstring o) str)))
-    (nobj-def-sym! o sym-name 'cstring off #f)
-    off))
+;; x86-64 Mach-O relocation types
+(define X86-64-RELOC-UNSIGNED         0)
+(define X86-64-RELOC-SIGNED           1)
+(define X86-64-RELOC-BRANCH           2)
+(define X86-64-RELOC-GOT-LOAD         3)
 
 ;; Encode one 8-byte Mach-O relocation_info word pair:
 ;;   word0: r_address (int32)
@@ -91,27 +59,39 @@
                (arithmetic-shift 1 27) ;; r_extern = 1
                (arithmetic-shift (bitwise-and type 15) 28))))
 
-(define (macho-reloc-spec kind)
+(define (macho-reloc-spec arch kind)
   ;; Returns (values pcrel length macho-type)
-  (case kind
-    ((abs64)         (values #f 3 ARM64-RELOC-UNSIGNED))
-    ((branch26)      (values #t 2 ARM64-RELOC-BRANCH26))
-    ((page21)        (values #t 2 ARM64-RELOC-PAGE21))
-    ((pageoff12)     (values #f 2 ARM64-RELOC-PAGEOFF12))
-    ((got-page21)    (values #t 2 ARM64-RELOC-GOT-LOAD-PAGE21))
-    ((got-pageoff12) (values #f 2 ARM64-RELOC-GOT-LOAD-PAGEOFF12))
-    (else (error "macho-reloc-spec: unknown relocation kind" kind))))
+  (case arch
+    ((arm64)
+     (case kind
+       ((abs64)                          (values #f 3 ARM64-RELOC-UNSIGNED))
+       ((branch26 jump26 call26)         (values #t 2 ARM64-RELOC-BRANCH26))
+       ((page21)                         (values #t 2 ARM64-RELOC-PAGE21))
+       ((pageoff12 pageoff12-add
+         pageoff12-ldr64)                (values #f 2 ARM64-RELOC-PAGEOFF12))
+       ((got-page21)                     (values #t 2 ARM64-RELOC-GOT-LOAD-PAGE21))
+       ((got-pageoff12)                  (values #f 2 ARM64-RELOC-GOT-LOAD-PAGEOFF12))
+       (else (error "macho-reloc-spec: unknown arm64 relocation kind" kind))))
+    ((x86-64)
+     (case kind
+       ((abs64)        (values #f 3 X86-64-RELOC-UNSIGNED))
+       ((x64-pc32)     (values #t 2 X86-64-RELOC-SIGNED))
+       ((x64-branch32) (values #t 2 X86-64-RELOC-BRANCH))
+       ((x64-gotpcrel) (values #t 2 X86-64-RELOC-GOT-LOAD))
+       (else (error "macho-reloc-spec: unknown x86-64 relocation kind" kind))))
+    (else (error "macho-reloc-spec: unsupported arch" arch))))
 
-;; Emit a complete ARM64 Mach-O64 relocatable .o file to a u8vector.
-(define (nobj->macho64-u8vector o #!optional (minos MACOS-MINOS-DEFAULT))
-  ;; 1. Resolve local PC-relative fixups in text section.
-  (a64-resolve-fixups! (nobj-text o))
-
-  ;; 2. Assemble active sections in deterministic order:
+;; Emit a complete Mach-O64 relocatable .o file to a u8vector.
+;; Caller must resolve local text fixups before calling this procedure.
+(define (nobj->macho64-u8vector o #!optional (minos MACOS-MINOS-DEFAULT) (arch 'arm64))
+  ;; 1. Assemble active sections in deterministic order:
   ;;    (sect-sym segname sectname align-log2 flags buf-or-#f size relocs)
-  (let* ((raw-sects
+  (let* ((text-align-lg (if (eq? arch 'x86-64) 4 2))
+         (cputype       (if (eq? arch 'x86-64) CPU-TYPE-X86-64 CPU-TYPE-ARM64))
+         (cpusubtype    (if (eq? arch 'x86-64) CPU-SUBTYPE-X86-64 CPU-SUBTYPE-ARM64))
+         (raw-sects
            (list
-             (list 'text    "__TEXT" "__text"    2
+             (list 'text    "__TEXT" "__text"    text-align-lg
                    (bitwise-ior S-ATTR-PURE-INSTRUCTIONS S-ATTR-SOME-INSTRUCTIONS)
                    (nobj-text o) (nbuf-len (nobj-text o))
                    (reverse (nbuf-relocs (nobj-text o))))
@@ -143,7 +123,7 @@
          ;; + LC_SYMTAB (24) + LC_DYSYMTAB (80)
          (seg-cmdsize (+ 72 (* 80 nsects)))
          (sizeofcmds  (+ seg-cmdsize 24 24 80))
-         (fileoff-base (macho-align-up (+ 32 sizeofcmds) 8))
+         (fileoff-base (nobj-align-up (+ 32 sizeofcmds) 8))
          ;; Assign 1-based section ordinals, VM addresses, and file offsets.
          (sect-map (make-table 'test: eq?))
          (sect-layouts '())
@@ -164,12 +144,12 @@
                  (size     (list-ref s 6))
                  (relocs   (list-ref s 7))
                  (zerofill? (= flags S-ZEROFILL)))
-            (set! vm-cur (macho-align-up vm-cur align))
+            (set! vm-cur (nobj-align-up vm-cur align))
             (let ((addr vm-cur)
                   (foff 0))
               (if (not zerofill?)
                   (begin
-                    (set! file-cur (macho-align-up file-cur align))
+                    (set! file-cur (nobj-align-up file-cur align))
                     (set! foff file-cur)
                     (set! file-cur (+ file-cur size))
                     (set! filesize (- file-cur fileoff-base))))
@@ -247,7 +227,7 @@
         (nbuf-align! strtab 8)
 
         ;; 4. Compute relocation file offsets (right after section data).
-        (let ((rel-cur (macho-align-up (+ fileoff-base filesize) 8)))
+        (let ((rel-cur (nobj-align-up (+ fileoff-base filesize) 8)))
           (for-each
             (lambda (sl)
               (let ((nrel (length (vector-ref sl 8))))
@@ -257,15 +237,15 @@
                       (set! rel-cur (+ rel-cur (* 8 nrel)))))))
             sect-layouts)
 
-          (let* ((symoff  (macho-align-up rel-cur 8))
+          (let* ((symoff  (nobj-align-up rel-cur 8))
                  (stroff  (+ symoff (* 16 nsyms)))
                  (strsize (nbuf-len strtab))
                  (out     (make-nbuf (+ stroff strsize))))
 
             ;; --- Mach-O Header (32 bytes) ---
             (nbuf-u32! out MH-MAGIC-64)
-            (nbuf-u32! out CPU-TYPE-ARM64)
-            (nbuf-u32! out CPU-SUBTYPE-ARM64)
+            (nbuf-u32! out cputype)
+            (nbuf-u32! out cpusubtype)
             (nbuf-u32! out MH-OBJECT)
             (nbuf-u32! out 4) ;; ncmds
             (nbuf-u32! out sizeofcmds)
@@ -354,7 +334,7 @@
                                    (sym-name (list-ref rel 2))
                                    (sidx     (table-ref sym-idx-tbl sym-name)))
                               (call-with-values
-                                (lambda () (macho-reloc-spec kind))
+                                (lambda () (macho-reloc-spec arch kind))
                                 (lambda (pcrel len mtype)
                                   (macho-emit-reloc! out addr sidx pcrel len mtype)))))
                           relocs)))))
@@ -378,8 +358,8 @@
 
             (nbuf->u8vector out)))))))
 
-(define (nobj-write-macho64! o path #!optional (minos MACOS-MINOS-DEFAULT))
-  (let ((bytes (nobj->macho64-u8vector o minos)))
+(define (nobj-write-macho64! o path #!optional (minos MACOS-MINOS-DEFAULT) (arch 'arm64))
+  (let ((bytes (nobj->macho64-u8vector o minos arch)))
     (call-with-output-file path
       (lambda (p)
         (write-subu8vector bytes 0 (u8vector-length bytes) p)))))
