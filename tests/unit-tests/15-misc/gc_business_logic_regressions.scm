@@ -296,8 +296,188 @@
                 (check-i (+ i 1)))))
           (check-w (+ w 1)))))))
 
+;; Real Bug #R4-1: Zero-GC enclave trap on external GC hash table with KEY_MOVED
+;; must fail closed BEFORE setting GCHASHTABLE_FLAG_REHASHING (256) or CURSOR_UNIT,
+;; so the outer VM never permanently livelocks on subsequent table-ref / table-set!.
+(define *enclave-ext-gcht* #f)
+(define *enclave-ext-gcht-key* #f)
+
+(define (enclave-gcht-ref-ext dummy)
+  (##gc-hash-table-ref *enclave-ext-gcht* *enclave-ext-gcht-key*))
+
+(define (enclave-gcht-set-ext! dummy)
+  (##gc-hash-table-set! *enclave-ext-gcht* *enclave-ext-gcht-key* 777))
+
+(define (test-zero-gc-enclave-gcht-no-lock-leak)
+  (when (= (catch-zero-gc-violation (lambda () (##with-zero-gc-region enclave-id 7))) 0)
+    (let* ((tbl (make-table test: eq?))
+           (k1  (cons 111 222))
+           (k2  (cons 333 444)))
+      (table-set! tbl k1 999)
+      (table-set! tbl k2 888)
+      (let ((gcht (##unchecked-structure-ref tbl 5 #f #f)))
+        (test-assert (##gc-hash-table? gcht))
+        (set! *enclave-ext-gcht* gcht)
+        (set! *enclave-ext-gcht-key* k1)
+        ;; Promote/move movable keys so KEY_MOVED is armed on gcht.
+        (##gc)
+        ;; 1. Zero-GC enclave ref must trap with code 5 without leaking REHASHING!
+        (test-equal 5 (catch-zero-gc-violation
+                        (lambda () (##with-zero-gc-region enclave-gcht-ref-ext 0))))
+        ;; Outer VM lookup must succeed immediately (no permanent livelock!).
+        (test-equal 999 (table-ref tbl k1))
+        (test-equal 888 (table-ref tbl k2))
+        ;; 2. Trigger another key move, then test Zero-GC enclave set! trap too.
+        (let ((k3 (cons 555 666)))
+          (table-set! tbl k3 1234)
+          (set! *enclave-ext-gcht-key* k3)
+          (##gc)
+          (test-equal 5 (catch-zero-gc-violation
+                          (lambda () (##with-zero-gc-region enclave-gcht-set-ext! 0))))
+          (test-equal 1234 (table-ref tbl k3))
+          (table-set! tbl k3 4321)
+          (test-equal 4321 (table-ref tbl k3)))
+        (set! *enclave-ext-gcht* #f)
+        (set! *enclave-ext-gcht-key* #f)
+        (##gc)))))
+
+;; Real Bugs #R4-2 & #R4-3: Concurrent GC hash table ref/set/rehash under SMP + GC.
+;; Exercises cursor pinning vs exclusive in-situ rehash (#R4-2) and concurrent
+;; ##gc-hash-table-rehash reading ht_src while another thread triggers in-situ
+;; rehash (#R4-3) for both mem-allocated keys and fixnum keys (no tag-flip crash).
+(define (test-concurrent-gcht-rehash-and-cursors)
+  (let* ((tbl-ptr (make-table test: eq?))
+         (tbl-fix (make-table test: eq?))
+         (n-keys  64)
+         (pkeys   (make-vector n-keys #f)))
+    (let init ((i 0))
+      (when (< i n-keys)
+        (let ((k (cons i (* i 3))))
+          (vector-set! pkeys i k)
+          (table-set! tbl-ptr k (+ i 1000))
+          (table-set! tbl-fix i (+ i 2000)))
+        (init (+ i 1))))
+    (let ((gcht-ptr (##unchecked-structure-ref tbl-ptr 5 #f #f))
+          (gcht-fix (##unchecked-structure-ref tbl-fix 3 #f #f))
+          (stop?    #f)
+          (ok-vec   (make-vector 4 #f)))
+      (test-assert (##gc-hash-table? gcht-ptr))
+      (test-assert (##gc-hash-table? gcht-fix))
+      (let* ((gc-th
+               (make-thread
+                 (lambda ()
+                   (let lp ((r 0))
+                     (when (not stop?)
+                       (##gc)
+                       (thread-yield!)
+                       (lp (+ r 1)))))))
+             ;; Reader + table-for-each cursor-pinning thread: pins cursor_count (+512)
+             ;; while concurrently reading after GC moves keys (#R4-2)
+             (reader-th
+               (make-thread
+                 (lambda ()
+                   (let lp ((r 0))
+                     (when (< r 120)
+                       (let ((i (modulo r n-keys)))
+                         (let ((v (##gc-hash-table-ref gcht-ptr (vector-ref pkeys i))))
+                           (test-equal (+ i 1000) v)))
+                       (when (= (modulo r 8) 0)
+                         (let ((seen 0))
+                           (##gc-hash-table-for-each
+                             (lambda (k v)
+                               (test-assert (pair? k))
+                               (set! seen (+ seen 1)))
+                             gcht-ptr)
+                           (test-equal n-keys seen)))
+                       (lp (+ r 1))))
+                   (vector-set! ok-vec 0 #t))))
+             ;; Writer thread: updates non-colliding key values while readers pin cursors (#R4-2)
+             (writer-th
+               (make-thread
+                 (lambda ()
+                   (let lp ((r 0))
+                     (when (< r 120)
+                       (let* ((k (cons (+ 10000 r) r)))
+                         ;; Updates trigger gc_hash_table_rehash_exclusive_ps wait on cursor_count
+                         (##gc-hash-table-set! gcht-ptr (vector-ref pkeys (modulo r n-keys))
+                                               (+ (modulo r n-keys) 1000))
+                         (##gc-hash-table-set! gcht-fix (modulo r n-keys)
+                                               (+ (modulo r n-keys) 2000))
+                         (if (pair? k) #t #f))
+                       (lp (+ r 1))))
+                   (vector-set! ok-vec 1 #t))))
+             ;; Rehash-copy threads: copy gcht-ptr & gcht-fix concurrently into fresh tables (#R4-3)
+             (rehash-ptr-th
+               (make-thread
+                 (lambda ()
+                   (let lp ((r 0))
+                     (when (< r 60)
+                       (let ((dst (##gc-hash-table-rehash!
+                                    gcht-ptr
+                                    (##gc-hash-table-allocate 128 16 '#f64(0.0 0.5 0.75)))))
+                         (let ((i (modulo r n-keys)))
+                           (test-equal (+ i 1000)
+                                       (##gc-hash-table-ref dst (vector-ref pkeys i)))))
+                       (lp (+ r 1))))
+                   (vector-set! ok-vec 2 #t))))
+             (rehash-fix-th
+               (make-thread
+                 (lambda ()
+                   (let lp ((r 0))
+                     (when (< r 60)
+                       (let ((dst (##gc-hash-table-rehash!
+                                    gcht-fix
+                                    (##gc-hash-table-allocate 128 0 '#f64(0.0 0.5 0.75)))))
+                         (let ((i (modulo r n-keys)))
+                           (test-equal (+ i 2000) (##gc-hash-table-ref dst i))))
+                       (lp (+ r 1))))
+                   (vector-set! ok-vec 3 #t)))))
+        (thread-start! gc-th)
+        (thread-start! reader-th)
+        (thread-start! writer-th)
+        (thread-start! rehash-ptr-th)
+        (thread-start! rehash-fix-th)
+        (thread-join! reader-th)
+        (thread-join! writer-th)
+        (thread-join! rehash-ptr-th)
+        (thread-join! rehash-fix-th)
+        (set! stop? #t)
+        (thread-join! gc-th)
+        (test-assert (vector-ref ok-vec 0))
+        (test-assert (vector-ref ok-vec 1))
+        (test-assert (vector-ref ok-vec 2))
+        (test-assert (vector-ref ok-vec 3))
+        (##gc)))))
+
+;; 7. Re-entrant table-for-each + table-set! after GC key relocation:
+;;    Must neither deadlock on the caller's own pinned cursor nor scramble
+;;    slots via mid-iteration in-situ rehash (every key visited exactly once).
+(define (test-reentrant-table-for-each-mutation-after-gc)
+  (let* ((t (make-table test: eq?))
+         (keys (let loop ((i 0) (acc '()))
+                 (if (= i 64)
+                     acc
+                     (let ((k (cons 'reent i)))
+                       (table-set! t k i)
+                       (loop (+ i 1) (cons k acc)))))))
+    (##gc)
+    (let ((visited 0))
+      (table-for-each
+       (lambda (k v)
+         (set! visited (+ visited 1))
+         (table-set! t k (+ v 1000)))
+       t)
+      (test-equal visited 64))
+    (for-each
+     (lambda (k)
+       (test-equal (table-ref t k #f) (+ (cdr k) 1000)))
+     keys)))
+
 (test-zero-gc-set-glo-from-immediates)
 (test-still-hints-overflow-recovery)
 (test-slow-drift-and-survivor-conservation)
 (test-zero-gc-enclave-shrink-isolation)
 (test-concurrent-subvector-move-satb)
+(test-zero-gc-enclave-gcht-no-lock-leak)
+(test-concurrent-gcht-rehash-and-cursors)
+(test-reentrant-table-for-each-mutation-after-gc)
