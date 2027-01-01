@@ -458,7 +458,11 @@ ___HIDDEN void ___HOST_ABI ___C_FIXED(name)(___HOST_PROC_PARAMS_ANSI) { \
 #ifdef ___CNSCOUNT
 #if ___CNSCOUNT > 0
 #undef ___CNSTBL
-#define ___CNSTBL ___cnstbl,___CNSCOUNT
+#ifdef ___CNS_PACKED
+#define ___CNSTBL ___cnstbl,___CNSCOUNT,___cnstbl_packed
+#else
+#define ___CNSTBL ___cnstbl,___CNSCOUNT,0
+#endif
 #endif
 #else
 #define ___CNSCOUNT 0
@@ -467,7 +471,15 @@ ___HIDDEN void ___HOST_ABI ___C_FIXED(name)(___HOST_PROC_PARAMS_ANSI) { \
 #ifdef ___SUBCOUNT
 #if ___SUBCOUNT > 0
 #undef ___SUBTBL
-#define ___SUBTBL ___subtbl,___SUBCOUNT
+#ifdef ___SUB_PACKED
+#ifdef ___SUB_UNPACKED
+#define ___SUBTBL ___subtbl,___SUBCOUNT,___subtbl_packed,___subtbl_pool,___subtbl_unpacked
+#else
+#define ___SUBTBL ___subtbl,___SUBCOUNT,___subtbl_packed,___subtbl_pool,0
+#endif
+#else
+#define ___SUBTBL ___subtbl,___SUBCOUNT,0,0,0
+#endif
 #endif
 #else
 #define ___SUBCOUNT 0
