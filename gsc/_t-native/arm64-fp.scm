@@ -97,3 +97,49 @@
       (a64-emit b (bitwise-ior #x1e604000
                                (a64-bits (a64-mask 5 dn) 5)
                                (a64-mask 5 dd)))))
+
+;; Rounding instructions (IEEE-754 single-instruction floor/ceil/trunc)
+(define (a64-frintm-d b dd dn)
+  (a64-emit b (bitwise-ior #x1e654000
+                           (a64-bits (a64-mask 5 dn) 5)
+                           (a64-mask 5 dd))))
+
+(define (a64-frintp-d b dd dn)
+  (a64-emit b (bitwise-ior #x1e64c000
+                           (a64-bits (a64-mask 5 dn) 5)
+                           (a64-mask 5 dd))))
+
+(define (a64-frintz-d b dd dn)
+  (a64-emit b (bitwise-ior #x1e65c000
+                           (a64-bits (a64-mask 5 dn) 5)
+                           (a64-mask 5 dd))))
+
+;; FCMP Dn, #0.0
+(define (a64-fcmp-zero-d b dn)
+  (a64-emit b (bitwise-ior #x1e602008
+                           (a64-bits (a64-mask 5 dn) 5))))
+
+;; FCSEL Dd, Dn, Dm, cond
+(define (a64-fcsel-d b dd dn dm cond)
+  (a64-emit b (bitwise-ior #x1e600c00
+                           (a64-bits (a64-mask 5 dm) 16)
+                           (a64-bits (a64-mask 4 cond) 12)
+                           (a64-bits (a64-mask 5 dn) 5)
+                           (a64-mask 5 dd))))
+
+;; SP-safe double spill-slot load/store
+(define (a64-ldr-d-sp-off b dt off scratch)
+  (if (and (>= off 0) (< off 32768) (= (bitwise-and off 7) 0))
+      (a64-ldr-d-imm b dt A64-SP off)
+      (begin
+        (a64-mov-sp b scratch A64-SP)
+        (a64-add-offset b scratch scratch off scratch)
+        (a64-ldr-d-imm b dt scratch 0))))
+
+(define (a64-str-d-sp-off b dt off scratch)
+  (if (and (>= off 0) (< off 32768) (= (bitwise-and off 7) 0))
+      (a64-str-d-imm b dt A64-SP off)
+      (begin
+        (a64-mov-sp b scratch A64-SP)
+        (a64-add-offset b scratch scratch off scratch)
+        (a64-str-d-imm b dt scratch 0))))

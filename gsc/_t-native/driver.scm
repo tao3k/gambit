@@ -90,7 +90,7 @@
 
               ;; 3. Emit native machine code for every procedure in prc-list
               (let* ((ctx (vector o abi sym-idx-tbl key-idx-tbl fixed-tbl entry-tbl
-                                  0 #f '() 0 "" #f #f #f #f #f))
+                                  0 #f '() 0 "" #f #f #f #f #f #f 0 0 '()))
                      (proc-lbl-info
                        (let loop ((xs prc-list) (i 0) (acc '()))
                          (if (null? xs)
@@ -112,9 +112,8 @@
                                     (fixed-s  (cdar ls))
                                     (name-w   (native-ref-obj
                                                 abi
-                                                (if (proc-obj-primitive? proc)
-                                                    (string->symbol (proc-obj-name proc))
-                                                    (proc-obj-name proc))
+                                                (and (proc-obj-primitive? proc)
+                                                     (string->symbol (proc-obj-name proc)))
                                                 sym-idx-tbl key-idx-tbl subcount))
                                     (info-w   (native-ref-obj
                                                 abi dbg-info sym-idx-tbl key-idx-tbl subcount))
@@ -177,11 +176,14 @@
                                        mod-prms mod-prms
                                        moddescr-w glocount supcount)))
                 (nmeta-emit-static-module! o abi mod-spec)
-                (nobj-write-macho64! o targ-native-obj-output (nabi-macos-minos abi))
+                ;; Write the linker-info .c stub BEFORE the native .o so
+                ;; mtime(.o) >= mtime(.c) and downstream freshness checks
+                ;; (e.g. Gerbil's (not (file-newer? c o))) reuse the native .o.
                 (if targ-native-obj-keep-temp?
                     (native-write-linker-info-stub!
                       c-filename module-name module-descr
                       sym-rsrc key-rsrc glo-rsrc dump-meta-info))
+                (nobj-write-macho64! o targ-native-obj-output (nabi-macos-minos abi))
                 (set! targ-native-obj-emitted? #t)
                 #t))))))
 
