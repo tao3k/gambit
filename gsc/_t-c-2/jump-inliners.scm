@@ -390,10 +390,10 @@
 ;;; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 
 (targ-op "##gc-hash-table-ref"     (targ-apply-simp-u #f #f #f "GCHASHTABLEREF"))
-(targ-op "##gc-hash-table-set!"    (targ-apply-simp-u #f #f 0 "GCHASHTABLESET")) ;;TODO: what should be ssb-space?
-(targ-op "##gc-hash-table-union!"  (targ-apply-simp-u #f #f 0 "GCHASHTABLEUNION")) ;;TODO: what should be ssb-space?
-(targ-op "##gc-hash-table-find!"   (targ-apply-simp-u #f #f 0 "GCHASHTABLEFIND")) ;;TODO: what should be ssb-space?
-(targ-op "##gc-hash-table-rehash!" (targ-apply-simp-u #f #f 0 "GCHASHTABLEREHASH")) ;;TODO
+(targ-op "##gc-hash-table-set!"    (targ-apply-simp-u #f 'expr 0 "GCHASHTABLESET"))
+(targ-op "##gc-hash-table-union!"  (targ-apply-simp-u #f 'expr 0 "GCHASHTABLEUNION"))
+(targ-op "##gc-hash-table-find!"   (targ-apply-simp-u #f 'expr 0 "GCHASHTABLEFIND"))
+(targ-op "##gc-hash-table-rehash!" (targ-apply-simp-u #f 'expr 0 "GCHASHTABLEREHASH"))
 
 (targ-op "##gc-hash-table-length"     (targ-apply-simp-u #f #f #f "GCHASHTABLELENGTH"))
 (targ-op "##gc-hash-table-field-ref"  (targ-apply-simp-u #f #f #f "GCHASHTABLEFIELDREF"))
@@ -722,7 +722,7 @@
 (targ-op "##current-vm"       (targ-apply-simp-s #f #f #f "CURRENTVM"))
 
 (targ-op "##primitive-lock!"    (targ-apply-simp-u #f #t 0 "PRIMITIVELOCK"))
-(targ-op "##primitive-trylock!" (targ-ifjump-simp-u #f "PRIMITIVETRYLOCK"))
+(targ-op "##primitive-trylock!" (targ-ifjump-simp-se-u #f "PRIMITIVETRYLOCK"))
 (targ-op "##primitive-unlock!"  (targ-apply-simp-u #f #t 0 "PRIMITIVEUNLOCK"))
 
 (targ-op "##cpu-cycle-count-start" (targ-apply-cpu-cycle-count #t))

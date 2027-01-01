@@ -192,6 +192,14 @@
 ;;; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 
 (define (targ-setup-test-proc* proc-safe? args-flo? optimizable? generator)
+  (targ-setup-test-proc-with-se
+    proc-safe?
+    args-flo?
+    optimizable?
+    #f
+    generator))
+
+(define (targ-setup-test-proc-with-se proc-safe? args-flo? optimizable? side-effects? generator)
   (lambda (prim)
     ((targ-setup-test-proc
        proc-safe?
@@ -201,7 +209,7 @@
      prim)
     ((targ-setup-inlinable-proc
        proc-safe?
-       #f ;; side-effects?
+       side-effects?
        #f ;; flo-result?
        (lambda (opnds sn)
          (list "BOOLEAN" (generator opnds #f sn))))

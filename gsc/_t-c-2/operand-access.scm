@@ -868,6 +868,14 @@
 (define (targ-ifjump-simp-u flo? name)
   (targ-ifjump-simp #f flo? name))
 
+(define (targ-ifjump-simp-se-u flo? name)
+  (targ-setup-test-proc-with-se
+    #f
+    flo?
+    #f ;; not optimizable in apply-ifjump
+    'expr
+    (targ-ifjump-simp-generator flo? name)))
+
 (define (targ-ifjump-simp proc-safe? flo? name)
   (targ-setup-test-proc*
     proc-safe?
