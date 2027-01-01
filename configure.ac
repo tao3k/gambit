@@ -1623,6 +1623,14 @@ else
       BUILD_FEATURE_C_COMP="cc"
     else
       BUILD_FEATURE_C_COMP="gcc"
+      if test "$ENABLE_C_OPT" = no; then
+        BOOTSTRAP_CONFIGURE_FLAGS="$BOOTSTRAP_CONFIGURE_FLAGS --enable-c-opt=-O0"
+      fi
+      if test "$ENABLE_CPLUSPLUS" = yes; then
+        BOOTSTRAP_CONFIGURE_FLAGS="$BOOTSTRAP_CONFIGURE_FLAGS CXXFLAGS=-D___NOT_USE_LABEL_VALUES"
+      else
+        BOOTSTRAP_CONFIGURE_FLAGS="$BOOTSTRAP_CONFIGURE_FLAGS CFLAGS=-D___NOT_USE_LABEL_VALUES"
+      fi
     fi
   else
     if test "$C_COMP_VISUALC" = yes; then

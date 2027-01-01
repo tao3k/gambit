@@ -179,7 +179,7 @@ boot-wip-compiler-gsc-gsc: boot-most-recent-release
 	cp ../gsc/*.scm gsc && \
 	for d in ../gsc/_*; do if test -d "$$d"; then b=`basename "$$d"`; rm -rf "gsc/$$b" && cp -R "$$d" gsc; fi; done && \
 	./configure $(BOOTSTRAP_CONFIGURE_FLAGS) CC='$(C_COMPILER)' && \
-	for i in lib gsi gsc ; do (cd $$i ; $(MAKE) all) ; done
+	for i in lib gsc ; do (cd $$i ; $(MAKE) all) ; done
 
 wip-gsc-boot: boot-wip-compiler
 	cp boot/gsc/gsc@exe@ gsc-boot@exe@
