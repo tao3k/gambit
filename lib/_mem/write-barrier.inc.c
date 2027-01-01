@@ -357,6 +357,13 @@ ___SCMOBJ obj;
 ___WORD *slot_ptr;
 ___SCMOBJ val;)
 {
+  if (___EXPECT_FALSE(___ps->zero_gc_region_active_ != 0))
+    {
+      if (slot_ptr < ___ps->zero_gc_arena_base_ || slot_ptr >= ___ps->zero_gc_arena_end_)
+        ___EXT(___zero_gc_region_trap) (___ps, ___ZERO_GC_VIOLATION_WRITE_BARRIER);
+      return;
+    }
+
   if (!___MEM_ALLOCATED(val))
     return;
 
@@ -426,6 +433,14 @@ ___SIZE_TS words;)
 {
   ___virtual_machine_state ___vms = ___VMSTATE_FROM_PSTATE(___ps);
 
+  if (___EXPECT_FALSE(___ps->zero_gc_region_active_ != 0))
+    {
+      if (start_ptr < ___ps->zero_gc_arena_base_ ||
+          start_ptr >= ___ps->zero_gc_arena_end_ ||
+          words > ___CAST(___SIZE_TS, ___ps->zero_gc_arena_end_ - start_ptr))
+        ___EXT(___zero_gc_region_trap) (___ps, ___ZERO_GC_VIOLATION_WRITE_BARRIER);
+      return;
+    }
   if (words <= 0 || !___MEM_ALLOCATED(obj))
     return;
 
@@ -507,6 +522,28 @@ ___WORD new_head;)
   int typ = ___HD_TYP(old_head);
 
   (void)obj;
+
+  /* Zero-GC enclave isolation: reject any shrink targeting an external managed
+   * object (leaf or pointer, same-word or smaller-word), while keeping scratch
+   * hot_arena shrinks linearly walkable without touching outer vmstate. */
+  if (___EXPECT_FALSE(___ps->zero_gc_region_active_ != 0))
+    {
+      if (hdr_ptr < ___ps->zero_gc_arena_base_ ||
+          hdr_ptr >= ___ps->zero_gc_arena_end_ ||
+          (1 + old_words) > ___CAST(___SIZE_TS, ___ps->zero_gc_arena_end_ - hdr_ptr))
+        ___EXT(___zero_gc_region_trap) (___ps, ___ZERO_GC_VIOLATION_WRITE_BARRIER);
+      if (new_words < old_words)
+        {
+          ___SIZE_TS tail_words = old_words - new_words;
+          ___WORD_STORE_RELEASE(___CAST(___VOLATILE ___WORD*, hdr_ptr), new_head);
+          ___WORD_STORE_RELEASE(
+            ___CAST(___VOLATILE ___WORD*, hdr_ptr + 1 + new_words),
+            ___MAKE_HD((tail_words - 1) << ___LWS, ___sU8VECTOR, ___MOVABLE0));
+        }
+      else
+        ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*, hdr_ptr), new_head);
+      return;
+    }
 
   if (typ == ___MOVABLE1 && new_words < old_words)
     {
@@ -672,6 +709,12 @@ ___EXP_FUNC(void,___gc_store_barrier_trap)
         (___ps, obj, slot_ptr, val)
 ___processor_state ___ps; ___SCMOBJ obj; ___WORD *slot_ptr; ___SCMOBJ val;)
 {
+  if (___EXPECT_FALSE(___ps->zero_gc_region_active_ != 0))
+    {
+      if (slot_ptr < ___ps->zero_gc_arena_base_ || slot_ptr >= ___ps->zero_gc_arena_end_)
+        ___EXT(___zero_gc_region_trap) (___ps, ___ZERO_GC_VIOLATION_WRITE_BARRIER);
+      return;
+    }
   gc_wb_gen_cached_inline (___ps, obj, slot_ptr, val);
 }
 
@@ -687,6 +730,12 @@ ___processor_state ___ps; ___SCMOBJ obj; ___WORD *slot_ptr; ___SCMOBJ val;)
   ___UWORD sidx;
 
   (void)val;
+  if (___EXPECT_FALSE(___ps->zero_gc_region_active_ != 0))
+    {
+      if (slot_ptr < ___ps->zero_gc_arena_base_ || slot_ptr >= ___ps->zero_gc_arena_end_)
+        ___EXT(___zero_gc_region_trap) (___ps, ___ZERO_GC_VIOLATION_WRITE_BARRIER);
+      return;
+    }
   if (___EXPECT_TRUE(sec != 0 && sec == ___ps->mem.alloc_msection_base_))
     return;
   sidx = (sec >> (___LWS + 17)) & (___GC_WB_YOUNG_SEC_CACHE_SIZE - 1);
@@ -708,6 +757,14 @@ ___EXP_FUNC(void,___gc_store_same3_trap)
 ___processor_state ___ps; ___SCMOBJ obj; ___WORD *s1; ___WORD *s2; ___WORD *s3; ___SCMOBJ val;)
 {
   (void)s2;
+  if (___EXPECT_FALSE(___ps->zero_gc_region_active_ != 0))
+    {
+      if (s1 < ___ps->zero_gc_arena_base_ || s1 >= ___ps->zero_gc_arena_end_ ||
+          s2 < ___ps->zero_gc_arena_base_ || s2 >= ___ps->zero_gc_arena_end_ ||
+          s3 < ___ps->zero_gc_arena_base_ || s3 >= ___ps->zero_gc_arena_end_)
+        ___EXT(___zero_gc_region_trap) (___ps, ___ZERO_GC_VIOLATION_WRITE_BARRIER);
+      return;
+    }
   if (___MEM_ALLOCATED(val))
     {
       gc_wb_gen_cached_inline (___ps, obj, s1, val);

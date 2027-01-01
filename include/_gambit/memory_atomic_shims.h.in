@@ -122,13 +122,22 @@ static inline ___WORD ___gc_up_fetch_or_word(___VOLATILE ___WORD *p, ___WORD v) 
 #endif
 #endif
 
-#ifndef ___U8_STORE_RELAXED
+#ifndef ___U8_LOAD_ACQUIRE
 #ifdef ___SINGLE_THREADED_VMS
+#define ___U8_LOAD_RELAXED(p)             (*(p))
+#define ___U8_LOAD_ACQUIRE(p)             (*(p))
 #define ___U8_STORE_RELAXED(p,v)          do { *(p) = (v); } while (0)
-#elif defined(__ATOMIC_RELAXED)
+#define ___U8_STORE_RELEASE(p,v)          do { *(p) = (v); } while (0)
+#elif defined(__ATOMIC_ACQUIRE)
+#define ___U8_LOAD_RELAXED(p)             __atomic_load_n((p), __ATOMIC_RELAXED)
+#define ___U8_LOAD_ACQUIRE(p)             __atomic_load_n((p), __ATOMIC_ACQUIRE)
 #define ___U8_STORE_RELAXED(p,v)          __atomic_store_n((p), (v), __ATOMIC_RELAXED)
+#define ___U8_STORE_RELEASE(p,v)          __atomic_store_n((p), (v), __ATOMIC_RELEASE)
 #else
+#define ___U8_LOAD_RELAXED(p)             (*(p))
+#define ___U8_LOAD_ACQUIRE(p)             (*(p))
 #define ___U8_STORE_RELAXED(p,v)          do { *(p) = (v); } while (0)
+#define ___U8_STORE_RELEASE(p,v)          do { *(p) = (v); } while (0)
 #endif
 #endif
 

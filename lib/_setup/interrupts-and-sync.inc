@@ -670,6 +670,14 @@ ___sync_op_struct *sop_ptr;)
   ___PSGET
   ___virtual_machine_state ___vms = ___VMSTATE_FROM_PSTATE(___ps);
 
+  if (___EXPECT_FALSE(___ps->zero_gc_region_active_ != 0))
+    ___zero_gc_region_trap (___ps, ___ZERO_GC_VIOLATION_TRAP);
+  if (___EXPECT_FALSE(___ps->zero_gc_region_depth_ > 0))
+    {
+      ___ps->zero_gc_violations_++;
+      return;
+    }
+
   /* force processors to call service_sync_op */
 
   ___ACTLOG_BEGIN(on_all,_);

@@ -1,3 +1,6 @@
+static inline void ___enter_blocking_ffi (___processor_state ___ps) { (void)___ps; }
+static inline void ___leave_blocking_ffi (___processor_state ___ps) { (void)___ps; }
+
 #ifndef ___INCLUDED_FROM_MEM
 ___IMP_FUNC(void*,___alloc_rc_no_register)
    ___P((___SIZE_T bytes),
@@ -155,6 +158,12 @@ static inline ___SCMOBJ ___gc_slot_cas_barrier
     ___SCMOBJ val, ___SCMOBJ oldval,
     void (*remember)(___processor_state, ___SCMOBJ, ___WORD*, ___SCMOBJ))
 {
+  if (___EXPECT_FALSE(ps->zero_gc_region_active_ != 0))
+    {
+      if (slot < ps->zero_gc_arena_base_ || slot >= ps->zero_gc_arena_end_)
+        remember (ps, obj, slot, val);
+      return ___COMPARE_AND_SWAP_WORD (slot, oldval, val);
+    }
   if (___MEM_ALLOCATED(val))
     {
       ___UWORD a = ___CAST(___UWORD, slot);
@@ -314,6 +323,41 @@ ___IMP_FUNC(___SCMOBJ,___current_vm_resize)
 ___IMP_FUNC(___BOOL,___garbage_collect)
    ___P((___PSD
          ___SIZE_TS requested_words_still),
+        ());
+___IMP_FUNC(void,___enter_zero_gc_region)
+   ___P((___processor_state ___ps),
+        ());
+___IMP_FUNC(void,___leave_zero_gc_region)
+   ___P((___processor_state ___ps),
+        ());
+___IMP_FUNC(void,___zero_gc_region_trap)
+   ___P((___processor_state ___ps,
+         int violation_code),
+        ());
+___IMP_FUNC(___SCMOBJ,___call_in_zero_gc_region)
+   ___P((___processor_state ___ps,
+         ___SCMOBJ proc,
+         int nargs,
+         const ___SCMOBJ *args,
+         ___SIZE_TS scratch_words,
+         int *violation_out),
+        ());
+___IMP_FUNC(___SCMOBJ,___call_in_zero_gc_request_arena)
+   ___P((___processor_state ___ps,
+         ___SCMOBJ proc,
+         int nargs,
+         const ___SCMOBJ *args,
+         ___SIZE_TS scratch_words,
+         int *violation_out),
+        ());
+___IMP_FUNC(void*,___zero_gc_shm_slab_borrow_span)
+   ___P((___SCMOBJ span_obj,
+         ___SIZE_TS elem_bytes,
+         ___SIZE_TS *out_len,
+         void **out_token),
+        ());
+___IMP_FUNC(void,___zero_gc_shm_slab_unborrow_span)
+   ___P((void *token),
         ());
 ___IMP_FUNC(___SCMOBJ,___setup_vmstate)
    ___P((___virtual_machine_state ___vms),
@@ -540,3 +584,22 @@ ___SCMOBJ val;)
     }
 }
 #endif
+
+static inline ___SCMOBJ ___gc_vector_inc_barrier
+   ___P((___processor_state ps,
+         ___WORD *slot_ptr,
+         ___SCMOBJ val,
+         void (*enclave_trap)(___processor_state, int)),
+        (ps, slot_ptr, val, enclave_trap)
+___processor_state ps;
+___WORD *slot_ptr;
+___SCMOBJ val;
+void (*enclave_trap)(___processor_state, int);)
+{
+  if (___EXPECT_FALSE(ps->zero_gc_region_active_ != 0))
+    {
+      if (slot_ptr < ps->zero_gc_arena_base_ || slot_ptr >= ps->zero_gc_arena_end_)
+        enclave_trap (ps, ___ZERO_GC_VIOLATION_WRITE_BARRIER);
+    }
+  return ___FETCH_AND_ADD_WORD(___CAST(___VOLATILE ___WORD*, slot_ptr), val);
+}

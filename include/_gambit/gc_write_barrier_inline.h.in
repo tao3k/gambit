@@ -73,6 +73,9 @@
               ___EXT(___gc_store_barrier_trap)(___gss_p, (obj), ___gss_s, ___gss_v); \
           } \
       } \
+    else if (___EXPECT_FALSE(___gss_p->mem.wb_fast_base_ <= 1u && \
+                             ___gss_p->zero_gc_region_active_ != 0)) \
+      ___EXT(___gc_store_barrier_trap)(___gss_p, (obj), ___gss_s, ___gss_v); \
     *___gss_s = ___gss_v; \
   } while (0)
 
@@ -116,6 +119,9 @@
               } \
           } \
       } \
+    else if (___EXPECT_FALSE(___gs3_p->mem.wb_fast_base_ <= 1u && \
+                             ___gs3_p->zero_gc_region_active_ != 0)) \
+      ___EXT(___gc_store_same3_trap)(___gs3_p, (obj), ___gs3_1, ___gs3_2, ___gs3_3, ___gs3_v); \
     *___gs3_1 = ___gs3_v; \
     *___gs3_2 = ___gs3_v; \
     *___gs3_3 = ___gs3_v; \
@@ -172,6 +178,8 @@
               ___MAKE_HD((___gsh_tw - 1) << ___LWS, ___sU8VECTOR, ___MOVABLE0); \
           } \
       } \
+    else if (___EXPECT_FALSE(___gsh_p->zero_gc_region_active_ != 0)) \
+      ___EXT(___gc_shrink_object_slow)(___gsh_p, ___gsh_o, ___gsh_h, ___gsh_nh); \
     else \
       *___gsh_h = ___gsh_nh; \
   } while (0)

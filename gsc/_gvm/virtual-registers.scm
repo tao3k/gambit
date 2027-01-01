@@ -173,7 +173,10 @@
             lift-pat
             type
             standard
-            #f))) ;; dead-end?
+            #f    ;; dead-end?
+            #f    ;; zero-gc?
+            #f    ;; zero-gc-export?
+            #f))) ;; zero-gc-sig
     (proc-obj-specialize-set! proc-obj (lambda (env args) proc-obj))
     proc-obj))
 
@@ -205,6 +208,9 @@
 (define (proc-obj-type obj)                   (vector-ref obj 19))
 (define (proc-obj-standard obj)               (vector-ref obj 20))
 (define (proc-obj-dead-end? obj)              (vector-ref obj 21))
+(define (proc-obj-zero-gc? obj)               (vector-ref obj 22))
+(define (proc-obj-zero-gc-export? obj)        (vector-ref obj 23))
+(define (proc-obj-zero-gc-sig obj)            (vector-ref obj 24))
 
 (define (proc-obj-name-set! obj x)            (vector-set! obj 1 x))
 (define (proc-obj-c-name-set! obj x)          (vector-set! obj 2 x))
@@ -227,6 +233,9 @@
 (define (proc-obj-type-set! obj x)            (vector-set! obj 19 x))
 (define (proc-obj-standard-set! obj x)        (vector-set! obj 20 x))
 (define (proc-obj-dead-end?-set! obj x)       (vector-set! obj 21 x))
+(define (proc-obj-zero-gc?-set! obj x)        (vector-set! obj 22 x))
+(define (proc-obj-zero-gc-export?-set! obj x) (vector-set! obj 23 x))
+(define (proc-obj-zero-gc-sig-set! obj x)     (vector-set! obj 24 x))
 
 (define (make-pattern nb-parms nb-opts nb-keys rest?)
   (let* ((max-pos-args (- nb-parms nb-keys (if rest? 1 0)))
@@ -324,8 +333,9 @@
               (queue-empty) ; 1 - sequence of non-branching instrs
               '()           ; 2 - branch instruction
               '()           ; 3 - basic blocks referenced by this block
-              '())))        ; 4 - basic blocks which jump to this block
+              '()           ; 4 - basic blocks which jump to this block
                             ;     (both filled in by 'bbs-purify')
+              #f)))         ; 5 - statically verified zero-gc basic block
     (stretchable-vector-set!
       (bbs-basic-blocks bbs)
       (label-lbl-num label-instr)
@@ -344,6 +354,8 @@
 (define (bb-references-set! bb l)        (vector-set! bb 3 l))
 (define (bb-precedents bb)               (vector-ref bb 4))
 (define (bb-precedents-set! bb l)        (vector-set! bb 4 l))
+(define (bb-zero-gc? bb)                 (vector-ref bb 5))
+(define (bb-zero-gc?-set! bb flag)       (vector-set! bb 5 flag))
 
 (define (bb-entry-frame-size bb)
   (frame-size (gvm-instr-frame (bb-label-instr bb))))
@@ -479,6 +491,7 @@
   (let ((new-bb (make-bb (bb-label-instr bb) bbs)))
     (bb-non-branch-instrs-set! new-bb (bb-non-branch-instrs bb))
     (bb-branch-instr-set! new-bb (bb-branch-instr bb))
+    (bb-zero-gc?-set! new-bb (bb-zero-gc? bb))
     new-bb))
 
 (define (bb-clone-replacing-lbls bb bbs replacement-lbl-num update-label-instr?)
@@ -497,6 +510,7 @@
     (bb-non-branch-instrs-set! new-bb (map clone (bb-non-branch-instrs bb)))
 
     (bb-branch-instr-set! new-bb (clone (bb-branch-instr bb)))
+    (bb-zero-gc?-set! new-bb (bb-zero-gc? bb))
 
     new-bb))
 

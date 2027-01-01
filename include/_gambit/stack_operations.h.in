@@ -36,6 +36,7 @@
 do { \
   ___SCMOBJ ___sg_x = (x); \
   ___WORD *___sg_slot = &___GLO(i,glo); \
+  ___ZERO_GC_CHECK_GLOBAL_WRITE(___ps); \
   if (___MEM_ALLOCATED(___sg_x) && ___ps->mem.wb_last_glo_slot_ != ___sg_slot) \
     { \
       int ___sg_vt = ___HD_TYP(___HEADER(___sg_x)); \
@@ -45,7 +46,7 @@ do { \
   *___sg_slot = ___sg_x; \
 } while (0);
 #else
-#define ___SET_GLO(i,glo,x)___GLO(i,glo)=x;
+#define ___SET_GLO(i,glo,x) do { ___ZERO_GC_CHECK_GLOBAL_WRITE(___ps); ___GLO(i,glo) = (x); } while (0);
 #endif
 #ifdef ___BIND_LATE
 #define ___GLOSTRUCT(i,glo)(*___CAST(___glo_struct*,___glotbl[i]))
