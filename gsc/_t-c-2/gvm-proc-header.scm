@@ -21,7 +21,7 @@
     (set! targ-proc-code-length        0)
     (set! targ-proc-rd-res             (make-stretchable-vector #f))
     (set! targ-proc-wr-res             (make-stretchable-vector #f))
-    (set! targ-proc-lbl-tbl            (queue-empty))
+    (set! targ-proc-lbl-tbl            (make-stretchable-vector #f))
     (set! targ-proc-lbl-tbl-ord        (queue-empty))
     (set! targ-debug-info-state        (make-debug-info-state))
     (set! targ-proc-zero-gc?           (proc-obj-zero-gc? proc))
@@ -434,15 +434,13 @@
 ;; Add label "n" to label table and return label object
 
 (define (targ-get-lbl n)
-  (let ((x (assq n (queue->list targ-proc-lbl-tbl))))
-    (if x
-      (cdr x)
+  (or (stretchable-vector-ref targ-proc-lbl-tbl n)
       (let ((y (vector (targ-make-cell #f) ; eventual label number (set later)
                        #f                  ; used as a "goto" label?
                        #f                  ; class (not #f if "value" label)
                        #f)))               ; extra info if "value" label
-        (queue-put! targ-proc-lbl-tbl (cons n y))
-        y))))
+        (stretchable-vector-set! targ-proc-lbl-tbl n y)
+        y)))
 
 (define (targ-lbl-num lbl-struct)
   (vector-ref lbl-struct 0))
