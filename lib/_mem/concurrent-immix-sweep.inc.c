@@ -333,7 +333,6 @@ ___processor_state ___ps;)
        * sum of pre-sweep post-snapshot mature words + swept live words + any
        * Minor GC promotions during CONCURRENT_SWEEP; major_sweep_queued_reclaim_
        * holds exact reclaimable words across gc_role == 2 sections. */
-      ___SIZE_TS min_reclaim;
       int satb_floor = gc_policy_satb_min_mature_sections (___vms->mem.l2_sections_);
       ___SIZE_TS max_min_reclaim =
         ___CAST(___SIZE_TS, satb_floor << 2) * ___MSECTION_SIZE;
@@ -357,25 +356,28 @@ ___processor_state ___ps;)
           else
             gc_reset_evac_tracked_vmstate (___vms);
         }
-      min_reclaim =
-        (___GSTATE->setup_params.max_heap != 0)
-        ? 1u
-        : (total_live_mature >> 3);
-      if (min_reclaim > max_min_reclaim)
-        min_reclaim = max_min_reclaim;
       {
+        int cap_secs = gc_policy_heap_cap_sections (
+          ___GSTATE->setup_params.max_heap,
+          gc_occupied_words_still_load (___vms));
+        int total_secs = (___vms->mem.the_msections_ != 0)
+                         ? ___vms->mem.the_msections_->nb_sections
+                         : ___vms->mem.nb_msections_mature_;
         ___BOOL tracked_ready =
           (___GC_ATOMIC_LOAD_ACQUIRE(&___vms->mem.evac_tracked_state_) == 2);
-        ___BOOL defer_for_tracking =
-          (!tracked_ready &&
-           ___GSTATE->setup_params.max_heap == 0 &&
-           ___vms->mem.custom_msection_alloc_ == 0 &&
-           ___WORD_LOAD_ACQUIRE(&___vms->mem.evac_cand_hint_overflow_) == 0 &&
-           total_live_mature * 16u >=
-             ___CAST(___SIZE_TS, ___vms->mem.nb_msections_mature_) * ___MSECTION_SIZE);
-        ___vms->mem.major_evac_pending_ =
-          (tracked_ready ||
-           (!defer_for_tracking && queued_reclaim > 0 && queued_reclaim >= min_reclaim)) ? 1 : 0;
+        ___vms->mem.major_evac_pending_ = gc_policy_should_schedule_major_evac (
+          tracked_ready,
+          queued_reclaim,
+          total_live_mature,
+          max_min_reclaim,
+          ___vms->mem.nb_msections_mature_,
+          ___vms->mem.nb_msections_survivor_,
+          total_secs,
+          ___GSTATE->setup_params.max_heap,
+          cap_secs,
+          ___vms->mem.custom_msection_alloc_ != 0,
+          ___WORD_LOAD_ACQUIRE(&___vms->mem.evac_cand_hint_overflow_) != 0,
+          ___vms->processor_count);
       }
     }
 
@@ -817,22 +819,27 @@ ___virtual_machine_state ___vms;)
         gc_reset_evac_tracked_vmstate (___vms);
     }
   {
-    ___SIZE_TS min_reclaim =
-      (___GSTATE->setup_params.max_heap != 0)
-      ? 1u
-      : (total_live_mature >> 3);
+    int cap_secs = gc_policy_heap_cap_sections (
+      ___GSTATE->setup_params.max_heap,
+      gc_occupied_words_still_load (___vms));
+    int total_secs = (___vms->mem.the_msections_ != 0)
+                     ? ___vms->mem.the_msections_->nb_sections
+                     : ___vms->mem.nb_msections_mature_;
     ___BOOL tracked_ready =
       (___GC_ATOMIC_LOAD_ACQUIRE(&___vms->mem.evac_tracked_state_) == 2);
-    ___BOOL defer_for_tracking =
-      (!tracked_ready &&
-       ___GSTATE->setup_params.max_heap == 0 &&
-       ___vms->mem.custom_msection_alloc_ == 0 &&
-       ___WORD_LOAD_ACQUIRE(&___vms->mem.evac_cand_hint_overflow_) == 0 &&
-       total_live_mature * 16u >=
-         ___CAST(___SIZE_TS, ___vms->mem.nb_msections_mature_) * ___MSECTION_SIZE);
-    ___vms->mem.major_evac_pending_ =
-      (tracked_ready ||
-       (!defer_for_tracking && queued_reclaim > 0 && queued_reclaim >= min_reclaim)) ? 1 : 0;
+    ___vms->mem.major_evac_pending_ = gc_policy_should_schedule_major_evac (
+      tracked_ready,
+      queued_reclaim,
+      total_live_mature,
+      0,
+      ___vms->mem.nb_msections_mature_,
+      ___vms->mem.nb_msections_survivor_,
+      total_secs,
+      ___GSTATE->setup_params.max_heap,
+      cap_secs,
+      ___vms->mem.custom_msection_alloc_ != 0,
+      ___WORD_LOAD_ACQUIRE(&___vms->mem.evac_cand_hint_overflow_) != 0,
+      ___vms->processor_count);
   }
   ___vms->mem.nb_msections_assigned_ =
     ___vms->mem.nb_msections_mature_ +

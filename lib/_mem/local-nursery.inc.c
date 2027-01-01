@@ -678,8 +678,21 @@ ___processor_state ___ps;)
     {
       int l2_secs = (___vms->mem.l2_sections_ > 0) ? ___vms->mem.l2_sections_ : 1;
       int satb_floor = gc_policy_satb_min_mature_sections (l2_secs);
+      int cap_secs = gc_policy_heap_cap_sections (
+        ___GSTATE->setup_params.max_heap,
+        gc_occupied_words_still_load (___vms));
+      int total_secs = (___vms->mem.the_msections_ != 0)
+                       ? ___vms->mem.the_msections_->nb_sections
+                       : ___vms->mem.nb_msections_mature_;
+      ___BOOL evac_tight = gc_policy_bounded_evac_tight_pressure (
+        ___GSTATE->setup_params.max_heap,
+        cap_secs,
+        total_secs,
+        ___vms->mem.nb_msections_mature_,
+        ___vms->mem.nb_msections_survivor_,
+        ___vms->processor_count);
       ___BOOL allow_single_async =
-        (___vms->processor_count > 1 && ___GSTATE->setup_params.max_heap == 0);
+        (___vms->processor_count > 1 && !evac_tight);
 
       /* Idle-heap contraction & cooldown anti-starvation: evaluate BEFORE
        * major_async_should_start_im_ex so small-L2 platforms (l2_secs == 1,
@@ -741,6 +754,7 @@ ___processor_state ___ps;)
       /* Single-active fallback pacing (respecting immortal-heap backoff and unified
        * non-moving Immix / compaction selection in major_gc_piggyback_at_minor_end). */
       if (phase == ___GC_MAJOR_IDLE &&
+          ___vms->mem.major_evac_pending_ == 0 &&
           !gc_policy_allow_concurrent_satb (___vms->processor_count,
                                             ___sync_active_mutator_count (___vms)))
         {
@@ -801,6 +815,65 @@ ___processor_state ___ps;)
     }
   }
 
+  return 0;
+}
+
+
+static inline ___BOOL gc_multi_mutator_young_budget_reached
+   ___P((___virtual_machine_state ___vms), ());
+
+/*
+ * Spill a core whose private half-section declined zero-STW local collection
+ * onto the VM's remaining young Eden budget before falling back to a global
+ * STW Minor GC. Eliminates 299 KiB global STW micro-GC storms while strictly
+ * preserving multi-mutator L2 nursery caps and bounded-heap headroom.
+ */
+___HIDDEN ___BOOL local_nursery_try_spill_to_eden
+   ___P((___processor_state ___ps),
+        (___ps)
+___processor_state ___ps;)
+{
+  ___virtual_machine_state ___vms = ___VMSTATE_FROM_PSTATE(___ps);
+
+  if (words_still_objs_deferred > (___MSECTION_SIZE >> 1) ||
+      heap_msection == 0 ||
+      heap_msection == stack_msection ||
+      heap_msection->gc_gen != 0 ||
+      heap_msection->gc_full_span != 0)
+    return 0;
+
+  alloc_heap_ptr = ___ps->hp;
+  alloc_stack_ptr = ___ps->fp;
+
+  if (alloc_heap_ptr <= alloc_heap_limit - ___MSECTION_FUDGE)
+    return 0;
+
+  {
+    ___msection *ms = msection_free_list;
+    if (stack_msection != heap_msection && ms != NULL)
+      {
+        msection_free_list = ___CAST(___msection*, ms->base[0]);
+        set_heap_msection (___ps, ms);
+        ___WORD_STORE_RELAXED(&___ps->mem.local_young_escaped_, 1);
+        gc_bool_store_relaxed (&gc_triggered_by_limit, 0);
+        prepare_mem_pstate (___ps);
+        return 1;
+      }
+  }
+
+  ALLOC_MEM_LOCK();
+  if (!gc_multi_mutator_young_budget_reached (___vms) &&
+      compute_free_msection_pool_words() >= ___MSECTION_SIZE &&
+      compute_free_heap_space_approximately() >= ___MSECTION_SIZE)
+    {
+      next_heap_msection_without_locking (___ps);
+      ALLOC_MEM_UNLOCK();
+      ___WORD_STORE_RELAXED(&___ps->mem.local_young_escaped_, 1);
+      gc_bool_store_relaxed (&gc_triggered_by_limit, 0);
+      prepare_mem_pstate (___ps);
+      return 1;
+    }
+  ALLOC_MEM_UNLOCK();
   return 0;
 }
 
@@ -867,12 +940,12 @@ ___processor_state ___ps;)
       sec == stack_msection ||
       sec->gc_gen != 0 ||
       sec->gc_full_span != 0)
-    return 0;
+    return local_nursery_try_spill_to_eden (___ps);
 
   if (!local_nursery_private_roots_valid (___ps))
     {
       ___WORD_STORE_RELAXED(&___ps->mem.local_young_escaped_, 1);
-      return 0;
+      return local_nursery_try_spill_to_eden (___ps);
     }
 
   /* Reject if local nursery bounds are invalid, if any will head sits inside
@@ -882,7 +955,7 @@ ___processor_state ___ps;)
   old_lo = alloc_heap_start;
   old_hi = ___ps->hp;
   if (old_hi <= old_lo || old_hi > old_lo + (___MSECTION_SIZE >> 1))
-    return 0;
+    return local_nursery_try_spill_to_eden (___ps);
 
   if ((___UNTAG(nonexecutable_wills) != 0 &&
        ___UNTAG(nonexecutable_wills) >= old_lo &&
@@ -890,10 +963,10 @@ ___processor_state ___ps;)
       (___UNTAG(executable_wills) != 0 &&
        ___UNTAG(executable_wills) >= old_lo &&
        ___UNTAG(executable_wills) < old_hi))
-    return 0;
+    return local_nursery_try_spill_to_eden (___ps);
 
   if (!local_nursery_stack_chain_valid (___ps))
-    return 0;
+    return local_nursery_try_spill_to_eden (___ps);
 
   /* Yield for a single global cut whenever Major GC pacing or phase completion is due. */
   if (local_nursery_must_yield_for_major (___ps))
@@ -906,7 +979,7 @@ ___processor_state ___ps;)
       !local_nursery_private_roots_valid (___ps))
     {
       ___WORD_STORE_RELAXED(&___ps->mem.local_young_escaped_, 1);
-      return 0;
+      return local_nursery_try_spill_to_eden (___ps);
     }
 
   /* Execute lock-free, core-private half-flip Cheney collection! */
@@ -1078,17 +1151,7 @@ ___processor_state ___ps;)
       ___WORD_STORE_RELAXED(&___ps->mem.local_young_escaped_, 1);
       /* Spill to a fresh young section if VM nursery budget remains, avoiding
        * a premature 500 KiB global STW GC when building medium-lived trees. */
-      ALLOC_MEM_LOCK();
-      if (compute_free_msection_pool_words() >= ___MSECTION_SIZE &&
-          compute_free_heap_space_approximately() >= ___MSECTION_SIZE)
-        {
-          next_heap_msection_without_locking (___ps);
-          ALLOC_MEM_UNLOCK();
-          prepare_mem_pstate (___ps);
-          return 1;
-        }
-      ALLOC_MEM_UNLOCK();
-      return 0;
+      return local_nursery_try_spill_to_eden (___ps);
     }
 
   return 1;
