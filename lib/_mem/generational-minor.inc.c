@@ -179,25 +179,28 @@ ___BOOL force_contract;)
     if (requested_words_still > 0)
       {
         ___SIZE_TS mat_still_w = 0;
+        int still_cap_sec = 0;
+        int min_still_young =
+          (np << 1) + compute_nb_msections_needed (___vms->mem.normal_overflow_reserve_);
         for (p = 0; p < np; p++)
           mat_still_w += __atomic_load_n(
             &___PSTATE_FROM_PROCESSOR_ID(p, ___vms)->mem.words_mature_still_objs_,
             __ATOMIC_RELAXED);
-        if (mat_still_w >= (___MSECTION_SIZE >> 2) &&
-            (___vms->mem.major_idle_backoff_ == 0u ||
-             mat_still_w > ___vms->mem.major_confirmed_still_words_ +
-                           (___vms->mem.major_confirmed_still_words_ >> 2)))
-          still_needs_full = 1;
-        else if (___GSTATE->setup_params.max_heap > 0)
-          {
-            int still_cap_sec = gc_policy_heap_cap_sections (
-              ___GSTATE->setup_params.max_heap,
-              gc_occupied_words_still_load (___vms) + requested_words_still);
-            int min_still_young =
-              (np << 1) + compute_nb_msections_needed (___vms->mem.normal_overflow_reserve_);
-            if (mature_sec + ___vms->mem.nb_msections_survivor_ + min_still_young > still_cap_sec)
-              still_needs_full = 1;
-          }
+        if (___GSTATE->setup_params.max_heap > 0)
+          still_cap_sec = gc_policy_heap_cap_sections (
+            ___GSTATE->setup_params.max_heap,
+            gc_occupied_words_still_load (___vms) + requested_words_still);
+        still_needs_full = gc_policy_still_alloc_needs_full (
+          requested_words_still,
+          mat_still_w,
+          ___vms->mem.major_confirmed_still_words_,
+          ___CAST(___SIZE_TS, ___WORD_LOAD_RELAXED(&___vms->mem.minor_young_words_since_major_)),
+          ___vms->mem.major_idle_backoff_,
+          ___GSTATE->setup_params.max_heap,
+          mature_sec,
+          ___vms->mem.nb_msections_survivor_,
+          min_still_young,
+          still_cap_sec);
       }
     if (force_contract || still_needs_full || ___vms->mem.target_processor_count_ != np)
       {

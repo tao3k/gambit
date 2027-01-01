@@ -205,7 +205,7 @@ ___BOOL force_contract;)
             smp_floor =
               retained_secs +
               compute_nb_msections_min(target_processor_count) +
-              compute_nb_msections_needed(demand_still + normal_overflow_reserve) +
+              compute_nb_msections_needed(requested_words_still + normal_overflow_reserve) +
               gc_policy_lazy_smp_nursery_headroom
                 (target_processor_count,
                  retained_secs,
@@ -218,6 +218,7 @@ ___BOOL force_contract;)
              nb_msections_stacks,
              occupied_words_movable,
              demand_still,
+             requested_words_still,
              normal_overflow_reserve,
              lower_bound_nb_sections,
              target_processor_count,
@@ -246,7 +247,7 @@ ___BOOL force_contract;)
                     sla_base = retained_secs;
                   sla_non_stack_secs =
                     sla_base + sla_nursery +
-                    compute_nb_msections_needed (demand_still + normal_overflow_reserve);
+                    compute_nb_msections_needed (requested_words_still + normal_overflow_reserve);
                   ___SIZE_TS sla_words =
                     ___CAST(___SIZE_TS, sla_non_stack_secs) *
                       (___MSECTION_SIZE - 2 * ___MSECTION_FUDGE) +
@@ -290,7 +291,7 @@ ___BOOL force_contract;)
 
           smp_min_sections =
             smp_base_sections +
-            compute_nb_msections_needed(demand_still + normal_overflow_reserve) +
+            compute_nb_msections_needed(requested_words_still + normal_overflow_reserve) +
             gc_policy_lazy_smp_nursery_headroom
               (target_processor_count,
                nb_msections_mature + nb_msections_survivor,
@@ -444,7 +445,7 @@ ___BOOL force_contract;)
           SET_MAX(smp_base_sections, nb_msections_assigned);
           smp_min_sections =
             smp_base_sections +
-            compute_nb_msections_needed (demand_still + normal_overflow_reserve) +
+            compute_nb_msections_needed (requested_words_still + normal_overflow_reserve) +
             gc_policy_lazy_smp_nursery_headroom
               (target_processor_count,
                nb_msections_mature + nb_msections_survivor,
