@@ -376,10 +376,13 @@ ___msection *sec;)
  * Reset the active two-cycle EVAC_TRACKED cohort and inbound RemSet at STW
  * boundaries (after MINOR_EVAC consumption, Full GC, or major abort).
  */
-static inline void gc_reset_evac_tracked_vmstate
-   ___P((___virtual_machine_state ___vms),
-        (___vms)
-___virtual_machine_state ___vms;)
+static inline void gc_reset_evac_tracked_vmstate_ex
+   ___P((___virtual_machine_state ___vms,
+         ___BOOL is_stw),
+        (___vms,
+         is_stw)
+___virtual_machine_state ___vms;
+___BOOL is_stw;)
 {
   int tk;
   ___WORD cnt;
@@ -413,7 +416,7 @@ ___virtual_machine_state ___vms;)
   {
     ___WORD was_armed = ___GC_ATOMIC_LOAD_RELAXED(&___vms->mem.evac_tracked_state_);
     ___GC_ATOMIC_STORE_RELEASE(&___vms->mem.evac_tracked_state_, 0);
-    if (was_armed != 0)
+    if (is_stw && was_armed != 0)
       {
         int ep;
         int enp = (___vms->processor_count > 0) ? ___vms->processor_count : 1;
@@ -423,23 +426,35 @@ ___virtual_machine_state ___vms;)
   }
 }
 
-
-/*
- * Arm a bounded two-cycle EVAC_TRACKED cohort from evac_cand_hints_[] at the
- * start of Concurrent Major Mark (STW). Must run BEFORE resetting
- * evac_cand_hints_[] so previously discovered sparse sections are tracked
- * across the upcoming Mark + Sweep cycle.
- */
-static inline void gc_arm_evac_tracked_cohort_vmstate
+static inline void gc_reset_evac_tracked_vmstate
    ___P((___virtual_machine_state ___vms),
         (___vms)
 ___virtual_machine_state ___vms;)
+{
+  gc_reset_evac_tracked_vmstate_ex (___vms, 1);
+}
+
+
+/*
+ * Arm a bounded two-cycle EVAC_TRACKED cohort from evac_cand_hints_[] at the
+ * start of Concurrent Major Mark. When `is_stw == 0` (Zero-STW async IM_SYNC1),
+ * never mutate sibling processors' thread-private `wb_*` caches; each processor
+ * clears its own `wb_card_cache_[]` and calls `___GC_SYNC_WB_FLAGS(___ps)` on
+ * its own thread during the IM_SYNC1 handshake.
+ */
+static inline void gc_arm_evac_tracked_cohort_vmstate_ex
+   ___P((___virtual_machine_state ___vms,
+         ___BOOL is_stw),
+        (___vms,
+         is_stw)
+___virtual_machine_state ___vms;
+___BOOL is_stw;)
 {
   ___WORD hint_cnt;
   ___WORD hk;
   int armed = 0;
 
-  gc_reset_evac_tracked_vmstate (___vms);
+  gc_reset_evac_tracked_vmstate_ex (___vms, is_stw);
 
   if (___vms->mem.custom_msection_alloc_ != 0 ||
       ___WORD_LOAD_ACQUIRE(&___vms->mem.evac_cand_hint_overflow_) != 0)
@@ -463,19 +478,30 @@ ___virtual_machine_state ___vms;)
 
   if (armed > 0)
     {
-      int ep;
-      int enp = (___vms->processor_count > 0) ? ___vms->processor_count : 1;
       ___vms->mem.evac_tracked_count_ = armed;
       ___GC_ATOMIC_STORE_RELEASE(&___vms->mem.evac_tracked_state_, 1);
-      for (ep = 0; ep < enp; ep++)
+      if (is_stw)
         {
-          unsigned int ci;
-          ___processor_state eps = ___PSTATE_FROM_PROCESSOR_ID(ep, ___vms);
-          for (ci = 0; ci < ___GC_WB_CARD_CACHE_SIZE; ci++)
-            eps->mem.wb_card_cache_[ci] = 0;
-          ___GC_SYNC_WB_FLAGS (eps);
+          int ep;
+          int enp = (___vms->processor_count > 0) ? ___vms->processor_count : 1;
+          for (ep = 0; ep < enp; ep++)
+            {
+              unsigned int ci;
+              ___processor_state eps = ___PSTATE_FROM_PROCESSOR_ID(ep, ___vms);
+              for (ci = 0; ci < ___GC_WB_CARD_CACHE_SIZE; ci++)
+                eps->mem.wb_card_cache_[ci] = 0;
+              ___GC_SYNC_WB_FLAGS (eps);
+            }
         }
     }
+}
+
+static inline void gc_arm_evac_tracked_cohort_vmstate
+   ___P((___virtual_machine_state ___vms),
+        (___vms)
+___virtual_machine_state ___vms;)
+{
+  gc_arm_evac_tracked_cohort_vmstate_ex (___vms, 1);
 }
 
 

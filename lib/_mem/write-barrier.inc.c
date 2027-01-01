@@ -103,6 +103,7 @@ ___BOOL is_fresh_os_zero;)
   sec->card_starts_hw_lo = 0;
   sec->card_starts_hw_hi = ___GC_MSECTION_CARDS;
   sec->evac_inbound_hinted = 0;
+  sec->immix_sweep_shrink_gate = 0;
   if (!is_fresh_os_zero)
     {
       gc_section_reset_cards (sec);
@@ -298,7 +299,7 @@ ___WORD *slot_ptr;)
           else if ((sbase[___STILL_MARK] & (3 | ___STILL_DIRTY_CARDS)) !=
                    (___STILL_MATURE_DIRTY | ___STILL_DIRTY_CARDS) &&
                    (sbase[___STILL_MARK] & 3) != ___STILL_MATURE_CLEAN)
-            ___ps->mem.wb_hot_still_obj_ = obj;
+            ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*, &___ps->mem.wb_hot_still_obj_), obj);
           return;
         }
 
@@ -505,25 +506,62 @@ ___WORD new_head;)
   ___SIZE_TS old_words = ___HD_WORDS(old_head);
   ___SIZE_TS new_words = ___HD_WORDS(new_head);
   int typ = ___HD_TYP(old_head);
+  int subtype = ___HD_SUBTYPE(old_head);
+  int new_subtype = ___HD_SUBTYPE(new_head);
+  ___BOOL subtype_changed = (new_subtype != subtype);
 
   (void)obj;
-
   if (typ == ___MOVABLE1 && new_words < old_words)
     {
       ___SIZE_TS tail_words = old_words - new_words;
       ___WORD *tail_hdr = hdr_ptr + 1 + new_words;
       ___WORD filler_head =
         ___MAKE_HD((tail_words - 1) << ___LWS, ___sU8VECTOR, ___MOVABLE1);
-      ___msection *sec =
-        gc_radix_lookup_msection (___VMSTATE_FROM_PSTATE(___ps), tail_hdr);
+      ___virtual_machine_state ___vms = ___VMSTATE_FROM_PSTATE(___ps);
+      ___msection *sec = gc_radix_lookup_msection (___vms, tail_hdr);
+      ___BOOL gate_pinned = 0;
 
+      /* Synchronize against Zero-STW concurrent Immix sweep (major_sweep_nm) on
+       * `sec`: pin +2 while bit 0 (SWEEPING) is clear so the concurrent linear
+       * walker never observes `new_head` before `filler_head` lands and never
+       * clobbers `card_starts[]` or `immix_has_shrunk`. */
+#ifndef ___SINGLE_THREADED_VMS
+      if (sec != 0 && sec->gc_gen == 1)
+        {
+          for (;;)
+            {
+              ___WORD g = ___WORD_LOAD_ACQUIRE(&sec->immix_sweep_shrink_gate);
+              if ((g & 1) != 0)
+                {
+                  ___CPU_RELAX();
+                  continue;
+                }
+              if (___WORD_CAS_ACQUIRE(&sec->immix_sweep_shrink_gate, g, g + 2))
+                {
+                  gate_pinned = 1;
+                  break;
+                }
+            }
+        }
+#endif
+
+      /* Publish shrunk container header BEFORE writing the leaf filler header:
+       * concurrent markers acquire-load slots and re-check hdr_ptr on
+       * non-msection words, stopping strictly at `cur_words` while continuing
+       * to trace the surviving prefix `[0 .. cur_words)`. */
       ___WORD_STORE_RELEASE(___CAST(___VOLATILE ___WORD*, hdr_ptr), new_head);
       ___WORD_STORE_RELEASE(___CAST(___VOLATILE ___WORD*, tail_hdr), filler_head);
       if (sec != 0 && sec->gc_gen == 1)
         {
-          sec->immix_has_shrunk = 1;
+          ___U8_STORE_RELEASE(&sec->immix_has_shrunk, 1);
           record_mature_obj_start (sec, tail_hdr);
         }
+#ifndef ___SINGLE_THREADED_VMS
+      if (gate_pinned)
+        ___WORD_FETCH_ADD_RELEASE(&sec->immix_sweep_shrink_gate, -2);
+#else
+      (void)gate_pinned;
+#endif
       return;
     }
   else if (typ == ___MOVABLE0 && new_words < old_words)
@@ -541,7 +579,37 @@ ___WORD new_head;)
       return;
     }
 
-  ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*, hdr_ptr), new_head);
+  ___WORD_STORE_RELEASE(___CAST(___VOLATILE ___WORD*, hdr_ptr), new_head);
+
+  if (subtype_changed)
+    {
+      ___virtual_machine_state ___vms = ___VMSTATE_FROM_PSTATE(___ps);
+      ___BOOL became_weak = (new_subtype == ___sWEAK && subtype != ___sWEAK);
+      ___BOOL became_ptrs = (___subtype_has_scmobj_ptrs(new_subtype) &&
+                             !___subtype_has_scmobj_ptrs(subtype));
+      if (new_subtype == ___sWEAK)
+        ___ps->mem.young_weak_alloc_ = 1;
+      if (typ == ___MOVABLE1)
+        {
+          ___msection *sec = gc_radix_lookup_msection (___vms, hdr_ptr);
+          if (sec != 0 && sec->gc_gen == 1)
+            {
+              if (became_ptrs)
+                sec->gc_flags |= ___GC_SEC_HAS_PTRS;
+              if (became_weak)
+                gc_mark_section_has_weak_vmstate (___vms, sec);
+              if (became_ptrs || became_weak || !___subtype_has_scmobj_ptrs(new_subtype))
+                ___U8_STORE_RELEASE(&sec->immix_has_shrunk, 1);
+            }
+        }
+      else if (typ == ___STILL)
+        {
+          if (became_ptrs)
+            ___WORD_FETCH_ADD_RELEASE(&___ps->mem.still_ptr_count_, 1);
+          if (became_weak)
+            ___WORD_FETCH_ADD_RELEASE(&___ps->mem.still_weak_count_, 1);
+        }
+    }
 }
 
 
@@ -629,7 +697,7 @@ ___UWORD cidx;)
       if ((mark & 3) != ___STILL_MATURE_CLEAN &&
           (mark & ___STILL_DIRTY_CARDS) == 0 &&
           ___GC_ATOMIC_LOAD_RELAXED(&___vms->mem.evac_tracked_state_) == 0)
-        ___ps->mem.wb_hot_still_obj_ = obj;
+        ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*, &___ps->mem.wb_hot_still_obj_), obj);
     }
 }
 

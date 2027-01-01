@@ -65,7 +65,7 @@
         ___UWORD ___gss_fb = ___gss_p->mem.wb_fast_base_; \
         if (___EXPECT_FALSE(((___gss_a ^ ___gss_fb) & ___gss_p->mem.wb_fast_mask_) != 0 && \
                             ((___gss_a ^ ___gss_p->mem.wb_hot_cards_[___GC_WB_HOT_CARD_IDX(___gss_a)]) >> (___GC_CARD_SHIFT_WORDS + ___LWS)) != 0 && \
-                            (obj) != ___gss_p->mem.wb_hot_still_obj_)) \
+                            (obj) != ___WORD_LOAD_RELAXED(___CAST(___VOLATILE ___WORD*, &___gss_p->mem.wb_hot_still_obj_)))) \
           { \
             int ___gss_vt = ___HD_TYP(___HEADER(___gss_v)); \
             if (___EXPECT_FALSE(___gss_fb <= 1u || \
@@ -107,7 +107,7 @@
             ___UWORD ___gs3_hc3 = ___gs3_p->mem.wb_hot_cards_[___GC_WB_HOT_CARD_IDX(___gs3_a3)]; \
             if (___EXPECT_FALSE((((___gs3_a1 ^ ___gs3_hc1) | \
                                  (___gs3_a3 ^ ___gs3_hc3)) >> (___GC_CARD_SHIFT_WORDS + ___LWS)) != 0 && \
-                                (obj) != ___gs3_p->mem.wb_hot_still_obj_)) \
+                                (obj) != ___WORD_LOAD_RELAXED(___CAST(___VOLATILE ___WORD*, &___gs3_p->mem.wb_hot_still_obj_)))) \
               { \
                 int ___gs3_vt = ___HD_TYP(___HEADER(___gs3_v)); \
                 if (___EXPECT_FALSE(___gs3_fb <= 1u || \

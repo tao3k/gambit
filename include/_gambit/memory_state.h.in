@@ -115,6 +115,7 @@ typedef struct ___msect
     unsigned short card_starts_hw_lo;    /* lowest card index written in card_starts[] */
     unsigned short card_starts_hw_hi;    /* exclusive upper card index written in card_starts[] */
     ___VOLATILE ___WORD evac_inbound_hinted; /* 1 = recorded in evac_inbound_hints_[] */
+    ___VOLATILE ___WORD immix_sweep_shrink_gate; /* bit 0 = SWEEPING, bits 1+ = active concurrent shrinks */
 #if defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
     _Alignas(___GC_CARD_WORDS * ___WS) ___WORD base[1];
 #elif defined(__GNUC__) || defined(__clang__)
@@ -267,7 +268,7 @@ typedef struct ___pstate_os_struct {
     unsigned int ___gch_i; \
     for (___gch_i = 0; ___gch_i < ___GC_WB_HOT_CARDS_SIZE; ___gch_i++) \
       ___gch_p->mem.wb_hot_cards_[___gch_i] = 0; \
-    ___gch_p->mem.wb_hot_still_obj_ = ___FAL; \
+    ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*, &___gch_p->mem.wb_hot_still_obj_), ___FAL); \
   } while (0)
 #define ___GC_SKIP_TYPES(satb,smp,tracking) \
   (((satb) || (smp) || (tracking)) ? 0u : ((1u << ___MOVABLE1) | (1u << ___PERM)))
