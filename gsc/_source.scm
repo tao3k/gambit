@@ -459,11 +459,19 @@
           (cadr (source-code source)))
          (filename
           (source-code filename-src))
-         (x
-          (read-source filename
-                       (locat-filename (source-locat filename-src))
-                       #f)))
-    (##vector-ref x 1)));;;;;;;;;;;;;;;;;;;;;;;;
+         (rel
+          (locat-filename (source-locat filename-src)))
+         (cache ##include-source-cache))
+    (if (and cache rel (eq? (##current-readtable) (cdr cache)))
+        (let* ((key (vector filename rel #f))
+               (hit (table-ref (car cache) key #f)))
+          (if hit
+              hit
+              (let ((res (##vector-ref (read-source filename rel #f) 1)))
+                (table-set! (car cache) key res)
+                res)))
+        (let ((x (read-source filename rel #f)))
+          (##vector-ref x 1)))));;;;;;;;;;;;;;;;;;;;;;;;
 
 ;;; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 

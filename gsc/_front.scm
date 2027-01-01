@@ -212,13 +212,13 @@
           (if output-filename
               output-filename
               (string-append root (caar target.file-extensions))))
+         (saved-include-cache ##include-source-cache)
          (v1
           (if (source? input)
               (vector #f (sourcify-deep input input))
               (read-source input #f #t)))
          (script-line (vector-ref v1 0))
          (expr (vector-ref v1 1))
-         (program (expand-source (wrap-program expr)))
          (module-ref
           (cond ((assq 'module-ref opts) => cadr)
                 (else
@@ -226,17 +226,25 @@
 
     (call-with-values
      (lambda ()
-       (**in-new-compilation-ctx
-        (cadr (assq 'target opts))
-        (lambda ()
-          (if script-line
-              (**compilation-meta-info-add! 'script-line script-line))
-          (**compilation-module-ref-set! module-ref)
-          (parse-program
-           program
-           (make-global-environment)
-           module-ref
-           vector))))
+       (dynamic-wind
+         (lambda ()
+           (set! ##include-source-cache
+                 (cons (make-table test: equal?) (##current-readtable))))
+         (lambda ()
+           (let ((program (expand-source (wrap-program expr))))
+             (**in-new-compilation-ctx
+              (cadr (assq 'target opts))
+              (lambda ()
+                (if script-line
+                    (**compilation-meta-info-add! 'script-line script-line))
+                (**compilation-module-ref-set! module-ref)
+                (parse-program
+                 program
+                 (make-global-environment)
+                 module-ref
+                 vector)))))
+         (lambda ()
+           (set! ##include-source-cache saved-include-cache))))
      (lambda (v2 comp-ctx)
 
        (if (null? (**macro-compilation-ctx-supply-modules comp-ctx))

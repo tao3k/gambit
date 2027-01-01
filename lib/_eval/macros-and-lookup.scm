@@ -377,6 +377,8 @@
           ((##null? lst) n)
           (else          #f))))
 
+(define ##include-source-cache #f)
+
 (define (##include-file-as-a-begin-expr src)
 
   (define (include-file fn-src ci?)
@@ -386,21 +388,46 @@
 
           (let* ((relative-to-path
                   (##source-path src))
-                 (path
-                  (##path-reference filename relative-to-path))
-                 (x
-                  (##read-all-as-a-begin-expr-from-path
-                   path
-                   (##current-readtable)
-                   ##wrap-datum
-                   ##unwrap-datum
-                   (if ci? #t '()))))
-            (if (##fixnum? x)
-                (##raise-expression-parsing-exception
-                 'cannot-open-file
-                 src
-                 path)
-                (##vector-ref x 1)))
+                 (cache ##include-source-cache))
+            (if (and cache
+                     relative-to-path
+                     (##eq? (##current-readtable) (##cdr cache)))
+                (let* ((key (##vector filename relative-to-path ci?))
+                       (hit (##table-ref (##car cache) key #f)))
+                  (if hit
+                      hit
+                      (let* ((path
+                              (##path-reference filename relative-to-path))
+                             (x
+                              (##read-all-as-a-begin-expr-from-path
+                               path
+                               (##current-readtable)
+                               ##wrap-datum
+                               ##unwrap-datum
+                               (if ci? #t '()))))
+                        (if (##fixnum? x)
+                            (##raise-expression-parsing-exception
+                             'cannot-open-file
+                             src
+                             path)
+                            (let ((res (##vector-ref x 1)))
+                              (##table-set! (##car cache) key res)
+                              res)))))
+                (let* ((path
+                        (##path-reference filename relative-to-path))
+                       (x
+                        (##read-all-as-a-begin-expr-from-path
+                         path
+                         (##current-readtable)
+                         ##wrap-datum
+                         ##unwrap-datum
+                         (if ci? #t '()))))
+                  (if (##fixnum? x)
+                      (##raise-expression-parsing-exception
+                       'cannot-open-file
+                       src
+                       path)
+                      (##vector-ref x 1)))))
 
           (##raise-expression-parsing-exception
            'filename-expected
