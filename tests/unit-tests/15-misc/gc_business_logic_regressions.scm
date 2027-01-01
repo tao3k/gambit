@@ -473,6 +473,107 @@
        (test-equal (table-ref t k #f) (+ (cdr k) 1000)))
      keys)))
 
+;; 8. Compiler inliner side-effect preservation (#C5-1):
+;;    ##gc-hash-table-set!, ##gc-hash-table-rehash!, ##primitive-trylock!,
+;;    and production ##serial-number-raw-delete! must never be dead-code-eliminated
+;;    when called in effect position.
+(define (p5-effect-gcht-set! ht k v)
+  (##gc-hash-table-set! ht k v)
+  (##void))
+
+(define (p5-effect-gcht-rehash! src dst)
+  (##gc-hash-table-rehash! src dst)
+  (##void))
+
+(define (p5-effect-trylock! s)
+  (##primitive-trylock! s 1 2)
+  (##void))
+
+(define (test-inliner-side-effects-and-serial-delete)
+  ;; Production ##serial-number-raw-delete! in lib/_system.c
+  (let* ((obj (vector 'p5-serial-obj))
+         (sn (##object->serial-number obj)))
+    (test-assert (fixnum? sn))
+    (##serial-number-raw-delete! ##object-to-serial-number-table obj)
+    (##serial-number-raw-delete! ##serial-number-to-object-table sn)
+    (test-equal #f (##table-ref ##object-to-serial-number-table obj #f))
+    (test-equal #f (##table-ref ##serial-number-to-object-table sn #f)))
+  ;; Effect-position ##gc-hash-table-set! and ##gc-hash-table-rehash!
+  (let ((ht (##gc-hash-table-allocate 16 16 '#f64(0.0 0.45 0.90)))
+        (dst (##gc-hash-table-allocate 32 16 '#f64(0.0 0.45 0.90)))
+        (k1 (vector 'p5-key)))
+    (p5-effect-gcht-set! ht k1 4242)
+    (test-equal 4242 (##gc-hash-table-ref ht k1))
+    (p5-effect-gcht-rehash! ht dst)
+    (test-equal 1 (##gc-hash-table-field-ref dst 2))
+    (test-equal 4242 (##gc-hash-table-ref dst k1)))
+  ;; Effect-position ##primitive-trylock! (ticketlock on structure: slot 1 = next, slot 2 = current)
+  (let ((lk (##structure #f 0 0)))
+    (p5-effect-trylock! lk)
+    (test-equal 1 (##unchecked-structure-ref lk 1 #f #f))
+    (test-equal 0 (##unchecked-structure-ref lk 2 #f #f))
+    (##primitive-unlock! lk 1 2)
+    (test-equal 1 (##unchecked-structure-ref lk 2 #f #f))))
+
+;; 9. Zero-GC enclave ___SUBTYPESET confinement (#R5-2):
+;;    Mutating the subtype header of an external pinned leaf ___STILL u8vector
+;;    inside Zero-GC enclave must trap (code 5) and preserve the original leaf
+;;    subtype, while local scratch-arena subtype transitions remain legal.
+(define (enclave-subtype-set-ext! u8)
+  (##subtype-set! u8 5)
+  1)
+
+(define (enclave-subtype-set-local! n)
+  (let ((v (##vector n (+ n 1))))
+    (##subtype-set! v 5)
+    (let ((st (##subtype v)))
+      (##subtype-set! v 0)
+      st)))
+
+(define (test-zero-gc-enclave-subtype-set-isolation)
+  (when (= (catch-zero-gc-violation (lambda () (##with-zero-gc-region enclave-id 7))) 0)
+    (let ((leaf-u8 (make-u8vector 65536 #x55)))
+      (let ((orig-st (##subtype leaf-u8)))
+        (assert-zero-gc-wb-trap!
+          (lambda () (##with-zero-gc-region enclave-subtype-set-ext! leaf-u8))
+          (lambda () (and (= (##subtype leaf-u8) orig-st)
+                          (u8vector? leaf-u8)
+                          (= (u8vector-ref leaf-u8 0) #x55))))
+        ;; Local arena subtype-set! on scratch object succeeds cleanly.
+        (test-equal 5
+                    (##with-zero-gc-request-arena-export 32768 enclave-subtype-set-local! 7))
+        (##gc)))))
+
+;; 10. Local nursery GC SCHEME_INDEX KEY_MOVED preservation (#R5-3):
+;;     Zero-STW local nursery collection must NOT set KEY_MOVED (bit 4) on a
+;;     SCHEME_INDEX | MEM_ALLOC_KEYS (144) GC hash table when copying young keys.
+(define (test-local-nursery-scheme-index-preserves-key-moved)
+  (let ((anchor (let mk ((i 0) (acc '()))
+                  (if (= i 4000) acc (mk (+ i 1) (cons (make-vector 64 i) acc)))))
+        (ok #f))
+    ;; Ensure generational tier is active before spawning worker.
+    (let warm ((i 0) (x #f))
+      (if (< i 60000) (warm (+ i 1) (make-vector 32 i)) x))
+    (let ((th (make-thread
+                (lambda ()
+                  (let lp ((r 0))
+                    (when (< r 4)
+                      (let* ((ht (##gc-hash-table-make 144 1 0 7 16))
+                             (k  (##vector 'p5-local-key)))
+                        (##gc-hash-table-field-set! ht 5 k)
+                        (##gc-hash-table-field-set! ht 6 'p5-local-val)
+                        (let churn ((i 0) (acc 0))
+                          (when (< i 120000)
+                            (let ((p (##cons i 1)))
+                              (test-equal 0 (##fxand (##gc-hash-table-field-ref ht 1) 4))
+                              (churn (##fx+ i 1) (##fx+ acc (##car p)))))))
+                      (lp (+ r 1))))
+                  (set! ok #t)))))
+      (thread-start! th)
+      (thread-join! th)
+      (test-assert ok)
+      (test-equal 4000 (length anchor)))))
+
 (test-zero-gc-set-glo-from-immediates)
 (test-still-hints-overflow-recovery)
 (test-slow-drift-and-survivor-conservation)
@@ -481,3 +582,6 @@
 (test-zero-gc-enclave-gcht-no-lock-leak)
 (test-concurrent-gcht-rehash-and-cursors)
 (test-reentrant-table-for-each-mutation-after-gc)
+(test-inliner-side-effects-and-serial-delete)
+(test-zero-gc-enclave-subtype-set-isolation)
+(test-local-nursery-scheme-index-preserves-key-moved)

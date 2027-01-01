@@ -569,11 +569,12 @@ ___BOOL skip_first_slot;)
           if ((flags & ___GCHASHTABLE_FLAG_WEAK_KEYS) == 0 &&
               (flags & ___GCHASHTABLE_FLAG_MEM_ALLOC_KEYS))
             {
+              ___BOOL track_moved = ((flags & ___GCHASHTABLE_FLAG_SCHEME_INDEX) == 0);
               for (i=words-2; i>=___GCHASHTABLE_KEY0; i-=2)
                 {
                   ___SCMOBJ key = body[i];
                   mark_array (___PSP body+i, 1); /* repair this key in place */
-                  if (body[i] != key)
+                  if (track_moved && body[i] != key)
                     body[___GCHASHTABLE_FLAGS] =
                       ___FIXIOR(body[___GCHASHTABLE_FLAGS],
                                 ___FIX(___GCHASHTABLE_FLAG_KEY_MOVED));

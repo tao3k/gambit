@@ -444,6 +444,16 @@ ___processor_state ___ps;
 int subtype;
 ___SIZE_TS bytes;)
 {
+  if (___EXPECT_FALSE(___ps->zero_gc_region_active_ != 0))
+    {
+      ___EXT(___zero_gc_region_trap) (___ps, ___ZERO_GC_VIOLATION_ALLOC);
+      return ___FIX(___HEAP_OVERFLOW_ERR);
+    }
+  if (___EXPECT_FALSE(___ps->zero_gc_region_depth_ > 0))
+    {
+      ___ps->zero_gc_violations_++;
+      return ___FIX(___HEAP_OVERFLOW_ERR);
+    }
   if (subtype == ___sWEAK)
     ___ps->mem.young_weak_alloc_ = 1;
   return alloc_scmobj_still_ex (___ps, subtype, bytes, 0);

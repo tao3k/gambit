@@ -17,7 +17,18 @@
 #endif
 
 #define ___SUBTYPE(x)((___HEADER(x)&___SMASK)>>(___HTB-___TB_FIXNUM))
-#define ___SUBTYPESET(x,y)___temp=(x);___HEADER_SET(___temp,(___HEADER(___temp)&~___SMASK)+((y)<<(___HTB-___TB_FIXNUM)));
+#define ___SUBTYPESET(x,y) \
+do { \
+  ___temp=(x); \
+  if (___EXPECT_FALSE(___ps->zero_gc_region_active_ != 0)) \
+    { \
+      ___WORD *___sts_ptr = ___UNTAG(___temp); \
+      if (___sts_ptr < ___ps->zero_gc_arena_base_ || \
+          ___sts_ptr >= ___ps->zero_gc_arena_end_) \
+        ___EXT(___zero_gc_region_trap)(___ps, ___ZERO_GC_VIOLATION_WRITE_BARRIER); \
+    } \
+  ___HEADER_SET(___temp,(___HEADER(___temp)&~___SMASK)+((y)<<(___HTB-___TB_FIXNUM))); \
+} while (0);
 
 /* IFJUMP-able operations */
 
