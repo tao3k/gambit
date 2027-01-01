@@ -2852,7 +2852,6 @@ if test "$C_COMP_GNUC" = yes; then
              ;;
 
           *) # for other systems
-             FLAGS_DYN_LIB="$FLAGS_DYN_LIB$DASH_rdynamic"
              FLAGS_DYN_LIB="$FLAGS_DYN_LIB$DASH_shared"
              FLAGS_EXE="$FLAGS_EXE$DASH_rdynamic"
              ;;

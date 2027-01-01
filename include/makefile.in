@@ -79,8 +79,8 @@ mandir = @mandir@
 AWK = awk
 HEADER_TEMPLATES := $(shell $(AWK) '\
   { sub(/\r$$/, ""); \
-    if ($$0 !~ /^\#include "_gambit\/[a-z_]+\.h\.in"$$/) { bad=1; exit 1; } \
-    name=$$0; sub(/^\#include "/, "", name); sub(/"$$/, "", name); \
+    if ($$0 !~ /^\043include "_gambit\/[a-z_]+\.h\.in"$$/) { bad=1; exit 1; } \
+    name=$$0; sub(/^\043include "/, "", name); sub(/"$$/, "", name); \
     if (seen[tolower(name)]++) { bad=1; exit 1; } parts[++count]=name; } \
   END { if (!bad && count) for (i=1; i<=count; i++) printf "%s%s", (i==1 ? "" : " "), parts[i]; }' \
   "$(srcdirpfx)gambit.h.in")
