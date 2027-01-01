@@ -89,14 +89,20 @@
                       (loop (cdr xs) (+ i 1)))))
 
               ;; 3. Emit native machine code for every procedure in prc-list
-              (let* ((ctx (vector o abi sym-idx-tbl key-idx-tbl fixed-tbl entry-tbl
+              (let* ((arch (nabi-arch abi))
+                     (emit-proc!
+                       (case arch
+                         ((arm64)  nlow-emit-proc!)
+                         ((x86-64) x64-emit-proc!)
+                         (else (error "targ-try-emit-native-obj!: unsupported arch" arch))))
+                     (ctx (vector o abi sym-idx-tbl key-idx-tbl fixed-tbl entry-tbl
                                   0 #f '() 0 "" #f #f #f #f #f #f 0 0 '()))
                      (proc-lbl-info
                        (let loop ((xs prc-list) (i 0) (acc '()))
                          (if (null? xs)
                              (reverse acc)
                              (loop (cdr xs) (+ i 1)
-                                   (cons (nlow-emit-proc! ctx (car xs) i module-name)
+                                   (cons (emit-proc! ctx (car xs) i module-name)
                                          acc)))))
                      ;; 4. Build ___lbltbl records matching Gambit's exact layout
                      (lbls-meta
@@ -183,7 +189,16 @@
                     (native-write-linker-info-stub!
                       c-filename module-name module-descr
                       sym-rsrc key-rsrc glo-rsrc dump-meta-info))
-                (nobj-write-macho64! o targ-native-obj-output (nabi-macos-minos abi))
+                (let ((arch (nabi-arch abi))
+                      (fmt  (nabi-obj-fmt abi)))
+                  (case arch
+                    ((arm64)  (a64-resolve-fixups! (nobj-text o)))
+                    ((x86-64) (x64-resolve-fixups! (nobj-text o)))
+                    (else (error "targ-try-emit-native-obj!: unsupported arch" arch)))
+                  (case fmt
+                    ((macho64) (nobj-write-macho64! o targ-native-obj-output (nabi-macos-minos abi) arch))
+                    ((elf64)   (nobj-write-elf64! o targ-native-obj-output arch))
+                    (else (error "targ-try-emit-native-obj!: unsupported obj format" fmt))))
                 (set! targ-native-obj-emitted? #t)
                 #t))))))
 

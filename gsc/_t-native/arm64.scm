@@ -367,12 +367,12 @@
 
 (define (a64-b-sym b sym-name)
   (let ((off (nbuf-len b)))
-    (nbuf-reloc! b off 'branch26 sym-name 0)
+    (nbuf-reloc! b off 'jump26 sym-name 0)
     (a64-emit b #x14000000)))
 
 (define (a64-bl-sym b sym-name)
   (let ((off (nbuf-len b)))
-    (nbuf-reloc! b off 'branch26 sym-name 0)
+    (nbuf-reloc! b off 'call26 sym-name 0)
     (a64-emit b #x94000000)))
 
 (define (a64-b-cond b cond lbl)

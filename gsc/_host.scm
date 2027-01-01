@@ -1626,7 +1626,7 @@ ___VECTORSET(v, ___FIX(128), ___FIX(2))
 #else
 ___VECTORSET(v, ___FIX(128), ___FIX(0))
 #endif
-#if defined(___TRUST_C_TCO) && defined(___INLINE_JUMPS) && defined(___SUPPORT_LABEL_VALUES) && !defined(___USE_LABEL_VALUES) && ___HOST_PROC_PARAMS_IN_REGS >= 9
+#if defined(___SINGLE_VM) && defined(___TRUST_C_TCO) && defined(___INLINE_JUMPS) && defined(___SUPPORT_LABEL_VALUES) && !defined(___USE_LABEL_VALUES) && ___HOST_PROC_PARAMS_IN_REGS >= 9 && (defined(__aarch64__) || defined(__clang__))
 ___VECTORSET(v, ___FIX(129), ___FIX(1))
 #else
 ___VECTORSET(v, ___FIX(129), ___FIX(0))
