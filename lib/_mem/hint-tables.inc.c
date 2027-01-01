@@ -705,6 +705,10 @@ ___processor_state src_ps;)
           ___gc_u32_store_release (&dst_ps->mem.gc_glo_hints_.count, dcnt);
         }
     }
+  src_ps->mem.gc_still_hints_.count = 0u;
+  ___gc_u32_store_release (&src_ps->mem.gc_still_hints_.overflow, 0u);
+  src_ps->mem.still_retained_count_ = 0u;
+  ___U8_STORE_RELEASE(&src_ps->mem.still_retained_overflow_, 0u);
   src_ps->mem.wb_last_glo_slot_ = 0;
   ___gc_u32_store_release (&src_ps->mem.gc_glo_hints_.count, 0u);
   ___gc_u32_store_release (&src_ps->mem.gc_glo_hints_.overflow, 0u);

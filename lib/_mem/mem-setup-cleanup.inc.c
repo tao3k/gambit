@@ -891,6 +891,7 @@ ___processor_state src_ps;)
     }
   gc_transfer_hints_on_shrink (dst_ps, src_ps);
   src_ps->mem.satb_active_ = 0;
+  src_ps->mem.wb_tier_silent_ = 0;
   ___GC_SYNC_WB_FLAGS (src_ps);
   gc_reset_wb_caches (src_ps);
 }
