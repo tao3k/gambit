@@ -754,6 +754,7 @@ static inline ___SIZE_TS gc_policy_bound_target_heap_words
          int stack_secs,
          ___SIZE_TS movable_words,
          ___SIZE_TS still_words,
+         ___SIZE_TS requested_still_words,
          ___SIZE_TS overflow_res_words,
          int lower_bound_nb_sections,
          int target_procs,
@@ -767,6 +768,7 @@ static inline ___SIZE_TS gc_policy_bound_target_heap_words
          stack_secs,
          movable_words,
          still_words,
+         requested_still_words,
          overflow_res_words,
          lower_bound_nb_sections,
          target_procs,
@@ -780,6 +782,7 @@ int retained_secs;
 int stack_secs;
 ___SIZE_TS movable_words;
 ___SIZE_TS still_words;
+___SIZE_TS requested_still_words;
 ___SIZE_TS overflow_res_words;
 int lower_bound_nb_sections;
 int target_procs;
@@ -794,8 +797,12 @@ int soft_cap_secs;)
   int unit = (l2_secs > 0) ? l2_secs : 1;
   int movable_secs = compute_nb_msections_needed (movable_words);
   int live_base_secs = (retained_secs > movable_secs) ? retained_secs : movable_secs;
+  /* Already-live still objects reside in C malloc (outside movable msections)
+   * and cancel identically in `compute_free_heap_space_approximately()`; only
+   * the pending `requested_still_words` + `overflow_res_words` require movable
+   * msection headroom. */
   int still_reserve_secs =
-    compute_nb_msections_needed (still_words + overflow_res_words);
+    compute_nb_msections_needed (requested_still_words + overflow_res_words);
   int nursery_cap =
     gc_high_survival_nursery_cap_sections (live_base_secs, unit, soft_cap_secs, high_survival_streak);
   int gen_cap_sections =
@@ -837,6 +844,74 @@ int soft_cap_secs;)
     }
 
   return target_heap_space;
+}
+
+
+/*
+ * Still-Allocation Major Escalation Gate:
+ * When `requested_words_still > 0` triggers GC, a fast Minor GC already sweeps
+ * all ephemeral `young_still_objs` in O(young_still) time without scanning the
+ * mature heap. Escalate to synchronous Full/Major GC ONLY when:
+ *   1. Bounded-heap headroom is genuinely crowded by mature+survivor+still demand, OR
+ *   2. Mature still words grew by >= max(25% of Major-confirmed live stills, 512 KiB)
+ *      since the last Major GC, OR
+ *   3. Post-Major allocation churn (backoff-scaled when steady-state) reaches
+ *      >= 2x mature still words.
+ */
+static inline ___BOOL gc_policy_still_alloc_needs_full
+   ___P((___SIZE_TS requested_words_still,
+         ___SIZE_TS mat_still_words,
+         ___SIZE_TS confirmed_still_words,
+         ___SIZE_TS minor_young_words_since_major,
+         unsigned int idle_backoff,
+         ___SIZE_TS max_heap,
+         int mature_secs,
+         int surv_secs,
+         int min_still_young_secs,
+         int still_cap_secs),
+        (requested_words_still,
+         mat_still_words,
+         confirmed_still_words,
+         minor_young_words_since_major,
+         idle_backoff,
+         max_heap,
+         mature_secs,
+         surv_secs,
+         min_still_young_secs,
+         still_cap_secs)
+___SIZE_TS requested_words_still;
+___SIZE_TS mat_still_words;
+___SIZE_TS confirmed_still_words;
+___SIZE_TS minor_young_words_since_major;
+unsigned int idle_backoff;
+___SIZE_TS max_heap;
+int mature_secs;
+int surv_secs;
+int min_still_young_secs;
+int still_cap_secs;)
+{
+  if (requested_words_still == 0)
+    return 0;
+  if (max_heap > 0 &&
+      mature_secs + surv_secs + min_still_young_secs > still_cap_secs)
+    return 1;
+  if (mat_still_words >= (___MSECTION_SIZE >> 2))
+    {
+      ___SIZE_TS growth_margin = confirmed_still_words >> 2;
+      if (growth_margin < (___MSECTION_SIZE >> 1))
+        growth_margin = (___MSECTION_SIZE >> 1);
+      if (mat_still_words > confirmed_still_words + growth_margin)
+        return 1;
+      {
+        ___SIZE_TS churn_thresh = mat_still_words << 1;
+        unsigned int sh = (idle_backoff <= 4u) ? idle_backoff : 4u;
+        if (sh > 0u)
+          churn_thresh <<= sh;
+        if (minor_young_words_since_major + requested_words_still >= churn_thresh)
+          return 1;
+      }
+    }
+  return 0;
 }
 
 
