@@ -27,6 +27,7 @@
         (nbuf-u8! b #x10)
         (x64-modrm-mem b dst base disp))
       (begin
+        (x64-check-scr! base 'x64-load-sd)
         (x64-mov-imm64 b X64-SCR disp)
         (x64-add-rr b X64-SCR base)
         (nbuf-u8! b #xf2)
@@ -45,6 +46,7 @@
         (nbuf-u8! b #x11)
         (x64-modrm-mem b src base disp))
       (begin
+        (x64-check-scr! base 'x64-store-sd)
         (x64-mov-imm64 b X64-SCR disp)
         (x64-add-rr b X64-SCR base)
         (nbuf-u8! b #xf2)

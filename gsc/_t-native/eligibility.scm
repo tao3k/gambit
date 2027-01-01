@@ -307,6 +307,7 @@
                 (note-int! (+ tmp-lo 2))
                 (walk-int (car args) (+ tmp-lo 1) dtmp-lo))
                ((member h '("AND" "NOT" "BOOLEAN"))
+                (note-int! (+ tmp-lo 1))
                 (for-each (lambda (a) (walk-int a tmp-lo dtmp-lo)) args))
                ((member h '("FIXNUMSP" "FLONUMSP" "IFLONUMSP"))
                 (note-int! (+ tmp-lo 1))
