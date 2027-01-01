@@ -142,10 +142,17 @@ ___WORD *hi;)
       ___CAST(unsigned int, (___CAST(___UWORD, hi - 1) - base_u) >> (___GC_CARD_SHIFT_WORDS + ___LWS));
     unsigned int c;
     ___U8 promo_bit = gc_card_promo_dirty_mask (___vms);
+    ___U64 chunk_mask = 0;
     if (c1 >= ___GC_MSECTION_CARDS)
       c1 = ___GC_MSECTION_CARDS - 1u;
     for (c = c0; c <= c1; c++)
-      ___gc_u8_fetch_or_release (&sec->card_bytes[c], promo_bit);
+      {
+        ___gc_u8_fetch_or_release (&sec->card_bytes[c], promo_bit);
+        chunk_mask |= ___CAST(___U64, 1) << (c >> 5);
+      }
+    if (chunk_mask != 0 &&
+        (___gc_atomic_u64_load_relaxed (&sec->card_dirty_chunks) & chunk_mask) != chunk_mask)
+      ___gc_atomic_u64_fetch_or_release (&sec->card_dirty_chunks, chunk_mask);
     ___U8_STORE_RELAXED(&sec->card_bytes_clean, 0);
     gc_mark_section_dirty_vmstate (___vms, sec);
   }
@@ -357,6 +364,9 @@ ___processor_state ___ps;)
     }
 
   set_surv_heap_msection (___ps, ms);
+  ___ps->mem.surv_last_card_key_ = ~___CAST(___UWORD, 0);
+  if (___VMSTATE_FROM_PSTATE(___ps)->mem.minor_bloom_ready_ != 0)
+    gc_minor_bloom_insert_atomic (___VMSTATE_FROM_PSTATE(___ps), ___CAST(___UWORD, ms));
   ___U8_STORE_RELEASE(&ms->gc_role, 7);
   ___SHARED_MEMORY_BARRIER();
   ___WORD_FETCH_ADD_ACQ_REL(&___VMSTATE_FROM_PSTATE(___ps)->mem.surv_claim_epoch_, 1);
@@ -496,7 +506,15 @@ ___WORD **next_cell_out;)
 #endif
 
   *cell = ___TAG(salloc - ___REFERENCE_TO_BODY, ___TYP(obj));
-  record_mature_obj_start (surv_msection, salloc - 1);
+  {
+    ___UWORD sckey =
+      ___CAST(___UWORD, salloc - 1) >> (___GC_CARD_SHIFT_WORDS + ___LWS);
+    if (___EXPECT_FALSE(sckey != ___ps->mem.surv_last_card_key_))
+      {
+        ___ps->mem.surv_last_card_key_ = sckey;
+        record_mature_obj_start (surv_msection, salloc - 1);
+      }
+  }
   ___ps->mem.gc_saw_surv_ = 1;
   if (*tail_mat_sec_io != 0)
     gc_dirty_mature_range (___VMSTATE_FROM_PSTATE(___ps), *tail_mat_sec_io, cell, cell + 1);
@@ -889,9 +907,15 @@ ___SIZE_TS evac_removed_words;)
         ___vms->mem.minor_surv_enabled_ ? surv_added_w : mature_added_w;
       ___SIZE_TS prev_surv_w = ___vms->mem.minor_prev_surv_words_;
       ___SIZE_TS yalloc_w = ___vms->mem.minor_young_allocated_words_;
+      /* Separate pure permanent heap builds (>= 90% Eden survival, e.g. building
+       * 10M-100M node graphs, which must promote directly without 2x Survivor
+       * copying) from medium-lived / sliding-window mutation churn (25%..89%
+       * Eden survival, which dies at 95%+ in Beltway Survivor). Sustained
+       * permanent builds with 75%..89% survival are also caught below by
+       * `perm_build_streak_ >= 2`. */
       ___BOOL perm_eden_surv =
         (yalloc_w >= (___MSECTION_SIZE >> 1) &&
-         eden_surv_w * 4 >= yalloc_w * 3);
+         eden_surv_w * 10 >= yalloc_w * 9);
       ___BOOL high_eden_surv =
         (!perm_eden_surv &&
          yalloc_w >= (___MSECTION_SIZE >> 1) &&

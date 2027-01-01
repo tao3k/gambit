@@ -128,9 +128,12 @@ ___BOOL allow_single_local;)
 
   {
     int l2_secs = (___vms->mem.l2_sections_ > 0) ? ___vms->mem.l2_sections_ : 1;
+    int eff_mat = gc_immix_effective_mature_sections_vmstate (___vms);
     ___SIZE_TS still_words = gc_occupied_words_still_load (___vms);
-    if (___vms->mem.nb_msections_mature_ < l2_secs &&
-        still_words < (___MSECTION_SIZE >> 1))
+    if (!gc_policy_has_mature_pacing_work (eff_mat,
+                                           ___vms->mem.occupied_words_mature_movable_,
+                                           still_words,
+                                           l2_secs))
       return 0;
 
     {

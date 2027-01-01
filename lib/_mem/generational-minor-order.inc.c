@@ -269,6 +269,7 @@ ___virtual_machine_state ___vms;)
               (ds->gc_gen == 2 && role == 7))
             {
               memset (___CAST(void*, ds->card_bytes), 0, sizeof (ds->card_bytes));
+              ___gc_atomic_u64_store_release (&ds->card_dirty_chunks, 0);
               ___U8_STORE_RELAXED(&ds->card_bytes_clean, 1);
             }
         }
@@ -289,6 +290,7 @@ ___virtual_machine_state ___vms;)
               ___U8_LOAD_RELAXED(&in_s->card_bytes_clean) == 0)
             {
               memset (___CAST(void*, in_s->card_bytes), 0, sizeof (in_s->card_bytes));
+              ___gc_atomic_u64_store_release (&in_s->card_dirty_chunks, 0);
               ___U8_STORE_RELAXED(&in_s->card_bytes_clean, 1);
             }
         }
@@ -307,6 +309,7 @@ ___virtual_machine_state ___vms;)
               if (___U8_LOAD_RELAXED(&ss->card_bytes_clean) == 0)
                 {
                   memset (___CAST(void*, ss->card_bytes), 0, sizeof (ss->card_bytes));
+                  ___gc_atomic_u64_store_release (&ss->card_dirty_chunks, 0);
                   ___U8_STORE_RELAXED(&ss->card_bytes_clean, 1);
                 }
             }

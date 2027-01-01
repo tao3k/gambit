@@ -562,8 +562,9 @@ ___virtual_machine_state ___vms;)
           if (___WORD_LOAD_ACQUIRE(&___vms->mem.dirty_sec_hint_overflow_) == 0)
             {
               ___WORD dcnt = ___WORD_LOAD_ACQUIRE(&___vms->mem.dirty_sec_hint_count_);
-              if (dcnt < 0 || dcnt > ___GC_DIRTY_SEC_HINT_CAP)
-                gc_verify_fail ("post_gc_deep", "dirty_hint_count_oob", dcnt, ___GC_DIRTY_SEC_HINT_CAP);
+              ___WORD dcap = ___vms->mem.dirty_sec_hint_cap_;
+              if (dcnt < 0 || dcnt > dcap)
+                gc_verify_fail ("post_gc_deep", "dirty_hint_count_oob", dcnt, dcap);
               for (k = 0; k < (int)dcnt; k++)
                 {
                   ___msection *s = ___vms->mem.dirty_sec_hints_[k];
@@ -837,6 +838,11 @@ ___virtual_machine_state ___vms;)
                                         gc_verify_fail ("post_gc_deep",
                                                         "mature_to_survivor_card_clean",
                                                         cur->pos, ___CAST(___WORD, cidx));
+                                      if ((___gc_atomic_u64_load_acquire (&cur->card_dirty_chunks) &
+                                           (___CAST(___U64, 1) << (cidx >> 5))) == 0)
+                                        gc_verify_fail ("post_gc_deep",
+                                                        "mature_to_survivor_chunk_bit_missing",
+                                                        cur->pos, ___CAST(___WORD, cidx));
                                       if (___WORD_LOAD_ACQUIRE(&cur->card_dirty_any) == 0)
                                         gc_verify_fail ("post_gc_deep",
                                                         "mature_to_survivor_sec_not_dirty",
@@ -844,9 +850,10 @@ ___virtual_machine_state ___vms;)
                                       if (___WORD_LOAD_ACQUIRE(&___vms->mem.dirty_sec_hint_overflow_) == 0)
                                         {
                                           ___WORD dcnt = ___WORD_LOAD_ACQUIRE(&___vms->mem.dirty_sec_hint_count_);
+                                          ___WORD dcap = ___vms->mem.dirty_sec_hint_cap_;
                                           ___WORD dk;
                                           ___BOOL found_hint = 0;
-                                          for (dk = 0; dk < dcnt && dk < ___GC_DIRTY_SEC_HINT_CAP; dk++)
+                                          for (dk = 0; dk < dcnt && dk < dcap; dk++)
                                             if (___vms->mem.dirty_sec_hints_[dk] == cur)
                                               {
                                                 found_hint = 1;

@@ -60,6 +60,119 @@ ___BOOL has_still_pressure;)
 
 
 /*
+ * Effective-Occupancy Mature Pacing Gate:
+ * Evaluates whether Major SATB / Immix pacing work exists using Immix-effective
+ * mature sections (excluding still-open tail/interior holes) rather than raw
+ * per-processor promotion section counts, preventing np >= satb_floor parallel
+ * promotion buffers with tiny live data from entering runaway hole-reset loops.
+ */
+static inline ___BOOL gc_policy_has_mature_pacing_work
+   ___P((int eff_mature_secs,
+         ___SIZE_TS mature_movable_words,
+         ___SIZE_TS still_words,
+         int l2_secs),
+        (eff_mature_secs,
+         mature_movable_words,
+         still_words,
+         l2_secs)
+int eff_mature_secs;
+___SIZE_TS mature_movable_words;
+___SIZE_TS still_words;
+int l2_secs;)
+{
+  int unit = (l2_secs > 0) ? l2_secs : 1;
+  int satb_floor = gc_policy_satb_min_mature_sections (unit);
+  if (still_words >= (___MSECTION_SIZE >> 1))
+    return 1;
+  if (eff_mature_secs >= unit &&
+      mature_movable_words >= (___CAST(___SIZE_TS, unit) * ___MSECTION_SIZE))
+    return 1;
+  return (eff_mature_secs >= satb_floor);
+}
+
+
+/*
+ * Severe-Sparse Evacuation Gate:
+ * Protects per-core parallel promotion buffers (`<= 2*np + l2_secs` on SMP,
+ * `<= satb_floor` on UP) from pointless MINOR_EVAC churn while still triggering
+ * immediate evacuation when genuine fragmented mature excess accumulates with
+ * `< 1/16` live density.
+ */
+static inline ___BOOL gc_policy_severe_sparse_mature
+   ___P((int mature_secs,
+         ___SIZE_TS occupied_mature_words,
+         int l2_secs,
+         int processor_count),
+        (mature_secs,
+         occupied_mature_words,
+         l2_secs,
+         processor_count)
+int mature_secs;
+___SIZE_TS occupied_mature_words;
+int l2_secs;
+int processor_count;)
+{
+  int unit = (l2_secs > 0) ? l2_secs : 1;
+  int satb_floor = gc_policy_satb_min_mature_sections (unit);
+  int min_secs = (processor_count > 1) ? ((processor_count << 1) + unit) : satb_floor;
+  if (min_secs < satb_floor)
+    min_secs = satb_floor;
+  return (mature_secs > min_secs &&
+          occupied_mature_words * 16 < ___CAST(___SIZE_TS, mature_secs) * ___MSECTION_SIZE);
+}
+
+
+/*
+ * MemBalancer Work-Amortized Multi-Mutator Young Nursery Budget (in half-sections):
+ * Combines the cache-resident per-mutator L2 baseline (`l2_unit * active_muts`)
+ * with sub-linear `O(sqrt(M))` mature amortization (`2 * l2_unit * isqrt(M)`
+ * capped at `soft_cap_secs`) so ultra-large 10M-100M node heaps amortize
+ * dirty-card scanning instead of hitting an 80%+ Minor GC storm every 6 MiB,
+ * while preserving compact sub-ms pauses on small heaps and honoring explicit
+ * `GAMBIT_GC_PAUSE_US` SLA budgets.
+ */
+static inline int gc_policy_multi_mutator_young_budget_secs
+   ___P((int active_muts,
+         int mature_secs,
+         int l2_secs,
+         int soft_cap_secs,
+         unsigned int minor_surv_rate_ema),
+        (active_muts,
+         mature_secs,
+         l2_secs,
+         soft_cap_secs,
+         minor_surv_rate_ema)
+int active_muts;
+int mature_secs;
+int l2_secs;
+int soft_cap_secs;
+unsigned int minor_surv_rate_ema;)
+{
+  int l2_unit = (l2_secs > 1) ? l2_secs : 2;
+  int base_secs =
+    (minor_surv_rate_ema >= 250u)
+    ? (l2_unit << 1)
+    : (l2_unit * active_muts);
+  int mem_secs = 0;
+
+  if (base_secs < (active_muts << 1))
+    base_secs = active_muts << 1;
+
+  if (mature_secs >= l2_unit)
+    {
+      int scaled = (l2_unit << 1) * ___CAST(int, gc_isqrt_u32 (___CAST(uint32_t, mature_secs)));
+      if (minor_surv_rate_ema >= 240u)
+        scaled >>= 1;
+      if (soft_cap_secs > 0 && scaled > soft_cap_secs)
+        scaled = soft_cap_secs;
+      mem_secs = scaled;
+    }
+
+  return (mem_secs > base_secs) ? mem_secs : base_secs;
+}
+
+
+/*
  * Hardware-parameterized idle-heap bloat predicate:
  * True iff total sections exceed `2 * active_secs + 2 * satb_floor`.
  */
@@ -333,7 +446,6 @@ int procs;)
 {
   ___SIZE_TS max_copy;
   unsigned int eff_surv;
-  ___SIZE_TS raw_words;
   int raw_secs;
 
   (void)procs;
@@ -343,10 +455,13 @@ int procs;)
   if (max_copy == 0)
     return 1;
   eff_surv = (surv_permille >= 100u) ? surv_permille : 100u;
-  raw_words = (max_copy <= (~___CAST(___SIZE_TS, 0) / 1000u))
-              ? ((max_copy * 1000u) / eff_surv)
-              : ((max_copy / eff_surv) * 1000u);
-  raw_secs = ___CAST(int, raw_words / ___MSECTION_SIZE);
+  {
+    ___SIZE_T max_copy_u = ___CAST(___SIZE_T, max_copy);
+    ___SIZE_T raw_words_u = (max_copy_u <= ((~___CAST(___SIZE_T, 0)) / 1000u))
+                            ? ((max_copy_u * 1000u) / eff_surv)
+                            : ((max_copy_u / eff_surv) * 1000u);
+    raw_secs = ___CAST(int, raw_words_u / ___CAST(___SIZE_T, ___MSECTION_SIZE));
+  }
   return (raw_secs > 1) ? raw_secs : 1;
 }
 
@@ -917,19 +1032,24 @@ int still_cap_secs;)
         return 1;
       {
         unsigned int sh = (major_idle_backoff <= 4u) ? major_idle_backoff : 4u;
-        ___SIZE_TS churn_thresh = (mat_still_words << 1);
+        ___SIZE_T max_u = ~___CAST(___SIZE_T, 0);
+        ___SIZE_T churn_thresh = ___CAST(___SIZE_T, mat_still_words) << 1;
+        ___SIZE_T myw_u = (minor_young_words_since_major > 0)
+                          ? ___CAST(___SIZE_T, minor_young_words_since_major)
+                          : 0;
+        ___SIZE_T req_u = ___CAST(___SIZE_T, requested_words_still);
         while (sh > 0u)
           {
-            if (churn_thresh > ((~___CAST(___SIZE_TS, 0)) >> 1))
+            if (churn_thresh > (max_u >> 1))
               {
-                churn_thresh = ~___CAST(___SIZE_TS, 0);
+                churn_thresh = max_u;
                 break;
               }
             churn_thresh <<= 1;
             sh--;
           }
-        if (minor_young_words_since_major >= churn_thresh ||
-            requested_words_still >= churn_thresh - minor_young_words_since_major)
+        if (myw_u >= churn_thresh ||
+            req_u >= churn_thresh - myw_u)
           return 1;
       }
     }

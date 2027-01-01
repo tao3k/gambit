@@ -43,7 +43,10 @@ ___WORD n;)
   ___BOOL has_surv = (surv_on || ___vms->mem.nb_msections_survivor_ != 0);
   ___WORD *salloc = surv_on ? surv_heap_ptr : 0;
   ___WORD *slimit = surv_on ? surv_heap_limit : 0;
-  ___UWORD last_card_key = ~___CAST(___UWORD, 0);
+  ___UWORD last_card_key = ___ps->mem.promo_last_card_key_;
+  ___BOOL use_minor_bloom =
+    (gc_is_minor == ___GC_MODE_MINOR && ___vms->mem.minor_bloom_ready_ != 0);
+  ___gc_atomic_u64_t *minor_bloom = ___vms->mem.minor_young_bloom_;
   ___msection *tail_mat_sec = 0;
   ___msection *tail_surv_sec = 0;
 #ifndef ___SINGLE_THREADED_VMS
@@ -68,6 +71,9 @@ ___WORD n;)
             if (___MEM_ALLOCATED(obj))
               {
                 ___WORD *body = ___BODY0(obj);
+                if (use_minor_bloom &&
+                    !gc_minor_bloom_may_contain (minor_bloom, ___CAST(___UWORD, body - 1)))
+                  continue;
 #ifdef ___SINGLE_THREADED_VMS
                 ___WORD head = body[-1];
 #else
@@ -240,11 +246,12 @@ ___WORD n;)
           }
         }
       alloc_heap_ptr = alloc;
+      ___ps->mem.promo_last_card_key_ = last_card_key;
       return;
     }
 
   /* Dedicated full-span-safe FULL_COMPACT Cheney fast path: zero Survivor/Evac
-   * branches and direct O(1) self-aligned msection role check on ___MOVABLE1. */
+   * branches and L1D-cached O(1) self-aligned Fromspace check on ___MOVABLE1. */
   if (gc_is_minor == ___GC_MODE_FULL && ___vms->mem.custom_msection_alloc_ == 0)
     {
       while (n-- > 0)
@@ -270,19 +277,7 @@ ___WORD n;)
                   validate_old_obj (___PSP obj);
 #endif
                 if (!do_copy && head_typ == ___MOVABLE1)
-                  {
-                    ___msection *ms = ___CAST(___msection*,
-                      ___CAST(___UWORD, body - 1) & ~___GC_MSECTION_ALIGN_MASK);
-                    if (___EXPECT_TRUE(___U8_LOAD_ACQUIRE(&ms->gc_role) == 8))
-                      do_copy = 1;
-                    else if (___U8_LOAD_ACQUIRE(&ms->gc_full_span) == 0)
-                      {
-                        ___SIZE_TS woff = ___CAST(___SIZE_TS, (body - 1) - ms->base);
-                        if (woff < ms->active_offset ||
-                            woff >= ms->active_offset + (___MSECTION_SIZE >> 1))
-                          do_copy = 1;
-                      }
-                  }
+                  do_copy = gc_addr_is_full_fromspace_cached (___ps, ___vms, body - 1);
                 if (do_copy)
                   {
                     int subtype = ___HD_SUBTYPE(head);
@@ -437,6 +432,7 @@ ___WORD n;)
           }
         }
       alloc_heap_ptr = alloc;
+      ___ps->mem.promo_last_card_key_ = last_card_key;
       return;
     }
 
@@ -464,6 +460,9 @@ ___WORD n;)
 #endif
 
             body = ___BODY0(obj);
+            if (use_minor_bloom &&
+                !gc_minor_bloom_may_contain (minor_bloom, ___CAST(___UWORD, body - 1)))
+              continue;
 #ifdef ___SINGLE_THREADED_VMS
             head = body[-1];
 #else
@@ -769,6 +768,7 @@ ___WORD n;)
     }
 
   alloc_heap_ptr = alloc;
+  ___ps->mem.promo_last_card_key_ = last_card_key;
   if (surv_on)
     surv_heap_ptr = salloc;
 }
