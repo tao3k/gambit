@@ -152,7 +152,7 @@ ___msection *sec;)
 
   /* Case 2: O(1) Zero-Touch Immortal Section Sweep. */
   if (sec->immix_swept_valid != 0 &&
-      ___U8_LOAD_RELAXED(&sec->immix_has_shrunk) == 0 &&
+      ___U8_LOAD_ACQUIRE(&sec->immix_has_shrunk) == 0 &&
       marked_words == sec->mature_obj_words)
     {
       ___SIZE_TS aligned_limit =
@@ -302,7 +302,7 @@ ___msection *sec;)
           }
 
         {
-          ___WORD head = half_base[off];
+          ___WORD head = ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, &half_base[off]));
 
           if (___TESTTYPE(head, ___FORW))
             {
@@ -430,7 +430,7 @@ ___msection *sec;)
   gc_major_mark_bits_clear_from_lines (sec, mark_lines);
   sec->major_mark_bits_clean = 1;
   sec->mature_obj_words = live_words;
-  ___U8_STORE_RELAXED(&sec->immix_has_shrunk, 0);
+  ___U8_STORE_RELEASE(&sec->immix_has_shrunk, 0);
   sec->immix_swept_valid = 2;
   return live_words;
 }
@@ -498,9 +498,25 @@ ___virtual_machine_state ___vms;
 ___msection *sec;
 ___BOOL allow_inplace_recycle;)
 {
-  ___SIZE_TS live_words = gc_immix_coalesce_and_find_hole (sec);
-  ___SIZE_TS sec_cap = gc_section_cap_words (sec);
-  ___SIZE_TS hole_words =
+  ___SIZE_TS live_words;
+  ___SIZE_TS sec_cap;
+  ___SIZE_TS hole_words;
+
+#ifndef ___SINGLE_THREADED_VMS
+  if (allow_inplace_recycle)
+    {
+      /* Drain any active concurrent ___gc_shrink_object_slow on `sec` and
+       * hold bit 0 (SWEEPING) for the duration of the non-moving walk so
+       * `hdr_ptr`/`tail_hdr`/`card_starts`/`immix_has_shrunk` cannot race. */
+      while (!___WORD_CAS_ACQUIRE(&sec->immix_sweep_shrink_gate, 0, 1))
+        ___CPU_RELAX();
+    }
+#endif
+  ___U8_STORE_RELEASE(&sec->major_sweep_state, 1);
+
+  live_words = gc_immix_coalesce_and_find_hole (sec);
+  sec_cap = gc_section_cap_words (sec);
+  hole_words =
     ___CAST(___SIZE_TS, ___gc_u16_load_relaxed (&sec->immix_hole_lines)) << ___GC_CARD_SHIFT_WORDS;
 
   ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*, &sec->major_snapshot_words),
@@ -535,6 +551,10 @@ ___BOOL allow_inplace_recycle;)
   if (___U8_LOAD_ACQUIRE(&sec->gc_role) == 1 && ___gc_u16_load_relaxed (&sec->immix_hole_lines) > 0)
     gc_record_hole_sec_vmstate (___vms, sec);
   ___U8_STORE_RELEASE(&sec->major_sweep_state, 2);
+#ifndef ___SINGLE_THREADED_VMS
+  if (allow_inplace_recycle)
+    ___WORD_STORE_RELEASE(&sec->immix_sweep_shrink_gate, 0);
+#endif
 }
 
 /*---------------------------------------------------------------------------*/

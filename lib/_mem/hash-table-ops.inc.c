@@ -28,17 +28,52 @@ ___SCMOBJ ht;)
 {
   ___SIZE_TS size2 = ___INT(___GCHASHTABLELENGTH(ht)) - ___GCHASHTABLE_KEY0;
   ___WORD *keys_start = &___FIELD(WEAK, ht, ___GCHASHTABLE_KEY0);
+  ___BOOL in_zero_gc = (___ps != 0 && ___ps->zero_gc_region_active_ != 0);
 
-  /* Shade pre-rehash slots BEFORE mutating table entries so concurrent SATB
-   * markers never miss strong keys/values relocated across scan cursors. */
-  if (___ps != 0 && size2 > 0 && ___ps->mem.satb_active_ != 0)
-    ___gc_satb_barrier_range (___ps, keys_start, size2);
+  /* Shade strong pre-rehash slots BEFORE mutating table entries so concurrent
+   * SATB markers never miss strong keys/values relocated across scan cursors,
+   * while respecting WEAK_KEYS / WEAK_VALS so weak entries are never pinned
+   * alive solely by an in-situ rehash. Zero-GC enclave-local tables have
+   * already passed arena confinement and do not participate in outer SATB/card
+   * state. */
+  if (!in_zero_gc && ___ps != 0 && size2 > 0 && ___ps->mem.satb_active_ != 0)
+    {
+      int hflags = ___INT(___WORD_LOAD_ACQUIRE(
+        ___CAST(___VOLATILE ___WORD*, &___GCHASHTABLE_FLAGS_FIELD(ht))));
+      ___BOOL strong_k =
+        ((hflags & ___GCHASHTABLE_FLAG_WEAK_KEYS) == 0 &&
+         (hflags & ___GCHASHTABLE_FLAG_MEM_ALLOC_KEYS) != 0);
+      ___BOOL strong_v = ((hflags & ___GCHASHTABLE_FLAG_WEAK_VALS) == 0);
+      if (strong_k && strong_v)
+        ___gc_satb_barrier_range (___ps, keys_start, size2);
+      else if (strong_k || strong_v)
+        {
+          ___SIZE_TS si;
+          for (si = 0; si < size2; si += 2)
+            {
+              if (strong_k)
+                {
+                  ___SCMOBJ kv = ___WORD_LOAD_ACQUIRE(
+                    ___CAST(___VOLATILE ___WORD*, keys_start + si));
+                  if (___MEM_ALLOCATED(kv))
+                    ___gc_satb_barrier_val (___ps, kv);
+                }
+              if (strong_v)
+                {
+                  ___SCMOBJ vv = ___WORD_LOAD_ACQUIRE(
+                    ___CAST(___VOLATILE ___WORD*, keys_start + si + 1));
+                  if (___MEM_ALLOCATED(vv))
+                    ___gc_satb_barrier_val (___ps, vv);
+                }
+            }
+        }
+    }
 
   gc_hash_table_rehash_in_situ (ht);
 
   /* Dirty all cards covered by the rehashed table AFTER entries move so any
    * young key/value relocated onto a previously clean card is traced on Minor GC. */
-  if (___ps != 0 && size2 > 0)
+  if (!in_zero_gc && ___ps != 0 && size2 > 0)
     {
       ___WORD_STORE_RELAXED(&___ps->mem.local_young_escaped_, 1);
       ___gc_write_barrier_range (___ps, ht, keys_start, size2);

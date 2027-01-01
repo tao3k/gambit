@@ -44,6 +44,19 @@ ___SIZE_TS *freed_words_out;)
           freed_any = 1;
           freed_words_still += base[___STILL_LENGTH];
           *last = link;
+          {
+            ___virtual_machine_state ___vms = ___VMSTATE_FROM_PSTATE(pps);
+            ___SCMOBJ dead_obj =
+              ___TAG(base + ___STILL_BODY - ___REFERENCE_TO_BODY, ___tSUBTYPED);
+            int np_k = (___vms->processor_count > 0) ? ___vms->processor_count : 1;
+            int pk_i;
+            for (pk_i = 0; pk_i < np_k; pk_i++)
+              {
+                ___processor_state pk = ___PSTATE_FROM_PROCESSOR_ID(pk_i, ___vms);
+                if (___WORD_LOAD_RELAXED(___CAST(___VOLATILE ___WORD*, &pk->mem.wb_hot_still_obj_)) == dead_obj)
+                  ___WORD_STORE_RELEASE(___CAST(___VOLATILE ___WORD*, &pk->mem.wb_hot_still_obj_), ___FAL);
+              }
+          }
           if (___HD_SUBTYPE(head) == ___sFOREIGN)
             ___release_foreign
               (___TAG(base + ___STILL_BODY - ___REFERENCE_TO_BODY, ___tSUBTYPED));

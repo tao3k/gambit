@@ -201,7 +201,8 @@ static inline ___BOOL major_scan_slot
    ___P((___virtual_machine_state ___vms,
          ___processor_state ___ps,
          ___WORD *hdr_ptr,
-         ___WORD expected_head,
+         ___WORD *expected_head_io,
+         ___SIZE_TS *words_io,
          ___WORD *slot_ptr,
          ___BOOL is_concurrent,
          ___BOOL track_evac,
@@ -210,7 +211,8 @@ static inline ___BOOL major_scan_slot
         (___vms,
          ___ps,
          hdr_ptr,
-         expected_head,
+         expected_head_io,
+         words_io,
          slot_ptr,
          is_concurrent,
          track_evac,
@@ -219,7 +221,8 @@ static inline ___BOOL major_scan_slot
 ___virtual_machine_state ___vms;
 ___processor_state ___ps;
 ___WORD *hdr_ptr;
-___WORD expected_head;
+___WORD *expected_head_io;
+___SIZE_TS *words_io;
 ___WORD *slot_ptr;
 ___BOOL is_concurrent;
 ___BOOL track_evac;
@@ -236,8 +239,21 @@ ___BOOL src_evac_still;)
   if (is_concurrent &&
       gc_radix_lookup_msection (___vms, ___BODY0(val) - 1) == 0)
     {
-      if (___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, hdr_ptr)) != expected_head)
-        return 0; /* Container was shrunk concurrently; dropped tail saved by SATB. */
+      ___WORD cur_head = ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, hdr_ptr));
+      if (cur_head != *expected_head_io)
+        {
+          ___SIZE_TS cur_words;
+          ___SIZE_TS slot_off;
+          if (___TESTTYPE(cur_head, ___FORW))
+            return 0;
+          cur_words = ___HD_WORDS(cur_head);
+          slot_off = ___CAST(___SIZE_TS, slot_ptr - (hdr_ptr + 1));
+          *expected_head_io = cur_head;
+          if (words_io != 0 && cur_words < *words_io)
+            *words_io = cur_words;
+          if (slot_off >= cur_words)
+            return 0;
+        }
     }
 
   if (___EXPECT_FALSE(track_evac))
@@ -416,41 +432,80 @@ ___BOOL is_concurrent;)
       if (words == ___WILL_SIZE)
         {
           /* Will: trace strong action slot only; testator is weak. */
-          (void)major_scan_slot (___vms, ___ps, hdr_ptr, head,
+          (void)major_scan_slot (___vms, ___ps, hdr_ptr, &head, 0,
                                  &body[___WILL_ACTION], is_concurrent,
                                  track_evac, src_evac_sec, src_evac_still);
         }
       else
         {
-          /* GC hash table: trace only non-weak keys and non-weak values. */
-          ___WORD flags_w = is_concurrent
-            ? ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, &body[___GCHASHTABLE_FLAGS]))
-            : body[___GCHASHTABLE_FLAGS];
-          int flags = ___INT(flags_w);
+          /* GC hash table: pin CURSOR_UNIT during concurrent scan so an in-situ
+           * rehash cannot flip key tag bits underneath major_scan_obj. */
+          ___VOLATILE ___WORD *flags_ptr =
+            ___CAST(___VOLATILE ___WORD*, &body[___GCHASHTABLE_FLAGS]);
+          ___WORD flags_w;
+          ___BOOL pinned = 0;
+          int flags;
           int k;
+
+#ifndef ___SINGLE_THREADED_VMS
+          if (is_concurrent)
+            {
+              for (;;)
+                {
+                  flags_w = ___WORD_LOAD_ACQUIRE(flags_ptr);
+                  if (!___FIXZEROP(___FIXAND(flags_w,
+                                             ___FIX(___GCHASHTABLE_FLAG_REHASHING))))
+                    {
+                      ___CPU_RELAX();
+                      continue;
+                    }
+                  if (___WORD_CAS_ACQUIRE(flags_ptr,
+                                          flags_w,
+                                          ___FIXADD(flags_w, ___FIX(___GCHASHTABLE_CURSOR_UNIT))))
+                    {
+                      pinned = 1;
+                      break;
+                    }
+                }
+            }
+          else
+#endif
+            {
+              flags_w = *flags_ptr;
+            }
+
+          flags = ___INT(flags_w);
 
           if ((flags & ___GCHASHTABLE_FLAG_WEAK_KEYS) == 0 &&
               (flags & ___GCHASHTABLE_FLAG_MEM_ALLOC_KEYS) != 0)
             {
               for (k = ___CAST(int, words) - 2; k >= ___GCHASHTABLE_KEY0; k -= 2)
-                if (!major_scan_slot (___vms, ___ps, hdr_ptr, head, &body[k], is_concurrent,
+                if (!major_scan_slot (___vms, ___ps, hdr_ptr, &head, 0, &body[k], is_concurrent,
                                       track_evac, src_evac_sec, src_evac_still))
-                  return;
+                  break;
             }
 
           if ((flags & ___GCHASHTABLE_FLAG_WEAK_VALS) == 0)
             {
               for (k = ___CAST(int, words) - 1; k >= ___GCHASHTABLE_VAL0; k -= 2)
-                if (!major_scan_slot (___vms, ___ps, hdr_ptr, head, &body[k], is_concurrent,
+                if (!major_scan_slot (___vms, ___ps, hdr_ptr, &head, 0, &body[k], is_concurrent,
                                       track_evac, src_evac_sec, src_evac_still))
-                  return;
+                  break;
             }
+
+#ifndef ___SINGLE_THREADED_VMS
+          if (pinned)
+            ___WORD_FETCH_ADD_RELEASE(flags_ptr,
+                                      -___FIX(___GCHASHTABLE_CURSOR_UNIT));
+#else
+          (void)pinned;
+#endif
         }
       break;
 
     case ___sSYMBOL:
     case ___sKEYWORD:
-      (void)major_scan_slot (___vms, ___ps, hdr_ptr, head, &body[0], is_concurrent,
+      (void)major_scan_slot (___vms, ___ps, hdr_ptr, &head, 0, &body[0], is_concurrent,
                              track_evac, src_evac_sec, src_evac_still);
       break;
 
@@ -473,7 +528,7 @@ ___BOOL is_concurrent;)
               ___WORD_STORE_RELEASE(&___vms->mem.major_saw_stack_cont_, 1);
           }
         for (i = 1; i < words; i++)
-          if (!major_scan_slot (___vms, ___ps, hdr_ptr, head, &body[i], is_concurrent,
+          if (!major_scan_slot (___vms, ___ps, hdr_ptr, &head, &words, &body[i], is_concurrent,
                                 track_evac, src_evac_sec, src_evac_still))
             return;
       }
@@ -501,13 +556,13 @@ ___BOOL is_concurrent;)
         fp += fs;
         /* Always trace the continuation frame chain link slot (link + 1) even
          * when its gcmap bit is 0, so Concurrent SATB never drops mature chains. */
-        (void)major_scan_slot (___vms, ___ps, hdr_ptr, head,
+        (void)major_scan_slot (___vms, ___ps, hdr_ptr, &head, 0,
                                &___FP_STK(fp, link + 1), is_concurrent,
                                track_evac, src_evac_sec, src_evac_still);
         for (;;)
           {
             if (gcmap & 1)
-              (void)major_scan_slot (___vms, ___ps, hdr_ptr, head,
+              (void)major_scan_slot (___vms, ___ps, hdr_ptr, &head, 0,
                                      &___FP_STK(fp, idx), is_concurrent,
                                      track_evac, src_evac_sec, src_evac_still);
             if (idx == fs)
@@ -518,21 +573,21 @@ ___BOOL is_concurrent;)
               gcmap >>= 1;
             idx++;
           }
-        (void)major_scan_slot (___vms, ___ps, hdr_ptr, head, &body[0], is_concurrent,
+        (void)major_scan_slot (___vms, ___ps, hdr_ptr, &head, 0, &body[0], is_concurrent,
                                track_evac, src_evac_sec, src_evac_still);
       }
       break;
 
     case ___sPROCEDURE:
       for (i = ___CLO_FREEVARS; i < words; i++)
-        if (!major_scan_slot (___vms, ___ps, hdr_ptr, head, &body[i], is_concurrent,
+        if (!major_scan_slot (___vms, ___ps, hdr_ptr, &head, &words, &body[i], is_concurrent,
                               track_evac, src_evac_sec, src_evac_still))
           return;
       break;
 
     default:
       for (i = 0; i < words; i++)
-        if (!major_scan_slot (___vms, ___ps, hdr_ptr, head, &body[i], is_concurrent,
+        if (!major_scan_slot (___vms, ___ps, hdr_ptr, &head, &words, &body[i], is_concurrent,
                               track_evac, src_evac_sec, src_evac_still))
           return;
       break;

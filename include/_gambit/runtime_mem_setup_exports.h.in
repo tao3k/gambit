@@ -837,7 +837,7 @@ void (*wb_slow_val)(___processor_state, ___SCMOBJ, ___WORD*, ___SCMOBJ);)
                   if (ps->mem.satb_active_ == 0 &&
                       ___WORD_LOAD_RELAXED(&ps->mem.local_young_escaped_) != 0 &&
                       ___GC_ATOMIC_LOAD_RELAXED(&___VMSTATE_FROM_PSTATE(ps)->mem.evac_tracked_state_) == 0)
-                    ps->mem.wb_hot_still_obj_ = obj;
+                    ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*, &ps->mem.wb_hot_still_obj_), obj);
                 }
               else if (ot == ___MOVABLE0)
                 {
@@ -946,7 +946,7 @@ void (*wb_slow_val)(___processor_state, ___SCMOBJ, ___WORD*, ___SCMOBJ);)
               if (!___gc_still_needs_barrier (ob) &&
                   ps->mem.satb_active_ == 0 &&
                   ___GC_ATOMIC_LOAD_RELAXED(&___VMSTATE_FROM_PSTATE(ps)->mem.evac_tracked_state_) == 0)
-                ps->mem.wb_hot_still_obj_ = obj;
+                ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*, &ps->mem.wb_hot_still_obj_), obj);
             }
         }
     }
