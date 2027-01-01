@@ -1527,35 +1527,118 @@ ___SCMOBJ path;)
       ___STRING_TYPE(___PATH_CE_SELECT) odir = 0;
       ___CHAR_TYPE(___PATH_CE_SELECT) normalized_dir[___PATH_MAX_LENGTH+1+1];
       ___STRING_TYPE(___PATH_CE_SELECT) ndir = 0;
+      ___BOOL fast_done = 0;
 
-      ___MUTEX_LOCK(___files_mod.cwd_mut);
-
-      if ((odir = getcwd_long_path (old_dir, ___PATH_MAX_LENGTH)) == 0)
-        e = err_code_from_errno ();
-      else
+#if defined(__APPLE__) && defined(F_GETPATH) && defined(O_DIRECTORY)
+      if (p != 0 && p[0] != '\0')
         {
-          if (p == 0)
-            dir = odir;
+          int open_flags = O_RDONLY | O_DIRECTORY;
+          int fd;
+          ___BOOL need_lock = (p[0] != '/');
+#ifdef O_CLOEXEC
+          open_flags |= O_CLOEXEC;
+#endif
+          if (need_lock)
+            ___MUTEX_LOCK(___files_mod.cwd_mut);
+          fd = ___open_no_EINTR (p, open_flags, 0);
+          if (need_lock)
+            ___MUTEX_UNLOCK(___files_mod.cwd_mut);
+
+          if (fd >= 0)
+            {
+              char fgetpath_buf[MAXPATHLEN+2];
+              if (fcntl (fd, F_GETPATH, fgetpath_buf) >= 0)
+                {
+                  size_t flen = strlen (fgetpath_buf);
+                  if (flen <= ___PATH_MAX_LENGTH)
+                    {
+                      memcpy (normalized_dir, fgetpath_buf, flen + 1);
+                      dir = normalized_dir;
+                      e = ___FIX(___NO_ERR);
+                      fast_done = 1;
+                    }
+                }
+              ___close_no_EINTR (fd);
+            }
+          else if (errno != EACCES && errno != ENAMETOOLONG &&
+                   errno != EMFILE && errno != ENFILE)
+            {
+              e = err_code_from_errno ();
+              fast_done = 1;
+            }
+        }
+#elif defined(__linux__) && defined(O_PATH) && defined(O_DIRECTORY)
+      if (p != 0 && p[0] != '\0')
+        {
+          int open_flags = O_PATH | O_DIRECTORY;
+          int fd;
+          ___BOOL need_lock = (p[0] != '/');
+#ifdef O_CLOEXEC
+          open_flags |= O_CLOEXEC;
+#endif
+          if (need_lock)
+            ___MUTEX_LOCK(___files_mod.cwd_mut);
+          fd = ___open_no_EINTR (p, open_flags, 0);
+          if (need_lock)
+            ___MUTEX_UNLOCK(___files_mod.cwd_mut);
+
+          if (fd >= 0)
+            {
+              char fdpath[64];
+              ssize_t n;
+              snprintf (fdpath, sizeof (fdpath), "/proc/self/fd/%d", fd);
+              n = readlink (fdpath, normalized_dir, ___PATH_MAX_LENGTH);
+              ___close_no_EINTR (fd);
+              if (n > 0 && n < ___PATH_MAX_LENGTH &&
+                  normalized_dir[0] == '/' &&
+                  (n < 10 || memcmp (normalized_dir + n - 10, " (deleted)", 10) != 0))
+                {
+                  normalized_dir[n] = '\0';
+                  dir = normalized_dir;
+                  e = ___FIX(___NO_ERR);
+                  fast_done = 1;
+                }
+            }
+          else if (errno != EACCES && errno != ENAMETOOLONG &&
+                   errno != EMFILE && errno != ENFILE)
+            {
+              e = err_code_from_errno ();
+              fast_done = 1;
+            }
+        }
+#endif
+
+      if (!fast_done)
+        {
+          ___MUTEX_LOCK(___files_mod.cwd_mut);
+
+          if ((odir = getcwd_long_path (old_dir, ___PATH_MAX_LENGTH)) == 0)
+            e = err_code_from_errno ();
           else
             {
-              if (chdir_long_path (p) < 0)
-                e = err_code_from_errno ();
+              if (p == 0)
+                dir = odir;
               else
                 {
-                  if ((ndir = getcwd_long_path (normalized_dir, ___PATH_MAX_LENGTH)) == 0)
+                  if (chdir_long_path (p) < 0)
                     e = err_code_from_errno ();
                   else
                     {
-                      e = ___FIX(___NO_ERR);
-                      dir = ndir;
+                      if ((ndir = getcwd_long_path (normalized_dir, ___PATH_MAX_LENGTH)) == 0)
+                        e = err_code_from_errno ();
+                      else
+                        {
+                          e = ___FIX(___NO_ERR);
+                          dir = ndir;
+                        }
+                      if (chdir_long_path (odir) < 0 && e == ___FIX(___NO_ERR))
+                        e = err_code_from_errno ();
                     }
-                  if (chdir_long_path (odir) < 0 && e == ___FIX(___NO_ERR))
-                    e = err_code_from_errno ();
                 }
             }
-        }
 
-      ___MUTEX_UNLOCK(___files_mod.cwd_mut);
+          ___MUTEX_UNLOCK(___files_mod.cwd_mut);
+        }
 
       if (e != ___FIX(___NO_ERR))
         result = e;
