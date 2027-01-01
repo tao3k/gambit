@@ -311,11 +311,11 @@
 
            ;; --- Pair / Vector / Box / Structure / Values / String / U8vector Ops ---
            ((or (string=? h "CONS") (string=? h "XCONS"))
-            (let* ((car-e (if (string=? h "CONS") (car args) (cadr args)))
-                   (cdr-e (if (string=? h "CONS") (cadr args) (car args)))
-                   (rcar  (nlow-eval-reg! c car-e tmp-lo))
-                   (rcdr  (nlow-eval-reg! c cdr-e (+ tmp-lo 1))))
-              (nlow-emit-alloc-pair! t abi rcar rcdr (+ tmp-lo 2))
+            (let* ((r1 (nlow-eval-reg! c (car args) tmp-lo))
+                   (r2 (nlow-eval-reg! c (cadr args) (+ tmp-lo 1))))
+              (if (string=? h "CONS")
+                  (nlow-emit-alloc-pair! t abi r1 r2 (+ tmp-lo 2))
+                  (nlow-emit-alloc-pair! t abi r2 r1 (+ tmp-lo 2)))
               (a64-add-offset t dst A64-HP (+ (- (nabi-cns-stride abi)) (nabi-t-pair abi))
                               (+ tmp-lo 2))))
            ((string=? h "CAR")

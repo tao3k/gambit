@@ -77,9 +77,14 @@
                            (arithmetic-shift (bitwise-and reg 7) 3)
                            (bitwise-and rm 7))))
 
+(define (x64-check-scr! reg who)
+  (if (= reg X64-SCR)
+      (error "x64 encoder: register aliases X64-SCR" who reg)))
+
 ;; Emit ModR/M (+ SIB if rm&7 == 4) + displacement for [base + disp].
-;; Precondition: (x64-imm32? disp) is #t.
 (define (x64-modrm-mem b reg base disp)
+  (if (not (x64-imm32? disp))
+      (error "x64-modrm-mem: disp32 out of range" disp))
   (let ((r  (bitwise-and reg 7))
         (bm (bitwise-and base 7)))
     (cond
@@ -96,11 +101,11 @@
        (nbuf-u32! b disp)))))
 
 ;; Emit ModR/M + SIB (+ disp) for [base + index * (1 << scale-lg) + disp].
-;; Precondition: index != X64-RSP (4) and (x64-imm32? disp).
 (define (x64-modrm-sib b reg base index scale-lg disp)
+  (if (not (x64-imm32? disp))
+      (error "x64-modrm-sib: disp32 out of range" disp))
   (let ((r   (bitwise-and reg 7))
         (bm  (bitwise-and base 7))
-        (im  (bitwise-and index 7))
         (sib (bitwise-ior (arithmetic-shift (bitwise-and scale-lg 3) 6)
                           (arithmetic-shift (bitwise-and index 7) 3)
                           (bitwise-and base 7))))
@@ -174,6 +179,7 @@
      (x64-modrm-reg b ext dst)
      (nbuf-u32! b imm))
     (else
+     (x64-check-scr! dst 'x64-alu-ri)
      (x64-mov-imm64 b X64-SCR imm)
      (x64-alu-rr b (+ (arithmetic-shift ext 3) 1) dst X64-SCR))))
 
@@ -201,6 +207,7 @@
     (else
      (if (= dst base)
          (begin
+           (x64-check-scr! dst 'x64-add-offset)
            (x64-mov-imm64 b X64-SCR off)
            (x64-add-rr b dst X64-SCR))
          (begin
@@ -220,6 +227,7 @@
         (x64-modrm-reg b 0 lhs)
         (nbuf-u32! b imm))
       (begin
+        (x64-check-scr! lhs 'x64-test-imm)
         (x64-mov-imm64 b X64-SCR imm)
         (x64-test-rr b lhs X64-SCR))))
 
@@ -295,6 +303,21 @@
 
 ;; --- Memory Loads, Stores, LEA ---
 
+(define (x64-mem-op b w op reg base disp store? who)
+  (if (x64-imm32? disp)
+      (begin
+        (x64-rex b w reg 0 base)
+        (nbuf-u8! b op)
+        (x64-modrm-mem b reg base disp))
+      (begin
+        (x64-check-scr! base who)
+        (if store? (x64-check-scr! reg who))
+        (x64-mov-imm64 b X64-SCR disp)
+        (x64-add-rr b X64-SCR base)
+        (x64-rex b w reg 0 X64-SCR)
+        (nbuf-u8! b op)
+        (x64-modrm-mem b reg X64-SCR 0))))
+
 (define (x64-lea-mem b dst base disp)
   (if (x64-imm32? disp)
       (begin
@@ -302,62 +325,15 @@
         (nbuf-u8! b #x8d)
         (x64-modrm-mem b dst base disp))
       (begin
+        (x64-check-scr! base 'x64-lea-mem)
         (x64-mov-imm64 b X64-SCR disp)
         (x64-add-rr b X64-SCR base)
         (x64-mov b dst X64-SCR))))
 
-(define (x64-load64 b dst base disp)
-  (if (x64-imm32? disp)
-      (begin
-        (x64-rex b 1 dst 0 base)
-        (nbuf-u8! b #x8b)
-        (x64-modrm-mem b dst base disp))
-      (begin
-        (x64-mov-imm64 b X64-SCR disp)
-        (x64-add-rr b X64-SCR base)
-        (x64-rex b 1 dst 0 X64-SCR)
-        (nbuf-u8! b #x8b)
-        (x64-modrm-mem b dst X64-SCR 0))))
-
-(define (x64-store64 b base disp src)
-  (if (x64-imm32? disp)
-      (begin
-        (x64-rex b 1 src 0 base)
-        (nbuf-u8! b #x89)
-        (x64-modrm-mem b src base disp))
-      (begin
-        (x64-mov-imm64 b X64-SCR disp)
-        (x64-add-rr b X64-SCR base)
-        (x64-rex b 1 src 0 X64-SCR)
-        (nbuf-u8! b #x89)
-        (x64-modrm-mem b src X64-SCR 0))))
-
-;; 32-bit unsigned load (zero-extends to 64-bit) & store
-(define (x64-load32z b dst base disp)
-  (if (x64-imm32? disp)
-      (begin
-        (x64-rex b 0 dst 0 base)
-        (nbuf-u8! b #x8b)
-        (x64-modrm-mem b dst base disp))
-      (begin
-        (x64-mov-imm64 b X64-SCR disp)
-        (x64-add-rr b X64-SCR base)
-        (x64-rex b 0 dst 0 X64-SCR)
-        (nbuf-u8! b #x8b)
-        (x64-modrm-mem b dst X64-SCR 0))))
-
-(define (x64-store32 b base disp src)
-  (if (x64-imm32? disp)
-      (begin
-        (x64-rex b 0 src 0 base)
-        (nbuf-u8! b #x89)
-        (x64-modrm-mem b src base disp))
-      (begin
-        (x64-mov-imm64 b X64-SCR disp)
-        (x64-add-rr b X64-SCR base)
-        (x64-rex b 0 src 0 X64-SCR)
-        (nbuf-u8! b #x89)
-        (x64-modrm-mem b src X64-SCR 0))))
+(define (x64-load64 b dst base disp)  (x64-mem-op b 1 #x8b dst base disp #f 'x64-load64))
+(define (x64-store64 b base disp src) (x64-mem-op b 1 #x89 src base disp #t 'x64-store64))
+(define (x64-load32z b dst base disp) (x64-mem-op b 0 #x8b dst base disp #f 'x64-load32z))
+(define (x64-store32 b base disp src) (x64-mem-op b 0 #x89 src base disp #t 'x64-store32))
 
 ;; 8-bit / 16-bit / 32-bit unsigned loads & stores at [base + index*scale + disp]
 (define (x64-load8z-sib b dst base idx scale-lg disp)

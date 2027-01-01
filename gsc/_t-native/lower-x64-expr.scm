@@ -305,11 +305,12 @@
 
            ;; --- Pair / Vector / Box / Structure / Values / String / U8vector Ops ---
            ((or (string=? h "CONS") (string=? h "XCONS"))
-            (let ((car-e (if (string=? h "CONS") (car args) (cadr args)))
-                  (cdr-e (if (string=? h "CONS") (cadr args) (car args))))
-              (x64-with-pair! c car-e cdr-e depth
-                (lambda (rcar rcdr)
-                  (x64-emit-alloc-pair! t abi rcar rcdr)
+            (let ((cons? (string=? h "CONS")))
+              (x64-with-pair! c (car args) (cadr args) depth
+                (lambda (r1 r2)
+                  (if cons?
+                      (x64-emit-alloc-pair! t abi r1 r2)
+                      (x64-emit-alloc-pair! t abi r2 r1))
                   (x64-add-offset t dst X64-HP (+ (- (nabi-cns-stride abi)) (nabi-t-pair abi)))))))
            ((string=? h "CAR")
             (let ((rx (x64-eval-reg! c (car args) depth)))

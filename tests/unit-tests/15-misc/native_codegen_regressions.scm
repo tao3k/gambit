@@ -79,3 +79,16 @@
 
 (test-equal 122.0 (test-f64-parity-preserves-f64v1 1.0 2.0 3.0 2.0 4.0 6.0))
 (test-equal 133.0 (test-f64-parity-preserves-f64v1 1.0 2.0 3.0 1.0 4.0 5.0))
+
+;; Phase 5 #N5-1: XCONS evaluation order and nested BOOLEAN alongside live w0..w4 regs.
+(define (test-xcons-and-boolean-w-regs a b c d e f)
+  (let* ((w0 (##fx+ a b))
+         (w1 (##fx+ c d))
+         (w2 (##fx+ e f))
+         (p  (##cons (##fx+ w0 1) (##fx+ (##fx+ w1 w2) 2)))
+         (b1 (and (##fixnum? w0) (##not (##eq? w1 w2))))
+         (b2 (and (##pair? p) (##fx= (##car p) (##fx+ a (##fx+ b 1))))))
+    (list w0 w1 w2 (##car p) (##cdr p) b1 b2)))
+
+(test-equal (list 3 7 11 4 20 #t #t)
+            (test-xcons-and-boolean-w-regs 1 2 3 4 5 6))
