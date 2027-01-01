@@ -308,19 +308,8 @@ ___SCMOBJ i;
 ___SCMOBJ val;
 ___SCMOBJ oldval;)
 {
-#if ___GENERATIONAL_GC
-  return ___gc_slot_cas_barrier(___ps,
-                                v,
-                                ___FXINDX_WORD(___BODY_AS(v, ___tVECTOR), i),
-                                val,
-                                oldval,
-                                ___gc_store_barrier_trap);
-#else
   (void)___ps;
-  return ___COMPARE_AND_SWAP_WORD(___FXINDX_WORD(___BODY_AS(v, ___tVECTOR), i),
-                                  oldval,
-                                  val);
-#endif
+  return ___VECTORCAS(v, i, val, oldval);
 }
 
 ___SCMOBJ ___mir_processor
