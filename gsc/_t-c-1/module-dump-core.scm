@@ -789,6 +789,27 @@
     (cond
      (*zero-gc-c99-bare-mode*
       (targ-dump-zero-gc-bare-unit filename))
+     ((and targ-native-obj-output
+           (targ-try-emit-native-obj!
+            filename
+            module-name
+            linker-name
+            module-descr
+            sym-list
+            key-list
+            glo-list
+            cns-list
+            sub-list
+            prc-list
+            prm-list
+            sym-rsrc
+            key-rsrc
+            glo-rsrc
+            dump-meta-info
+            c-decls
+            c-inits
+            c-objs))
+      #f)
      (mir-dyn-active?
       (targ-dump-mir-dyn-o1
        targ-direct-mir-dyn-output

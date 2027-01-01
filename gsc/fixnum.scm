@@ -30,8 +30,10 @@
 **direct-mir-enabled?
 **display-message-with-locat
 **host-mir-abi-layout
+**host-native-abi-layout
 **mir-loader-available?
 **mir-pack-o1-file
+**native-obj-enabled?
 **in-new-compilation-ctx
 **locat-start-position ;; TODO: remove after bootstrap
 **locat-end-position ;; TODO: remove after bootstrap
@@ -2058,6 +2060,13 @@ targ-direct-mir-dyn-output
 targ-direct-mir-dyn-output-set!
 targ-direct-mir-override?
 targ-direct-mir-override?-set!
+targ-native-obj-emitted?
+targ-native-obj-emitted?-set!
+targ-native-obj-enabled?
+targ-native-obj-keep-temp?
+targ-native-obj-keep-temp?-set!
+targ-native-obj-output
+targ-native-obj-output-set!
 targ-flonum-space
 targ-frame-alignment
 targ-frame-reserve
