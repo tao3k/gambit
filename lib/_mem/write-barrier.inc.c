@@ -434,7 +434,9 @@ ___SIZE_TS words;)
 
   if (___EXPECT_FALSE(___ps->zero_gc_region_active_ != 0))
     {
-      if (start_ptr < ___ps->zero_gc_arena_base_ || start_ptr + words > ___ps->zero_gc_arena_end_)
+      if (start_ptr < ___ps->zero_gc_arena_base_ ||
+          start_ptr >= ___ps->zero_gc_arena_end_ ||
+          words > ___CAST(___SIZE_TS, ___ps->zero_gc_arena_end_ - start_ptr))
         ___EXT(___zero_gc_region_trap) (___ps, ___ZERO_GC_VIOLATION_WRITE_BARRIER);
       return;
     }
@@ -519,6 +521,28 @@ ___WORD new_head;)
   int typ = ___HD_TYP(old_head);
 
   (void)obj;
+
+  /* Zero-GC enclave isolation: reject any shrink targeting an external managed
+   * object (leaf or pointer, same-word or smaller-word), while keeping scratch
+   * hot_arena shrinks linearly walkable without touching outer vmstate. */
+  if (___EXPECT_FALSE(___ps->zero_gc_region_active_ != 0))
+    {
+      if (hdr_ptr < ___ps->zero_gc_arena_base_ ||
+          hdr_ptr >= ___ps->zero_gc_arena_end_ ||
+          (1 + old_words) > ___CAST(___SIZE_TS, ___ps->zero_gc_arena_end_ - hdr_ptr))
+        ___EXT(___zero_gc_region_trap) (___ps, ___ZERO_GC_VIOLATION_WRITE_BARRIER);
+      if (new_words < old_words)
+        {
+          ___SIZE_TS tail_words = old_words - new_words;
+          ___WORD_STORE_RELEASE(___CAST(___VOLATILE ___WORD*, hdr_ptr), new_head);
+          ___WORD_STORE_RELEASE(
+            ___CAST(___VOLATILE ___WORD*, hdr_ptr + 1 + new_words),
+            ___MAKE_HD((tail_words - 1) << ___LWS, ___sU8VECTOR, ___MOVABLE0));
+        }
+      else
+        ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*, hdr_ptr), new_head);
+      return;
+    }
 
   if (typ == ___MOVABLE1 && new_words < old_words)
     {

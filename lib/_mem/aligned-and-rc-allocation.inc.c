@@ -711,6 +711,9 @@ void *ptr;
 ___SCMOBJ val;)
 {
   ___rc_header *h = ___CAST(___rc_header*,ptr) - 1;
+  ___processor_state caller_ps = ___PSTATE;
+  if (caller_ps != 0 && ___EXPECT_FALSE(caller_ps->zero_gc_region_active_ != 0))
+    ___EXT(___zero_gc_region_trap) (caller_ps, ___ZERO_GC_VIOLATION_WRITE_BARRIER);
   ___WORD_STORE_RELEASE(___CAST(___VOLATILE ___WORD*, &h->data), val);
 }
 

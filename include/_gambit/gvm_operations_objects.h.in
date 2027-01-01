@@ -561,7 +561,7 @@ do { \
 #else
 #define ___GLOBALVARSET(gv,x) do { ___ZERO_GC_CHECK_GLOBAL_WRITE(___PSTATE); ___GLOCELL(___GLOBALVARSTRUCT(gv)->val) = (x); } while (0);
 #endif
-#define ___GLOBALVARPRIMSET(gv,x)___PRMCELL(___GLOBALVARSTRUCT(gv)->prm) = x;
+#define ___GLOBALVARPRIMSET(gv,x) do { ___ZERO_GC_CHECK_GLOBAL_WRITE(___PSTATE); ___PRMCELL(___GLOBALVARSTRUCT(gv)->prm) = (x); } while (0);
 
 #define ___MAKESYMBOL(name,hash) \
 (___BEGIN_ALLOC_SUBTYPED(___MAKE_HD_WORDS(___SYMBOL_SIZE,___sSYMBOL)), \

@@ -18,6 +18,27 @@
   } while (0)
 
 
+static inline void gc_hash_table_zero_gc_check_mut
+   ___P((___processor_state ___ps,
+         ___SCMOBJ ht),
+        (___ps,
+         ht)
+___processor_state ___ps;
+___SCMOBJ ht;)
+{
+  if (___EXPECT_FALSE(___ps != 0 && ___ps->zero_gc_region_active_ != 0))
+    {
+      ___WORD *body = ___BODY_AS(ht, ___tSUBTYPED);
+      ___WORD *hdr = body - 1;
+      ___SIZE_TS total_words = 1 + ___HD_WORDS(*hdr);
+      if (hdr < ___ps->zero_gc_arena_base_ ||
+          hdr >= ___ps->zero_gc_arena_end_ ||
+          total_words > ___CAST(___SIZE_TS, ___ps->zero_gc_arena_end_ - hdr))
+        ___EXT(___zero_gc_region_trap) (___ps, ___ZERO_GC_VIOLATION_WRITE_BARRIER);
+    }
+}
+
+
 ___HIDDEN void gc_hash_table_rehash_barriered_ps
    ___P((___processor_state ___ps,
          ___SCMOBJ ht),
@@ -28,13 +49,81 @@ ___SCMOBJ ht;)
 {
   ___SIZE_TS size2 = ___INT(___GCHASHTABLELENGTH(ht)) - ___GCHASHTABLE_KEY0;
   ___WORD *keys_start = &___FIELD(WEAK, ht, ___GCHASHTABLE_KEY0);
+  ___BOOL in_zero_gc = (___ps != 0 && ___ps->zero_gc_region_active_ != 0);
 
   gc_hash_table_rehash_in_situ (ht);
 
   /* Dirty all cards covered by the rehashed table AFTER entries move so any
    * young key/value relocated onto a previously clean card is traced on Minor GC. */
-  if (___ps != 0 && size2 > 0)
+  if (!in_zero_gc && ___ps != 0 && size2 > 0)
     ___gc_write_barrier_range (___ps, ht, keys_start, size2);
+}
+
+
+/*
+ * Acquire safe access to a GC hash table without ever spinning on active
+ * reader cursors (which would deadlock both re-entrant table-for-each
+ * callbacks and SMP STW GC barriers when a cursor holder pauses at a GC
+ * safepoint):
+ * - Fast path (KEY_MOVED == 0 && REHASHING == 0): returns 0 (canonical hash).
+ * - If REHASHING == 1: spin only for the bounded C rehash critical section.
+ * - If cursor_count == 0: claim REHASHING, rehash in-situ, return 0.
+ * - If cursor_count > 0: pin CURSOR_UNIT (excluding concurrent in-situ
+ *   rehash), keep KEY_MOVED set, and return 1 so caller uses an in-place
+ *   linear scan without moving slots or flipping tag bits.
+ */
+___HIDDEN ___BOOL gc_hash_table_prepare_cursor_safe_ps
+   ___P((___processor_state ___ps,
+         ___SCMOBJ ht),
+        (___ps,
+         ht)
+___processor_state ___ps;
+___SCMOBJ ht;)
+{
+  ___VOLATILE ___WORD *flags_ptr =
+    ___CAST(___VOLATILE ___WORD*, &___GCHASHTABLE_FLAGS_FIELD(ht));
+  ___WORD flags = ___WORD_LOAD_ACQUIRE(flags_ptr);
+
+  if (___FIXZEROP(___FIXAND(flags,
+                            ___FIX(___GCHASHTABLE_FLAG_KEY_MOVED |
+                                   ___GCHASHTABLE_FLAG_REHASHING))))
+    return 0;
+
+  /* Fail closed BEFORE mutating REHASHING or CURSOR_UNIT on an external
+   * table inside a Zero-GC enclave so ___THROW can never leak lock bits. */
+  gc_hash_table_zero_gc_check_mut (___ps, ht);
+
+  for (;;)
+    {
+      flags = ___WORD_LOAD_ACQUIRE(flags_ptr);
+      if (___FIXZEROP(___FIXAND(flags,
+                                ___FIX(___GCHASHTABLE_FLAG_KEY_MOVED |
+                                       ___GCHASHTABLE_FLAG_REHASHING))))
+        return 0;
+      if (!___FIXZEROP(___FIXAND(flags,
+                                 ___FIX(___GCHASHTABLE_FLAG_REHASHING))))
+        {
+          ___CPU_RELAX();
+          continue;
+        }
+      if ((___INT(flags) >> ___GCHASHTABLE_CURSOR_SHIFT) == 0)
+        {
+          ___WORD want =
+            ___FIXIOR(flags, ___FIX(___GCHASHTABLE_FLAG_REHASHING));
+          if (___WORD_CAS_ACQUIRE(flags_ptr, flags, want))
+            {
+              gc_hash_table_rehash_barriered_ps (___ps, ht);
+              return 0;
+            }
+        }
+      else
+        {
+          ___WORD want =
+            ___FIXADD(flags, ___FIX(___GCHASHTABLE_CURSOR_UNIT));
+          if (___WORD_CAS_ACQUIRE(flags_ptr, flags, want))
+            return 1;
+        }
+    }
 }
 
 
@@ -49,6 +138,8 @@ ___SCMOBJ ht;)
   ___VOLATILE ___WORD *flags_ptr =
     ___CAST(___VOLATILE ___WORD*, &___GCHASHTABLE_FLAGS_FIELD(ht));
 
+  gc_hash_table_zero_gc_check_mut (___ps, ht);
+
   for (;;)
     {
       ___WORD flags = ___WORD_LOAD_ACQUIRE(flags_ptr);
@@ -57,7 +148,8 @@ ___SCMOBJ ht;)
                                        ___GCHASHTABLE_FLAG_REHASHING))))
         return;
       if (!___FIXZEROP(___FIXAND(flags,
-                                 ___FIX(___GCHASHTABLE_FLAG_REHASHING))))
+                                 ___FIX(___GCHASHTABLE_FLAG_REHASHING))) ||
+          (___INT(flags) >> ___GCHASHTABLE_CURSOR_SHIFT) != 0)
         {
           ___CPU_RELAX();
           continue;
@@ -89,50 +181,9 @@ ___SCMOBJ key;)
   int step2;
   ___SCMOBJ obj;
   ___SCMOBJ result = ___UNUSED;
-  ___BOOL pinned = 0;
   ___VOLATILE ___WORD *flags_ptr =
     ___CAST(___VOLATILE ___WORD*, &___GCHASHTABLE_FLAGS_FIELD(ht));
-  ___WORD flags = ___WORD_LOAD_ACQUIRE(flags_ptr);
-
-  if (!___FIXZEROP(___FIXAND(flags,
-                             ___FIX(___GCHASHTABLE_FLAG_KEY_MOVED |
-                                    ___GCHASHTABLE_FLAG_REHASHING))))
-    {
-      for (;;)
-        {
-          flags = ___WORD_LOAD_ACQUIRE(flags_ptr);
-          if (___FIXZEROP(___FIXAND(flags,
-                                    ___FIX(___GCHASHTABLE_FLAG_KEY_MOVED |
-                                           ___GCHASHTABLE_FLAG_REHASHING))))
-            break;
-          if (!___FIXZEROP(___FIXAND(flags,
-                                     ___FIX(___GCHASHTABLE_FLAG_REHASHING))))
-            {
-              ___CPU_RELAX();
-              continue;
-            }
-          if ((___INT(flags) >> ___GCHASHTABLE_CURSOR_SHIFT) == 0)
-            {
-              ___WORD want =
-                ___FIXIOR(flags, ___FIX(___GCHASHTABLE_FLAG_REHASHING));
-              if (___WORD_CAS_ACQUIRE(flags_ptr, flags, want))
-                {
-                  gc_hash_table_rehash_barriered_ps (___ps, ht);
-                  break;
-                }
-            }
-          else
-            {
-              ___WORD want =
-                ___FIXADD(flags, ___FIX(___GCHASHTABLE_CURSOR_UNIT));
-              if (___WORD_CAS_ACQUIRE(flags_ptr, flags, want))
-                {
-                  pinned = 1;
-                  break;
-                }
-            }
-        }
-    }
+  ___BOOL pinned = gc_hash_table_prepare_cursor_safe_ps (___ps, ht);
 
   size2 = ___INT(___GCHASHTABLELENGTH(ht)) - ___GCHASHTABLE_KEY0;
   ___GCHASHTABLE_HASH_STEP(probe2, step2, key, size2>>1);
@@ -211,12 +262,94 @@ ___SCMOBJ val;)
   int probe2;
   int step2;
   ___SCMOBJ obj;
+  ___VOLATILE ___WORD *flags_ptr =
+    ___CAST(___VOLATILE ___WORD*, &___GCHASHTABLE_FLAGS_FIELD(ht));
+  ___BOOL pinned;
 
-  gc_hash_table_rehash_exclusive_ps (___ps, ht);
+  gc_hash_table_zero_gc_check_mut (___ps, ht);
+  pinned = gc_hash_table_prepare_cursor_safe_ps (___ps, ht);
   if (___ps != 0)
     ___ps->mem.young_weak_alloc_ = 1;
 
   size2 = ___INT(___GCHASHTABLELENGTH(ht)) - ___GCHASHTABLE_KEY0;
+
+  if (___EXPECT_FALSE(pinned))
+    {
+      /* Active reader cursor(s) exist while KEY_MOVED is set: mutate in-place
+       * via linear scan without relocating existing entries or flipping key
+       * MEM_ALLOCATED tags, keeping KEY_MOVED set until cursors unpin. */
+      int i;
+      int found2 = -1;
+      int deleted2 = -1;
+      int unused2 = -1;
+      ___SCMOBJ ret = ___FAL;
+
+      for (i = 0; i < size2; i += 2)
+        {
+          obj = ___FIELD(WEAK, ht, i + ___GCHASHTABLE_KEY0);
+          if (___EQP(obj, key))
+            {
+              found2 = i;
+              break;
+            }
+          if (deleted2 < 0 && ___EQP(obj, ___DELETED))
+            deleted2 = i;
+          else if (unused2 < 0 && ___EQP(obj, ___UNUSED))
+            unused2 = i;
+        }
+
+      if (!___EQP(val, ___ABSENT))
+        {
+          if (found2 >= 0)
+            {
+              GCHT_SET_SLOT_PS(___ps, ht, found2 + ___GCHASHTABLE_VAL0, val);
+            }
+          else if (deleted2 >= 0)
+            {
+              GCHT_SET_SLOT_PS(___ps, ht, deleted2 + ___GCHASHTABLE_KEY0, key);
+              GCHT_SET_SLOT_PS(___ps, ht, deleted2 + ___GCHASHTABLE_VAL0, val);
+              ___WORD_STORE_RELAXED(
+                ___CAST(___VOLATILE ___WORD*, &___GCHASHTABLE_COUNT_FIELD(ht)),
+                ___FIXADD(___GCHASHTABLE_COUNT_FIELD(ht), ___FIX(1)));
+            }
+          else if (unused2 >= 0)
+            {
+              ___SCMOBJ ___ht_free;
+              GCHT_SET_SLOT_PS(___ps, ht, unused2 + ___GCHASHTABLE_KEY0, key);
+              GCHT_SET_SLOT_PS(___ps, ht, unused2 + ___GCHASHTABLE_VAL0, val);
+              ___WORD_STORE_RELAXED(
+                ___CAST(___VOLATILE ___WORD*, &___GCHASHTABLE_COUNT_FIELD(ht)),
+                ___FIXADD(___GCHASHTABLE_COUNT_FIELD(ht), ___FIX(1)));
+              ___ht_free = ___FIXSUB(___GCHASHTABLE_FREE_FIELD(ht), ___FIX(1));
+              ___WORD_STORE_RELAXED(
+                ___CAST(___VOLATILE ___WORD*, &___GCHASHTABLE_FREE_FIELD(ht)),
+                ___ht_free);
+              if (___FIXNEGATIVEP(___ht_free))
+                ret = ___TRU;
+            }
+          else
+            {
+              ret = ___TRU;
+            }
+        }
+      else if (found2 >= 0)
+        {
+          ___SCMOBJ ___ht_cnt;
+          GCHT_SET_SLOT_PS(___ps, ht, found2 + ___GCHASHTABLE_KEY0, ___DELETED);
+          GCHT_SET_SLOT_PS(___ps, ht, found2 + ___GCHASHTABLE_VAL0, ___UNUSED);
+          ___ht_cnt = ___FIXSUB(___GCHASHTABLE_COUNT_FIELD(ht), ___FIX(1));
+          ___WORD_STORE_RELAXED(
+            ___CAST(___VOLATILE ___WORD*, &___GCHASHTABLE_COUNT_FIELD(ht)),
+            ___ht_cnt);
+          if (___FIXLT(___ht_cnt, ___GCHASHTABLE_MIN_COUNT_FIELD(ht)))
+            ret = ___TRU;
+        }
+
+      ___WORD_FETCH_ADD_RELEASE(flags_ptr,
+                                -___FIX(___GCHASHTABLE_CURSOR_UNIT));
+      return ret;
+    }
+
   ___GCHASHTABLE_HASH_STEP(probe2, step2, key, size2>>1);
   probe2 <<= 1;
   step2 <<= 1;
@@ -595,13 +728,45 @@ ___SCMOBJ ht_dst;)
   ___SCMOBJ* body_src = ___BODY_AS(ht_src,___tSUBTYPED);
   ___SIZE_TS words = ___HD_WORDS(body_src[-1]);
   int size2 = words - ___GCHASHTABLE_KEY0;
-  ___WORD src_flags =
-#ifndef ___SINGLE_THREADED_VMS
-    ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, &body_src[___GCHASHTABLE_FLAGS]));
-#else
-    body_src[___GCHASHTABLE_FLAGS];
-#endif
+  ___VOLATILE ___WORD *src_flags_ptr =
+    ___CAST(___VOLATILE ___WORD*, &body_src[___GCHASHTABLE_FLAGS]);
+  ___WORD src_flags;
+  ___BOOL src_pinned = 0;
   int i;
+
+  gc_hash_table_zero_gc_check_mut (___ps, ht_dst);
+
+  if (ht_src == ht_dst)
+    {
+      if (gc_hash_table_prepare_cursor_safe_ps (___ps, ht_src))
+        ___WORD_FETCH_ADD_RELEASE(src_flags_ptr,
+                                  -___FIX(___GCHASHTABLE_CURSOR_UNIT));
+      return ht_dst;
+    }
+  else
+    {
+      /* Exclude concurrent in-situ rehash (which temporarily flips key
+       * MEM_ALLOCATED tag bits in-place) by pinning a reader cursor on ht_src
+       * strictly after REHASHING clears. */
+      gc_hash_table_zero_gc_check_mut (___ps, ht_src);
+      for (;;)
+        {
+          src_flags = ___WORD_LOAD_ACQUIRE(src_flags_ptr);
+          if (!___FIXZEROP(___FIXAND(src_flags,
+                                     ___FIX(___GCHASHTABLE_FLAG_REHASHING))))
+            {
+              ___CPU_RELAX();
+              continue;
+            }
+          if (___WORD_CAS_ACQUIRE(src_flags_ptr,
+                                  src_flags,
+                                  ___FIXADD(src_flags, ___FIX(___GCHASHTABLE_CURSOR_UNIT))))
+            {
+              src_pinned = 1;
+              break;
+            }
+        }
+    }
 
   if (___FIXZEROP(___FIXAND(src_flags,
                             ___FIX(___GCHASHTABLE_FLAG_UNION_FIND))))
@@ -633,6 +798,10 @@ ___SCMOBJ ht_dst;)
             }
         }
     }
+
+  if (src_pinned)
+    ___WORD_FETCH_ADD_RELEASE(src_flags_ptr,
+                              -___FIX(___GCHASHTABLE_CURSOR_UNIT));
 
   return ht_dst;
 }
