@@ -150,18 +150,18 @@ _t-cpu-backend-x86@obj@,_t-cpu-backend-arm@obj@,_t-cpu-backend-riscv@obj@,\
 _t-cpu@obj@,\
 _t-c-1@obj@,_t-c-2@obj@,_t-c-3@obj@,\
 _gsclib@obj@
-LIBRARY_MODULES_O_IN_COMPILE_ORDER = _t-univ-2@obj@ _prims@obj@ _t-c-2@obj@ \
+LIBRARY_MODULES_O_IN_COMPILE_ORDER = _t-c-1@obj@ _t-univ-2@obj@ _prims@obj@ _t-c-2@obj@ \
 _t-univ-3@obj@ _t-univ-1@obj@ _t-univ-4@obj@ _front@obj@ \
-_ptree1@obj@ _ptree2@obj@ _gvm@obj@ _t-c-1@obj@ _x86@obj@ \
+_ptree1@obj@ _ptree2@obj@ _gvm@obj@ _x86@obj@ \
 _t-cpu-abstract-machine@obj@ _t-cpu-backend-x86@obj@ \
 _t-cpu-backend-arm@obj@ _t-cpu-backend-riscv@obj@ _arm@obj@ \
 _source@obj@ _t-cpu-primitives@obj@ _riscv@obj@ _utils@obj@ \
 _asm@obj@ _gsclib@obj@ _parms@obj@ _t-c-3@obj@ _codegen@obj@ \
 _back@obj@ _env@obj@ _host@obj@ _t-cpu-object-desc@obj@ _t-cpu@obj@ \
 _t-cpu-utils@obj@ _assert@obj@
-LIBRARY_MODULES_C_IN_COMPILE_ORDER = _t-univ-2.c _prims.c _t-c-2.c \
+LIBRARY_MODULES_C_IN_COMPILE_ORDER = _t-c-1.c _t-univ-2.c _prims.c _t-c-2.c \
 _t-univ-3.c _t-univ-1.c _t-univ-4.c _front.c \
-_ptree1.c _ptree2.c _gvm.c _t-c-1.c _x86.c \
+_ptree1.c _ptree2.c _gvm.c _x86.c \
 _t-cpu-abstract-machine.c _t-cpu-backend-x86.c \
 _t-cpu-backend-arm.c _t-cpu-backend-riscv.c _arm.c \
 _source.c _t-cpu-primitives.c _riscv.c _utils.c \
