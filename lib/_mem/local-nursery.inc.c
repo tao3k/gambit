@@ -545,15 +545,15 @@ ___processor_state ___ps;)
           !gc_policy_allow_concurrent_satb (___vms->processor_count,
                                             ___sync_active_mutator_count (___vms)))
         {
+          ___SIZE_TS still_w = gc_occupied_words_still_load (___vms);
+          int eff_mat = gc_immix_effective_mature_sections_vmstate (___vms);
           ___BOOL has_mature_pacing =
-            (___vms->mem.nb_msections_mature_ >= l2_secs &&
-             ___vms->mem.occupied_words_mature_movable_ >=
-               (___CAST(___SIZE_TS, l2_secs) * ___MSECTION_SIZE)) ||
-            (___vms->mem.nb_msections_mature_ >= satb_floor &&
-             ___vms->mem.occupied_words_mature_movable_ > 0);
+            gc_policy_has_mature_pacing_work (eff_mat,
+                                              ___vms->mem.occupied_words_mature_movable_,
+                                              still_w,
+                                              l2_secs);
           if (has_mature_pacing)
             {
-              ___SIZE_TS still_w = gc_occupied_words_still_load (___vms);
               ___SIZE_TS total_mature =
                 ___vms->mem.occupied_words_mature_movable_ + still_w;
               ___BOOL has_wills = 0;
@@ -789,6 +789,9 @@ ___processor_state ___ps;)
 
   /* Account allocated bytes accurately and propagate reclaimed churn to Major pacing. */
   bytes_allocated_minus_occupied += ___CAST(___F64, reclaimed_words) * ___WS * 2.0;
+  ___gc_atomic_u64_fetch_add_relaxed (
+    &___vms->mem.vm_local_alloc_since_gc_bytes_,
+    ___CAST(___U64, reclaimed_words) * ___WS * 2u);
   ___ps->mem.local_young_reclaimed_words_ += reclaimed_words;
   if (___ps->mem.local_young_reclaimed_words_ >= (___CAST(___SIZE_TS, ___MSECTION_SIZE) << 2))
     {

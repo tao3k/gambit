@@ -50,6 +50,10 @@ ___virtual_machine_state ___vms;)
   occupied_words_still = still;
 
   latest_gc_alloc = bytes_allocated;
+  ___gc_atomic_u64_store_release (
+    &___vms->mem.vm_gc_alloc_snapshot_bytes_,
+    (bytes_allocated > 0.0) ? ___CAST(___U64, bytes_allocated) : 0);
+  ___gc_atomic_u64_store_release (&___vms->mem.vm_local_alloc_since_gc_bytes_, 0);
 
 #undef ___VMSTATE_MEM
 #define ___VMSTATE_MEM(var) ___VMSTATE_FROM_PSTATE(___ps)->mem.var
@@ -408,8 +412,10 @@ ___BOOL force_contract;)
             !___vms->mem.surv_demand_active_ &&
             !___vms->mem.high_survival_streak_)
           {
-            ___SIZE_TS live_words = ___vms->mem.major_confirmed_live_words_ +
-                                    ___vms->mem.major_confirmed_still_words_;
+            /* Only scale the movable msection nursery floor by confirmed live
+             * movable words — off-heap C-malloc stills live outside msections
+             * and must not inflate movable nursery by 4x RSS. */
+            ___SIZE_TS live_words = ___vms->mem.major_confirmed_live_words_;
             ___SIZE_TS sections = 4 * compute_nb_msections_needed (live_words);
             int cap = ___vms->mem.soft_cap_sections_;
             int target = sections < ___CAST(___SIZE_TS, cap)
@@ -515,6 +521,7 @@ ___BOOL force_contract;)
               ___WORD_STORE_RELEASE(&___vms->mem.post_snap_sec_hint_overflow_, 1);
               ___WORD_STORE_RELEASE(&___vms->mem.weak_sec_hint_overflow_, 1);
             }
+          gc_ensure_dirty_sec_hint_cap_vmstate (___vms, the_msections->nb_sections);
           gc_refresh_young_head (___vms);
           gc_radix_rebuild (___vms);
         }

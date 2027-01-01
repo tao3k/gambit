@@ -45,6 +45,12 @@ ___PSDKR)
 
   traverse_weak_refs = 0; /* don't traverse weak references in this phase */
 
+  ___F64 st_u, st_s, st_t0 = 0.0, st_t1 = 0.0, st_t2 = 0.0, st_t3 = 0.0, st_t4 = 0.0;
+  ___BOOL st_tr = (is_coord && ___EXPECT_FALSE(___vms->mem.gc_trace_ >= 2));
+
+  if (st_tr)
+    ___process_times (&st_u, &st_s, &st_t0);
+
   if (is_coord)
     {
       mark_vm_scmobj (___PSPNC);
@@ -65,11 +71,23 @@ ___PSDKR)
 
   mark_processor_scmobj (___PSPNC);
 
+  if (st_tr)
+    ___process_times (&st_u, &st_s, &st_t1);
+
   if (gc_is_minor)
     {
       scan_dirty_mature_cards (___PSPNC);
+      if (st_tr)
+        ___process_times (&st_u, &st_s, &st_t2);
       scan_dirty_mature_stills (___PSPNC);
     }
+  else if (st_tr)
+    {
+      st_t2 = st_t1;
+    }
+
+  if (st_tr)
+    ___process_times (&st_u, &st_s, &st_t3);
 
   /* Coordinator proxies strong roots and local scan queues of parked FFI processors. */
   if (is_coord)
@@ -95,6 +113,17 @@ ___PSDKR)
     }
 
   mark_reachable_from_marked (___PSPNC);
+
+  if (st_tr)
+    {
+      ___process_times (&st_u, &st_s, &st_t4);
+      if ((st_t4 - st_t0) * 1000.0 >= 1.0)
+        fprintf (stderr, "  strong_sub: roots=%.2fms cards=%.2fms stills=%.2fms reach=%.2fms\n",
+                 (st_t1 - st_t0) * 1000.0,
+                 (st_t2 - st_t1) * 1000.0,
+                 (st_t3 - st_t2) * 1000.0,
+                 (st_t4 - st_t3) * 1000.0);
+    }
 
 #ifdef ENABLE_GC_ACTLOG_PHASES
   ___ACTLOG_END_PS();
@@ -240,6 +269,12 @@ ___SIZE_TS requested_words_still;)
   ___F64 user_time_start, sys_time_start, real_time_start;
   ___F64 user_time_end, sys_time_end, real_time_end;
   ___F64 user_time, sys_time, real_time;
+  ___F64 tr_u, tr_s, tr_t0 = 0.0, tr_t1 = 0.0, tr_t2 = 0.0, tr_t3 = 0.0;
+  ___F64 tr_t4 = 0.0, tr_t5 = 0.0, tr_t6 = 0.0, tr_t7 = 0.0;
+  int tr_mode_in = 0;
+  ___WORD tr_mphase_in = 0;
+  ___WORD tr_dirty_n = 0;
+  ___WORD tr_dirty_ovf = 0;
 
   ___ACTLOG_BEGIN_PS(gc,red);
 
@@ -332,13 +367,26 @@ ___SIZE_TS requested_words_still;)
 
  retry_gc:
 
+  if (is_coord && ___EXPECT_FALSE(___vms->mem.gc_trace_ >= 2))
+    ___process_times (&tr_u, &tr_s, &tr_t0);
+
   garbage_collect_setup_phase (___PSP requested_words_still,
                                force_contract || force_full);
 
   if (is_coord)
-    gc_verify_heap_setup_post (___vms);
+    {
+      gc_verify_heap_setup_post (___vms);
+      if (___EXPECT_FALSE(___vms->mem.gc_trace_ >= 2))
+        {
+          ___process_times (&tr_u, &tr_s, &tr_t1);
+          tr_mode_in = gc_is_minor;
+          tr_mphase_in = ___GC_ATOMIC_LOAD_RELAXED(&___vms->mem.major_phase_);
+          tr_dirty_n = ___vms->mem.dirty_sec_scan_count_;
+          tr_dirty_ovf = ___vms->mem.dirty_sec_scan_overflow_;
+        }
+    }
 
-  if (is_coord && ___EXPECT_FALSE(___vms->mem.gc_trace_ != 0))
+  if (is_coord && ___EXPECT_FALSE(___vms->mem.gc_trace_ == 1))
     fprintf (stderr, "gc %s survivor=%d mature=%d forced=%d\n",
              (gc_is_minor == ___GC_MODE_MINOR || gc_is_minor == ___GC_MODE_MINOR_EVAC) ? "minor" : "full",
              (int)___vms->mem.nb_msections_survivor_,
@@ -353,6 +401,9 @@ ___SIZE_TS requested_words_still;)
   garbage_collect_mark_strong_phase (___PSPNC);
 
   BARRIER();
+
+  if (is_coord && ___EXPECT_FALSE(___vms->mem.gc_trace_ >= 2))
+    ___process_times (&tr_u, &tr_s, &tr_t2);
 
 
   /* Mark the objects that are reachable weakly (fast-bypassed when 0 wills exist) */
@@ -377,11 +428,17 @@ ___SIZE_TS requested_words_still;)
     }
 
 
+  if (is_coord && ___EXPECT_FALSE(___vms->mem.gc_trace_ >= 2))
+    ___process_times (&tr_u, &tr_s, &tr_t3);
+
   /* Process gc hash tables and free unreachable still objects */
 
   garbage_collect_cleanup_phase (___PSPNC);
 
   BARRIER();
+
+  if (is_coord && ___EXPECT_FALSE(___vms->mem.gc_trace_ >= 2))
+    ___process_times (&tr_u, &tr_s, &tr_t4);
 
 
   /* Seal promoted mature sections (Tier 2) or finalize Flat-Copy (Tier 1) */
@@ -416,6 +473,8 @@ ___SIZE_TS requested_words_still;)
       gc_verify_heap_seal_post (___vms);
       ___vms->mem.gc_need_major_piggyback_ =
         major_gc_prepare_piggyback_coord (___vms) ? 1u : 0u;
+      if (___EXPECT_FALSE(___vms->mem.gc_trace_ >= 2))
+        ___process_times (&tr_u, &tr_s, &tr_t5);
     }
 
   BARRIER();
@@ -424,6 +483,9 @@ ___SIZE_TS requested_words_still;)
 
   if (___vms->mem.gc_need_major_piggyback_ != 0)
     major_gc_piggyback_at_minor_end (___PSPNC);
+
+  if (is_coord && ___EXPECT_FALSE(___vms->mem.gc_trace_ >= 2))
+    ___process_times (&tr_u, &tr_s, &tr_t6);
 
   /* Resize heap and assign fresh young nurseries (Tier 2) or resume Flat-Copy (Tier 1) */
 
@@ -519,6 +581,45 @@ ___SIZE_TS requested_words_still;)
       user_time = user_time_end - user_time_start;
       sys_time = sys_time_end - sys_time_start;
       real_time = real_time_end - real_time_start;
+
+      if (___EXPECT_FALSE(___vms->mem.gc_trace_ >= 2))
+        {
+          const char *mstr =
+            (tr_mode_in == ___GC_MODE_MINOR) ? "minor" :
+            (tr_mode_in == ___GC_MODE_MINOR_EVAC) ? "evac" :
+            (tr_mode_in == ___GC_MODE_FULL_IMMIX) ? "full_immix" : "full";
+          tr_t7 = real_time_end;
+          fprintf (stderr,
+            "gc2 #%d mode=%s tot=%.2fms setup=%.2f strong=%.2f weak=%.2f clean=%.2f seal=%.2f piggy=%.2f resize=%.2f "
+            "mp=%ld->%ld l2=%d surv=%d mat=%d eff=%d trig=%d secs=%d dirty=%ld(ovf=%ld) "
+            "yalloc=%.1fM promo=%.1fM matW=%.1fM holeW=%.1fM stillW=%.1fM bk=%u forced=%d\n",
+            (int)nb_gcs + 1, mstr,
+            real_time * 1000.0,
+            (tr_t1 - tr_t0) * 1000.0,
+            (tr_t2 - tr_t1) * 1000.0,
+            (tr_t3 - tr_t2) * 1000.0,
+            (tr_t4 - tr_t3) * 1000.0,
+            (tr_t5 - tr_t4) * 1000.0,
+            (tr_t6 - tr_t5) * 1000.0,
+            (tr_t7 - tr_t6) * 1000.0,
+            (long)tr_mphase_in,
+            (long)___GC_ATOMIC_LOAD_RELAXED(&___vms->mem.major_phase_),
+            (int)___vms->mem.l2_sections_,
+            (int)___vms->mem.nb_msections_survivor_,
+            (int)___vms->mem.nb_msections_mature_,
+            (int)gc_immix_effective_mature_sections_vmstate (___vms),
+            (int)___vms->mem.major_trigger_mature_sections_,
+            (___vms->mem.the_msections_ != 0) ? (int)___vms->mem.the_msections_->nb_sections : 0,
+            (long)tr_dirty_n,
+            (long)tr_dirty_ovf,
+            ___CAST(double, ___vms->mem.minor_young_allocated_words_) * ___WS / 1048576.0,
+            ___CAST(double, ___vms->mem.minor_promoted_words_) * ___WS / 1048576.0,
+            ___CAST(double, ___vms->mem.occupied_words_mature_movable_) * ___WS / 1048576.0,
+            ___CAST(double, gc_immix_available_hole_words_vmstate (___vms)) * ___WS / 1048576.0,
+            ___CAST(double, ___vms->mem.occupied_words_still_) * ___WS / 1048576.0,
+            (unsigned int)___vms->mem.major_idle_backoff_,
+            (int)(force_contract || force_full));
+        }
 
       nb_gcs = nb_gcs + 1.0;
       gc_user_time += user_time;

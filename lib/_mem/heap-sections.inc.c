@@ -674,6 +674,7 @@ ___processor_state ___ps;)
    */
 
   alloc_heap_limit -= 2; /* leave space for 2 end of chunk markers */
+  ___ps->mem.promo_last_card_key_ = ~___CAST(___UWORD, 0);
 
   if (heap_msection != 0 &&
       heap_msection != stack_msection &&

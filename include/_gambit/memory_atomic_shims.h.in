@@ -243,6 +243,64 @@ ___U64 v;)
 #endif
 }
 
+static inline ___U64 ___gc_atomic_u64_load_acquire
+   ___P((___gc_atomic_u64_t *p),
+        (p)
+___gc_atomic_u64_t *p;)
+{
+#ifndef ___SINGLE_THREADED_VMS
+#if ___WS == 8
+  return ___CAST(___U64,
+                 ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, &p->raw_)));
+#elif defined(__ATOMIC_ACQUIRE)
+  return __atomic_load_n(&p->raw_, __ATOMIC_ACQUIRE);
+#else
+  return p->raw_;
+#endif
+#else
+  return p->raw_;
+#endif
+}
+
+static inline void ___gc_atomic_u64_store_release
+   ___P((___gc_atomic_u64_t *p,
+         ___U64 v),
+        (p,
+         v)
+___gc_atomic_u64_t *p;
+___U64 v;)
+{
+#if !defined(___SINGLE_THREADED_VMS) && ___WS == 8
+  ___WORD_STORE_RELEASE(___CAST(___VOLATILE ___WORD*, &p->raw_), ___CAST(___WORD, v));
+#elif !defined(___SINGLE_THREADED_VMS) && defined(__ATOMIC_RELEASE)
+  __atomic_store_n(&p->raw_, v, __ATOMIC_RELEASE);
+#else
+  p->raw_ = v;
+#endif
+}
+
+static inline void ___gc_atomic_u64_fetch_add_relaxed
+   ___P((___gc_atomic_u64_t *p,
+         ___U64 delta),
+        (p,
+         delta)
+___gc_atomic_u64_t *p;
+___U64 delta;)
+{
+#ifndef ___SINGLE_THREADED_VMS
+#if ___WS == 8
+  (void)___WORD_FETCH_ADD_RELEASE(
+    ___CAST(___VOLATILE ___WORD*, &p->raw_), ___CAST(___WORD, delta));
+#elif defined(__ATOMIC_RELAXED)
+  (void)__atomic_fetch_add(&p->raw_, delta, __ATOMIC_RELAXED);
+#else
+  p->raw_ += delta;
+#endif
+#else
+  p->raw_ += delta;
+#endif
+}
+
 static inline void ___gc_u8_fetch_or_release
    ___P((___VOLATILE ___U8 *p,
          ___U8 mask),

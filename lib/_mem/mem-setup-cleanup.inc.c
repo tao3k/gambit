@@ -448,7 +448,12 @@ ___virtual_machine_state ___vms;)
     const char *v = getenv ("GAMBIT_GC_VERIFY");
     const char *tr = getenv ("GAMBIT_GC_TRACE");
     const char *pause_env = getenv ("GAMBIT_GC_PAUSE_US");
-    ___vms->mem.gc_trace_ = (tr != 0 && tr[0] != '\0' && tr[0] != '0') ? 1u : 0u;
+    if (tr != 0 && tr[0] >= '2' && tr[0] <= '9')
+      ___vms->mem.gc_trace_ = 2u;
+    else if (tr != 0 && tr[0] != '\0' && tr[0] != '0')
+      ___vms->mem.gc_trace_ = 1u;
+    else
+      ___vms->mem.gc_trace_ = 0u;
     if (v != 0 && v[0] >= '2' && v[0] <= '9')
       ___vms->mem.gc_verify_heap_ = 2;
     else if (v != 0 && v[0] != '\0' && v[0] != '0')
@@ -470,10 +475,17 @@ ___virtual_machine_state ___vms;)
   ___vms->mem.still_dirty_any_ = 0;
 
   ___GC_ATOMIC_STORE_RELAXED(&___vms->mem.major_phase_, ___GC_MAJOR_IDLE);
+  ___vms->mem.dirty_sec_hints_ = ___vms->mem.dirty_sec_hints_inline_;
+  ___vms->mem.dirty_sec_scan_ = ___vms->mem.dirty_sec_scan_inline_;
+  ___vms->mem.dirty_sec_hint_cap_ = ___GC_DIRTY_SEC_HINT_CAP;
   ___vms->mem.dirty_sec_hint_count_ = 0;
   ___vms->mem.dirty_sec_hint_overflow_ = 0;
   ___vms->mem.dirty_sec_scan_count_ = 0;
   ___vms->mem.dirty_sec_scan_overflow_ = 0;
+  ___gc_atomic_u64_zero_array (___vms->mem.minor_young_bloom_, 16);
+  ___vms->mem.minor_bloom_ready_ = 0;
+  ___gc_atomic_u64_store_relaxed (&___vms->mem.vm_gc_alloc_snapshot_bytes_, 0);
+  ___gc_atomic_u64_store_relaxed (&___vms->mem.vm_local_alloc_since_gc_bytes_, 0);
   ___vms->mem.post_snap_sec_hint_count_ = 0;
   ___vms->mem.post_snap_sec_hint_overflow_ = 0;
   ___vms->mem.weak_sec_hint_count_ = 0;
@@ -952,6 +964,16 @@ ___virtual_machine_state ___vms;)
       ___vms->mem.major_sweep_secs_ = 0;
       ___vms->mem.major_sweep_cap_ = 0;
     }
+
+  if (___vms->mem.dirty_sec_hints_ != 0 &&
+      ___vms->mem.dirty_sec_hints_ != ___vms->mem.dirty_sec_hints_inline_)
+    ___FREE_MEM(___vms->mem.dirty_sec_hints_);
+  if (___vms->mem.dirty_sec_scan_ != 0 &&
+      ___vms->mem.dirty_sec_scan_ != ___vms->mem.dirty_sec_scan_inline_)
+    ___FREE_MEM(___vms->mem.dirty_sec_scan_);
+  ___vms->mem.dirty_sec_hints_ = 0;
+  ___vms->mem.dirty_sec_scan_ = 0;
+  ___vms->mem.dirty_sec_hint_cap_ = 0;
 
   gc_radix_cleanup (___vms);
   free_deferred_old_msections_vmstate (___vms);
