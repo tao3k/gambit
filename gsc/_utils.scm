@@ -648,10 +648,16 @@
   (append-lists (vect->list set)))
 
 (define (ptset-size set)           ; return cardinality of set
-  (apply + (map list-length (vect->list set))))
+  (let loop ((i (- (vector-length set) 1)) (n 0))
+    (if (< i 0)
+      n
+      (loop (- i 1) (+ n (list-length (vector-ref set i)))))))
 
-(define (ptset-empty? set)         ; is 'x' the empty set?
-  (equal? set ptset-empty-set))
+(define (ptset-empty? set)         ; is 'set' the empty set?
+  (let loop ((i (- (vector-length set) 1)))
+    (or (< i 0)
+        (and (null? (vector-ref set i))
+             (loop (- i 1))))))
 
 (define (ptset-member? x set)      ; is 'x' a member of the 'set'?
   (let* ((hash-entry (modulo (node-stamp x) 11))
@@ -667,12 +673,15 @@
 
 (define (ptset-every? pred? set)   ; is 'pred?' true of every element
 
-  (define (every? pred? lst)
+  (define (every? lst)
     (or (null? lst)
         (and (pred? (car lst))
-             (every? pred? (cdr lst)))))
+             (every? (cdr lst)))))
 
-  (every? (lambda (lst) (every? pred? lst)) (vect->list set)))
+  (let loop ((i (- (vector-length set) 1)))
+    (or (< i 0)
+        (and (every? (vector-ref set i))
+             (loop (- i 1))))))
 
 (define (ptset-remove set x)       ; remove the element 'x' from 'set'
   (let* ((hash-entry (modulo (node-stamp x) 11))
@@ -741,17 +750,22 @@
   (< (var-stamp x) (var-stamp y)))
 
 (define (varset-member? x set)  ; is 'x' a member of the 'set'?
-  (if (not (car set))
-    (set-car! set (list->vect (cdr set))))
-  (let ((v (car set)))
-    (let loop ((f 0) (l (- (vector-length v) 1)))
-      (and (<= f l)
-           (let* ((index (quotient (+ f l) 2))
-                  (y (vector-ref v index)))
-             (or (eq? x y)
-                 (if (varset-< x y)
-                   (loop f (- index 1))
-                   (loop (+ index 1) l))))))))
+  (let ((s (cdr set)))
+    (if (null? s)
+      #f
+      (let ((v (or (car set)
+                   (let ((v (list->vect s)))
+                     (set-car! set v)
+                     v)))
+            (x-stamp (var-stamp x)))
+        (let loop ((f 0) (l (- (vector-length v) 1)))
+          (and (<= f l)
+               (let* ((index (quotient (+ f l) 2))
+                      (y (vector-ref v index)))
+                 (or (eq? x y)
+                     (if (< x-stamp (var-stamp y))
+                       (loop f (- index 1))
+                       (loop (+ index 1) l))))))))))
 
 (define (varset-adjoin set x)       ; add the element 'x' to the 'set'
   (let loop ((s (varset-unwrap set)) (rev '()))
