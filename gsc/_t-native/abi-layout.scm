@@ -197,6 +197,8 @@
 (define (nabi-promise-state v)      (vector-ref v 168))
 (define (nabi-promise-state-size v) (vector-ref v 169))
 (define (nabi-clo-tramp-size v)     (vector-ref v 170))
+(define (nabi-type-name v)          (vector-ref v 171))
+(define (nabi-type-fields v)        (vector-ref v 172))
 
 ;; Verify the 1-bit ___MEM_ALLOCATED invariant holds for this runtime build.
 (define (nabi-mem-alloc-bit-ok? abi)

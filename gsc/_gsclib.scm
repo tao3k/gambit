@@ -373,6 +373,34 @@
                        (##null? (##cdr cc-options))
                        (##string? (##car cc-options))
                        (##string=? (##car cc-options) "-g"))))
+             ;; Native .o eligibility already rejects every module with C FFI
+             ;; (c-decls/c-inits/c-objs/c-lambda), so pure-Scheme modules only
+             ;; need to guard against custom -D preprocessor ABI overrides.
+             (native-cc-opts-ok?
+              (let ((no-dash-D?
+                     (lambda (s)
+                       (let ((len (##string-length s)))
+                         (let loop ((i 0))
+                           (if (##fx>= i len)
+                               #t
+                               (if (and (##char=? (##string-ref s i) #\-)
+                                        (##fx< (##fx+ i 1) len)
+                                        (##char=? (##string-ref s (##fx+ i 1)) #\D)
+                                        (or (##fx= i 0)
+                                            (##char=? (##string-ref s (##fx- i 1)) #\space)))
+                                   #f
+                                   (loop (##fx+ i 1)))))))))
+                (cond
+                 ((opt-empty? cc-options) #t)
+                 ((##string? cc-options) (no-dash-D? cc-options))
+                 ((##pair? cc-options)
+                  (let loop ((lst cc-options))
+                    (cond
+                     ((##null? lst) #t)
+                     ((and (##string? (##car lst)) (no-dash-D? (##car lst)))
+                      (loop (##cdr lst)))
+                     (else #f))))
+                 (else #f))))
              (try-mir-dyn?
               (and (##not input-is-target-file?)
                    (##eq? (c#target-name target) 'C)
@@ -390,7 +418,7 @@
                    (##eq? (c#target-name target) 'C)
                    (##eq? type 'obj)
                    (opt-empty? cc)
-                   simple-cc-opts?
+                   native-cc-opts-ok?
                    (opt-empty? ld-options-prelude)
                    (opt-empty? ld-options)
                    (opt-empty? pkg-config)

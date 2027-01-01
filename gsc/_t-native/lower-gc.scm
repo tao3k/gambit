@@ -4,6 +4,19 @@
 ;;; ___GC_STORE_SLOT and ___SET_GLO in include/_gambit/mem.h.in.
 ;;;============================================================================
 
+;; Save/restore caller-saved w0..w4 (x13..x17) around AAPCS64 C runtime calls.
+;; x20..x28 (ps..hp), x19 (___temp), and d8..d15 (F64V1..F64V8) are callee-saved
+;; in AAPCS64; x13..x17 are caller-saved and may remain live across statements.
+(define (nlow-save-w-regs! t)
+  (a64-stp-pre t A64-X13 A64-X14 A64-SP -16)
+  (a64-stp-pre t A64-X15 A64-X16 A64-SP -16)
+  (a64-stp-pre t A64-X17 A64-X19 A64-SP -16))
+
+(define (nlow-restore-w-regs! t)
+  (a64-ldp-post t A64-X17 A64-X19 A64-SP 16)
+  (a64-ldp-post t A64-X15 A64-X16 A64-SP 16)
+  (a64-ldp-post t A64-X13 A64-X14 A64-SP 16))
+
 ;; Emit inline production ___GENERATIONAL_GC=1 write barrier for a heap slot.
 ;; Precondition: obj-reg = x7 (owner Scheme object), slot-reg = x8 (&slot),
 ;;               val-reg = x9 (value to store). Clobbers x0..x3, x10..x12.
@@ -32,6 +45,7 @@
           (nbuf-label! t lbl-slow-ptr)
           (a64-stp-pre t A64-X29 A64-LR A64-SP -16)
           (a64-mov-sp  t A64-X29 A64-SP)
+          (nlow-save-w-regs! t)
           (a64-stp-pre t slot-reg val-reg A64-SP -16)
           (a64-mov t A64-X10 obj-reg)
           (a64-mov t A64-X11 slot-reg)
@@ -42,6 +56,7 @@
           (a64-mov t A64-X3 A64-X12)
           (a64-bl-sym t "___gc_store_barrier_trap")
           (a64-ldp-post t slot-reg val-reg A64-SP 16)
+          (nlow-restore-w-regs! t)
           (a64-ldp-post t A64-X29 A64-LR A64-SP 16)
           (a64-ldr-imm t A64-X11 A64-PS (nabi-ps-wb-fast-base abi))
           (a64-tbnz t A64-X11 0 lbl-rel)
@@ -60,12 +75,14 @@
           (nbuf-label! t lbl-slow-imm)
           (a64-stp-pre t A64-X29 A64-LR A64-SP -16)
           (a64-mov-sp  t A64-X29 A64-SP)
+          (nlow-save-w-regs! t)
           (a64-stp-pre t slot-reg val-reg A64-SP -16)
           (a64-mov t A64-X11 slot-reg)
           (a64-mov t A64-X0 A64-PS)
           (a64-mov t A64-X1 A64-X11)
           (a64-bl-sym t "___gc_satb_imm_trap")
           (a64-ldp-post t slot-reg val-reg A64-SP 16)
+          (nlow-restore-w-regs! t)
           (a64-ldp-post t A64-X29 A64-LR A64-SP 16)
           (a64-str-imm t val-reg slot-reg 0)
           (nbuf-label! t lbl-done)))))
@@ -91,6 +108,7 @@
           (a64-cbz t A64-X11 lbl-satb-done)
           (a64-stp-pre t A64-X29 A64-LR A64-SP -16)
           (a64-mov-sp  t A64-X29 A64-SP)
+          (nlow-save-w-regs! t)
           (a64-stp-pre t slot-reg val-reg A64-SP -16)
           (a64-ldar t A64-X10 slot-reg)
           (a64-tbz t A64-X10 0 lbl-satb-new)
@@ -109,6 +127,7 @@
           (a64-bl-sym t "___gc_satb_barrier_val")
           (a64-ldp-post t slot-reg val-reg A64-SP 16)
           (nbuf-label! t lbl-satb-pop)
+          (nlow-restore-w-regs! t)
           (a64-ldp-post t A64-X29 A64-LR A64-SP 16)
           (nbuf-label! t lbl-satb-done)
           ;; 2. Generational young-escape check

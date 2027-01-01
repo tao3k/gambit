@@ -1,62 +1,8 @@
 ;;;============================================================================
 ;;; File: "_t-native/lower-stmt.scm"
-;;; ARM64 lowering for Gambit targ-proc-code statements and procedures.
-;;; Every value label (entry, fixed-entry, return/poll/GC continuation) gets
-;;; its own direct machine-code address in ___lbltbl (ZERO switch dispatch!).
+;;; ARM64 lowering for Gambit targ-proc-code statements, varargs/key prologues,
+;;; switches, promises, mutable stores, tail jumps, and procedures.
 ;;;============================================================================
-
-(define (nlow-emit-set-nargs! c nargs-expr)
-  (let ((u (nlow-unwrap nargs-expr)))
-    (if (and (pair? u) (string? (car u)) (string=? (car u) "SET_NARGS"))
-        (let ((n   (nlow-int-val (cadr u)))
-              (t   (nctx-text c))
-              (abi (nctx-abi c)))
-          (a64-mov-imm64 t A64-X8 n)
-          (a64-str-imm t A64-X8 A64-PS (nabi-ps-na abi))))))
-
-(define (nlow-emit-jump-pc! c)
-  ;; Tail-jump through ___LABEL_HOST_GET(___pc)
-  (let ((t   (nctx-text c))
-        (abi (nctx-abi c)))
-    (a64-ldur t A64-X0 A64-PC (nabi-lbl-off-host abi))
-    (a64-br t A64-X0)))
-
-(define (nlow-emit-proc-check-jump! c not-proc-handler-off fail-setup-thunk)
-  ;; Checks ___r4 is a procedure (tSUBTYPED + sPROCEDURE), loads pc = entry(r4),
-  ;; and tail-jumps to ___LABEL_HOST_GET(pc); else runs fail-setup-thunk and
-  ;; tail-jumps to ps->not-proc-handler.
-  (let ((t    (nctx-text c))
-        (abi  (nctx-abi c))
-        (fail (gensym 'not_proc)))
-    (a64-and-lowbits t A64-X8 A64-R4 (nabi-tb abi))
-    (a64-cmp-imm t A64-X8 (nabi-t-subtyped abi))
-    (a64-b-cond t A64-NE fail)
-    (a64-ldur t A64-X8 A64-R4 (nabi-sub-off-header abi))
-    (a64-lsr-imm t A64-X8 A64-X8 (nabi-htb abi))
-    (a64-and-lowbits t A64-X8 A64-X8 (nabi-sb abi))
-    (a64-cmp-imm t A64-X8 (nabi-s-procedure abi))
-    (a64-b-cond t A64-NE fail)
-    ;; Fast path: ___pc = ___LABEL_ENTRY_GET(___r4)
-    (a64-ldur t A64-PC A64-R4 (nabi-lbl-off-entry abi))
-    (nlow-emit-jump-pc! c)
-    ;; Cold not-a-procedure handler
-    (nbuf-label! t fail)
-    (fail-setup-thunk)
-    (a64-ldr-imm t A64-PC A64-PS not-proc-handler-off)
-    (nlow-emit-jump-pc! c)))
-
-(define (nlow-nothing-stmt? x)
-  (let ((u (nlow-unwrap x)))
-    (or (not u)
-        (and (pair? u) (string? (car u)) (string=? (car u) "NOTHING")))))
-
-;; Close active IF_NARGS_EQ chain (if any) by binding its shared done label.
-(define (nlow-close-nargs-chain! c)
-  (let ((done (vector-ref c 15)))
-    (if done
-        (begin
-          (nbuf-label! (nctx-text c) done)
-          (vector-set! c 15 #f)))))
 
 ;; Emit one statement from targ-proc-code into nobj-text.
 (define (nlow-stmt! c stmt)
@@ -78,25 +24,35 @@
 
             ((eq? h 'label)
              (let* ((lbl (cdr stmt))
-                    (n   (targ-cell-val (targ-lbl-num lbl))))
+                    (n   (targ-cell-val (targ-lbl-num lbl)))
+                    (fb  (nctx-frame-bytes c)))
                (nbuf-label! t (nlow-get-glbl c n))
                (if (targ-lbl-val? lbl)
                    (let ((sym (table-ref (vector-ref c 14) n #f)))
                      (if sym
-                         (begin
-                           (nbuf-align! t 4)
-                           (nobj-def-sym! o sym 'text (nbuf-len t) #f)
-                           (nbuf-label! t (nlow-get-glbl c n))))))
+                         (if (> fb 0)
+                             (let ((body-l (nlow-get-glbl c n)))
+                               (vector-set! c 19 (cons (list sym #f body-l) (vector-ref c 19))))
+                             (begin
+                               (nbuf-align! t 4)
+                               (nobj-def-sym! o sym 'text (nbuf-len t) #f)
+                               (nbuf-label! t (nlow-get-glbl c n)))))))
                (if (and (not (vector-ref c 13))
                         (vector-ref c 11)
                         (not (targ-lbl-val? lbl))
                         (equal? n ""))
                    (begin
-                     (nbuf-align! t 4)
-                     (nobj-def-sym! o (vector-ref c 11) 'text (nbuf-len t) #f)
-                     (if (vector-ref c 12)
-                         (nobj-def-sym! o (vector-ref c 12) 'text (nbuf-len t) #t))
-                     (nbuf-label! t (nlow-get-glbl c n))
+                     (if (> fb 0)
+                         (let ((body-l (nlow-get-glbl c n)))
+                           (vector-set! c 19
+                                        (cons (list (vector-ref c 11) (vector-ref c 12) body-l)
+                                              (vector-ref c 19))))
+                         (begin
+                           (nbuf-align! t 4)
+                           (nobj-def-sym! o (vector-ref c 11) 'text (nbuf-len t) #f)
+                           (if (vector-ref c 12)
+                               (nobj-def-sym! o (vector-ref c 12) 'text (nbuf-len t) #t))
+                           (nbuf-label! t (nlow-get-glbl c n))))
                      (vector-set! c 13 #t)))))
 
             ((eq? h 'set-r)
@@ -106,32 +62,47 @@
              (let ((args (cdr stmt)))
                (cond
                  ((string=? h "NOTHING") #f)
+                 ((string=? h "CPU_RELAX")
+                  (if (eq? (nabi-obj-fmt abi) 'macho64)
+                      (a64-isb t)
+                      (a64-yield t)))
+                 ((nlow-alloc-stmt! c h args) #t)
+                 ((nlow-vararg-stmt! c h args) #t)
+                 ((nlow-switch-stmt! c h args) #t)
+
+                 ((string=? h "EXPR")
+                  (nlow-val! c (car args) A64-X0 A64-X1))
 
                  ((string=? h "DEF_GLBL")
                   (let* ((glbl-arg (nlow-unwrap (car args)))
                          (k        (if (and (pair? glbl-arg) (eq? (car glbl-arg) 'glbl))
                                        (nlow-unwrap (cadr glbl-arg))
-                                       glbl-arg)))
+                                       glbl-arg))
+                         (fb       (nctx-frame-bytes c)))
                     (nbuf-label! t (nlow-get-glbl c glbl-arg))
                     (if (and (not (vector-ref c 13))
                              (vector-ref c 11)
                              (equal? k ""))
                         (begin
-                          (nbuf-align! t 4)
-                          (nobj-def-sym! o (vector-ref c 11) 'text (nbuf-len t) #f)
-                          (if (vector-ref c 12)
-                              (nobj-def-sym! o (vector-ref c 12) 'text (nbuf-len t) #t))
-                          (nbuf-label! t (nlow-get-glbl c glbl-arg))
+                          (if (> fb 0)
+                              (let ((body-l (nlow-get-glbl c glbl-arg)))
+                                (vector-set! c 19
+                                             (cons (list (vector-ref c 11) (vector-ref c 12) body-l)
+                                                   (vector-ref c 19))))
+                              (begin
+                                (nbuf-align! t 4)
+                                (nobj-def-sym! o (vector-ref c 11) 'text (nbuf-len t) #f)
+                                (if (vector-ref c 12)
+                                    (nobj-def-sym! o (vector-ref c 12) 'text (nbuf-len t) #t))
+                                (nbuf-label! t (nlow-get-glbl c glbl-arg))))
                           (vector-set! c 13 #t)))))
 
-                 ((string=? h "SET_NARGS")
-                  (nlow-emit-set-nargs! c stmt))
-
-                 ((string=? h "SET_R0") (nlow-val! c (car args) A64-R0 A64-X0))
-                 ((string=? h "SET_R1") (nlow-val! c (car args) A64-R1 A64-X0))
-                 ((string=? h "SET_R2") (nlow-val! c (car args) A64-R2 A64-X0))
-                 ((string=? h "SET_R3") (nlow-val! c (car args) A64-R3 A64-X0))
-                 ((string=? h "SET_R4") (nlow-val! c (car args) A64-R4 A64-X0))
+                 ((string=? h "SET_NARGS") (nlow-emit-set-nargs! c stmt))
+                 ((string=? h "SET_R0")    (nlow-val! c (car args) A64-R0 A64-X0))
+                 ((string=? h "SET_R1")    (nlow-val! c (car args) A64-R1 A64-X0))
+                 ((string=? h "SET_R2")    (nlow-val! c (car args) A64-R2 A64-X0))
+                 ((string=? h "SET_R3")    (nlow-val! c (car args) A64-R3 A64-X0))
+                 ((string=? h "SET_R4")    (nlow-val! c (car args) A64-R4 A64-X0))
 
                  ((string=? h "SET_STK")
                   (let ((off (* (- (nlow-int-val (car args))) ws)))
@@ -140,17 +111,41 @@
 
                  ((string=? h "SET_STK_W")
                   (let* ((off  (* (- (nlow-int-val (car args))) ws))
-                         (wreg (nlow-w-reg (car (cadr args)))))
-                    (nlow-val! c (caddr args) wreg A64-X0)
-                    (a64-str-off t wreg A64-FP off A64-X0)))
+                         (idx  (nlow-w-index (car (cadr args))))
+                         (hw   (nlow-w-hw-reg idx)))
+                    (if hw
+                        (begin
+                          (nlow-val! c (caddr args) hw A64-X0)
+                          (a64-str-off t hw A64-FP off A64-X0))
+                        (begin
+                          (nlow-val! c (caddr args) A64-X0 A64-X1)
+                          (nlow-store-w! c idx A64-X0 A64-X1)
+                          (a64-str-off t A64-X0 A64-FP off A64-X1)))))
 
                  ((string=? h "SET_W")
-                  (let ((wreg (nlow-w-reg (car (car args)))))
-                    (nlow-val! c (cadr args) wreg A64-X0)))
+                  (let* ((idx (nlow-w-index (car (car args))))
+                         (hw  (nlow-w-hw-reg idx)))
+                    (if hw
+                        (nlow-val! c (cadr args) hw A64-X0)
+                        (begin
+                          (nlow-val! c (cadr args) A64-X0 A64-X1)
+                          (nlow-store-w! c idx A64-X0 A64-X1)))))
 
                  ((string=? h "SET_F64")
-                  (let ((dreg (nlow-f64-reg (car (car args)))))
-                    (nlow-f64! c (cadr args) dreg 0 A64-X0)))
+                  (let ((idx (nlow-f64-index (car (car args)))))
+                    (if (<= idx 8)
+                        (nlow-f64! c (cadr args) (+ idx 7) 0 A64-X0)
+                        (begin
+                          (nlow-f64! c (cadr args) 0 1 A64-X0)
+                          (nlow-store-f64v! c idx 0 A64-X0)))))
+
+                 ((string=? h "PUSH")
+                  (nlow-val! c (car args) A64-X0 A64-X1)
+                  (a64-sub-imm t A64-FP A64-FP ws)
+                  (a64-str-imm t A64-X0 A64-FP 0))
+
+                 ((string=? h "ADJFP")
+                  (a64-add-offset t A64-FP A64-FP (* (- (nlow-int-val (car args))) ws) A64-X8))
 
                  ((string=? h "SET_GLO")
                   (nlow-val! c (caddr args) A64-X9 A64-X0)
@@ -158,8 +153,7 @@
                   (a64-add-imm t A64-X8 A64-X8 (nabi-glo-val abi))
                   (nlow-emit-set-glo! c A64-X8 A64-X9))
 
-                 ;; Monotonic tmp-lo evaluation (x0, x1, x2) across all mutable stores
-                 ;; guarantees nested expressions can never clobber earlier args.
+                 ;; --- Mutable Heap Stores (Monotonic tmp-lo + Inline Write Barrier) ---
                  ((string=? h "SET_CLO")
                   (let* ((idx (nlow-int-val (cadr args)))
                          (k   (+ idx (- (nabi-clo-freevars abi) 1)))
@@ -172,41 +166,28 @@
                     (nlow-emit-gc-store-slot! c A64-X7 A64-X8 A64-X9)))
 
                  ((string=? h "INIT_CLO")
-                  ;; INIT_CLO(clo, entry_lbl): clo body word 0 = entry_lbl
                   (nlow-val! c (car args) A64-X0 A64-X1)
                   (nlow-val! c (cadr args) A64-X1 A64-X2)
                   (a64-stur t A64-X1 A64-X0 (nabi-sub-off-word abi 0)))
 
-                 ((string=? h "ADJFP")
-                  (let ((delta (* (- (nlow-int-val (car args))) ws)))
-                    (a64-add-offset t A64-FP A64-FP delta A64-X8)))
+                 ((or (string=? h "SETCAR") (string=? h "SETCDR"))
+                  (let ((off (if (string=? h "SETCAR")
+                                 (nabi-pair-off-car abi)
+                                 (nabi-pair-off-cdr abi))))
+                    (nlow-val! c (car args) A64-X0 A64-X1)
+                    (nlow-val! c (cadr args) A64-X1 A64-X2)
+                    (a64-mov t A64-X7 A64-X0)
+                    (a64-mov t A64-X9 A64-X1)
+                    (a64-add-imm t A64-X8 A64-X7 off)
+                    (nlow-emit-gc-store-slot! c A64-X7 A64-X8 A64-X9)))
 
-                 ;; --- Mutable Heap Stores (Inline ___GENERATIONAL_GC=1 Write Barrier) ---
-                 ((string=? h "SETCAR")
-                  (nlow-val! c (car args) A64-X0 A64-X1)
-                  (nlow-val! c (cadr args) A64-X1 A64-X2)
-                  (a64-mov t A64-X7 A64-X0)
-                  (a64-mov t A64-X9 A64-X1)
-                  (a64-add-imm t A64-X8 A64-X7 (nabi-pair-off-car abi))
-                  (nlow-emit-gc-store-slot! c A64-X7 A64-X8 A64-X9))
-
-                 ((string=? h "SETCDR")
-                  (nlow-val! c (car args) A64-X0 A64-X1)
-                  (nlow-val! c (cadr args) A64-X1 A64-X2)
-                  (a64-mov t A64-X7 A64-X0)
-                  (a64-mov t A64-X9 A64-X1)
-                  (a64-add-imm t A64-X8 A64-X7 (nabi-pair-off-cdr abi))
-                  (nlow-emit-gc-store-slot! c A64-X7 A64-X8 A64-X9))
-
-                 ((string=? h "SETCAR_INIT")
-                  (nlow-val! c (car args) A64-X0 A64-X1)
-                  (nlow-val! c (cadr args) A64-X1 A64-X2)
-                  (a64-stur t A64-X1 A64-X0 (nabi-pair-off-car abi)))
-
-                 ((string=? h "SETCDR_INIT")
-                  (nlow-val! c (car args) A64-X0 A64-X1)
-                  (nlow-val! c (cadr args) A64-X1 A64-X2)
-                  (a64-stur t A64-X1 A64-X0 (nabi-pair-off-cdr abi)))
+                 ((or (string=? h "SETCAR_INIT") (string=? h "SETCDR_INIT"))
+                  (let ((off (if (string=? h "SETCAR_INIT")
+                                 (nabi-pair-off-car abi)
+                                 (nabi-pair-off-cdr abi))))
+                    (nlow-val! c (car args) A64-X0 A64-X1)
+                    (nlow-val! c (cadr args) A64-X1 A64-X2)
+                    (a64-stur t A64-X1 A64-X0 off)))
 
                  ((string=? h "VECTORSET")
                   (nlow-val! c (car args) A64-X0 A64-X1)
@@ -227,6 +208,17 @@
                   (a64-add-reg t A64-X0 A64-X0 A64-X1)
                   (a64-stur t A64-X2 A64-X0 (nabi-vec-off-body abi)))
 
+                 ((string=? h "VALUESSET")
+                  (nlow-val! c (car args) A64-X0 A64-X1)
+                  (nlow-val! c (cadr args) A64-X1 A64-X2)
+                  (nlow-val! c (caddr args) A64-X2 A64-X3)
+                  (nlow-fix-to-word-off! t abi A64-X1 A64-X1)
+                  (a64-mov t A64-X7 A64-X0)
+                  (a64-mov t A64-X9 A64-X2)
+                  (a64-add-reg t A64-X8 A64-X7 A64-X1)
+                  (a64-add-imm t A64-X8 A64-X8 (nabi-sub-off-word abi 0))
+                  (nlow-emit-gc-store-slot! c A64-X7 A64-X8 A64-X9))
+
                  ((string=? h "SETBOX")
                   (nlow-val! c (car args) A64-X0 A64-X1)
                   (nlow-val! c (cadr args) A64-X1 A64-X2)
@@ -235,8 +227,12 @@
                   (a64-add-imm t A64-X8 A64-X7 (nabi-sub-off-word abi 0))
                   (nlow-emit-gc-store-slot! c A64-X7 A64-X8 A64-X9))
 
+                 ((string=? h "SETBOX_INIT")
+                  (nlow-val! c (car args) A64-X0 A64-X1)
+                  (nlow-val! c (cadr args) A64-X1 A64-X2)
+                  (a64-stur t A64-X1 A64-X0 (nabi-sub-off-word abi 0)))
+
                  ((string=? h "UNCHECKEDSTRUCTURESET")
-                  ;; (obj, val, idx, type, proc)
                   (nlow-val! c (car args) A64-X0 A64-X1)
                   (nlow-val! c (cadr args) A64-X1 A64-X2)
                   (nlow-val! c (caddr args) A64-X2 A64-X3)
@@ -247,103 +243,86 @@
                   (a64-add-imm t A64-X8 A64-X8 (nabi-sub-off-word abi 0))
                   (nlow-emit-gc-store-slot! c A64-X7 A64-X8 A64-X9))
 
-                 ;; --- Inline Vector / Structure Allocation ---
-                 ((string=? h "BEGIN_ALLOC_VECTOR")
-                  (let ((n (nlow-int-val (car args))))
-                    (a64-mov-imm64 t A64-X8
-                                   (nabi-make-hd abi (* n ws)
-                                                 (nabi-s-vector abi) (nabi-movable0 abi)))
-                    (a64-str-imm t A64-X8 A64-HP 0)))
+                 ((string=? h "UNCHECKEDSTRUCTURESET_INIT")
+                  (nlow-val! c (car args) A64-X0 A64-X1)
+                  (nlow-val! c (cadr args) A64-X1 A64-X2)
+                  (nlow-val! c (caddr args) A64-X2 A64-X3)
+                  (nlow-fix-to-word-off! t abi A64-X2 A64-X2)
+                  (a64-add-reg t A64-X0 A64-X0 A64-X2)
+                  (a64-stur t A64-X1 A64-X0 (nabi-sub-off-word abi 0)))
 
-                 ((string=? h "ADD_VECTOR_ELEM")
-                  (let ((i (nlow-int-val (car args))))
-                    (nlow-val! c (cadr args) A64-X0 A64-X1)
-                    (a64-str-off t A64-X0 A64-HP
-                                 (* (+ i (nabi-subtyped-body abi)) ws) A64-X1)))
-
-                 ((string=? h "END_ALLOC_VECTOR")
-                  (let ((n (nlow-int-val (car args))))
-                    (a64-add-offset t A64-HP A64-HP
-                                    (* (+ n (nabi-subtyped-body abi)) ws) A64-X8)))
-
-                 ((string=? h "BEGIN_ALLOC_STRUCTURE")
-                  (let ((n (nlow-int-val (car args))))
-                    (a64-mov-imm64 t A64-X8
-                                   (nabi-make-hd abi (* n ws)
-                                                 (nabi-s-structure abi) (nabi-movable0 abi)))
-                    (a64-str-imm t A64-X8 A64-HP 0)))
-
-                 ((string=? h "ADD_STRUCTURE_ELEM")
-                  (let ((i (nlow-int-val (car args))))
-                    (nlow-val! c (cadr args) A64-X0 A64-X1)
-                    (a64-str-off t A64-X0 A64-HP
-                                 (* (+ i (nabi-subtyped-body abi)) ws) A64-X1)))
-
-                 ((string=? h "END_ALLOC_STRUCTURE")
-                  (let ((n (nlow-int-val (car args))))
-                    (a64-add-offset t A64-HP A64-HP
-                                    (* (+ n (nabi-subtyped-body abi)) ws) A64-X8)))
-
-                 ((string=? h "MAKEVECTORSMALL2")
-                  ;; MAKEVECTORSMALL2(n_fix, fill): allocates vector on hp, tagged ptr -> x19
-                  (let ((lp   (gensym 'mvs_loop))
-                        (done (gensym 'mvs_done)))
+                 ((string=? h "STRINGSET")
+                  (let ((lcs (nabi-lcs abi)))
                     (nlow-val! c (car args) A64-X0 A64-X1)
                     (nlow-val! c (cadr args) A64-X1 A64-X2)
-                    (nlow-fix-to-word-off! t abi A64-X0 A64-X0)
-                    (a64-lsl-imm t A64-X2 A64-X0 (nabi-lf abi))
-                    (let ((tagbits (+ (arithmetic-shift (nabi-s-vector abi) (nabi-htb abi))
-                                      (nabi-movable0 abi))))
-                      (if (not (= tagbits 0))
-                          (begin
-                            (a64-mov-imm64 t A64-X3 tagbits)
-                            (a64-orr-reg t A64-X2 A64-X2 A64-X3))))
-                    (a64-str-imm t A64-X2 A64-HP 0)
-                    (a64-add-imm t A64-X19 A64-HP (nabi-t-vector abi))
-                    (a64-add-imm t A64-HP A64-HP (nabi-subtyped-hdr-bytes abi))
-                    (nbuf-label! t lp)
-                    (a64-cbz t A64-X0 done)
-                    (a64-str-imm t A64-X1 A64-HP 0)
-                    (a64-add-imm t A64-HP A64-HP ws)
-                    (a64-sub-imm t A64-X0 A64-X0 ws)
-                    (a64-b t lp)
+                    (nlow-val! c (caddr args) A64-X2 A64-X3)
+                    (a64-add-offset t A64-X0 A64-X0 (nabi-sub-off-word abi 0) A64-X3)
+                    (a64-asr-imm t A64-X1 A64-X1 (nabi-tb-fixnum abi))
+                    (if (> lcs 0) (a64-lsl-imm t A64-X1 A64-X1 lcs))
+                    (a64-lsr-imm t A64-X2 A64-X2 (nabi-tb abi))
+                    (nlow-emit-store-char-reg! t abi A64-X2 A64-X0 A64-X1)))
+
+                 ((string=? h "U8VECTORSET")
+                  (nlow-val! c (car args) A64-X0 A64-X1)
+                  (nlow-val! c (cadr args) A64-X1 A64-X2)
+                  (nlow-val! c (caddr args) A64-X2 A64-X3)
+                  (a64-add-offset t A64-X0 A64-X0 (nabi-sub-off-word abi 0) A64-X3)
+                  (a64-asr-imm t A64-X1 A64-X1 (nabi-tb-fixnum abi))
+                  (a64-asr-imm t A64-X2 A64-X2 (nabi-tb-fixnum abi))
+                  (a64-strb-reg t A64-X2 A64-X0 A64-X1))
+
+                 ((string=? h "U16VECTORSET")
+                  (nlow-val! c (car args) A64-X0 A64-X1)
+                  (nlow-val! c (cadr args) A64-X1 A64-X2)
+                  (nlow-val! c (caddr args) A64-X2 A64-X3)
+                  (a64-add-offset t A64-X0 A64-X0 (nabi-sub-off-word abi 0) A64-X3)
+                  (a64-asr-imm t A64-X1 A64-X1 (nabi-tb-fixnum abi))
+                  (a64-lsl-imm t A64-X1 A64-X1 1)
+                  (a64-asr-imm t A64-X2 A64-X2 (nabi-tb-fixnum abi))
+                  (a64-strh-reg t A64-X2 A64-X0 A64-X1))
+
+                 ((string=? h "F64VECTORSET")
+                  (nlow-f64! c (caddr args) 0 1 A64-X0)
+                  (nlow-val! c (car args) A64-X0 A64-X1)
+                  (nlow-val! c (cadr args) A64-X1 A64-X2)
+                  (a64-asr-imm t A64-X1 A64-X1 (nabi-tb-fixnum abi))
+                  (a64-lsl-imm t A64-X1 A64-X1 3)
+                  (a64-add-reg t A64-X0 A64-X0 A64-X1)
+                  (a64-stur-d t 0 A64-X0 (nabi-sub-off-word abi 0)))
+
+                 ;; --- Promises (SMP Acquire Load + Cold Handler) ---
+                 ((string=? h "FORCE1")
+                  (let ((ret-n  (nlow-int-val (car args)))
+                        (forced (gensym 'frc_forced))
+                        (done   (gensym 'frc_done)))
+                    (nlow-val! c (cadr args) A64-X0 A64-X1)
+                    (a64-str-imm t A64-X0 A64-PS (nabi-ps-temp2 abi))
+                    (a64-and-lowbits t A64-X8 A64-X0 (nabi-tb abi))
+                    (a64-cmp-imm t A64-X8 (nabi-t-subtyped abi))
+                    (a64-b-cond t A64-NE done)
+                    (a64-ldur t A64-X8 A64-X0 (nabi-sub-off-header abi))
+                    (a64-lsr-imm t A64-X8 A64-X8 (nabi-htb abi))
+                    (a64-and-lowbits t A64-X8 A64-X8 (nabi-sb abi))
+                    (a64-cmp-imm t A64-X8 (nabi-s-promise abi))
+                    (a64-b-cond t A64-NE done)
+                    (a64-add-imm t A64-X8 A64-X0 (nabi-sub-off-word abi (nabi-promise-state abi)))
+                    (a64-ldar t A64-PC A64-X8)
+                    (a64-add-imm t A64-X8 A64-PC (nabi-vec-off-body abi))
+                    (a64-ldar t A64-X9 A64-X8)
+                    (a64-cmp-reg t A64-X9 A64-PC)
+                    (a64-b-cond t A64-NE forced)
+                    (nlow-load-mlbl! c A64-X8 (+ (nctx-lbl0 c) ret-n) A64-X9)
+                    (a64-str-imm t A64-X8 A64-PS (nabi-ps-temp1 abi))
+                    (a64-ldr-imm t A64-PC A64-PS (nabi-ps-h-force abi))
+                    (nlow-emit-jump-pc! c)
+                    (nbuf-label! t forced)
+                    (a64-str-imm t A64-X9 A64-PS (nabi-ps-temp2 abi))
                     (nbuf-label! t done)))
 
-                 ;; --- Control Flow & Entry Prologue ---
-                 ((string=? h "IF_NARGS_EQ")
-                  ;; Supports both fixed-arity (code == NOTHING) and multi-clause
-                  ;; optional-argument dispatch chains cleanly!
-                  (let* ((arity (nlow-int-val (car args)))
-                         (body  (cadr args))
-                         (done  (or (vector-ref c 15)
-                                    (let ((l (gensym 'nargs_done)))
-                                      (vector-set! c 15 l)
-                                      l))))
-                    (a64-ldr-imm t A64-X8 A64-PS (nabi-ps-na abi))
-                    (if (nlow-nothing-stmt? body)
-                        (if (= arity 0)
-                            (a64-cbz t A64-X8 done)
-                            (begin
-                              (a64-cmp-imm t A64-X8 arity)
-                              (a64-b-cond t A64-EQ done)))
-                        (let ((next (gensym 'nargs_next)))
-                          (if (= arity 0)
-                              (a64-cbnz t A64-X8 next)
-                              (begin
-                                (a64-cmp-imm t A64-X8 arity)
-                                (a64-b-cond t A64-NE next)))
-                          (nlow-stmt! c body)
-                          (a64-b t done)
-                          (nbuf-label! t next)))))
+                 ((string=? h "FORCE2")
+                  (a64-ldr-imm t A64-X19 A64-PS (nabi-ps-temp2 abi)))
 
-                 ((string=? h "WRONG_NARGS")
-                  (let ((lbl-n (nlow-int-val (car args))))
-                    (nlow-load-mlbl! c A64-X8 (+ (nctx-lbl0 c) lbl-n) A64-X9)
-                    (a64-str-imm t A64-X8 A64-PS (nabi-ps-temp1 abi))
-                    (a64-ldr-imm t A64-PC A64-PS (nabi-ps-h-wrong-nargs abi))
-                    (nlow-emit-jump-pc! c)
-                    (nlow-close-nargs-chain! c)))
-
+                 ;; --- Control Flow ---
                  ((string=? h "IF")
                   (let ((skip (gensym 'if_end)))
                     (nlow-branch! c (car args) skip #f A64-X0)
@@ -399,11 +378,14 @@
                                          host-sym)))
                          (fixed-s  (table-ref (nctx-fixed-tbl c) host-id #f)))
                     (if fixed-s
-                        (a64-b-sym t fixed-s)
+                        (begin
+                          (nlow-emit-epilogue! c)
+                          (a64-b-sym t fixed-s))
                         (begin
                           (nlow-val! c (cadr args) A64-X8 A64-X0)
                           (a64-ldur t A64-X0 A64-X8 (nabi-lbl-off-host-label abi))
                           (a64-sub-imm t A64-PC A64-X8 (nabi-sizeof-lbl abi))
+                          (nlow-emit-epilogue! c)
                           (a64-br t A64-X0)))))
 
                  ((or (string=? h "JUMPINTHOST") (string=? h "JUMPINT") (string=? h "JUMPPRM"))
@@ -412,13 +394,14 @@
                   (nlow-emit-jump-pc! c))
 
                  ((string=? h "JUMPPRMFIXED_DIRECT")
-                  (let ((gfn (string-append "___GFM_" (native-mangle-c-id (cdr (caddr args))))))
-                    (a64-b-sym t gfn)))
+                  (nlow-emit-epilogue! c)
+                  (a64-b-sym t (string-append "___GFM_" (native-mangle-c-id (cdr (caddr args))))))
 
                  ((string=? h "JUMPPRMFIXED")
                   (nlow-val! c (cadr args) A64-X8 A64-X0)
                   (a64-ldur t A64-X0 A64-X8 (nabi-lbl-off-host-label abi))
                   (a64-sub-imm t A64-PC A64-X8 (nabi-sizeof-lbl abi))
+                  (nlow-emit-epilogue! c)
                   (a64-br t A64-X0))
 
                  ((string=? h "JUMPGLOSAFE")
@@ -448,6 +431,7 @@
                     (a64-ldur t A64-X8 A64-R4 (nabi-lbl-off-entry abi))
                     (a64-ldur t A64-X0 A64-X8 (nabi-lbl-off-host-label abi))
                     (a64-sub-imm t A64-PC A64-X8 (nabi-sizeof-lbl abi))
+                    (nlow-emit-epilogue! c)
                     (a64-br t A64-X0)))
 
                  ((string=? h "JUMPGENSAFE")
@@ -459,7 +443,8 @@
                     (lambda ()
                       (a64-str-imm t A64-R4 A64-PS (nabi-ps-temp1 abi)))))
 
-                 ((or (string=? h "JUMPGENNOTSAFE") (string=? h "JUMPCLO"))
+                 ((or (string=? h "JUMPGENNOTSAFE") (string=? h "JUMPNOTSAFE")
+                      (string=? h "JUMPSAFE") (string=? h "JUMPCLO"))
                   (nlow-emit-set-nargs! c (car args))
                   (nlow-val! c (cadr args) A64-R4 A64-X0)
                   (a64-ldur t A64-PC A64-R4 (nabi-lbl-off-entry abi))
@@ -470,50 +455,3 @@
 
             (else
              (error "nlow-stmt!: unexpected stmt form" stmt)))))))
-
-;; Lower one compiled Gambit procedure `obj` from prc-list into nobj-text.
-(define (nlow-emit-proc! c obj proc-idx mod-name)
-  (let* ((proc     (car obj))
-         (p        (cdr obj))
-         (info     (car p))
-         (code     (vector-ref info 0))
-         (val-lbls (vector-ref info 1))
-         (lbl0     (targ-cell-val (caddr p)))
-         (prefix   (string-append "___N_" (number->string proc-idx) "_"))
-         (fixed-ok (targ-fixed-arity proc))
-         (fixed-s  (and fixed-ok (string-append prefix "fixed")))
-         (gfixed-s (and (targ-proc-direct-fixed-export? obj)
-                        (native-gfixed-c-id mod-name (proc-obj-name proc))))
-         (vlbl-tbl (make-table 'test: eqv?))
-         (t        (nctx-text c))
-         (o        (nctx-obj c)))
-    (for-each
-      (lambda (lbl)
-        (let ((n (targ-cell-val (targ-lbl-num lbl))))
-          (table-set! vlbl-tbl n (string-append prefix "L" (number->string n)))))
-      val-lbls)
-
-    (vector-set! c 6 lbl0)
-    (vector-set! c 7 (make-table 'test: equal?))
-    (vector-set! c 8 '())
-    (vector-set! c 10 prefix)
-    (vector-set! c 11 fixed-s)
-    (vector-set! c 12 gfixed-s)
-    (vector-set! c 13 #f)
-    (vector-set! c 14 vlbl-tbl)
-    (vector-set! c 15 #f)
-
-    (nbuf-align! t 4)
-    (stretchable-vector-for-each
-      (lambda (stmt i)
-        (if stmt (nlow-stmt! c stmt)))
-      code)
-
-    (if (and fixed-s (not (vector-ref c 13)))
-        (begin
-          (nbuf-align! t 4)
-          (nobj-def-sym! o fixed-s 'text (nbuf-len t) #f)
-          (if gfixed-s (nobj-def-sym! o gfixed-s 'text (nbuf-len t) #t))
-          (a64-b-sym t (table-ref vlbl-tbl 0))))
-
-    (cons vlbl-tbl fixed-s)))
