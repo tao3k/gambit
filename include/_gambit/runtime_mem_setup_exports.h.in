@@ -501,6 +501,24 @@ ___IMP_FUNC(void,___enable_interrupts_pstate)
 #endif
 
 #if ___GENERATIONAL_GC
+/* Mark card `cidx` dirty in `sec->card_bytes[]` and set its 32-card summary bit
+ * in `sec->card_dirty_chunks` (0 atomic RMWs when chunk bit is already set). */
+static inline void ___gc_dirty_card_fast
+   ___P((___msection *sec,
+         ___UWORD cidx),
+        (sec,
+         cidx)
+___msection *sec;
+___UWORD cidx;)
+{
+  ___VOLATILE ___U8 *cp = &sec->card_bytes[cidx];
+  ___U64 bit = ___CAST(___U64, 1) << (cidx >> 5);
+  if (___EXPECT_FALSE(___U8_LOAD_RELAXED(cp) == 0))
+    ___U8_STORE_RELEASE(cp, 1);
+  if (___EXPECT_FALSE((___gc_atomic_u64_load_relaxed (&sec->card_dirty_chunks) & bit) == 0))
+    ___gc_atomic_u64_fetch_or_release (&sec->card_dirty_chunks, bit);
+}
+
 /* Out-of-line cold global-variable remembered-set recorder for O(dirty) Minor GC. */
 static ___GC_COLD_ATTR void ___gc_glo_barrier_cold
    ___P((___processor_state ps,

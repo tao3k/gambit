@@ -33,7 +33,7 @@ ___msection *sec;)
       if (won)
         {
           ___WORD idx = ___WORD_FETCH_ADD_ACQ_REL(&___vms->mem.dirty_sec_hint_count_, 1);
-          if (idx < ___GC_DIRTY_SEC_HINT_CAP)
+          if (idx < ___vms->mem.dirty_sec_hint_cap_ && ___vms->mem.dirty_sec_hints_ != 0)
             ___WORD_STORE_RELEASE(
               ___CAST(___VOLATILE ___WORD*, &___vms->mem.dirty_sec_hints_[idx]),
               ___CAST(___WORD, sec));
@@ -594,6 +594,65 @@ ___virtual_machine_state ___vms;)
 
 
 /*
+ * Grow dirty_sec_hints_[] and dirty_sec_scan_[] dynamically at STW resize_heap
+ * (coordinator-only, zero concurrent writers) so 10M-100M+ node heaps never
+ * overflow the 256-slot inline fast path into O(M) linked-list scanning.
+ */
+static inline void gc_ensure_dirty_sec_hint_cap_vmstate
+   ___P((___virtual_machine_state ___vms,
+         int min_secs),
+        (___vms,
+         min_secs)
+___virtual_machine_state ___vms;
+int min_secs;)
+{
+  ___WORD cur_cap = ___vms->mem.dirty_sec_hint_cap_;
+  ___WORD target_cap;
+  ___msection **new_hints;
+  ___msection **new_scan;
+
+  if (min_secs <= 0 || ___CAST(___WORD, min_secs) <= cur_cap)
+    return;
+
+  target_cap = (cur_cap > ___GC_DIRTY_SEC_HINT_CAP) ? cur_cap : ___GC_DIRTY_SEC_HINT_CAP;
+  while (target_cap < ___CAST(___WORD, min_secs))
+    target_cap <<= 1;
+
+  new_hints = ___CAST(___msection**,
+                      ___ALLOC_MEM(___CAST(size_t, target_cap) * sizeof (___msection*)));
+  if (new_hints == 0)
+    return;
+  new_scan = ___CAST(___msection**,
+                     ___ALLOC_MEM(___CAST(size_t, target_cap) * sizeof (___msection*)));
+  if (new_scan == 0)
+    {
+      ___FREE_MEM(new_hints);
+      return;
+    }
+
+  {
+    ___WORD cnt = ___WORD_LOAD_ACQUIRE(&___vms->mem.dirty_sec_hint_count_);
+    if (___WORD_LOAD_ACQUIRE(&___vms->mem.dirty_sec_hint_overflow_) == 0 &&
+        cnt > 0 && cnt <= cur_cap && ___vms->mem.dirty_sec_hints_ != 0)
+      memcpy (new_hints, ___vms->mem.dirty_sec_hints_, ___CAST(size_t, cnt) * sizeof (___msection*));
+    else
+      ___WORD_STORE_RELEASE(&___vms->mem.dirty_sec_hint_overflow_, 1);
+  }
+
+  if (___vms->mem.dirty_sec_hints_ != 0 &&
+      ___vms->mem.dirty_sec_hints_ != ___vms->mem.dirty_sec_hints_inline_)
+    ___FREE_MEM(___vms->mem.dirty_sec_hints_);
+  if (___vms->mem.dirty_sec_scan_ != 0 &&
+      ___vms->mem.dirty_sec_scan_ != ___vms->mem.dirty_sec_scan_inline_)
+    ___FREE_MEM(___vms->mem.dirty_sec_scan_);
+
+  ___vms->mem.dirty_sec_hints_ = new_hints;
+  ___vms->mem.dirty_sec_scan_ = new_scan;
+  ___vms->mem.dirty_sec_hint_cap_ = target_cap;
+}
+
+
+/*
  * Compact dirty_sec_hints_[] at STW boundaries, evicting sections that are no
  * longer valid mature or survivor card-bearing sections.
  */
@@ -604,7 +663,8 @@ ___virtual_machine_state ___vms;)
 {
   ___WORD cnt = ___WORD_LOAD_ACQUIRE(&___vms->mem.dirty_sec_hint_count_);
   if (___WORD_LOAD_ACQUIRE(&___vms->mem.dirty_sec_hint_overflow_) == 0 &&
-      cnt <= ___GC_DIRTY_SEC_HINT_CAP)
+      cnt <= ___vms->mem.dirty_sec_hint_cap_ &&
+      ___vms->mem.dirty_sec_hints_ != 0)
     {
       ___WORD out = 0;
       ___WORD k;

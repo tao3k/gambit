@@ -607,8 +607,93 @@ ___msection *s;)
   ___U8_STORE_RELEASE(&s->evac_hinted, 0);
   ___U8_STORE_RELEASE(&s->evac_tracked, 0);
   ___WORD_STORE_RELEASE(&s->evac_inbound_hinted, 0);
-  s->card_bytes_clean = 0;
+  ___U8_STORE_RELAXED(&s->card_bytes_clean, 0);
+  ___gc_atomic_u64_store_release (&s->card_dirty_chunks, 0);
+  s->minor_scan_chunks = 0;
   ___WORD_STORE_RELEASE(&s->card_dirty_any, 0);
+}
+
+
+/*
+ * 1024-bit (128-byte, single cache-line) L1-resident Young/Survivor/YoungStill
+ * Bloom filter for ___GC_MODE_MINOR.
+ * Every young from-space msection, stack msection, Survivor msection (both
+ * from-space and in-place/to-space), and young still object's 1 MiB region
+ * (`hdr_a >> (___LWS + 17)`) is inserted before parallel marking so mature,
+ * permanent, and mature-still pointers are rejected in ~3 CPU cycles without
+ * dereferencing `body[-1]` from DRAM.
+ */
+static inline void gc_minor_bloom_bits
+   ___P((___UWORD hdr_a,
+         unsigned int *b1_out,
+         unsigned int *b2_out),
+        (hdr_a,
+         b1_out,
+         b2_out)
+___UWORD hdr_a;
+unsigned int *b1_out;
+unsigned int *b2_out;)
+{
+  uint64_t k = ___CAST(uint64_t, hdr_a) >> (___LWS + 17);
+  uint64_t h1 = k * 0x9e3779b97f4a7c15ULL;
+  uint64_t h2 = (k ^ (k >> 17)) * 0xbf58476d1ce4e5b9ULL;
+  *b1_out = ___CAST(unsigned int, h1 >> 54);
+  *b2_out = ___CAST(unsigned int, h2 >> 54);
+}
+
+static inline void gc_minor_bloom_insert
+   ___P((___virtual_machine_state ___vms,
+         ___UWORD hdr_a),
+        (___vms,
+         hdr_a)
+___virtual_machine_state ___vms;
+___UWORD hdr_a;)
+{
+  unsigned int b1, b2;
+  gc_minor_bloom_bits (hdr_a, &b1, &b2);
+  ___gc_atomic_u64_store_relaxed (
+    &___vms->mem.minor_young_bloom_[b1 >> 6],
+    ___gc_atomic_u64_load_relaxed (&___vms->mem.minor_young_bloom_[b1 >> 6]) |
+    (___CAST(___U64, 1) << (b1 & 63u)));
+  ___gc_atomic_u64_store_relaxed (
+    &___vms->mem.minor_young_bloom_[b2 >> 6],
+    ___gc_atomic_u64_load_relaxed (&___vms->mem.minor_young_bloom_[b2 >> 6]) |
+    (___CAST(___U64, 1) << (b2 & 63u)));
+}
+
+static inline void gc_minor_bloom_insert_atomic
+   ___P((___virtual_machine_state ___vms,
+         ___UWORD hdr_a),
+        (___vms,
+         hdr_a)
+___virtual_machine_state ___vms;
+___UWORD hdr_a;)
+{
+  unsigned int b1, b2;
+  ___U64 m1, m2;
+  gc_minor_bloom_bits (hdr_a, &b1, &b2);
+  m1 = ___CAST(___U64, 1) << (b1 & 63u);
+  m2 = ___CAST(___U64, 1) << (b2 & 63u);
+  if ((___gc_atomic_u64_load_relaxed (&___vms->mem.minor_young_bloom_[b1 >> 6]) & m1) == 0)
+    ___gc_atomic_u64_fetch_or_release (&___vms->mem.minor_young_bloom_[b1 >> 6], m1);
+  if ((___gc_atomic_u64_load_relaxed (&___vms->mem.minor_young_bloom_[b2 >> 6]) & m2) == 0)
+    ___gc_atomic_u64_fetch_or_release (&___vms->mem.minor_young_bloom_[b2 >> 6], m2);
+}
+
+static inline ___BOOL gc_minor_bloom_may_contain
+   ___P((___gc_atomic_u64_t *bloom,
+         ___UWORD hdr_a),
+        (bloom,
+         hdr_a)
+___gc_atomic_u64_t *bloom;
+___UWORD hdr_a;)
+{
+  unsigned int b1, b2;
+  gc_minor_bloom_bits (hdr_a, &b1, &b2);
+  return ((___gc_atomic_u64_load_relaxed (&bloom[b1 >> 6]) &
+           (___CAST(___U64, 1) << (b1 & 63u))) != 0) &&
+         ((___gc_atomic_u64_load_relaxed (&bloom[b2 >> 6]) &
+           (___CAST(___U64, 1) << (b2 & 63u))) != 0);
 }
 
 

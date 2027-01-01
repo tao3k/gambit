@@ -103,13 +103,23 @@ ___F64 ___bytes_allocated
 ___PSDKR)
 {
   ___PSGET
+  ___virtual_machine_state ___vms = ___VMSTATE_FROM_PSTATE(___ps);
 
   /* Recover processor's stack and heap pointers */
 
   alloc_stack_ptr = ___ps->fp;
   alloc_heap_ptr  = ___ps->hp;
 
-  return bytes_allocated_minus_occupied + bytes_occupied(___ps);
+  if (___vms->processor_count <= 1)
+    return bytes_allocated_minus_occupied + bytes_occupied(___ps);
+
+  /* On SMP VMs, return the monotonic VM-wide retired allocation counter
+   * (exact across all processors at STW GC + zero-STW local nursery flips)
+   * plus this processor's currently live young allocation bump, preventing
+   * negative deltas when a thread migrates across processors. */
+  return ___CAST(___F64, ___gc_atomic_u64_load_acquire (&___vms->mem.vm_gc_alloc_snapshot_bytes_)) +
+         ___CAST(___F64, ___gc_atomic_u64_load_relaxed (&___vms->mem.vm_local_alloc_since_gc_bytes_)) +
+         bytes_occupied(___ps);
 }
 
 

@@ -35,10 +35,13 @@ ___HIDDEN void gc_section_reset_cards
         (sec)
 ___msection *sec;)
 {
-  if (sec->card_bytes_clean != 0 &&
-      ___WORD_LOAD_ACQUIRE(&sec->card_dirty_any) == 0)
+  if (___U8_LOAD_RELAXED(&sec->card_bytes_clean) != 0 &&
+      ___WORD_LOAD_ACQUIRE(&sec->card_dirty_any) == 0 &&
+      ___gc_atomic_u64_load_relaxed(&sec->card_dirty_chunks) == 0)
     return;
   memset (___CAST(void*, sec->card_bytes), 0, ___GC_MSECTION_CARDS);
+  ___gc_atomic_u64_store_release (&sec->card_dirty_chunks, 0);
+  sec->minor_scan_chunks = 0;
   ___WORD_STORE_RELEASE(&sec->card_dirty_any, 0);
   sec->card_bytes_clean = 1;
 }
@@ -104,6 +107,8 @@ ___BOOL is_fresh_os_zero;)
   sec->card_starts_hw_hi = ___GC_MSECTION_CARDS;
   sec->evac_inbound_hinted = 0;
   sec->immix_sweep_shrink_gate = 0;
+  ___gc_atomic_u64_store_relaxed (&sec->card_dirty_chunks, 0);
+  sec->minor_scan_chunks = 0;
   if (!is_fresh_os_zero)
     {
       gc_section_reset_cards (sec);
@@ -223,18 +228,14 @@ ___WORD *slot_ptr;)
   ___WORD *half_base = sec->base + sec->active_offset;
   ___UWORD a;
   ___SIZE_TS cidx;
-  ___VOLATILE ___U8 *cp;
 
   if (slot_ptr < half_base || slot_ptr >= half_base + gc_section_cap_words (sec))
     return;
 
   a = ___CAST(___UWORD, slot_ptr);
   cidx = (a & ___GC_MSECTION_ALIGN_MASK) >> (___GC_CARD_SHIFT_WORDS + ___LWS);
-  cp = &sec->card_bytes[cidx];
-
-  if (___U8_LOAD_RELAXED(cp) == 0)
-    ___U8_STORE_RELEASE(cp, 1);
-  sec->card_bytes_clean = 0;
+  ___gc_dirty_card_fast (sec, cidx);
+  ___U8_STORE_RELAXED(&sec->card_bytes_clean, 0);
   gc_mark_section_dirty_vmstate (___VMSTATE_FROM_PSTATE(___ps), sec);
 }
 
@@ -675,7 +676,8 @@ ___UWORD cidx;)
           else if (msec->gc_gen == 2)
             {
               ___SIZE_TS off = (a & ___GC_MSECTION_ALIGN_MASK) >> (___GC_CARD_SHIFT_WORDS + ___LWS);
-              if (msec->card_bytes[off] != 0 && msec->card_dirty_any != 0)
+              if (msec->card_bytes[off] != 0 && msec->card_dirty_any != 0 &&
+                  (___gc_atomic_u64_load_relaxed (&msec->card_dirty_chunks) & (___CAST(___U64, 1) << (off >> 5))) != 0)
                 ___ps->mem.wb_card_cache_[cidx] = card;
             }
         }
@@ -688,7 +690,8 @@ ___UWORD cidx;)
     {
       ___msection *msec = ___CAST(___msection*, sec);
       ___SIZE_TS off = (a & ___GC_MSECTION_ALIGN_MASK) >> (___GC_CARD_SHIFT_WORDS + ___LWS);
-      if (msec->gc_gen == 1 && msec->card_bytes[off] != 0 && msec->card_dirty_any != 0)
+      if (msec->gc_gen == 1 && msec->card_bytes[off] != 0 && msec->card_dirty_any != 0 &&
+          (___gc_atomic_u64_load_relaxed (&msec->card_dirty_chunks) & (___CAST(___U64, 1) << (off >> 5))) != 0)
         ___ps->mem.wb_card_cache_[cidx] = card;
     }
   else if (ot == ___STILL)

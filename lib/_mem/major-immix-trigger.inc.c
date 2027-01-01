@@ -63,14 +63,14 @@ ___virtual_machine_state ___vms;)
             }
           {
             int l2_secs = (___vms->mem.l2_sections_ > 0) ? ___vms->mem.l2_sections_ : 1;
-            int satb_floor = gc_policy_satb_min_mature_sections (l2_secs);
+            int eff_mat = gc_immix_effective_mature_sections_vmstate (___vms);
             ___BOOL has_still_pressure =
               (___vms->mem.occupied_words_still_ >= (___MSECTION_SIZE >> 1));
             ___BOOL has_mature_pacing =
-              has_still_pressure ||
-              (___vms->mem.nb_msections_mature_ >= l2_secs &&
-               ___vms->mem.occupied_words_mature_movable_ >= (___CAST(___SIZE_TS, l2_secs) * ___MSECTION_SIZE)) ||
-              (___vms->mem.nb_msections_mature_ >= satb_floor);
+              gc_policy_has_mature_pacing_work (eff_mat,
+                                                ___vms->mem.occupied_words_mature_movable_,
+                                                ___vms->mem.occupied_words_still_,
+                                                l2_secs);
             ___BOOL has_pacing_work = has_wills || has_mature_pacing;
             if (has_wills && wills_sig != ___vms->mem.major_wills_last_sig_)
               {
