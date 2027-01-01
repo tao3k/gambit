@@ -723,9 +723,16 @@ ___SCMOBJ val;)
   ___SCMOBJ old_val = ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, &h->data));
 
   if (barrier_ps != 0 &&
-      ___EXPECT_FALSE(barrier_ps->mem.satb_active_ != 0) &&
-      ___MEM_ALLOCATED(old_val))
-    ___gc_satb_barrier_val (barrier_ps, old_val);
+      ___EXPECT_FALSE(barrier_ps->mem.satb_active_ != 0))
+    {
+      if (___EXPECT_FALSE(barrier_ps->zero_gc_region_active_ != 0))
+        ___gc_satb_barrier_val (barrier_ps, ___FIX(0));
+      if (___MEM_ALLOCATED(old_val))
+        ___gc_satb_barrier_val (barrier_ps, old_val);
+      if (___EXPECT_FALSE(barrier_ps->mem.satb_active_ > 1) &&
+          ___MEM_ALLOCATED(val))
+        ___gc_satb_barrier_val (barrier_ps, val);
+    }
 
   if (___MEM_ALLOCATED(val))
     {

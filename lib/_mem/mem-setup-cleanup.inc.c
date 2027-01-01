@@ -498,6 +498,7 @@ ___virtual_machine_state ___vms;)
     gc_policy_satb_min_mature_sections (___vms->mem.l2_sections_);
   ___vms->mem.major_confirmed_live_words_ = 0;
   ___vms->mem.major_confirmed_still_words_ = 0;
+  ___vms->mem.major_backoff_anchor_words_ = 0;
   ___vms->mem.major_idle_backoff_ = 0u;
   ___vms->mem.minor_young_words_since_major_ = 0;
   ___vms->mem.major_mark_work_head_ = ___CAST(___WORD, ___GC_MARK_SEG_NONE);
@@ -899,6 +900,7 @@ ___processor_state src_ps;)
     }
   gc_transfer_hints_on_shrink (dst_ps, src_ps);
   src_ps->mem.satb_active_ = 0;
+  src_ps->mem.wb_tier_silent_ = 0;
   ___GC_SYNC_WB_FLAGS (src_ps);
   gc_reset_wb_caches (src_ps);
 }

@@ -193,8 +193,7 @@ ___processor_state ___ps;)
   ___ps->mem.wb_young_span_ = 0;
   ___ps->mem.gc_card_hints_.count = 0;
   ___ps->mem.gc_card_hints_.overflow = 0;
-  if (___gc_u32_load_acquire (&___ps->mem.gc_still_hints_.overflow) != 0 ||
-      ___ps->mem.still_retained_overflow_ != 0)
+  if (___U8_LOAD_ACQUIRE(&___ps->mem.still_retained_overflow_) != 0u)
     {
       ___ps->mem.gc_still_hints_.count = 0;
       ___gc_u32_store_release (&___ps->mem.gc_still_hints_.overflow, 1u);
@@ -204,6 +203,8 @@ ___processor_state ___ps;)
       ___ps->mem.gc_still_hints_.count = ___ps->mem.still_retained_count_;
       ___gc_u32_store_release (&___ps->mem.gc_still_hints_.overflow, 0u);
     }
+  ___ps->mem.still_retained_count_ = 0u;
+  ___U8_STORE_RELEASE(&___ps->mem.still_retained_overflow_, 0u);
 }
 
 

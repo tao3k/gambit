@@ -861,6 +861,7 @@ int soft_cap_sections_;
 /* Last Major-GC confirmed live baseline and steady-state immortal-heap backoff. */
 ___SIZE_TS major_confirmed_live_words_;
 ___SIZE_TS major_confirmed_still_words_;
+___SIZE_TS major_backoff_anchor_words_;
 unsigned int major_idle_backoff_;
 /* Runtime-registered core-private control-state layout metadata (populated
  * dynamically from Scheme define-type layout; zero hardcoded offsets in C). */

@@ -398,6 +398,7 @@ ___SIZE_TS requested_words_still;)
              force_contract,
              &___vms->mem.major_confirmed_live_words_,
              &___vms->mem.major_confirmed_still_words_,
+             &___vms->mem.major_backoff_anchor_words_,
              &___vms->mem.major_idle_backoff_);
         }
       gc_verify_heap_seal_post (___vms);

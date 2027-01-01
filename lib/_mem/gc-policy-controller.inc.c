@@ -331,21 +331,23 @@ ___SIZE_TS copy_rate_wpus;
 unsigned int surv_permille;
 int procs;)
 {
-  int floor_secs = (procs > 0) ? procs : 1;
   ___SIZE_TS max_copy;
   unsigned int eff_surv;
   ___SIZE_TS raw_words;
   int raw_secs;
 
+  (void)procs;
   if (pause_budget_us == 0 || copy_rate_wpus == 0)
     return 0;
   max_copy = gc_policy_pause_sla_max_copy_words (pause_budget_us, root_overhead_us, copy_rate_wpus);
+  if (max_copy == 0)
+    return 1;
   eff_surv = (surv_permille >= 100u) ? surv_permille : 100u;
   raw_words = (max_copy <= (~___CAST(___SIZE_TS, 0) / 1000u))
               ? ((max_copy * 1000u) / eff_surv)
               : ((max_copy / eff_surv) * 1000u);
   raw_secs = ___CAST(int, raw_words / ___MSECTION_SIZE);
-  return (raw_secs > floor_secs) ? raw_secs : floor_secs;
+  return (raw_secs > 1) ? raw_secs : 1;
 }
 
 
@@ -463,33 +465,42 @@ static inline void gc_policy_record_major_confirmed_live
          ___BOOL is_explicit,
          ___SIZE_TS *confirmed_mature_io,
          ___SIZE_TS *confirmed_still_io,
+         ___SIZE_TS *backoff_anchor_io,
          unsigned int *idle_backoff_io),
         (new_mature_words,
          new_still_words,
          is_explicit,
          confirmed_mature_io,
          confirmed_still_io,
+         backoff_anchor_io,
          idle_backoff_io)
 ___SIZE_TS new_mature_words;
 ___SIZE_TS new_still_words;
 ___BOOL is_explicit;
 ___SIZE_TS *confirmed_mature_io;
 ___SIZE_TS *confirmed_still_io;
+___SIZE_TS *backoff_anchor_io;
 unsigned int *idle_backoff_io;)
 {
-  ___SIZE_TS prev_total = *confirmed_mature_io + *confirmed_still_io;
+  ___SIZE_TS prev_anchor =
+    (*idle_backoff_io > 0u && *backoff_anchor_io > 0)
+    ? *backoff_anchor_io
+    : (*confirmed_mature_io + *confirmed_still_io);
   ___SIZE_TS new_total = new_mature_words + new_still_words;
 
-  if (!is_explicit && prev_total > 0 &&
-      new_total * 10u >= prev_total * 9u &&
-      new_total * 10u <= prev_total * 11u)
+  if (!is_explicit && prev_anchor > 0 &&
+      new_total * 10u >= prev_anchor * 9u &&
+      new_total * 10u <= prev_anchor * 11u)
     {
+      if (*idle_backoff_io == 0u)
+        *backoff_anchor_io = prev_anchor;
       if (*idle_backoff_io < 4u)
         (*idle_backoff_io)++;
     }
   else
     {
       *idle_backoff_io = 0u;
+      *backoff_anchor_io = new_total;
     }
 
   *confirmed_mature_io = new_mature_words;
@@ -666,9 +677,8 @@ int l2_secs;
 ___BOOL force_contract;)
 {
   int satb_floor = gc_policy_satb_min_mature_sections (l2_secs);
-  int eff_floor = (soft_cap_secs > 0 && soft_cap_secs < satb_floor)
-                  ? soft_cap_secs
-                  : satb_floor;
+  int four_satb = satb_floor << 2;
+  int eff_floor = (soft_cap_secs > four_satb) ? soft_cap_secs : four_satb;
   ___SIZE_TS total_cap;
 
   if (force_contract || mature_secs < eff_floor || sec_cap_words == 0)
@@ -709,9 +719,8 @@ unsigned int major_idle_backoff;
 unsigned int quiet_minor_streak;)
 {
   int satb_floor = gc_policy_satb_min_mature_sections (l2_secs);
-  int eff_floor = (soft_cap_secs > 0 && soft_cap_secs < satb_floor)
-                  ? soft_cap_secs
-                  : satb_floor;
+  int four_satb = satb_floor << 2;
+  int eff_floor = (soft_cap_secs > four_satb) ? soft_cap_secs : four_satb;
 
   return (major_idle_backoff == 0u &&
           mature_secs >= eff_floor &&

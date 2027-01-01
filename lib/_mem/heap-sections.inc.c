@@ -480,6 +480,10 @@ ___msection *ms;)
   ___BOOL self_heal_local = gc_can_self_heal_local_window (___ps, ms);
   int cap_sec = gc_policy_heap_cap_sections (___GSTATE->setup_params.max_heap,
                                              ___vms->mem.occupied_words_still_);
+  ___BOOL full_dest = gc_policy_allow_full_span_mature (___GSTATE->setup_params.max_heap,
+                                                        ___vms->mem.custom_msection_alloc_ != 0,
+                                                        cap_sec,
+                                                        ___vms->processor_count);
   int used_full_eden = ___CAST(int, ___WORD_LOAD_RELAXED(&___vms->mem.nb_msections_full_eden_));
   int total_secs = (___vms->mem.the_msections_ != 0) ? ___vms->mem.the_msections_->nb_sections : 0;
   if (!self_heal_local &&
@@ -493,6 +497,7 @@ ___msection *ms;)
                                       ___vms->mem.l2_sections_,
                                       ___GSTATE->setup_params.max_heap,
                                       ___vms->mem.custom_msection_alloc_ != 0,
+                                      full_dest,
                                       cap_sec))
     {
       ms->active_offset = 0;

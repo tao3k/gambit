@@ -470,6 +470,7 @@ ___virtual_machine_state ___vms;)
      0,
      &___vms->mem.major_confirmed_live_words_,
      &___vms->mem.major_confirmed_still_words_,
+     &___vms->mem.major_backoff_anchor_words_,
      &___vms->mem.major_idle_backoff_);
   gc_update_major_trigger_vmstate (___vms);
 }

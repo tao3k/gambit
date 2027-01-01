@@ -419,6 +419,7 @@ ___virtual_machine_state ___vms;)
     {
       ___vms->mem.major_sweep_collapsed_ = 1;
       ___vms->mem.major_confirmed_live_words_ = 0;
+      ___vms->mem.major_backoff_anchor_words_ = 0;
       ___vms->mem.major_idle_backoff_ = 0;
       ___vms->mem.minor_pre_mature_words_ = 0;
     }
