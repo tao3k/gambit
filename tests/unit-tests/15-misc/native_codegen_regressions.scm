@@ -67,3 +67,15 @@
               (test-f64vectorset-order (list->f64vector '(0.0 0.0 0.0 0.0 0.0)) 2.0 4.0))
   (test-equal (list 8 20 5.5 22 34)
               (test-3arg-stores-and-glo-ovf mv mu (list->f64vector '(1.5 2.5 0.0)) 21 3 13)))
+
+;; Phase 4 #N4-2: Deep nested F64 parity (F64ODDP / F64EVENP) while F64V1 is live!
+(define (test-f64-parity-preserves-f64v1 a b c d e f)
+  (let ((saved (##fl+ a 100.0)))
+    (let ((r (##fl+ a
+                    (##fl+ b
+                           (##fl+ c
+                                  (if (##flodd? (##fl+ d 1.0)) 10.0 20.0))))))
+      (##fl+ saved (##fl+ r (##fl+ e (if (##fleven? f) 1.0 2.0)))))))
+
+(test-equal 122.0 (test-f64-parity-preserves-f64v1 1.0 2.0 3.0 2.0 4.0 6.0))
+(test-equal 133.0 (test-f64-parity-preserves-f64v1 1.0 2.0 3.0 1.0 4.0 5.0))
