@@ -479,7 +479,9 @@ unsigned int drain_budget;)
                     if (___HD_SUBTYPE(head) == ___sCONTINUATION)
                       {
                         ___WORD cf = p[1 + ___CONTINUATION_FRAME];
-                        if (___FIXNUMP(cf) && cf != ___END_OF_CONT_MARKER)
+                        if (___MEM_ALLOCATED(cf))
+                          major_mark_obj (___vms, ___ps, cf);
+                        else if (___FIXNUMP(cf) && cf != ___END_OF_CONT_MARKER)
                           major_scan_captured_stack_chain_stw (___vms, ___ps, cf);
                       }
                     p += 1 + words;
