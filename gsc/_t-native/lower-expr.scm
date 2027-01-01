@@ -123,10 +123,7 @@
             => (lambda (idx) (nlow-store-w! c idx src-reg tmp)))
            (else (error "nlow-store-loc!: unsupported loc" u)))))
       ((and (pair? u) (eq? (car u) 'c-id-glo2))
-       (a64-mov t A64-X9 src-reg)
-       (a64-got-load t A64-X8 (native-glo-c-id (cdr u)))
-       (a64-add-imm t A64-X8 A64-X8 (nabi-glo-val abi))
-       (nlow-emit-set-glo! c A64-X8 A64-X9))
+       (nlow-emit-set-glo-preserving! c (cdr u) src-reg tmp))
       (else (error "nlow-store-loc!: unknown loc" u)))))
 
 (define (nlow-direct-reg expr)

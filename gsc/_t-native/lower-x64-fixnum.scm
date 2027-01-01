@@ -125,12 +125,12 @@
     (if sense?
         (let ((skip (gensym 'xovf_skip)))
           (x64-jcc t X64-O skip)
-          (x64-store-loc! c (car args) r-res)
+          (x64-store-loc! c (car args) r-res depth)
           (x64-jmp t target-lbl)
           (nbuf-label! t skip))
         (begin
           (x64-jcc t X64-O target-lbl)
-          (x64-store-loc! c (car args) r-res)))))
+          (x64-store-loc! c (car args) r-res depth)))))
 
 ;; Lower fixnum value expressions. Returns #t if handled, #f otherwise.
 (define (x64-fixnum-val! c h args dst depth)
@@ -481,7 +481,7 @@
          (x64-neg t r-res)
          (x64-jcc t X64-O (if sense? skip target-lbl))
          (nbuf-label! t nonneg)
-         (x64-store-loc! c (car args) r-res)
+         (x64-store-loc! c (car args) r-res depth)
          (if sense?
              (begin
                (x64-jmp t target-lbl)

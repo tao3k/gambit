@@ -4,6 +4,16 @@
 ;;; slots, IEEE-754 constant materialization, and AAPCS64 libm helper calls.
 ;;;============================================================================
 
+(define (nctx-dtmp-lo c)        (vector-ref c 20))
+(define (nctx-dtmp-lo-set! c v) (vector-set! c 20 v))
+
+(define (nlow-with-dtmp-lo! c dt thunk)
+  (let ((old (vector-ref c 20)))
+    (vector-set! c 20 (max old dt))
+    (let ((res (thunk)))
+      (vector-set! c 20 old)
+      res)))
+
 ;; Parse "F64V<digits>" -> positive integer index (>= 1), or #f.
 (define (nlow-f64-index name)
   (let ((len (string-length name)))
@@ -122,15 +132,19 @@
            ((string=? h "F64POS")
             (nlow-f64! c (car args) ddst dtmp-lo tmp-lo))
            ((string=? h "F64VECTORREF")
-            (let* ((rv (nlow-eval-reg! c (car args) tmp-lo))
-                   (ri (nlow-eval-reg! c (cadr args) (+ tmp-lo 1))))
-              (a64-asr-imm t (+ tmp-lo 1) ri (nabi-tb-fixnum abi))
-              (a64-lsl-imm t (+ tmp-lo 1) (+ tmp-lo 1) 3)
-              (a64-add-reg t tmp-lo rv (+ tmp-lo 1))
-              (a64-ldur-d t ddst tmp-lo (nabi-sub-off-word abi 0))))
+            (nlow-with-dtmp-lo! c dtmp-lo
+              (lambda ()
+                (let* ((rv (nlow-eval-reg! c (car args) tmp-lo))
+                       (ri (nlow-eval-reg! c (cadr args) (+ tmp-lo 1))))
+                  (a64-asr-imm t (+ tmp-lo 1) ri (nabi-tb-fixnum abi))
+                  (a64-lsl-imm t (+ tmp-lo 1) (+ tmp-lo 1) 3)
+                  (a64-add-reg t tmp-lo rv (+ tmp-lo 1))
+                  (a64-ldur-d t ddst tmp-lo (nabi-sub-off-word abi 0))))))
            ((or (string=? h "F64UNBOX") (string=? h "F64UNBOXI"))
-            (let ((rx (nlow-eval-reg! c (car args) tmp-lo)))
-              (a64-ldur-d t ddst rx (nabi-flo-off-f64 abi))))
+            (nlow-with-dtmp-lo! c dtmp-lo
+              (lambda ()
+                (let ((rx (nlow-eval-reg! c (car args) tmp-lo)))
+                  (a64-ldur-d t ddst rx (nabi-flo-off-f64 abi))))))
            ((string=? h "F64ADD")
             (nlow-f64! c (car args) dtmp-lo (+ dtmp-lo 1) tmp-lo)
             (nlow-f64! c (cadr args) (+ dtmp-lo 1) (+ dtmp-lo 2) tmp-lo)
@@ -181,7 +195,9 @@
               (a64-fcsel-d t ddst dtmp-lo (+ dtmp-lo 1) cc)
               (nbuf-label! t done)))
            ((string=? h "F64FROMFIX")
-            (nlow-val! c (car args) tmp-lo (+ tmp-lo 1))
+            (nlow-with-dtmp-lo! c dtmp-lo
+              (lambda ()
+                (nlow-val! c (car args) tmp-lo (+ tmp-lo 1))))
             (a64-asr-imm t tmp-lo tmp-lo (nabi-tb-fixnum abi))
             (a64-scvtf-d t ddst tmp-lo))
            ((string=? h "F64ROUND")
@@ -207,21 +223,22 @@
 ;; Lower F64->Scheme value expressions (F64TOFIX, F64BOX); returns #t if handled.
 (define (nlow-f64-val! c h args dst tmp-lo)
   (let ((t   (nctx-text c))
-        (abi (nctx-abi c)))
+        (abi (nctx-abi c))
+        (dt  (nctx-dtmp-lo c)))
     (cond
       ((string=? h "F64TOFIX")
-       (nlow-f64! c (car args) 0 1 tmp-lo)
-       (a64-fcvtzs-d t tmp-lo 0)
+       (nlow-f64! c (car args) dt (+ dt 1) tmp-lo)
+       (a64-fcvtzs-d t tmp-lo dt)
        (a64-lsl-imm t dst tmp-lo (nabi-tb-fixnum abi))
        #t)
       ((string=? h "F64BOX")
        (let ((hdr-b (nabi-subtyped-hdr-bytes abi))
              (flo-b (nabi-flo-bytes abi)))
-         (nlow-f64! c (car args) 0 1 tmp-lo)
+         (nlow-f64! c (car args) dt (+ dt 1) tmp-lo)
          (a64-mov-imm64 t tmp-lo
                         (nabi-make-hd abi flo-b (nabi-s-flonum abi) (nabi-movable0 abi)))
          (a64-str-imm t tmp-lo A64-HP 0)
-         (a64-str-d-imm t 0 A64-HP hdr-b)
+         (a64-str-d-imm t dt A64-HP hdr-b)
          (a64-add-imm t dst A64-HP (nabi-t-flonum abi))
          (a64-add-imm t A64-HP A64-HP (+ hdr-b flo-b)))
        #t)
