@@ -193,8 +193,7 @@ ___processor_state ___ps;)
   ___ps->mem.wb_young_span_ = 0;
   ___ps->mem.gc_card_hints_.count = 0;
   ___ps->mem.gc_card_hints_.overflow = 0;
-  if (___ps->mem.gc_still_hints_.overflow != 0 ||
-      ___ps->mem.still_retained_overflow_ != 0)
+  if (___ps->mem.still_retained_overflow_ != 0)
     {
       ___ps->mem.gc_still_hints_.count = 0;
       ___ps->mem.gc_still_hints_.overflow = 1u;
@@ -204,6 +203,8 @@ ___processor_state ___ps;)
       ___ps->mem.gc_still_hints_.count = ___ps->mem.still_retained_count_;
       ___ps->mem.gc_still_hints_.overflow = 0;
     }
+  ___ps->mem.still_retained_count_ = 0u;
+  ___ps->mem.still_retained_overflow_ = 0u;
 }
 
 

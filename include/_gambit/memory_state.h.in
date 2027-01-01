@@ -745,6 +745,7 @@ int soft_cap_sections_;
 /* Last Major-GC confirmed live baseline and steady-state immortal-heap backoff. */
 ___SIZE_TS major_confirmed_live_words_;
 ___SIZE_TS major_confirmed_still_words_;
+___SIZE_TS major_backoff_anchor_words_;
 unsigned int major_idle_backoff_;
 #ifndef ___SINGLE_THREADED_VMS
 ___SPINLOCK_DECL(major_mark_lock_)
