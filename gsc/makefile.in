@@ -229,12 +229,17 @@ T_C_1_SOURCES = _t-c-1/target-params.scm \
   _t-c-1/mir/emit-dyn-o1.scm \
   _t-c-1/module-dump-core.scm \
   _t-c-1/sym-key-glo-dump.scm _t-c-1/link-file-gen.scm
+T_NATIVE_SOURCES = _t-native/buf.scm _t-native/arm64.scm \
+  _t-native/arm64-fp.scm _t-native/macho64.scm _t-native/abi-layout.scm \
+  _t-native/module-meta.scm _t-native/data.scm _t-native/eligibility.scm \
+  _t-native/lower-gc.scm _t-native/lower-expr.scm _t-native/lower-cond.scm \
+  _t-native/lower-stmt.scm _t-native/driver.scm
 PRIMS_SOURCES = _prims/prim-table-core.scm _prims/prim-table-ext.scm _prims/specializers.scm \
   _prims/expanders-core-and-lists.scm _prims/expanders-numeric-helpers.scm \
   _prims/expanders-numeric-cases.scm _prims/expanders-numeric-defs.scm \
   _prims/expanders-chars-and-vectors.scm _prims/expanders-struct-io-misc.scm \
   _prims/simplifiers.scm
-MODULES_SLICE_SCM = $(T_C_2_SOURCES) $(PTREE1_SOURCES) $(GVM_SOURCES) $(T_C_1_SOURCES) $(PRIMS_SOURCES)
+MODULES_SLICE_SCM = $(T_C_2_SOURCES) $(PTREE1_SOURCES) $(GVM_SOURCES) $(T_C_1_SOURCES) $(T_NATIVE_SOURCES) $(PRIMS_SOURCES)
 MODULES_C = $(LIBRARY_MODULES_C) $(EXECUTABLE_MODULES_C)
 OBJECTS = $(LIBRARY_OBJECTS) $(EXECUTABLE_OBJECTS)
 
@@ -338,7 +343,7 @@ _gsc.c: $(srcdirpfx)$(rootfromhere)/gsi/main.scm
 _t-c-2.c: $(T_C_2_SOURCES)
 _ptree1.c: $(PTREE1_SOURCES)
 _gvm.c: $(GVM_SOURCES)
-_t-c-1.c: $(T_C_1_SOURCES)
+_t-c-1.c: $(T_C_1_SOURCES) $(T_NATIVE_SOURCES)
 _prims.c: $(PRIMS_SOURCES)
 
 $(MODULES_C): \

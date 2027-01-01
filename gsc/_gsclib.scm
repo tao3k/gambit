@@ -385,45 +385,79 @@
                    (opt-empty? pkg-config-path)
                    (##not (##assq 'keep-temp options))
                    (c#targ-direct-mir-dyn-enabled?)))
+             (try-native-obj?
+              (and (##not input-is-target-file?)
+                   (##eq? (c#target-name target) 'C)
+                   (##eq? type 'obj)
+                   (opt-empty? cc)
+                   simple-cc-opts?
+                   (opt-empty? ld-options-prelude)
+                   (opt-empty? ld-options)
+                   (opt-empty? pkg-config)
+                   (opt-empty? pkg-config-path)
+                   (c#targ-native-obj-enabled?)))
              (mir-dyn-emitted? #f)
+             (native-obj-emitted? #f)
              (compiled-ok?
               (or input-is-target-file?
-                  (if try-mir-dyn?
-                      (let ((prev-out c#targ-direct-mir-dyn-output)
-                            (prev-em  c#targ-direct-mir-dyn-emitted?))
-                        (##dynamic-wind
-                         (lambda ()
-                           (c#targ-direct-mir-dyn-output-set! output-filename)
-                           (c#targ-direct-mir-dyn-emitted?-set! #f))
-                         (lambda ()
-                           (let ((res (c#cf filename-or-source
-                                            options
-                                            (lambda () target-filename))))
-                             (set! mir-dyn-emitted? c#targ-direct-mir-dyn-emitted?)
-                             res))
-                         (lambda ()
-                           (c#targ-direct-mir-dyn-output-set! prev-out)
-                           (c#targ-direct-mir-dyn-emitted?-set! prev-em))))
-                      (let ((is-c2m?
-                             (and (##string? cc)
-                                  (let ((n (##string-length cc)))
-                                    (or (##string=? cc "c2m")
-                                        (and (##fx>= n 4)
-                                             (##string=? (##substring cc (##fx- n 4) n)
-                                                         "/c2m")))))))
-                        (if is-c2m?
-                            (let ((prev c#targ-direct-mir-override?))
-                              (c#targ-direct-mir-override?-set! #t)
-                              (let ((res (c#cf filename-or-source
-                                               options
-                                               (lambda () target-filename))))
-                                (c#targ-direct-mir-override?-set! prev)
-                                res))
-                            (c#cf filename-or-source
-                                  options
-                                  (lambda () target-filename))))))))
+                  (cond
+                   (try-native-obj?
+                    (let ((prev-out c#targ-native-obj-output)
+                          (prev-em  c#targ-native-obj-emitted?)
+                          (prev-kt  c#targ-native-obj-keep-temp?))
+                      (##dynamic-wind
+                       (lambda ()
+                         (c#targ-native-obj-output-set! output-filename)
+                         (c#targ-native-obj-emitted?-set! #f)
+                         (c#targ-native-obj-keep-temp?-set!
+                          (##not (##not (##assq 'keep-temp options)))))
+                       (lambda ()
+                         (let ((res (c#cf filename-or-source
+                                          options
+                                          (lambda () target-filename))))
+                           (set! native-obj-emitted? c#targ-native-obj-emitted?)
+                           res))
+                       (lambda ()
+                         (c#targ-native-obj-output-set! prev-out)
+                         (c#targ-native-obj-emitted?-set! prev-em)
+                         (c#targ-native-obj-keep-temp?-set! prev-kt)))))
+                   (try-mir-dyn?
+                    (let ((prev-out c#targ-direct-mir-dyn-output)
+                          (prev-em  c#targ-direct-mir-dyn-emitted?))
+                      (##dynamic-wind
+                       (lambda ()
+                         (c#targ-direct-mir-dyn-output-set! output-filename)
+                         (c#targ-direct-mir-dyn-emitted?-set! #f))
+                       (lambda ()
+                         (let ((res (c#cf filename-or-source
+                                          options
+                                          (lambda () target-filename))))
+                           (set! mir-dyn-emitted? c#targ-direct-mir-dyn-emitted?)
+                           res))
+                       (lambda ()
+                         (c#targ-direct-mir-dyn-output-set! prev-out)
+                         (c#targ-direct-mir-dyn-emitted?-set! prev-em)))))
+                   (else
+                    (let ((is-c2m?
+                           (and (##string? cc)
+                                (let ((n (##string-length cc)))
+                                  (or (##string=? cc "c2m")
+                                      (and (##fx>= n 4)
+                                           (##string=? (##substring cc (##fx- n 4) n)
+                                                       "/c2m")))))))
+                      (if is-c2m?
+                          (let ((prev c#targ-direct-mir-override?))
+                            (c#targ-direct-mir-override?-set! #t)
+                            (let ((res (c#cf filename-or-source
+                                             options
+                                             (lambda () target-filename))))
+                              (c#targ-direct-mir-override?-set! prev)
+                              res))
+                          (c#cf filename-or-source
+                                options
+                                (lambda () target-filename)))))))))
         (and compiled-ok?
-             (if mir-dyn-emitted?
+             (if (or mir-dyn-emitted? native-obj-emitted?)
                  output-filename
                  (let* ((target-filename-relative-to-output-dir
                          (##path-relative-to-dir target-filename output-dir))
