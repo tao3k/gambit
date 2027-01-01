@@ -583,6 +583,168 @@ ___SIZE_TS retained_cards;)
 }
 
 
+/*
+ * Scan a coarse-dirty large mature ___sVECTOR with an embedded tail card bitmap
+ * card-by-card during Minor GC, re-specializing retained Beltway survivor
+ * references into exact dirty card bits so sparse survivors never keep a
+ * multi-megabyte still vector permanently coarse-dirty across Minor GCs.
+ */
+___HIDDEN ___SIZE_TS gc_scan_still_vector_coarse_cards
+   ___P((___PSD
+         ___WORD *base),
+        (___PSV
+         base)
+___PSDKR
+___WORD *base;)
+{
+  ___PSGET
+  ___WORD *body = base + ___STILL_BODY;
+  ___SIZE_TS words = ___HD_WORDS(body[-1]);
+  ___SIZE_TS offset = gc_still_card_offset (body);
+  ___SIZE_TS n = gc_still_bitmap_words (words);
+  ___UWORD *end = gc_still_bitmap_end (base);
+  ___SIZE_TS i;
+  ___SIZE_TS retained_cards = 0;
+
+  if (base[___STILL_LENGTH] < ___STILL_BODY + words + n)
+    n = (base[___STILL_LENGTH] > ___STILL_BODY + words)
+        ? (base[___STILL_LENGTH] - (___STILL_BODY + words))
+        : 0;
+
+  for (i = 0; i < n; i++)
+    {
+      ___UWORD *map = end - 1 - i;
+      ___UWORD keep = 0;
+      unsigned int bit;
+      for (bit = 0; bit < ___WORD_WIDTH; bit++)
+        {
+          ___SIZE_TS card = i * ___WORD_WIDTH + ___CAST(___SIZE_TS, bit);
+          ___SIZE_TS lo = (card != 0) ? (card * ___GC_CARD_WORDS - offset) : 0;
+          ___SIZE_TS hi = (card + 1) * ___GC_CARD_WORDS - offset;
+          if (lo >= words)
+            break;
+          if (hi > words)
+            hi = words;
+          ___ps->mem.gc_saw_surv_ = 0;
+          mark_array (___PSP body + lo, hi - lo);
+          if (___ps->mem.gc_saw_surv_ != 0)
+            {
+              keep |= ___CAST(___UWORD, 1) << bit;
+              retained_cards++;
+            }
+        }
+      *map = keep;
+    }
+
+  return retained_cards;
+}
+
+
+/*
+ * Single-pass card-granularity scan of a coarse-dirty large strong mature
+ * GC hash table with an embedded tail card bitmap during Minor GC. Rebuilds
+ * exact dirty card bits for Beltway survivor references instead of leaving
+ * the entire multi-megabyte hash table coarse-dirty on subsequent Minor GCs.
+ * Weak-key or weak-value tables return *handled_out = 0 so the caller runs
+ * the full weak-table scan and enqueue path unchanged.
+ */
+___HIDDEN ___SIZE_TS gc_scan_still_gcht_coarse_cards
+   ___P((___PSD
+         ___WORD *base,
+         int *handled_out),
+        (___PSV
+         base,
+         handled_out)
+___PSDKR
+___WORD *base;
+int *handled_out;)
+{
+  ___PSGET
+  ___WORD *body = base + ___STILL_BODY;
+  ___SIZE_TS words = ___HD_WORDS(body[-1]);
+  int flags = ___INT(body[___GCHASHTABLE_FLAGS]);
+  ___BOOL weak_k =
+    ((flags & (___GCHASHTABLE_FLAG_WEAK_KEYS | ___GCHASHTABLE_FLAG_MEM_ALLOC_KEYS)) ==
+     (___GCHASHTABLE_FLAG_WEAK_KEYS | ___GCHASHTABLE_FLAG_MEM_ALLOC_KEYS));
+  ___BOOL weak_v = ((flags & ___GCHASHTABLE_FLAG_WEAK_VALS) != 0);
+  ___BOOL strong_k = (!weak_k && (flags & ___GCHASHTABLE_FLAG_MEM_ALLOC_KEYS) != 0);
+  ___SIZE_TS offset;
+  ___SIZE_TS n;
+  ___UWORD *end;
+  ___SIZE_TS i;
+  ___SIZE_TS retained_cards = 0;
+  ___BOOL key_moved = 0;
+
+  if (weak_k || weak_v)
+    {
+      *handled_out = 0;
+      return 0;
+    }
+
+  *handled_out = 1;
+  offset = gc_still_card_offset (body);
+  n = gc_still_bitmap_words (words);
+  end = gc_still_bitmap_end (base);
+
+  if (base[___STILL_LENGTH] < ___STILL_BODY + words + n)
+    n = (base[___STILL_LENGTH] > ___STILL_BODY + words)
+        ? (base[___STILL_LENGTH] - (___STILL_BODY + words))
+        : 0;
+
+  for (i = 0; i < n; i++)
+    {
+      ___UWORD *map = end - 1 - i;
+      ___UWORD keep = 0;
+      unsigned int bit;
+      for (bit = 0; bit < ___WORD_WIDTH; bit++)
+        {
+          ___SIZE_TS card = i * ___WORD_WIDTH + ___CAST(___SIZE_TS, bit);
+          ___SIZE_TS lo = (card != 0) ? (card * ___GC_CARD_WORDS - offset) : 0;
+          ___SIZE_TS hi = (card + 1) * ___GC_CARD_WORDS - offset;
+          ___SIZE_TS idx;
+          if (lo >= words)
+            break;
+          if (lo < ___GCHASHTABLE_KEY0)
+            lo = ___GCHASHTABLE_KEY0;
+          if (hi > words)
+            hi = words;
+          if (lo >= hi)
+            continue;
+          ___ps->mem.gc_saw_surv_ = 0;
+          for (idx = lo; idx < hi; idx++)
+            {
+              if (((idx - ___GCHASHTABLE_KEY0) & 1) == 0)
+                {
+                  if (strong_k)
+                    {
+                      ___SCMOBJ old_k = body[idx];
+                      mark_array (___PSP body + idx, 1);
+                      if (body[idx] != old_k)
+                        key_moved = 1;
+                    }
+                }
+              else
+                {
+                  mark_array (___PSP body + idx, 1);
+                }
+            }
+          if (___ps->mem.gc_saw_surv_ != 0)
+            {
+              keep |= ___CAST(___UWORD, 1) << bit;
+              retained_cards++;
+            }
+        }
+      *map = keep;
+    }
+
+  if (key_moved && (flags & ___GCHASHTABLE_FLAG_SCHEME_INDEX) == 0)
+    body[___GCHASHTABLE_FLAGS] =
+      ___FIXIOR(body[___GCHASHTABLE_FLAGS], ___FIX(___GCHASHTABLE_FLAG_KEY_MOVED));
+
+  return retained_cards;
+}
+
+
 ___HIDDEN void gc_scan_mature_still
    ___P((___PSD
          ___WORD *base,
@@ -633,6 +795,31 @@ int evacuating;)
       if (!deferred_weak)
         gc_still_finalize_retained_cards (___ps, base, words, retained_cards);
       return;
+    }
+
+  if (!evacuating &&
+      ___vms->mem.gc_is_minor_ == ___GC_MODE_MINOR &&
+      track_surv &&
+      (mark & ___STILL_DIRTY_CARDS) == 0 &&
+      gc_still_has_tail_bitmap (base, subtype, words))
+    {
+      if (subtype == ___sVECTOR)
+        {
+          ___SIZE_TS retained_cards = gc_scan_still_vector_coarse_cards (___PSP base);
+          gc_still_finalize_retained_cards (___ps, base, words, retained_cards);
+          return;
+        }
+      if (subtype == ___sWEAK && words != ___WILL_SIZE)
+        {
+          int handled = 0;
+          ___SIZE_TS retained_cards =
+            gc_scan_still_gcht_coarse_cards (___PSP base, &handled);
+          if (handled)
+            {
+              gc_still_finalize_retained_cards (___ps, base, words, retained_cards);
+              return;
+            }
+        }
     }
 
   if ((mark & 3) == ___STILL_MATURE_DIRTY)

@@ -544,6 +544,118 @@ int np;)
   return 0;
 }
 
+
+/*
+ * Bounded-Heap Continuity Predicate for Immix Selective Evacuation:
+ * Returns 1 ONLY when `max_heap > 0` AND remaining movable budget headroom is
+ * genuinely tight (`cap_secs <= 0`, `retained + 4*np >= cap_secs`, or
+ * `total_secs + mature_secs/8 + 4*np >= cap_secs`).
+ * Under ample headroom, bounded behavior is identical to `max_heap == 0`,
+ * preserving the normal `total_live_mature >> 3` reclaim threshold and 2-cycle
+ * tracked inbound-RemSet deferral instead of triggering spurious full-heap
+ * MINOR_EVAC scans after every Major cycle.
+ */
+static inline ___BOOL gc_policy_bounded_evac_tight_pressure
+   ___P((___SIZE_TS max_heap,
+         int cap_secs,
+         int total_secs,
+         int mature_secs,
+         int surv_secs,
+         int np),
+        (max_heap,
+         cap_secs,
+         total_secs,
+         mature_secs,
+         surv_secs,
+         np)
+___SIZE_TS max_heap;
+int cap_secs;
+int total_secs;
+int mature_secs;
+int surv_secs;
+int np;)
+{
+  int eff_np = (np > 0) ? np : 1;
+  int retained = mature_secs + surv_secs;
+  int margin = (mature_secs >> 3) + (eff_np << 2);
+
+  if (max_heap == 0)
+    return 0;
+  if (cap_secs <= 0)
+    return 1;
+  return (retained + (eff_np << 2) >= cap_secs ||
+          total_secs + margin >= cap_secs) ? 1 : 0;
+}
+
+
+/*
+ * Unified Headroom-Continuous Immix Major Evacuation Scheduling Gate:
+ * Unifies synchronous Remark Phase D and asynchronous Concurrent Sweep
+ * finalization under a single pure predicate satisfying Bounded-Heap Continuity
+ * and Monotonicity.
+ */
+static inline ___BOOL gc_policy_should_schedule_major_evac
+   ___P((___BOOL tracked_ready,
+         ___SIZE_TS queued_reclaim,
+         ___SIZE_TS total_live_mature,
+         ___SIZE_TS max_min_reclaim,
+         int mature_secs,
+         int surv_secs,
+         int total_secs,
+         ___SIZE_TS max_heap,
+         int cap_secs,
+         ___BOOL has_custom_alloc,
+         ___BOOL evac_cand_overflow,
+         int np),
+        (tracked_ready,
+         queued_reclaim,
+         total_live_mature,
+         max_min_reclaim,
+         mature_secs,
+         surv_secs,
+         total_secs,
+         max_heap,
+         cap_secs,
+         has_custom_alloc,
+         evac_cand_overflow,
+         np)
+___BOOL tracked_ready;
+___SIZE_TS queued_reclaim;
+___SIZE_TS total_live_mature;
+___SIZE_TS max_min_reclaim;
+int mature_secs;
+int surv_secs;
+int total_secs;
+___SIZE_TS max_heap;
+int cap_secs;
+___BOOL has_custom_alloc;
+___BOOL evac_cand_overflow;
+int np;)
+{
+  ___BOOL tight = gc_policy_bounded_evac_tight_pressure (
+    max_heap, cap_secs, total_secs, mature_secs, surv_secs, np);
+  ___SIZE_TS min_reclaim;
+  ___BOOL defer_for_tracking;
+
+  if (tracked_ready)
+    return 1;
+  if (queued_reclaim == 0)
+    return 0;
+
+  min_reclaim = tight ? 1u : (total_live_mature >> 3);
+  if (max_min_reclaim > 0 && min_reclaim > max_min_reclaim)
+    min_reclaim = max_min_reclaim;
+
+  defer_for_tracking =
+    (!tight &&
+     !has_custom_alloc &&
+     !evac_cand_overflow &&
+     total_live_mature * 16u >=
+       ___CAST(___SIZE_TS, mature_secs) * ___MSECTION_SIZE);
+
+  return (!defer_for_tracking && queued_reclaim >= min_reclaim) ? 1 : 0;
+}
+
 #endif
 
 /*---------------------------------------------------------------------------*/
