@@ -121,7 +121,47 @@
                 (test-assert (file-exists? d-o1))
                 (test-assert (file-exists? d-g))
                 (load d-o1)
-                (test-eqv 1094 (eval '(lto-chain 6 2))))))
+                (test-eqv 1094 (eval '(lto-chain 6 2)))))
+
+            ;; Verify libc feature-test macros (both -D_GNU_SOURCE and split -D _GNU_SOURCE)
+            ;; bypass Two-Stage PCH so system headers observe them before <features.h>.
+            (let ((ftm-scm (path-expand "pch_ftm.scm" tmp-dir))
+                  (ftm-o1a (path-expand "pch_ftm_a.o1" tmp-dir))
+                  (ftm-o1b (path-expand "pch_ftm_b.o1" tmp-dir))
+                  (substr? (lambda (hay needle)
+                             (let ((hlen (string-length hay))
+                                   (nlen (string-length needle)))
+                               (let lp ((i 0))
+                                 (cond ((> (+ i nlen) hlen) #f)
+                                       ((string=? (substring hay i (+ i nlen)) needle) #t)
+                                       (else (lp (+ i 1)))))))))
+              (call-with-output-file ftm-scm
+                (lambda (p)
+                  (for-each
+                   (lambda (f) (write f p) (newline p))
+                   '((c-declare "
+#ifndef _GNU_SOURCE
+#error \"_GNU_SOURCE was not active before header inclusion\"
+#endif
+#if defined(__linux__) && defined(__GLIBC__)
+#include <sys/socket.h>
+static void *pch_ftm_accept4_ref(void) { return (void *)&accept4; }
+#else
+static void *pch_ftm_accept4_ref(void) { return (void *)0; }
+#endif
+")
+                     (define pch-ftm-probe
+                       (c-lambda () int "___return(pch_ftm_accept4_ref() != 0 ? 1 : 0);"))))))
+              (let ((ra (run-process-status gsc-bin (list gsc-rt-opt "-f" "-verbose" "-cc-options" "-D_GNU_SOURCE" "-o" ftm-o1a ftm-scm)))
+                    (rb (run-process-status gsc-bin (list gsc-rt-opt "-f" "-verbose" "-cc-options" "-D _GNU_SOURCE" "-o" ftm-o1b ftm-scm))))
+                (test-eqv 0 (car ra))
+                (test-eqv 0 (car rb))
+                (test-assert (not (substr? (cdr ra) "-include-pch")))
+                (test-assert (not (substr? (cdr ra) "gambit-dyn-pch.h")))
+                (test-assert (not (substr? (cdr rb) "-include-pch")))
+                (test-assert (not (substr? (cdr rb) "gambit-dyn-pch.h")))
+                (test-assert (file-exists? ftm-o1a))
+                (test-assert (file-exists? ftm-o1b)))))
           (lambda ()
             (with-exception-catcher
              (lambda (e) #f)
