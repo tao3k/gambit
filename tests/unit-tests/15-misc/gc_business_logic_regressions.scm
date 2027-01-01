@@ -136,6 +136,168 @@
           (test-equal s (caar b)))
         (verify (+ s 1))))))
 
+;; Real Bug #R1: Zero-GC enclave shrink isolation (leaf, same-word, and pointer
+;; external targets must trap with code 5 without mutating length; hot_arena
+;; local shrinks must succeed cleanly without touching vmstate radix tables).
+(define *enclave-ext-u8-big* #f)
+(define *enclave-ext-u8-small* #f)
+(define *enclave-ext-u8-still* #f)
+(define *enclave-ext-str* #f)
+(define *enclave-ext-vec* #f)
+
+(define (enclave-shrink-ext-u8-big! n)
+  (##u8vector-shrink! *enclave-ext-u8-big* n)
+  (##u8vector-length *enclave-ext-u8-big*))
+
+(define (enclave-shrink-ext-u8-small! n)
+  (##u8vector-shrink! *enclave-ext-u8-small* n)
+  (##u8vector-length *enclave-ext-u8-small*))
+
+(define (enclave-shrink-ext-u8-still! n)
+  (##u8vector-shrink! *enclave-ext-u8-still* n)
+  (##u8vector-length *enclave-ext-u8-still*))
+
+(define (enclave-shrink-ext-str! n)
+  (##string-shrink! *enclave-ext-str* n)
+  (##string-length *enclave-ext-str*))
+
+(define (enclave-shrink-ext-vec! n)
+  (##vector-shrink! *enclave-ext-vec* n)
+  (##vector-length *enclave-ext-vec*))
+
+(define (enclave-local-arena-shrinks seed)
+  (let ((u1 (##make-u8vector 32 seed))
+        (u2 (##make-u8vector 7 (+ seed 1)))
+        (v1 (##make-vector 16 seed)))
+    (##u8vector-shrink! u1 8)
+    (##u8vector-shrink! u2 3)
+    (##vector-shrink! v1 4)
+    (+ (##u8vector-length u1)
+       (##u8vector-length u2)
+       (##vector-length v1)
+       (##u8vector-ref u1 7)
+       (##u8vector-ref u2 2)
+       (##vector-ref v1 3))))
+
+(define (test-zero-gc-enclave-shrink-isolation)
+  (when (= (catch-zero-gc-violation (lambda () (##with-zero-gc-region enclave-id 7))) 0)
+    (set! *enclave-ext-u8-big*   (make-u8vector 32 42))
+    (set! *enclave-ext-u8-small* (make-u8vector 7 99))
+    (set! *enclave-ext-u8-still* (make-u8vector 8192 77))
+    (set! *enclave-ext-str*      (make-string 16 #\A))
+    (set! *enclave-ext-vec*      (make-vector 16 'ok))
+    ;; Promote external objects so they live outside the enclave hot_arena.
+    (##gc)
+
+    ;; 1. External multi-word leaf u8vector shrink must trap (code 5) & preserve length.
+    (assert-zero-gc-wb-trap!
+      (lambda () (##with-zero-gc-request-arena-export 32768 enclave-shrink-ext-u8-big! 8))
+      (lambda () (and (= (u8vector-length *enclave-ext-u8-big*) 32)
+                      (= (u8vector-ref *enclave-ext-u8-big* 31) 42))))
+
+    ;; 2. External same-word leaf u8vector shrink (7B -> 3B) must trap (code 5) & preserve length.
+    (assert-zero-gc-wb-trap!
+      (lambda () (##with-zero-gc-request-arena-export 32768 enclave-shrink-ext-u8-small! 3))
+      (lambda () (and (= (u8vector-length *enclave-ext-u8-small*) 7)
+                      (= (u8vector-ref *enclave-ext-u8-small* 6) 99))))
+
+    ;; 3. External ___STILL leaf u8vector shrink (8192B -> 64B) must trap (code 5) & preserve length.
+    (assert-zero-gc-wb-trap!
+      (lambda () (##with-zero-gc-request-arena-export 32768 enclave-shrink-ext-u8-still! 64))
+      (lambda () (and (= (u8vector-length *enclave-ext-u8-still*) 8192)
+                      (= (u8vector-ref *enclave-ext-u8-still* 8191) 77))))
+
+    ;; 4. External string shrink must trap (code 5) & preserve length.
+    (assert-zero-gc-wb-trap!
+      (lambda () (##with-zero-gc-request-arena-export 32768 enclave-shrink-ext-str! 4))
+      (lambda () (and (= (string-length *enclave-ext-str*) 16)
+                      (char=? (string-ref *enclave-ext-str* 15) #\A))))
+
+    ;; 5. External pointer vector shrink must trap (code 5) & preserve length.
+    (assert-zero-gc-wb-trap!
+      (lambda () (##with-zero-gc-request-arena-export 32768 enclave-shrink-ext-vec! 4))
+      (lambda () (and (= (vector-length *enclave-ext-vec*) 16)
+                      (eq? (vector-ref *enclave-ext-vec* 15) 'ok))))
+
+    ;; 6. Hot-arena local shrinks (multi-word leaf, same-word leaf, pointer vector)
+    ;;    must succeed without false traps or vmstate corruption.
+    (test-equal (+ 8 3 4 10 11 10)
+                (##with-zero-gc-request-arena-export 65536 enclave-local-arena-shrinks 10))
+    (set! *enclave-ext-u8-big* #f)
+    (set! *enclave-ext-u8-small* #f)
+    (set! *enclave-ext-u8-still* #f)
+    (set! *enclave-ext-str* #f)
+    (set! *enclave-ext-vec* #f)
+    (##gc)))
+
+;; Real Bug #R2: ___GC_MOVE_SLOTS (##subvector-move!) under concurrent SATB
+;; Major GC (exercises both Yuasa deletion on dst and Steele insertion on src
+;; when satb_active_ > 1 during IM_SYNC1/IM_SYNC2).
+(define (test-concurrent-subvector-move-satb)
+  (let* ((n-workers 3)
+         (dst-vecs (make-vector n-workers #f))
+         (done (make-vector n-workers #f)))
+    (let init ((w 0))
+      (when (< w n-workers)
+        (vector-set! dst-vecs w (make-vector 64 #f))
+        (init (+ w 1))))
+    ;; Promote destination vectors into mature space.
+    (##gc)
+    (let* ((gc-stop? #f)
+           (gc-thread
+             (make-thread
+               (lambda ()
+                 (let loop ((k 0))
+                   (when (not gc-stop?)
+                     (##gc)
+                     (thread-yield!)
+                     (loop (+ k 1)))))))
+           (workers
+             (let mk ((w 0) (acc '()))
+               (if (< w n-workers)
+                   (mk (+ w 1)
+                       (cons
+                         (make-thread
+                           (lambda ()
+                             (let ((dst (vector-ref dst-vecs w)))
+                               (let round ((r 0))
+                                 (when (< r 200)
+                                   ;; Fresh white/young source vector with newly allocated pairs
+                                   (let ((src (make-vector 64 #f)))
+                                     (let fill ((i 0))
+                                       (when (< i 64)
+                                         (vector-set! src i (cons (+ (* w 10000) (* r 100) i)
+                                                                  (list r i)))
+                                         (fill (+ i 1))))
+                                     (##subvector-move! src 0 64 dst 0)
+                                     ;; Clear src immediately so dst is the sole reference
+                                     (vector-fill! src #f))
+                                   (round (+ r 1))))
+                               (vector-set! done w #t))))
+                         acc))
+                   acc))))
+      (thread-start! gc-thread)
+      (for-each thread-start! workers)
+      (for-each thread-join! workers)
+      (set! gc-stop? #t)
+      (thread-join! gc-thread)
+      ;; Force final Major GC and verify every element in every mature dst vector survived intact.
+      (##gc)
+      (let check-w ((w 0))
+        (when (< w n-workers)
+          (test-assert (vector-ref done w))
+          (let ((dst (vector-ref dst-vecs w)))
+            (let check-i ((i 0))
+              (when (< i 64)
+                (let ((p (vector-ref dst i)))
+                  (test-assert (pair? p))
+                  (test-equal (+ (* w 10000) (* 199 100) i) (car p))
+                  (test-equal (list 199 i) (cdr p)))
+                (check-i (+ i 1)))))
+          (check-w (+ w 1)))))))
+
 (test-zero-gc-set-glo-from-immediates)
 (test-still-hints-overflow-recovery)
 (test-slow-drift-and-survivor-conservation)
+(test-zero-gc-enclave-shrink-isolation)
+(test-concurrent-subvector-move-satb)
