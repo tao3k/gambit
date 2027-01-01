@@ -96,26 +96,25 @@
     (if (not (nabi-gen-gc? abi))
         (a64-str-imm t val-reg slot-reg 0)
         (let ((lbl-satb-done (gensym 'glo_satb_done))
-              (lbl-satb-new  (gensym 'glo_satb_new))
               (lbl-satb-pop  (gensym 'glo_satb_pop))
               (lbl-imm       (gensym 'glo_imm))
               (lbl-esc-mark  (gensym 'glo_esc_mark))
               (lbl-esc-done  (gensym 'glo_esc_done))
               (lbl-rel       (gensym 'glo_rel))
               (lbl-done      (gensym 'glo_done)))
-          ;; 1. SATB active check
+          ;; 1. SATB + Zero-GC enclave trap check:
+          ;;    Delegate old-slot deletion and zero_gc_region_active_ escape
+          ;;    gating to ___gc_satb_imm_trap(ps, slot_ptr), which traps even
+          ;;    when *slot holds an immediate (#f, 0, #!void).
           (a64-ldr-w-off t A64-X11 A64-PS (nabi-ps-satb-active abi) A64-X12)
           (a64-cbz t A64-X11 lbl-satb-done)
           (a64-stp-pre t A64-X29 A64-LR A64-SP -16)
           (a64-mov-sp  t A64-X29 A64-SP)
           (nlow-save-w-regs! t)
           (a64-stp-pre t slot-reg val-reg A64-SP -16)
-          (a64-ldar t A64-X10 slot-reg)
-          (a64-tbz t A64-X10 0 lbl-satb-new)
-          (a64-mov t A64-X1 A64-X10)
+          (a64-mov t A64-X1 slot-reg)
           (a64-mov t A64-X0 A64-PS)
-          (a64-bl-sym t "___gc_satb_barrier_val")
-          (nbuf-label! t lbl-satb-new)
+          (a64-bl-sym t "___gc_satb_imm_trap")
           (a64-ldp-post t slot-reg val-reg A64-SP 16)
           (a64-ldr-w-off t A64-X11 A64-PS (nabi-ps-satb-active abi) A64-X12)
           (a64-cmp-imm t A64-X11 1)
