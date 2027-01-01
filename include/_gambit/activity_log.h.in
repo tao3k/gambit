@@ -225,72 +225,6 @@ ___EXT(___emulated_shared_memory_barrier)()
     defined(__ATOMIC_RELEASE) && defined(__ATOMIC_ACQ_REL) && \
     defined(__ATOMIC_SEQ_CST)
 
-#if defined(__GNUC__) && !defined(__clang__) && __GNUC__ >= 11
-
-/*
- * GCC 11+ value-range analysis flags __atomic_load_n / __atomic_store_n on
- * Gambit tagged-pointer casts (___BODY_AS) in cold branches as
- * -Wstringop-overflow ("destination object is likely at address zero").
- * Suppress that false positive locally without disabling -Wstringop-overflow
- * for surrounding code.
- */
-#define ___ATOMIC_LOAD_SUPPRESSED(p, order) \
-({ \
-  _Pragma("GCC diagnostic push") \
-  _Pragma("GCC diagnostic ignored \"-Wstringop-overflow\"") \
-  __typeof__(__atomic_load_n((p), (order))) ___gamb_al_r = \
-    __atomic_load_n((p), (order)); \
-  _Pragma("GCC diagnostic pop") \
-  ___gamb_al_r; \
-})
-
-#define ___ATOMIC_STORE_SUPPRESSED(p, v, order) \
-({ \
-  _Pragma("GCC diagnostic push") \
-  _Pragma("GCC diagnostic ignored \"-Wstringop-overflow\"") \
-  __atomic_store_n((p), (v), (order)); \
-  _Pragma("GCC diagnostic pop") \
-  (void)0; \
-})
-
-#define ___WORD_LOAD_RELAXED(p) \
-___ATOMIC_LOAD_SUPPRESSED((p), __ATOMIC_RELAXED)
-
-#define ___WORD_LOAD_ACQUIRE(p) \
-___ATOMIC_LOAD_SUPPRESSED((p), __ATOMIC_ACQUIRE)
-
-#define ___WORD_STORE_RELAXED(p,v) \
-___ATOMIC_STORE_SUPPRESSED((p), (v), __ATOMIC_RELAXED)
-
-#define ___WORD_STORE_RELEASE(p,v) \
-___ATOMIC_STORE_SUPPRESSED((p), (v), __ATOMIC_RELEASE)
-
-#define ___U8_LOAD_RELAXED(p) \
-__atomic_load_n((p), __ATOMIC_RELAXED)
-
-#define ___U8_LOAD_ACQUIRE(p) \
-__atomic_load_n((p), __ATOMIC_ACQUIRE)
-
-#define ___U32_LOAD_ACQUIRE(p) \
-__atomic_load_n((p), __ATOMIC_ACQUIRE)
-
-#define ___U8_STORE_RELEASE(p,v) \
-__atomic_store_n((p), (v), __ATOMIC_RELEASE)
-
-#define ___PTR_LOAD_RELAXED(p) \
-___ATOMIC_LOAD_SUPPRESSED((p), __ATOMIC_RELAXED)
-
-#define ___PTR_LOAD_ACQUIRE(p) \
-___ATOMIC_LOAD_SUPPRESSED((p), __ATOMIC_ACQUIRE)
-
-#define ___PTR_STORE_RELAXED(p,v) \
-___ATOMIC_STORE_SUPPRESSED((p), (v), __ATOMIC_RELAXED)
-
-#define ___PTR_STORE_RELEASE(p,v) \
-___ATOMIC_STORE_SUPPRESSED((p), (v), __ATOMIC_RELEASE)
-
-#else
-
 #define ___WORD_LOAD_RELAXED(p) \
 __atomic_load_n((p), __ATOMIC_RELAXED)
 
@@ -326,8 +260,6 @@ __atomic_store_n((p), (v), __ATOMIC_RELAXED)
 
 #define ___PTR_STORE_RELEASE(p,v) \
 __atomic_store_n((p), (v), __ATOMIC_RELEASE)
-
-#endif
 
 #define ___WORD_CAS_ACQUIRE(p,oldval,newval) \
 (___COMPARE_AND_SWAP_WORD((p),(oldval),(newval)) == (oldval))

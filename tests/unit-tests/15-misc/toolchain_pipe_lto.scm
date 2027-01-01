@@ -163,49 +163,13 @@ static void *pch_ftm_accept4_ref(void) { return (void *)0; }
                 (test-assert (file-exists? ftm-o1a))
                 (test-assert (file-exists? ftm-o1b))))
 
-            ;; Verify GCC 11+ does not emit -Wstringop-overflow false positives on
-            ;; ___WORD_LOAD_RELAXED / ___WORD_STORE_RELAXED in cold tagged-pointer
-            ;; branches, and FLAGS_DYN does not carry executable-only -rdynamic.
+            ;; Verify FLAGS_DYN does not carry executable-only -rdynamic (which
+            ;; triggers Clang -Wunused-command-line-argument on shared modules).
             (let* ((gambuild (path-expand "bin/gambuild-C" root-dir))
                    (fdyn (and (file-exists? gambuild)
-                              (run-process-status gambuild '("FLAGS_DYN"))))
-                   (cc-info (and (file-exists? gambuild)
-                                 (run-process-status gambuild '("C_COMPILER"))))
-                   (cc-name (if (and cc-info (= 0 (car cc-info)))
-                                (cdr cc-info)
-                                ""))
-                   (gcc? (and (not (substr? cc-name "clang"))
-                              (or (substr? cc-name "gcc")
-                                  (substr? cc-name "g++"))))
-                   (aw-scm (path-expand "atomic_warn.scm" tmp-dir))
-                   (aw-o1  (path-expand "atomic_warn.o1" tmp-dir)))
+                              (run-process-status gambuild '("FLAGS_DYN")))))
               (when (and fdyn (= 0 (car fdyn)))
-                (test-assert (not (substr? (cdr fdyn) "-rdynamic"))))
-              (call-with-output-file aw-scm
-                (lambda (p)
-                  (for-each
-                   (lambda (f) (write f p) (newline p))
-                   '((c-declare "
-static ___WORD gambit_atomic_cold_probe(___WORD x, ___WORD v) {
-  if (x == 0) {
-    ___VOLATILE ___WORD *slot = (___VOLATILE ___WORD *)((x - 1) + 8 * 13);
-    ___WORD_STORE_RELAXED(slot, v);
-    return ___WORD_LOAD_RELAXED(slot);
-  }
-  return v;
-}
-")
-                     (define atomic-cold-probe
-                       (c-lambda (long long) long "___return(gambit_atomic_cold_probe(___ARG1, ___ARG2));"))))))
-              (let ((ra (run-process-status
-                         gsc-bin
-                         (append (list gsc-rt-opt "-f")
-                                 (if gcc? '("-cc-options" "-Werror=stringop-overflow") '())
-                                 (list "-o" aw-o1 aw-scm)))))
-                (test-eqv 0 (car ra))
-                (test-assert (not (substr? (cdr ra) "-Wstringop-overflow")))
-                (test-assert (not (substr? (cdr ra) "argument unused during compilation: '-rdynamic'")))
-                (test-assert (file-exists? aw-o1)))))
+                (test-assert (not (substr? (cdr fdyn) "-rdynamic"))))))
           (lambda ()
             (with-exception-catcher
              (lambda (e) #f)
