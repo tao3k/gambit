@@ -519,12 +519,16 @@ ___WORD new_head;)
   ___SIZE_TS old_words = ___HD_WORDS(old_head);
   ___SIZE_TS new_words = ___HD_WORDS(new_head);
   int typ = ___HD_TYP(old_head);
+  int subtype = ___HD_SUBTYPE(old_head);
+  int new_subtype = ___HD_SUBTYPE(new_head);
+  ___BOOL subtype_changed = (new_subtype != subtype);
 
   (void)obj;
 
-  /* Zero-GC enclave isolation: reject any shrink targeting an external managed
-   * object (leaf or pointer, same-word or smaller-word), while keeping scratch
-   * hot_arena shrinks linearly walkable without touching outer vmstate. */
+  /* Zero-GC enclave isolation: reject any shrink or subtype mutation targeting
+   * an external managed object (leaf or pointer, same-word or smaller-word),
+   * while keeping scratch hot_arena shrinks linearly walkable without touching
+   * outer vmstate. */
   if (___EXPECT_FALSE(___ps->zero_gc_region_active_ != 0))
     {
       if (hdr_ptr < ___ps->zero_gc_arena_base_ ||
@@ -540,7 +544,7 @@ ___WORD new_head;)
             ___MAKE_HD((tail_words - 1) << ___LWS, ___sU8VECTOR, ___MOVABLE0));
         }
       else
-        ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*, hdr_ptr), new_head);
+        ___WORD_STORE_RELEASE(___CAST(___VOLATILE ___WORD*, hdr_ptr), new_head);
       return;
     }
 
@@ -577,7 +581,37 @@ ___WORD new_head;)
       return;
     }
 
-  ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*, hdr_ptr), new_head);
+  ___WORD_STORE_RELEASE(___CAST(___VOLATILE ___WORD*, hdr_ptr), new_head);
+
+  if (subtype_changed)
+    {
+      ___virtual_machine_state ___vms = ___VMSTATE_FROM_PSTATE(___ps);
+      ___BOOL became_weak = (new_subtype == ___sWEAK && subtype != ___sWEAK);
+      ___BOOL became_ptrs = (___subtype_has_scmobj_ptrs(new_subtype) &&
+                             !___subtype_has_scmobj_ptrs(subtype));
+      if (new_subtype == ___sWEAK)
+        ___ps->mem.young_weak_alloc_ = 1;
+      if (typ == ___MOVABLE1)
+        {
+          ___msection *sec = gc_radix_lookup_msection (___vms, hdr_ptr);
+          if (sec != 0 && sec->gc_gen == 1)
+            {
+              if (became_ptrs)
+                sec->gc_flags |= ___GC_SEC_HAS_PTRS;
+              if (became_weak)
+                gc_mark_section_has_weak_vmstate (___vms, sec);
+              if (became_ptrs || became_weak || !___subtype_has_scmobj_ptrs(new_subtype))
+                sec->immix_has_shrunk = 1;
+            }
+        }
+      else if (typ == ___STILL)
+        {
+          if (became_ptrs)
+            ___WORD_FETCH_ADD_RELEASE(&___ps->mem.still_ptr_count_, 1);
+          if (became_weak)
+            ___WORD_FETCH_ADD_RELEASE(&___ps->mem.still_weak_count_, 1);
+        }
+    }
 }
 
 
