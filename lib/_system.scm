@@ -1598,6 +1598,31 @@ end-of-code
 (##define-macro (macro-gc-hash-table-val-set! gcht i*2 x)
   `(##gc-hash-table-field-set! ,gcht (##fx+ ,i*2 (macro-gc-hash-table-val0)) ,x))
 
+(##define-macro (macro-gc-hash-table-flags-acquire gcht)
+  `(macro-case-target
+    ((c C)
+     (##c-code
+      "#ifndef ___SINGLE_THREADED_VMS\n___RESULT = ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, &___FIELD(SUBTYPED, ___ARG1, ___GCHASHTABLE_FLAGS)));\n#else\n___RESULT = ___FIELD(SUBTYPED, ___ARG1, ___GCHASHTABLE_FLAGS);\n#endif"
+      ,gcht))
+    (else
+     (macro-gc-hash-table-flags ,gcht))))
+
+(##define-macro (macro-gc-hash-table-flags-clear-bits! gcht mask)
+  `(let ((ht ,gcht)
+         (keep (##fxnot ,mask)))
+     (let loop ((flags (macro-gc-hash-table-flags-acquire ht)))
+       (let ((cleared (##fxand flags keep)))
+         (if (##not (##eq? cleared flags))
+             (let ((prev (##unchecked-structure-cas!
+                          ht
+                          cleared
+                          flags
+                          1
+                          #f
+                          #f)))
+               (if (##not (##eq? prev flags))
+                   (loop prev))))))))
+
 (define-prim (##gc-hash-table-ref gcht key))
 (define-prim (##gc-hash-table-set! gcht key val))
 (define-prim (##gc-hash-table-union! gcht key1 key2))
@@ -1627,7 +1652,7 @@ end-of-code
              (let ((size
                     (macro-gc-hash-table-size gcht))
                    (flags
-                    (##fxand (macro-gc-hash-table-flags gcht) 255))
+                    (##fxand (macro-gc-hash-table-flags-acquire gcht) 255))
                    (count
                     (macro-gc-hash-table-count gcht))
                    (min-count
@@ -1747,7 +1772,7 @@ end-of-code
     (##gc-hash-table-allocate
      n
      (##fxand
-      (macro-gc-hash-table-flags gcht)
+      (macro-gc-hash-table-flags-acquire gcht)
       (##fxand
        255 ;; never propagate transient Bit-8+ cursor-pin counts
        (##fxnot ;; remove the following flags
@@ -1812,25 +1837,13 @@ end-of-code
 ;; ##dynamic-wind so exceptions, continuations, and concurrent readers cannot
 ;; leak, underflow, or race with in-situ rehash.
 
-(macro-case-target
- ((c C)
-  (cond-expand
-   (enable-smp
-    (define-prim (##gc-hash-table-flags-acquire gcht)
-      (##declare (not interrupts-enabled))
-      (##c-code
-       "___RESULT = ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, &___FIELD(SUBTYPED, ___ARG1, ___GCHASHTABLE_FLAGS)));"
-       gcht)))
-   (else
-    (define-prim (##gc-hash-table-flags-acquire gcht)
-      (macro-gc-hash-table-flags gcht)))))
- (else
-  (define-prim (##gc-hash-table-flags-acquire gcht)
-    (macro-gc-hash-table-flags gcht))))
+(define-prim (##gc-hash-table-flags-acquire gcht)
+  (##declare (not interrupts-enabled))
+  (macro-gc-hash-table-flags-acquire gcht))
 
 (define-prim (##gc-hash-table-cursor-pin! gcht)
   (##declare (not interrupts-enabled))
-  (let loop ((flags (##gc-hash-table-flags-acquire gcht)))
+  (let loop ((flags (macro-gc-hash-table-flags-acquire gcht)))
     (let* ((expected (##fxand flags (##fxnot 256)))
            (prev (##unchecked-structure-cas!
                   gcht
@@ -1844,7 +1857,7 @@ end-of-code
 
 (define-prim (##gc-hash-table-cursor-unpin! gcht)
   (##declare (not interrupts-enabled))
-  (let loop ((flags (##gc-hash-table-flags-acquire gcht)))
+  (let loop ((flags (macro-gc-hash-table-flags-acquire gcht)))
     (if (##fx>= flags 512)
         (let ((prev (##unchecked-structure-cas!
                      gcht
@@ -2288,7 +2301,7 @@ end-of-code
           (loop1 (##raise-invalid-hash-number-exception f key))
           (let* ((gcht
                   (let* ((gcht (##table-get-gcht table))
-                         (flags (macro-gc-hash-table-flags gcht)))
+                         (flags (macro-gc-hash-table-flags-acquire gcht)))
                     (if (or (##not
                              (##fx=
                               0
@@ -2302,12 +2315,9 @@ end-of-code
                                     flags
                                     (macro-gc-hash-table-flag-entry-deleted))))
                                  (begin
-                                   (macro-gc-hash-table-flags-set!
+                                   (macro-gc-hash-table-flags-clear-bits!
                                     gcht
-                                    (##fxand
-                                     (macro-gc-hash-table-flags gcht)
-                                     (##fxnot
-                                      (macro-gc-hash-table-flag-entry-deleted))))
+                                    (macro-gc-hash-table-flag-entry-deleted))
                                    (##fx<
                                     (macro-gc-hash-table-count gcht)
                                     (macro-gc-hash-table-min-count gcht)))))
@@ -4021,7 +4031,7 @@ end-of-code
                              (let ((size
                                     (macro-gc-hash-table-size obj))
                                    (flags
-                                    (##fxand (macro-gc-hash-table-flags obj) 255))
+                                    (##fxand (macro-gc-hash-table-flags-acquire obj) 255))
                                    (count
                                     (macro-gc-hash-table-count obj))
                                    (min-count
