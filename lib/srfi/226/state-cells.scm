@@ -90,7 +90,7 @@
      }"
     cell)
    (let ((ext (##unchecked-structure-cas! cell %ABSENT %ABSENT 5 #f #f)))
-     (if ext (##vector-cas! ext %ABSENT %ABSENT 0) '()))))
+     (if ext (##vector-cas! ext 0 %ABSENT %ABSENT) '()))))
 
 (define (%osc-load-marks-acq cell)
   (macro-if-c-compiled
@@ -105,7 +105,7 @@
      }"
     cell)
    (let ((ext (##unchecked-structure-cas! cell %ABSENT %ABSENT 5 #f #f)))
-     (if ext (##vector-cas! ext %ABSENT %ABSENT 1) '()))))
+     (if ext (##vector-cas! ext 1 %ABSENT %ABSENT) '()))))
 
 ;; Clear captured continuation/frame/mark/handler/denv-delta heap references
 ;; from an exclusively consumed one-shot cell with SATB-safe atomic release
@@ -151,10 +151,10 @@
                (e1 (##vector-ref ext 1))
                (e3 (##vector-ref ext 3))
                (e4 (##vector-ref ext 4)))
-           (if (not (null? e0)) (##vector-cas! ext '() e0 0))
-           (if (not (null? e1)) (##vector-cas! ext '() e1 1))
-           (if (not (null? e3)) (##vector-cas! ext '() e3 3))
-           (if e4 (##vector-cas! ext #f e4 4))))
+           (if (not (null? e0)) (##vector-cas! ext 0 '() e0))
+           (if (not (null? e1)) (##vector-cas! ext 1 '() e1))
+           (if (not (null? e3)) (##vector-cas! ext 3 '() e3))
+           (if e4 (##vector-cas! ext 4 #f e4))))
      (##void))))
 
 ;;;----------------------------------------------------------------------------
