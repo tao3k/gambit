@@ -21,6 +21,9 @@
 ( #|*/"*/"globals-ns|#
 ) #|*/"*/"globals-ns|#
 ( #|*/"*/"meta-info|#
+(direct-fixed-procs
+ #|*/"*/"direct-fixed-procs|#("_gsilib#" 0)
+)
 ) #|*/"*/"meta-info|#
 )
 #else
@@ -134,10 +137,11 @@ ___END_P_COD
 
 ___END_M_SW
 ___END_M_COD
+___DEF_GFIXED(___GFM_7_3a___gsilib_3a___gsilib_23_,___H___gsilib_23_,1)
 
 ___BEGIN_LBL
  ___DEF_LBL_INTRO(___H___gsilib_23_,___REF_SYM(1,___S___gsilib_23_),___REF_FAL,1,0)
-,___DEF_LBL_PROC(___H___gsilib_23_,0,-1)
+,___DEF_LBL_PROC_FIXED(___H___gsilib_23_,___C_FIXED(___H___gsilib_23_),0,-1)
 ___END_LBL
 
 ___BEGIN_MOD_PRM

@@ -94,6 +94,14 @@
 "table-for-each"
 ) #|*/"*/"globals-ns|#
 ( #|*/"*/"meta-info|#
+(direct-fixed-procs
+ #|*/"*/"direct-fixed-procs|#("_t-cpu#" 0)
+ #|*/"*/"direct-fixed-procs|#("c#cpu-prim-info" 1)
+ #|*/"*/"direct-fixed-procs|#("c#cpu-set-nb-regs" 2)
+ #|*/"*/"direct-fixed-procs|#("c#cpu-make-target" 3)
+ #|*/"*/"direct-fixed-procs|#("c#cpu-dump" 9)
+ #|*/"*/"direct-fixed-procs|#("c#cpu-compile" 4)
+)
 ) #|*/"*/"meta-info|#
 )
 #else
@@ -1394,10 +1402,16 @@ ___END_P_COD
 
 ___END_M_SW
 ___END_M_COD
+___DEF_GFIXED(___GFM_6_3a___t_2d_cpu_3a___t_2d_cpu_23_,___H___t_2d_cpu_23_,1)
+___DEF_GFIXED(___GFM_6_3a___t_2d_cpu_3a_c_23_cpu_2d_prim_2d_info,___H_c_23_cpu_2d_prim_2d_info,19)
+___DEF_GFIXED(___GFM_6_3a___t_2d_cpu_3a_c_23_cpu_2d_set_2d_nb_2d_regs,___H_c_23_cpu_2d_set_2d_nb_2d_regs,22)
+___DEF_GFIXED(___GFM_6_3a___t_2d_cpu_3a_c_23_cpu_2d_make_2d_target,___H_c_23_cpu_2d_make_2d_target,35)
+___DEF_GFIXED(___GFM_6_3a___t_2d_cpu_3a_c_23_cpu_2d_dump,___H_c_23_cpu_2d_dump,81)
+___DEF_GFIXED(___GFM_6_3a___t_2d_cpu_3a_c_23_cpu_2d_compile,___H_c_23_cpu_2d_compile,93)
 
 ___BEGIN_LBL
  ___DEF_LBL_INTRO(___H___t_2d_cpu_23_,___REF_SYM(2,___S___t_2d_cpu_23_),___REF_FAL,17,0)
-,___DEF_LBL_PROC(___H___t_2d_cpu_23_,0,-1)
+,___DEF_LBL_PROC_FIXED(___H___t_2d_cpu_23_,___C_FIXED(___H___t_2d_cpu_23_),0,-1)
 ,___DEF_LBL_RET(___H___t_2d_cpu_23_,___IFD(___RETI,4,0,0x3f1L))
 ,___DEF_LBL_RET(___H___t_2d_cpu_23_,___IFD(___RETN,1,0,0x1L))
 ,___DEF_LBL_RET(___H___t_2d_cpu_23_,___IFD(___RETN,5,0,0x7L))
@@ -1415,10 +1429,10 @@ ___BEGIN_LBL
 ,___DEF_LBL_RET(___H___t_2d_cpu_23_,___IFD(___RETN,1,0,0x1L))
 ,___DEF_LBL_RET(___H___t_2d_cpu_23_,___IFD(___RETI,4,4,0x3f0L))
 ,___DEF_LBL_INTRO(___H_c_23_cpu_2d_prim_2d_info,___REF_SYM(7,___S_c_23_cpu_2d_prim_2d_info),___REF_FAL,2,0)
-,___DEF_LBL_PROC(___H_c_23_cpu_2d_prim_2d_info,1,-1)
+,___DEF_LBL_PROC_FIXED(___H_c_23_cpu_2d_prim_2d_info,___C_FIXED(___H_c_23_cpu_2d_prim_2d_info),1,-1)
 ,___DEF_LBL_RET(___H_c_23_cpu_2d_prim_2d_info,___IFD(___RETI,0,0,0x3fL))
 ,___DEF_LBL_INTRO(___H_c_23_cpu_2d_set_2d_nb_2d_regs,___REF_SYM(8,___S_c_23_cpu_2d_set_2d_nb_2d_regs),___REF_FAL,12,0)
-,___DEF_LBL_PROC(___H_c_23_cpu_2d_set_2d_nb_2d_regs,2,-1)
+,___DEF_LBL_PROC_FIXED(___H_c_23_cpu_2d_set_2d_nb_2d_regs,___C_FIXED(___H_c_23_cpu_2d_set_2d_nb_2d_regs),2,-1)
 ,___DEF_LBL_RET(___H_c_23_cpu_2d_set_2d_nb_2d_regs,___IFD(___RETI,8,0,0x3f07L))
 ,___DEF_LBL_RET(___H_c_23_cpu_2d_set_2d_nb_2d_regs,___IFD(___RETN,5,0,0x7L))
 ,___DEF_LBL_RET(___H_c_23_cpu_2d_set_2d_nb_2d_regs,___IFD(___RETN,5,0,0xfL))
@@ -1431,7 +1445,7 @@ ___BEGIN_LBL
 ,___DEF_LBL_RET(___H_c_23_cpu_2d_set_2d_nb_2d_regs,___IFD(___RETN,5,0,0x7L))
 ,___DEF_LBL_RET(___H_c_23_cpu_2d_set_2d_nb_2d_regs,___IFD(___RETI,8,8,0x3f00L))
 ,___DEF_LBL_INTRO(___H_c_23_cpu_2d_make_2d_target,___REF_SYM(6,___S_c_23_cpu_2d_make_2d_target),___REF_FAL,45,0)
-,___DEF_LBL_PROC(___H_c_23_cpu_2d_make_2d_target,3,-1)
+,___DEF_LBL_PROC_FIXED(___H_c_23_cpu_2d_make_2d_target,___C_FIXED(___H_c_23_cpu_2d_make_2d_target),3,-1)
 ,___DEF_LBL_RET(___H_c_23_cpu_2d_make_2d_target,___OFD(___RETI,11,0,0x3f703L))
 ,___DEF_LBL_RET(___H_c_23_cpu_2d_make_2d_target,___IFD(___RETN,5,0,0x3L))
 ,___DEF_LBL_RET(___H_c_23_cpu_2d_make_2d_target,___IFD(___RETI,8,0,0x3f0bL))
@@ -1477,7 +1491,7 @@ ___BEGIN_LBL
 ,___DEF_LBL_PROC(___H_c_23_cpu_2d_make_2d_target,5,4)
 ,___DEF_LBL_RET(___H_c_23_cpu_2d_make_2d_target,___IFD(___RETI,6,8,0x3f3fL))
 ,___DEF_LBL_INTRO(___H_c_23_cpu_2d_dump,___REF_SYM(5,___S_c_23_cpu_2d_dump),___REF_FAL,11,0)
-,___DEF_LBL_PROC(___H_c_23_cpu_2d_dump,9,-1)
+,___DEF_LBL_PROC_FIXED(___H_c_23_cpu_2d_dump,___C_FIXED(___H_c_23_cpu_2d_dump),9,-1)
 ,___DEF_LBL_RET(___H_c_23_cpu_2d_dump,___OFD(___RETI,12,3,0x3f03fL))
 ,___DEF_LBL_RET(___H_c_23_cpu_2d_dump,___IFD(___RETN,9,3,0x3fL))
 ,___DEF_LBL_RET(___H_c_23_cpu_2d_dump,___OFD(___RETI,12,3,0x3f03fL))
@@ -1489,7 +1503,7 @@ ___BEGIN_LBL
 ,___DEF_LBL_RET(___H_c_23_cpu_2d_dump,___IFD(___RETI,4,3,0x3f8L))
 ,___DEF_LBL_PROC(___H_c_23_cpu_2d_dump,0,1)
 ,___DEF_LBL_INTRO(___H_c_23_cpu_2d_compile,___REF_SYM(4,___S_c_23_cpu_2d_compile),___REF_FAL,8,0)
-,___DEF_LBL_PROC(___H_c_23_cpu_2d_compile,4,-1)
+,___DEF_LBL_PROC_FIXED(___H_c_23_cpu_2d_compile,___C_FIXED(___H_c_23_cpu_2d_compile),4,-1)
 ,___DEF_LBL_RET(___H_c_23_cpu_2d_compile,___IFD(___RETI,8,1,0x3f1fL))
 ,___DEF_LBL_RET(___H_c_23_cpu_2d_compile,___IFD(___RETN,5,1,0x1fL))
 ,___DEF_LBL_RET(___H_c_23_cpu_2d_compile,___IFD(___RETN,9,1,0x3fL))

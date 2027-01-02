@@ -3672,6 +3672,7 @@
 "Jumpable"
 "K"
 "Key"
+"L"
 "Map"
 "Math"
 "MissingArgument"
@@ -3999,6 +4000,7 @@
 "_gvm#"
 "_host"
 "_host#"
+"_host#0"
 "_io"
 "_io#"
 "_io#0"
@@ -4524,14 +4526,18 @@
 "abandoned-mutex-exception?"
 "abort"
 "abs"
+"abs64"
 "absent"
 "absent_obj"
+"absp_nn"
+"absp_skip"
 "absrel-time"
 "absrel-time-or-false"
 "abstract"
 "acos"
 "acosh"
 "action"
+"add"
 "address"
 "address-info"
 "address-info-family"
@@ -4551,6 +4557,9 @@
 "all_modules_registered"
 "always-return-jump"
 "and"
+"and_skip"
+"andc1"
+"andc2"
 "angle"
 "angle-handler"
 "any"
@@ -4577,6 +4586,7 @@
 "arith"
 "arithmetic-shift"
 "arm"
+"arm64"
 "arr"
 "array"
 "array_keys"
@@ -4584,6 +4594,13 @@
 "array_splice"
 "arraycopy"
 "as"
+"ash_done"
+"ash_fail"
+"ash_r"
+"ashl_done"
+"ashl_fail"
+"ashr_done"
+"ashr_fail"
 "asin"
 "asinh"
 "ask"
@@ -4599,7 +4616,10 @@
 "await"
 "ax"
 "b"
+"b14"
+"b19"
 "b2"
+"b26"
 "b3"
 "b4"
 "b5"
@@ -4673,6 +4693,8 @@
 "bl"
 "block-special"
 "bool"
+"bool_e"
+"bool_t"
 "boolean"
 "boolean-list"
 "boolean-vector"
@@ -4686,13 +4708,16 @@
 "box-object?"
 "box?"
 "boxp"
+"boxp_skip"
 "boxvalues"
 "bp"
 "bpl"
 "brace-handler"
 "bracket-handler"
+"branch26"
 "break"
 "broadcast"
+"bss"
 "btq-color"
 "btq-container"
 "btq-deq-next"
@@ -4755,6 +4780,8 @@
 "c#**define-syntax-expr?"
 "c#**define-values-expr?"
 "c#**delay-expr?"
+"c#**direct-mir-dyn-enabled?"
+"c#**direct-mir-enabled?"
 "c#**display-message-with-locat"
 "c#**do-expr?"
 "c#**dot-marker"
@@ -4762,6 +4789,8 @@
 "c#**filepos-line"
 "c#**future-expr?"
 "c#**guard-expr?"
+"c#**host-mir-abi-layout"
+"c#**host-native-abi-layout"
 "c#**if-expr?"
 "c#**in-new-compilation-ctx"
 "c#**include-expr?"
@@ -4801,8 +4830,11 @@
 "c#**make-readtable"
 "c#**make-standard-readtable"
 "c#**meta-info->alist"
+"c#**mir-loader-available?"
+"c#**mir-pack-o1-file"
 "c#**namespace-expr?"
 "c#**namespace-scope-expr?"
+"c#**native-obj-enabled?"
 "c#**none-marker"
 "c#**or-expr?"
 "c#**peek-next-char"
@@ -4893,6 +4925,119 @@
 "c#**skip-single-line-comment"
 "c#**string-concatenate"
 "c#**subtype-set!"
+"c#a64-add-imm"
+"c#a64-add-offset"
+"c#a64-add-reg"
+"c#a64-add-sp-imm"
+"c#a64-add-sp-reg"
+"c#a64-adds-imm"
+"c#a64-adds-reg"
+"c#a64-adrp-add"
+"c#a64-adrp-ldr"
+"c#a64-and-lowbits"
+"c#a64-and-reg"
+"c#a64-ands-reg"
+"c#a64-asr-imm"
+"c#a64-asrv"
+"c#a64-b"
+"c#a64-b-cond"
+"c#a64-b-sym"
+"c#a64-bits"
+"c#a64-bl"
+"c#a64-bl-sym"
+"c#a64-blr"
+"c#a64-br"
+"c#a64-cbnz"
+"c#a64-cbz"
+"c#a64-cmp-asr63"
+"c#a64-cmp-imm"
+"c#a64-cmp-imm-scratch"
+"c#a64-cmp-reg"
+"c#a64-csel"
+"c#a64-emit"
+"c#a64-eor-reg"
+"c#a64-fabs-d"
+"c#a64-fadd-d"
+"c#a64-fcmp-d"
+"c#a64-fcmp-zero-d"
+"c#a64-fcsel-d"
+"c#a64-fcvtzs-d"
+"c#a64-fdiv-d"
+"c#a64-fmov-d"
+"c#a64-fmov-d-x"
+"c#a64-fmov-x-d"
+"c#a64-fmul-d"
+"c#a64-fneg-d"
+"c#a64-frintm-d"
+"c#a64-frintp-d"
+"c#a64-frintz-d"
+"c#a64-fsqrt-d"
+"c#a64-fsub-d"
+"c#a64-got-load"
+"c#a64-isb"
+"c#a64-ldar"
+"c#a64-ldp-post"
+"c#a64-ldr-d-imm"
+"c#a64-ldr-d-sp-off"
+"c#a64-ldr-imm"
+"c#a64-ldr-off"
+"c#a64-ldr-reg"
+"c#a64-ldr-sp-off"
+"c#a64-ldr-w-imm"
+"c#a64-ldr-w-off"
+"c#a64-ldr-w-reg"
+"c#a64-ldrb-reg"
+"c#a64-ldrh-reg"
+"c#a64-ldur"
+"c#a64-ldur-d"
+"c#a64-lsl-imm"
+"c#a64-lslv"
+"c#a64-lsr-imm"
+"c#a64-lsrv"
+"c#a64-mask"
+"c#a64-mov"
+"c#a64-mov-imm64"
+"c#a64-mov-sp"
+"c#a64-movk"
+"c#a64-movn"
+"c#a64-movz"
+"c#a64-msub"
+"c#a64-mul"
+"c#a64-mvn"
+"c#a64-neg"
+"c#a64-orr-reg"
+"c#a64-resolve-fixups!"
+"c#a64-ret"
+"c#a64-scvtf-d"
+"c#a64-sdiv"
+"c#a64-smulh"
+"c#a64-stlr"
+"c#a64-stlr-w"
+"c#a64-stp-pre"
+"c#a64-str-d-imm"
+"c#a64-str-d-sp-off"
+"c#a64-str-imm"
+"c#a64-str-off"
+"c#a64-str-reg"
+"c#a64-str-sp-off"
+"c#a64-str-w-imm"
+"c#a64-str-w-reg"
+"c#a64-strb-imm"
+"c#a64-strb-reg"
+"c#a64-strh-imm"
+"c#a64-strh-reg"
+"c#a64-stur"
+"c#a64-stur-d"
+"c#a64-sub-imm"
+"c#a64-sub-reg"
+"c#a64-sub-sp-imm"
+"c#a64-subs-imm"
+"c#a64-subs-reg"
+"c#a64-tbnz"
+"c#a64-tbz"
+"c#a64-tst-lowbits"
+"c#a64-tst-reg"
+"c#a64-yield"
 "c#absent-object?"
 "c#ac"
 "c#ac-let"
@@ -4920,6 +5065,7 @@
 "c#adjust-slots"
 "c#all-args-trivial?"
 "c#alloc-frame"
+"c#alloc-opnd!"
 "c#allocation-limit"
 "c#am-add"
 "c#am-allocate-memory"
@@ -5310,6 +5456,9 @@
 "c#dot-digraph-nodes-set!"
 "c#dot-digraph-write"
 "c#dump-c-intf"
+"c#elf64-emit-shdr!"
+"c#elf64-emit-sym!"
+"c#elf64-reloc-spec"
 "c#emit-instr!"
 "c#emit-label!"
 "c#emit-obj!"
@@ -5328,6 +5477,7 @@
 "c#enter-opnd"
 "c#entry-context"
 "c#entry-poll"
+"c#env-build-vars-table"
 "c#env-decl-ref"
 "c#env-decl-set"
 "c#env-declare"
@@ -5638,6 +5788,8 @@
 "c#lowest-dead-reg"
 "c#lowest-dead-slot"
 "c#lset-difference"
+"c#macho-emit-reloc!"
+"c#macho-reloc-spec"
 "c#macro-expand"
 "c#macro-expr?"
 "c#macro-scope-body"
@@ -5692,6 +5844,9 @@
 "c#make-label-task-entry"
 "c#make-label-task-return"
 "c#make-lbl"
+"c#make-mir-ctx"
+"c#make-nbuf"
+"c#make-nobj"
 "c#make-obj"
 "c#make-obj-opnd"
 "c#make-objs-used"
@@ -5746,17 +5901,545 @@
 "c#mem-opnd-scale"
 "c#mem-opnd?"
 "c#merge-contexts-and-seal-bb"
+"c#mir-abi-big-abase-width"
+"c#mir-abi-big-endian"
+"c#mir-abi-big-fbase-width"
+"c#mir-abi-big-mbase-width"
+"c#mir-abi-box-size"
+"c#mir-abi-clo-freevars"
+"c#mir-abi-cpx-imag"
+"c#mir-abi-cpx-real"
+"c#mir-abi-cpx-size"
+"c#mir-abi-fix-width"
+"c#mir-abi-flags"
+"c#mir-abi-flonum-size"
+"c#mir-abi-fmask"
+"c#mir-abi-foreign-tags"
+"c#mir-abi-glo-prm"
+"c#mir-abi-glo-val"
+"c#mir-abi-hd-movable0"
+"c#mir-abi-hd-perm"
+"c#mir-abi-htb"
+"c#mir-abi-htmask"
+"c#mir-abi-imm-absent"
+"c#mir-abi-imm-deleted"
+"c#mir-abi-imm-eof"
+"c#mir-abi-imm-fal"
+"c#mir-abi-imm-keyobj"
+"c#mir-abi-imm-missing"
+"c#mir-abi-imm-nul"
+"c#mir-abi-imm-optional"
+"c#mir-abi-imm-rest"
+"c#mir-abi-imm-tru"
+"c#mir-abi-imm-unb1"
+"c#mir-abi-imm-unb2"
+"c#mir-abi-imm-unused"
+"c#mir-abi-imm-void"
+"c#mir-abi-keyword-size"
+"c#mir-abi-label-bytes"
+"c#mir-abi-label-size"
+"c#mir-abi-lbl-entry"
+"c#mir-abi-lcs"
+"c#mir-abi-lf"
+"c#mir-abi-lws"
+"c#mir-abi-max-chr"
+"c#mir-abi-padding-size"
+"c#mir-abi-pair-body"
+"c#mir-abi-pair-car"
+"c#mir-abi-pair-cdr"
+"c#mir-abi-pair-size"
+"c#mir-abi-promise-size"
+"c#mir-abi-promise-state"
+"c#mir-abi-promise-state-size"
+"c#mir-abi-ps-char-in-port-tc"
+"c#mir-abi-ps-char-out-port-tc"
+"c#mir-abi-ps-cur-thread-off"
+"c#mir-abi-ps-fp"
+"c#mir-abi-ps-h-force"
+"c#mir-abi-ps-h-get-key"
+"c#mir-abi-ps-h-get-key-rest"
+"c#mir-abi-ps-h-get-rest"
+"c#mir-abi-ps-h-heap-limit"
+"c#mir-abi-ps-h-not-proc"
+"c#mir-abi-ps-h-not-proc-glo"
+"c#mir-abi-ps-h-stack-limit"
+"c#mir-abi-ps-h-wrong-nargs"
+"c#mir-abi-ps-heap-limit"
+"c#mir-abi-ps-hp"
+"c#mir-abi-ps-na"
+"c#mir-abi-ps-pc"
+"c#mir-abi-ps-r0"
+"c#mir-abi-ps-stack-trip"
+"c#mir-abi-ps-temp1"
+"c#mir-abi-ps-temp2"
+"c#mir-abi-ps-temp3"
+"c#mir-abi-ps-temp4"
+"c#mir-abi-rat-den"
+"c#mir-abi-rat-num"
+"c#mir-abi-rat-size"
+"c#mir-abi-ref-to-body"
+"c#mir-abi-s-bignum"
+"c#mir-abi-s-boxvalues"
+"c#mir-abi-s-continuation"
+"c#mir-abi-s-cpxnum"
+"c#mir-abi-s-f32vector"
+"c#mir-abi-s-f64vector"
+"c#mir-abi-s-flonum"
+"c#mir-abi-s-foreign"
+"c#mir-abi-s-frame"
+"c#mir-abi-s-keyword"
+"c#mir-abi-s-pair"
+"c#mir-abi-s-procedure"
+"c#mir-abi-s-promise"
+"c#mir-abi-s-ratnum"
+"c#mir-abi-s-return"
+"c#mir-abi-s-s16vector"
+"c#mir-abi-s-s32vector"
+"c#mir-abi-s-s64vector"
+"c#mir-abi-s-s8vector"
+"c#mir-abi-s-string"
+"c#mir-abi-s-structure"
+"c#mir-abi-s-symbol"
+"c#mir-abi-s-u16vector"
+"c#mir-abi-s-u32vector"
+"c#mir-abi-s-u64vector"
+"c#mir-abi-s-u8vector"
+"c#mir-abi-s-vector"
+"c#mir-abi-sb"
+"c#mir-abi-smask"
+"c#mir-abi-struct-type-idx"
+"c#mir-abi-subtyped-body"
+"c#mir-abi-symbol-global-idx"
+"c#mir-abi-symbol-size"
+"c#mir-abi-symkey-hash-idx"
+"c#mir-abi-symkey-name-idx"
+"c#mir-abi-t-boxvalues"
+"c#mir-abi-t-fixnum"
+"c#mir-abi-t-flonum"
+"c#mir-abi-t-mem1"
+"c#mir-abi-t-mem2"
+"c#mir-abi-t-pair"
+"c#mir-abi-t-special"
+"c#mir-abi-t-string"
+"c#mir-abi-t-structure"
+"c#mir-abi-t-subtyped"
+"c#mir-abi-t-vector"
+"c#mir-abi-tb"
+"c#mir-abi-tb-fixnum"
+"c#mir-abi-tmask"
+"c#mir-abi-type-fields-idx"
+"c#mir-abi-type-flags-idx"
+"c#mir-abi-type-id-idx"
+"c#mir-abi-type-name-idx"
+"c#mir-abi-type-super-idx"
+"c#mir-abi-vector-body"
+"c#mir-abi-version"
+"c#mir-abi-ws"
+"c#mir-analyze-cluster"
+"c#mir-branch-op?"
+"c#mir-compute-multi-in-bbs"
+"c#mir-ctx-cluster-can-cdisp?"
+"c#mir-ctx-cluster-fixed-tbl"
+"c#mir-ctx-cluster-lbl-tbl"
+"c#mir-ctx-dirty-fp?"
+"c#mir-ctx-dirty-fp?-set!"
+"c#mir-ctx-dirty-hp?"
+"c#mir-ctx-dirty-hp?-set!"
+"c#mir-ctx-dirty-regs-vec"
+"c#mir-ctx-f32-locals-rev"
+"c#mir-ctx-f32-locals-rev-set!"
+"c#mir-ctx-f32-locals-tbl"
+"c#mir-ctx-f32tmp-counter"
+"c#mir-ctx-f32tmp-counter-set!"
+"c#mir-ctx-f64-locals-rev"
+"c#mir-ctx-f64-locals-rev-set!"
+"c#mir-ctx-f64-locals-tbl"
+"c#mir-ctx-ftmp-counter"
+"c#mir-ctx-ftmp-counter-set!"
+"c#mir-ctx-glo-addr-tbl"
+"c#mir-ctx-glo-idx-tbl"
+"c#mir-ctx-i64-locals-rev"
+"c#mir-ctx-i64-locals-rev-set!"
+"c#mir-ctx-i64-locals-tbl"
+"c#mir-ctx-insns-rev"
+"c#mir-ctx-insns-rev-set!"
+"c#mir-ctx-l-cdisp"
+"c#mir-ctx-l-exit"
+"c#mir-ctx-l-fixed"
+"c#mir-ctx-l-fixed-set!"
+"c#mir-ctx-layout"
+"c#mir-ctx-lbl-counter"
+"c#mir-ctx-lbl-counter-set!"
+"c#mir-ctx-list-alloc-off"
+"c#mir-ctx-list-alloc-off-set!"
+"c#mir-ctx-lpfx"
+"c#mir-ctx-lpfx-set!"
+"c#mir-ctx-need-cns?"
+"c#mir-ctx-need-cns?-set!"
+"c#mir-ctx-need-glo?"
+"c#mir-ctx-need-glo?-set!"
+"c#mir-ctx-need-key?"
+"c#mir-ctx-need-key?-set!"
+"c#mir-ctx-need-lp?"
+"c#mir-ctx-need-lp?-set!"
+"c#mir-ctx-need-sub?"
+"c#mir-ctx-need-sub?-set!"
+"c#mir-ctx-need-sym?"
+"c#mir-ctx-need-sym?-set!"
+"c#mir-ctx-ph-lbl0"
+"c#mir-ctx-ph-lbl0-set!"
+"c#mir-ctx-self-reg"
+"c#mir-ctx-tmp-counter"
+"c#mir-ctx-tmp-counter-set!"
+"c#mir-dump-one-sub-data!"
+"c#mir-dump-one-sub-data-named!"
+"c#mir-dump-sub-data-exports!"
+"c#mir-dump-sub-data-items!"
+"c#mir-dyn-emit-compound-sub!"
+"c#mir-dyn-emit-utf8-cstr!"
+"c#mir-dyn-heap-ref-hi-lo"
+"c#mir-emit-big-flip-idx!"
+"c#mir-emit-cluster-jump-pc!"
+"c#mir-emit-cluster-modules!"
+"c#mir-emit-clusters!"
+"c#mir-emit-cond-branch!"
+"c#mir-emit-extra-protos!"
+"c#mir-emit-fx-elem-mem"
+"c#mir-emit-fx-elem-mem-expr"
+"c#mir-emit-fx-elem-ptr!"
+"c#mir-emit-jump-pc!"
+"c#mir-emit-lbl-def!"
+"c#mir-emit-mem-isa-branch!"
+"c#mir-emit-nargs-arg!"
+"c#mir-emit-one-cluster!"
+"c#mir-emit-op!"
+"c#mir-emit-packed-u16!"
+"c#mir-emit-packed-u32!"
+"c#mir-emit-packed-u8!"
+"c#mir-emit-stmt!"
+"c#mir-emit-unbox-int!"
+"c#mir-eval-expr"
+"c#mir-eval-expr-opnd"
+"c#mir-eval-expr-reg"
+"c#mir-eval-f64"
+"c#mir-eval-f64-reg"
+"c#mir-flush-list-alloc!"
+"c#mir-fresh-f32t!"
+"c#mir-fresh-ft!"
+"c#mir-fresh-lbl!"
+"c#mir-fresh-t!"
+"c#mir-glo-addr-reg"
+"c#mir-gvm-reg-var"
+"c#mir-hv-shift"
+"c#mir-hv-sub"
+"c#mir-hv-tag"
+"c#mir-hv-ty"
+"c#mir-hv-vkind"
+"c#mir-imm-const-str"
+"c#mir-int64->hi-lo"
+"c#mir-lbl-addr-into!"
+"c#mir-make-hd-bytes-str"
+"c#mir-make-hd-words-str"
+"c#mir-mark-reg-dirty!"
+"c#mir-mem-d"
+"c#mir-mem-f"
+"c#mir-mem-i64"
+"c#mir-mem-idx-typed"
+"c#mir-mem-typed"
+"c#mir-perm-header-hi-lo"
+"c#mir-prc-addr-into!"
+"c#mir-reg-f32!"
+"c#mir-reg-f64!"
+"c#mir-reg-i64!"
+"c#mir-reset-temps!"
+"c#mir-scan-clusters-imports"
+"c#mir-store-loc!"
+"c#mir-touch-fp-rw!"
+"c#mir-touch-hp-rw!"
+"c#mir-write-hex-u32!"
+"c#mir-write-insn!"
+"c#mir-write-u64-hi-lo!"
 "c#missing-argument-object?"
 "c#mk-test"
 "c#mostly-arith-implementation"
 "c#mov-into"
 "c#mutable?"
 "c#n-ary"
+"c#nabi-absent"
+"c#nabi-arch"
+"c#nabi-box-bytes"
+"c#nabi-box-size"
+"c#nabi-chr"
+"c#nabi-clo-freevars"
+"c#nabi-clo-tramp-size"
+"c#nabi-cns-stride"
+"c#nabi-cpxnum-size"
+"c#nabi-deleted"
+"c#nabi-eof"
+"c#nabi-fal"
+"c#nabi-fix"
+"c#nabi-fix-width"
+"c#nabi-flo-bytes"
+"c#nabi-flo-off-f64"
+"c#nabi-flo-off-header"
+"c#nabi-flonum-size"
+"c#nabi-gc-card-shift"
+"c#nabi-gen-gc?"
+"c#nabi-glo-prm"
+"c#nabi-glo-val"
+"c#nabi-gs-round"
+"c#nabi-gs-satb-barrier-val"
+"c#nabi-gs-satb-imm-trap"
+"c#nabi-gs-store-barrier-trap"
+"c#nabi-htb"
+"c#nabi-ifd-fs-width"
+"c#nabi-keyobj"
+"c#nabi-keyword-size"
+"c#nabi-kind-width"
+"c#nabi-lbl-entry"
+"c#nabi-lbl-header"
+"c#nabi-lbl-host"
+"c#nabi-lbl-host-label"
+"c#nabi-lbl-off-entry"
+"c#nabi-lbl-off-field"
+"c#nabi-lbl-off-header"
+"c#nabi-lbl-off-host"
+"c#nabi-lbl-off-host-label"
+"c#nabi-lcs"
+"c#nabi-lf"
+"c#nabi-lws"
+"c#nabi-macos-minos"
+"c#nabi-make-hd"
+"c#nabi-make-ifd"
+"c#nabi-make-ofd"
+"c#nabi-make-prd"
+"c#nabi-mem-alloc-bit-ok?"
+"c#nabi-missing"
+"c#nabi-mod-cns-packed"
+"c#nabi-mod-cnscount"
+"c#nabi-mod-cnstbl"
+"c#nabi-mod-flags"
+"c#nabi-mod-glo-names"
+"c#nabi-mod-glocount"
+"c#nabi-mod-glotbl"
+"c#nabi-mod-init-mod"
+"c#nabi-mod-key-names"
+"c#nabi-mod-keycount"
+"c#nabi-mod-keytbl"
+"c#nabi-mod-kind"
+"c#nabi-mod-lblcount"
+"c#nabi-mod-lbltbl"
+"c#nabi-mod-lp"
+"c#nabi-mod-moddescr"
+"c#nabi-mod-name"
+"c#nabi-mod-next"
+"c#nabi-mod-ofd-length"
+"c#nabi-mod-ofdtbl"
+"c#nabi-mod-script-line"
+"c#nabi-mod-setup-mod"
+"c#nabi-mod-sizeof-gs"
+"c#nabi-mod-sizeof-mod"
+"c#nabi-mod-sizeof-ps"
+"c#nabi-mod-sizeof-vms"
+"c#nabi-mod-sub-packed"
+"c#nabi-mod-sub-pool"
+"c#nabi-mod-sub-unpacked"
+"c#nabi-mod-subcount"
+"c#nabi-mod-subtbl"
+"c#nabi-mod-supcount"
+"c#nabi-mod-sym-names"
+"c#nabi-mod-symcount"
+"c#nabi-mod-symtbl"
+"c#nabi-mod-version"
+"c#nabi-module-kind"
+"c#nabi-movable0"
+"c#nabi-movable1"
+"c#nabi-nb-gvm-regs"
+"c#nabi-nbparms-width"
+"c#nabi-nul"
+"c#nabi-obj-fmt"
+"c#nabi-ofd-fs-width"
+"c#nabi-optional"
+"c#nabi-pair-body"
+"c#nabi-pair-bytes"
+"c#nabi-pair-car"
+"c#nabi-pair-cdr"
+"c#nabi-pair-off-car"
+"c#nabi-pair-off-cdr"
+"c#nabi-pair-off-header"
+"c#nabi-pair-size"
+"c#nabi-pair-words"
+"c#nabi-perm"
+"c#nabi-preserve-none?"
+"c#nabi-promise-state"
+"c#nabi-promise-state-size"
+"c#nabi-ps-current-thread"
+"c#nabi-ps-fp"
+"c#nabi-ps-glo-overflow"
+"c#nabi-ps-h-force"
+"c#nabi-ps-h-get-key"
+"c#nabi-ps-h-get-key-rest"
+"c#nabi-ps-h-get-rest"
+"c#nabi-ps-h-heap"
+"c#nabi-ps-h-not-proc"
+"c#nabi-ps-h-not-proc-glo"
+"c#nabi-ps-h-stack"
+"c#nabi-ps-h-wrong-nargs"
+"c#nabi-ps-heap-limit"
+"c#nabi-ps-hp"
+"c#nabi-ps-na"
+"c#nabi-ps-pc"
+"c#nabi-ps-r0"
+"c#nabi-ps-satb-active"
+"c#nabi-ps-stack-trip"
+"c#nabi-ps-temp1"
+"c#nabi-ps-temp2"
+"c#nabi-ps-temp3"
+"c#nabi-ps-temp4"
+"c#nabi-ps-type-cache-char-in"
+"c#nabi-ps-type-cache-char-out"
+"c#nabi-ps-wb-fast-base"
+"c#nabi-ps-wb-fast-mask"
+"c#nabi-ps-wb-hot-cards"
+"c#nabi-ps-wb-hot-still"
+"c#nabi-ps-young-escaped"
+"c#nabi-ratnum-size"
+"c#nabi-ref-cns"
+"c#nabi-ref-key"
+"c#nabi-ref-mem"
+"c#nabi-ref-prc"
+"c#nabi-ref-sub"
+"c#nabi-ref-sym"
+"c#nabi-rest"
+"c#nabi-ret-kind"
+"c#nabi-reti"
+"c#nabi-retn"
+"c#nabi-rett"
+"c#nabi-s-bignum"
+"c#nabi-s-boxvalues"
+"c#nabi-s-continuation"
+"c#nabi-s-cpxnum"
+"c#nabi-s-f32vector"
+"c#nabi-s-f64vector"
+"c#nabi-s-flonum"
+"c#nabi-s-keyword"
+"c#nabi-s-pair"
+"c#nabi-s-procedure"
+"c#nabi-s-promise"
+"c#nabi-s-ratnum"
+"c#nabi-s-return"
+"c#nabi-s-s16vector"
+"c#nabi-s-s32vector"
+"c#nabi-s-s64vector"
+"c#nabi-s-s8vector"
+"c#nabi-s-string"
+"c#nabi-s-structure"
+"c#nabi-s-symbol"
+"c#nabi-s-u16vector"
+"c#nabi-s-u32vector"
+"c#nabi-s-u64vector"
+"c#nabi-s-u8vector"
+"c#nabi-s-vector"
+"c#nabi-sb"
+"c#nabi-sizeof-gs"
+"c#nabi-sizeof-lbl"
+"c#nabi-sizeof-module"
+"c#nabi-sizeof-ps"
+"c#nabi-sizeof-vms"
+"c#nabi-still"
+"c#nabi-sub-off-header"
+"c#nabi-sub-off-word"
+"c#nabi-subtyped-body"
+"c#nabi-subtyped-hdr-bytes"
+"c#nabi-symbol-global"
+"c#nabi-symbol-size"
+"c#nabi-symkey-hash"
+"c#nabi-symkey-name"
+"c#nabi-t-char"
+"c#nabi-t-fixnum"
+"c#nabi-t-flonum"
+"c#nabi-t-pair"
+"c#nabi-t-special"
+"c#nabi-t-subtyped"
+"c#nabi-t-vector"
+"c#nabi-tag-clear-mask"
+"c#nabi-tb"
+"c#nabi-tb-fixnum"
+"c#nabi-tru"
+"c#nabi-type-fields"
+"c#nabi-type-flags"
+"c#nabi-type-id"
+"c#nabi-type-name"
+"c#nabi-type-super"
+"c#nabi-unb1"
+"c#nabi-unb2"
+"c#nabi-unused"
+"c#nabi-vec-off-body"
+"c#nabi-vec-off-header"
+"c#nabi-version"
+"c#nabi-void"
+"c#nabi-ws"
 "c#namable-boolean-decl"
 "c#namable-decl"
 "c#namespace-scope-body"
 "c#namespace-valid?"
+"c#native-encode-cns-words"
+"c#native-encode-ofd-words"
+"c#native-encode-sub-words"
+"c#native-expr-eligible?"
+"c#native-gfixed-c-id"
+"c#native-glo-c-id"
+"c#native-key-c-id"
+"c#native-lnk-c-id"
+"c#native-mangle-c-id"
+"c#native-module-eligible?"
+"c#native-nargs-terminal?"
+"c#native-pack-elem-words"
+"c#native-proc-eligible?"
+"c#native-proc-scratch-budget-ok?"
+"c#native-ref-obj"
+"c#native-stmt-eligible?"
+"c#native-sym-c-id"
+"c#native-write-linker-info-stub!"
 "c#nb-args-conforms?"
+"c#nbuf->u8vector"
+"c#nbuf-align!"
+"c#nbuf-bytes"
+"c#nbuf-bytes!"
+"c#nbuf-cstring!"
+"c#nbuf-ensure!"
+"c#nbuf-fixed-string!"
+"c#nbuf-fixup!"
+"c#nbuf-fixups"
+"c#nbuf-get-u32"
+"c#nbuf-label!"
+"c#nbuf-labels"
+"c#nbuf-len"
+"c#nbuf-ptr64!"
+"c#nbuf-put-u32!"
+"c#nbuf-reloc!"
+"c#nbuf-relocs"
+"c#nbuf-str->utf8"
+"c#nbuf-u16!"
+"c#nbuf-u32!"
+"c#nbuf-u64!"
+"c#nbuf-u8!"
+"c#nbuf-zeros!"
+"c#nctx-abi"
+"c#nctx-dtmp-lo"
+"c#nctx-dtmp-lo-set!"
+"c#nctx-dynamic?"
+"c#nctx-entry-tbl"
+"c#nctx-fixed-tbl"
+"c#nctx-frame-bytes"
+"c#nctx-glbl-tbl"
+"c#nctx-glo-tbl"
+"c#nctx-key-tbl"
+"c#nctx-lbl0"
+"c#nctx-obj"
+"c#nctx-sym-tbl"
+"c#nctx-text"
+"c#nctx-w-spill-bytes"
 "c#need-gvm-instr"
 "c#need-gvm-instrs"
 "c#need-gvm-loc"
@@ -5782,6 +6465,82 @@
 "c#new-tst"
 "c#new-variable"
 "c#new-variables"
+"c#nlow-alloc-stmt!"
+"c#nlow-branch!"
+"c#nlow-branch-eq2!"
+"c#nlow-branch-fix-ovf!"
+"c#nlow-branch-inbounds!"
+"c#nlow-call-gc-helper!"
+"c#nlow-close-nargs-chain!"
+"c#nlow-collect-pred-args"
+"c#nlow-direct-reg"
+"c#nlow-emit-alloc-pair!"
+"c#nlow-emit-epilogue!"
+"c#nlow-emit-f64-not-finite-jump!"
+"c#nlow-emit-fixmulp-core!"
+"c#nlow-emit-gc-store-slot!"
+"c#nlow-emit-hd-len-fix!"
+"c#nlow-emit-jump-pc!"
+"c#nlow-emit-libm-call!"
+"c#nlow-emit-load-char-reg!"
+"c#nlow-emit-make-small-vec!"
+"c#nlow-emit-proc!"
+"c#nlow-emit-proc-check-jump!"
+"c#nlow-emit-set-glo!"
+"c#nlow-emit-set-glo-preserving!"
+"c#nlow-emit-set-nargs!"
+"c#nlow-emit-store-char-off!"
+"c#nlow-emit-store-char-reg!"
+"c#nlow-emit-store-u8-off!"
+"c#nlow-eval-reg!"
+"c#nlow-f64!"
+"c#nlow-f64-const-bits"
+"c#nlow-f64-index"
+"c#nlow-f64-val!"
+"c#nlow-fix-to-word-off!"
+"c#nlow-fixnum-branch!"
+"c#nlow-fixnum-val!"
+"c#nlow-get-glbl"
+"c#nlow-gvm-reg"
+"c#nlow-int-val"
+"c#nlow-load-f64v!"
+"c#nlow-load-glo-struct!"
+"c#nlow-load-mlbl!"
+"c#nlow-load-w!"
+"c#nlow-nothing-stmt?"
+"c#nlow-restore-w-regs!"
+"c#nlow-round-bytes-to-words"
+"c#nlow-save-w-regs!"
+"c#nlow-scan-proc-spills"
+"c#nlow-small-fix-imm"
+"c#nlow-stmt!"
+"c#nlow-store-f64v!"
+"c#nlow-store-loc!"
+"c#nlow-store-w!"
+"c#nlow-subtyped-pred-tag"
+"c#nlow-switch-stmt!"
+"c#nlow-unwrap"
+"c#nlow-val!"
+"c#nlow-vararg-stmt!"
+"c#nlow-w-hw-reg"
+"c#nlow-w-index"
+"c#nlow-with-dtmp-lo!"
+"c#nmeta-emit-static-module!"
+"c#nmeta-emit-x64-entry-procs!"
+"c#nobj->elf64-u8vector"
+"c#nobj->macho64-u8vector"
+"c#nobj-add-cstring!"
+"c#nobj-align-up"
+"c#nobj-alloc-bss!"
+"c#nobj-bss-len"
+"c#nobj-const"
+"c#nobj-cstring"
+"c#nobj-data"
+"c#nobj-def-sym!"
+"c#nobj-defs"
+"c#nobj-text"
+"c#nobj-write-elf64!"
+"c#nobj-write-macho64!"
 "c#node->comment"
 "c#node-bfv"
 "c#node-bfv-set!"
@@ -6243,6 +7002,7 @@
 "c#targ-c-char"
 "c#targ-c-hex"
 "c#targ-c-hex-u32"
+"c#targ-c-id-gfixed"
 "c#targ-c-id-glo"
 "c#targ-c-id-glo2"
 "c#targ-c-id-host"
@@ -6272,8 +7032,15 @@
 "c#targ-count-hot-entry-labels"
 "c#targ-define-count"
 "c#targ-define-prefix"
+"c#targ-demand-direct-fixed-prim"
 "c#targ-denominator"
 "c#targ-difference-rsrc"
+"c#targ-direct-mir-dyn-emitted?-set!"
+"c#targ-direct-mir-dyn-enabled?"
+"c#targ-direct-mir-dyn-layout"
+"c#targ-direct-mir-dyn-output-set!"
+"c#targ-direct-mir-layout"
+"c#targ-direct-mir-override?-set!"
 "c#targ-display"
 "c#targ-display-c-char"
 "c#targ-display-c-hex"
@@ -6293,11 +7060,14 @@
 "c#targ-dump-bigfixnum"
 "c#targ-dump-bignum"
 "c#targ-dump-cns"
+"c#targ-dump-cns-packed"
 "c#targ-dump-cod"
 "c#targ-dump-cpxnum"
 "c#targ-dump-flonum"
 "c#targ-dump-keyword"
 "c#targ-dump-linkfile"
+"c#targ-dump-mir-dyn-o1"
+"c#targ-dump-mir-module"
 "c#targ-dump-mod"
 "c#targ-dump-module-info"
 "c#targ-dump-nstring"
@@ -6306,6 +7076,8 @@
 "c#targ-dump-section"
 "c#targ-dump-string"
 "c#targ-dump-sub"
+"c#targ-dump-sub-entry"
+"c#targ-dump-sub-packed"
 "c#targ-dump-sym-key-glo-comp"
 "c#targ-dump-sym-key-glo-link"
 "c#targ-dump-symbol"
@@ -6399,6 +7171,7 @@
 "c#targ-ifjump-simp-gen"
 "c#targ-ifjump-simp-generator"
 "c#targ-ifjump-simp-s"
+"c#targ-ifjump-simp-se-u"
 "c#targ-ifjump-simp-u"
 "c#targ-iflonum?"
 "c#targ-imag-part"
@@ -6431,6 +7204,42 @@
 "c#targ-max-small-allocation"
 "c#targ-max-words"
 "c#targ-meta-info-forces-single-host?"
+"c#targ-mir-anchor-id"
+"c#targ-mir-biga-binop-kind"
+"c#targ-mir-bignum-abi-ok?"
+"c#targ-mir-bytevec-length-shift"
+"c#targ-mir-cadr-chain?"
+"c#targ-mir-cluster-id"
+"c#targ-mir-const-fixnum-int"
+"c#targ-mir-f64-const-str"
+"c#targ-mir-f64-lib1-callee"
+"c#targ-mir-f64-lib2-callee"
+"c#targ-mir-f64var-name"
+"c#targ-mir-fixnum-literal"
+"c#targ-mir-glbl-label"
+"c#targ-mir-glbl?"
+"c#targ-mir-glo-c-id"
+"c#targ-mir-homovec-alloc-add-spec"
+"c#targ-mir-homovec-alloc-begin-spec"
+"c#targ-mir-homovec-alloc-end-spec"
+"c#targ-mir-homovec-alloc-get-spec"
+"c#targ-mir-homovec-floref-spec"
+"c#targ-mir-homovec-floset-spec"
+"c#targ-mir-homovec-inbounds-spec"
+"c#targ-mir-homovec-ref-spec"
+"c#targ-mir-homovec-set-spec"
+"c#targ-mir-homovec-shrink-spec"
+"c#targ-mir-homovec-small-alloc-spec"
+"c#targ-mir-homovec-spec"
+"c#targ-mir-host-id"
+"c#targ-mir-loc-ok?"
+"c#targ-mir-local-host-c-id"
+"c#targ-mir-module-id"
+"c#targ-mir-sub-id"
+"c#targ-mir-subtype-pred-info"
+"c#targ-mir-type-field-idx"
+"c#targ-mir-unwrap-int"
+"c#targ-mir-wvar-name"
 "c#targ-mod-demand-modules"
 "c#targ-mod-glo-rsrc"
 "c#targ-mod-key-rsrc"
@@ -6439,6 +7248,13 @@
 "c#targ-mod-name"
 "c#targ-mod-supply-modules"
 "c#targ-mod-sym-rsrc"
+"c#targ-module-mir-dyn-eligible?"
+"c#targ-name->c-id-tail"
+"c#targ-native-obj-dynamic?-set!"
+"c#targ-native-obj-emitted?-set!"
+"c#targ-native-obj-enabled?"
+"c#targ-native-obj-keep-temp?-set!"
+"c#targ-native-obj-output-set!"
 "c#targ-nb-arg-regs"
 "c#targ-nb-gvm-regs"
 "c#targ-need-heap"
@@ -6461,9 +7277,12 @@
 "c#targ-opnd*"
 "c#targ-out-of-line-frame?"
 "c#targ-partition-host-shards"
+"c#targ-partition-mir-clusters"
 "c#targ-pop-pcontext"
 "c#targ-prim-info"
 "c#targ-primitive-safety-check"
+"c#targ-proc-direct-fixed-export?"
+"c#targ-proc-mir-eligible?"
 "c#targ-proc-segments"
 "c#targ-push-pcontext"
 "c#targ-rd-fp"
@@ -6485,6 +7304,7 @@
 "c#targ-rsrc-supplied?"
 "c#targ-rsrc-suppliers"
 "c#targ-rsrc-suppliers-set!"
+"c#targ-runtime-direct-fixed-table"
 "c#targ-s32->hex-string"
 "c#targ-s32-to-u32"
 "c#targ-s64->hi-lo-bits"
@@ -6503,6 +7323,7 @@
 "c#targ-setup-jump-inlinable"
 "c#targ-setup-test-proc"
 "c#targ-setup-test-proc*"
+"c#targ-setup-test-proc-with-se"
 "c#targ-sn-loc"
 "c#targ-sn-opnd"
 "c#targ-sn-opnds"
@@ -6521,10 +7342,17 @@
 "c#targ-stk-cache-probe"
 "c#targ-stk-cache-var"
 "c#targ-string-space"
+"c#targ-sub-list-weight"
+"c#targ-sub-mir-data-eligible?"
+"c#targ-sub-mir-dyn-eligible?"
 "c#targ-sub-name"
+"c#targ-sub-obj-weight"
+"c#targ-sub-pack-stats"
+"c#targ-sub-packable?"
 "c#targ-switch-testable?"
 "c#targ-sym-rsrc"
 "c#targ-track-source"
+"c#targ-try-emit-native-obj!"
 "c#targ-u32-to-s32"
 "c#targ-u64->hi-lo-bits"
 "c#targ-u64-to-s64"
@@ -6552,6 +7380,7 @@
 "c#targ-vector-of-64-bit-elements-space"
 "c#targ-vector-of-byte-elements-space"
 "c#targ-vector-space"
+"c#targ-with-packed-u32"
 "c#targ-wr-fp"
 "c#targ-wr-reg"
 "c#targ-wr-res"
@@ -7359,6 +8188,156 @@
 "c#write-returning-len"
 "c#write-returning-len-without-read-macros"
 "c#write-word"
+"c#x64-add-imm"
+"c#x64-add-offset"
+"c#x64-add-rr"
+"c#x64-addsd"
+"c#x64-align-nop!"
+"c#x64-alloc-stmt!"
+"c#x64-alu-ri"
+"c#x64-alu-rr"
+"c#x64-and-imm"
+"c#x64-and-rr"
+"c#x64-branch!"
+"c#x64-branch-eq2!"
+"c#x64-branch-fix-ovf!"
+"c#x64-branch-inbounds!"
+"c#x64-call-gc-helper!"
+"c#x64-call-reg"
+"c#x64-call-sym"
+"c#x64-check-scr!"
+"c#x64-check-slot!"
+"c#x64-cmov"
+"c#x64-cmp-imm"
+"c#x64-cmp-rr"
+"c#x64-cqo"
+"c#x64-cvtsi2sd"
+"c#x64-cvttsd2si"
+"c#x64-depth-reg"
+"c#x64-direct-reg"
+"c#x64-divsd"
+"c#x64-emit-alloc-pair!"
+"c#x64-emit-binop!"
+"c#x64-emit-cl-shift!"
+"c#x64-emit-cl-shl-checked!"
+"c#x64-emit-comm-binop!"
+"c#x64-emit-epilogue!"
+"c#x64-emit-f64-not-finite-jump!"
+"c#x64-emit-floor-to!"
+"c#x64-emit-gc-store-slot!"
+"c#x64-emit-hd-len-fix!"
+"c#x64-emit-jump-pc!"
+"c#x64-emit-libm-call!"
+"c#x64-emit-load-char-sib!"
+"c#x64-emit-load-subtype!"
+"c#x64-emit-make-small-vec!"
+"c#x64-emit-proc!"
+"c#x64-emit-proc-check-jump!"
+"c#x64-emit-sdiv!"
+"c#x64-emit-set-glo!"
+"c#x64-emit-set-glo-preserving!"
+"c#x64-emit-set-nargs!"
+"c#x64-emit-store-char-off!"
+"c#x64-emit-store-char-sib!"
+"c#x64-emit-ucomisd-eq-branch!"
+"c#x64-eval-reg!"
+"c#x64-f64!"
+"c#x64-f64-val!"
+"c#x64-f64v-off"
+"c#x64-fix-to-word-off!"
+"c#x64-fixnum-branch!"
+"c#x64-fixnum-val!"
+"c#x64-frame-layout"
+"c#x64-got-load"
+"c#x64-gvm-reg"
+"c#x64-idiv"
+"c#x64-idiv-mem"
+"c#x64-imm32?"
+"c#x64-imm8?"
+"c#x64-imul-rr"
+"c#x64-jcc"
+"c#x64-jmp"
+"c#x64-jmp-reg"
+"c#x64-jmp-sym"
+"c#x64-lea-mem"
+"c#x64-lea-sym"
+"c#x64-load-f64v!"
+"c#x64-load-glo-struct!"
+"c#x64-load-mlbl!"
+"c#x64-load-sd"
+"c#x64-load-sd-sib"
+"c#x64-load-sym"
+"c#x64-load-temp!"
+"c#x64-load-w!"
+"c#x64-load16z-sib"
+"c#x64-load32z"
+"c#x64-load32z-sib"
+"c#x64-load64"
+"c#x64-load8z-sib"
+"c#x64-mem-op"
+"c#x64-modrm-mem"
+"c#x64-modrm-reg"
+"c#x64-modrm-sib"
+"c#x64-mov"
+"c#x64-mov-imm64"
+"c#x64-movq-g-x"
+"c#x64-movq-x-g"
+"c#x64-movsd-rr"
+"c#x64-mulsd"
+"c#x64-neg"
+"c#x64-not"
+"c#x64-or-imm"
+"c#x64-or-rr"
+"c#x64-pause"
+"c#x64-resolve-fixups!"
+"c#x64-restore-c-regs!"
+"c#x64-ret"
+"c#x64-rex"
+"c#x64-sar-cl"
+"c#x64-sar-imm"
+"c#x64-save-c-regs!"
+"c#x64-scan-proc-frame"
+"c#x64-sd-rr"
+"c#x64-shift-cl"
+"c#x64-shift-imm"
+"c#x64-shl-cl"
+"c#x64-shl-imm"
+"c#x64-shr-cl"
+"c#x64-shr-imm"
+"c#x64-small-fix-imm"
+"c#x64-spill-off"
+"c#x64-sqrtsd"
+"c#x64-stmt!"
+"c#x64-store-f64v!"
+"c#x64-store-loc!"
+"c#x64-store-sd"
+"c#x64-store-sd-sib"
+"c#x64-store-temp!"
+"c#x64-store-w!"
+"c#x64-store16-mem"
+"c#x64-store16-sib"
+"c#x64-store32"
+"c#x64-store32-sib"
+"c#x64-store64"
+"c#x64-store64-sib"
+"c#x64-store8-mem"
+"c#x64-store8-sib"
+"c#x64-sub-imm"
+"c#x64-sub-rr"
+"c#x64-subsd"
+"c#x64-switch-stmt!"
+"c#x64-temp-off"
+"c#x64-test-imm"
+"c#x64-test-rr"
+"c#x64-u32?"
+"c#x64-ucomisd"
+"c#x64-val!"
+"c#x64-vararg-stmt!"
+"c#x64-w-off"
+"c#x64-with-pair!"
+"c#x64-xor-imm"
+"c#x64-xor-rr"
+"c#x64-xorpd"
 "c#x86-32-info"
 "c#x86-32-target"
 "c#x86-64-info"
@@ -7564,6 +8543,7 @@
 "c-entry-limit"
 "c-hex"
 "c-hex-u32"
+"c-id-gfixed"
 "c-id-glo"
 "c-id-glo2"
 "c-id-host"
@@ -7614,6 +8594,7 @@
 "call-with-port"
 "call-with-values"
 "call/cc"
+"call26"
 "call_start"
 "cancel"
 "cannot-open-file"
@@ -7737,6 +8718,7 @@
 "character-port"
 "character-special"
 "charp"
+"charp_skip"
 "check"
 "check_heap_limit0"
 "check_procedure"
@@ -7837,6 +8819,7 @@
 "cosh"
 "count"
 "cp"
+"cport_skip"
 "cpu-cycles"
 "cpu-time"
 "cpxnum"
@@ -7852,6 +8835,7 @@
 "creation-time"
 "cs1"
 "cst-tag"
+"cstring"
 "ctrlpt"
 "ctrlpt_init"
 "ctrlpts"
@@ -7872,6 +8856,7 @@
 "cycle"
 "d"
 "d-"
+"data"
 "datum->syntax"
 "datum-expected"
 "datum-or-eof-expected"
@@ -7937,6 +8922,8 @@
 "digits"
 "dil"
 "dir"
+"direct-fixed-procs"
+"direct-mir"
 "direction"
 "directory"
 "directory-files"
@@ -7995,7 +8982,10 @@
 "edi"
 "edx"
 "eighth"
+"eint_hit"
+"eint_skip"
 "elems"
+"elf64"
 "else"
 "else-clause-not-last"
 "elt="
@@ -8033,11 +9023,13 @@
 "eof-object?"
 "eof_obj"
 "eol-encoding"
+"eq2_hit"
 "eq?"
 "eq?-hash"
 "equal"
 "equal?"
 "equal?-hash"
+"eqv"
 "eqv?"
 "eqv?-hash"
 "err-code->string"
@@ -8163,6 +9155,7 @@
 "f64vector?"
 "f64vectorp"
 "fabs"
+"fabs_ok"
 "false"
 "false_obj"
 "family"
@@ -8220,8 +9213,10 @@
 "find-source-file"
 "finite-real"
 "finite?"
+"fint_skip"
 "first"
 "first-set-bit"
+"fix"
 "fixed"
 "fixed-body"
 "fixed-check"
@@ -8302,6 +9297,8 @@
 "fltruncate"
 "flush-output-port"
 "flzero?"
+"fmm_done"
+"fmod_done"
 "fmt"
 "fn"
 "fnk"
@@ -8325,9 +9322,12 @@
 "format-filepos"
 "forw"
 "fourth"
+"fpar_skip"
 "frame"
 "frame-pointer"
 "framep"
+"frc_done"
+"frc_forced"
 "frm"
 "from"
 "fromCodePoint"
@@ -8413,12 +9413,20 @@
 "get_serial_number"
 "getenv"
 "gid"
+"gk_skip"
 "glbl"
 "glo"
 "glo-##exit-process"
 "glo-opnd"
 "glo-println"
 "glo-real-time-milliseconds"
+"glo_done"
+"glo_esc_done"
+"glo_esc_mark"
+"glo_imm"
+"glo_rel"
+"glo_satb_done"
+"glo_satb_pop"
 "global"
 "global-never"
 "globals"
@@ -8427,8 +9435,11 @@
 "globals-s-nd"
 "gnu"
 "go"
+"got-page21"
+"got-pageoff12"
 "goto"
 "goto-lbl"
+"gr_skip"
 "greater"
 "group"
 "group-info"
@@ -8474,6 +9485,7 @@
 "heap-overflow-exception"
 "heap-overflow-exception?"
 "heap-pointer"
+"heap_ok"
 "heapify_cont"
 "help"
 "here-strings-allowed?"
@@ -8505,6 +9517,7 @@
 "ieee-float"
 "if"
 "if-true"
+"if_end"
 "ifjump"
 "iflonum"
 "ignore-hidden"
@@ -8616,6 +9629,7 @@
 "interrupts-tail"
 "intlength"
 "intr-defer"
+"intro"
 "inttemp1"
 "inttemp2"
 "invalid-character-name"
@@ -8636,6 +9650,7 @@
 "invalid-utf8-encoding-exception-procedure"
 "invalid-utf8-encoding-exception?"
 "io-exception-handler"
+"ior"
 "iota"
 "is"
 "is_object"
@@ -8653,6 +9668,7 @@
 "js"
 "jsnumberp"
 "jump"
+"jump26"
 "jumpable"
 "k"
 "keep-alive"
@@ -8797,6 +9813,7 @@
 "lst"
 "lst1"
 "m"
+"macho64"
 "macro"
 "macro-used-as-variable"
 "magnitude"
@@ -8911,6 +9928,7 @@
 "mm7"
 "mmio-r"
 "mmio-w"
+"mod"
 "mode"
 "modlinkinfo"
 "modref"
@@ -8941,6 +9959,9 @@
 "mr-"
 "ms-"
 "msg"
+"msv_done"
+"msv_lp"
+"mul"
 "multi"
 "multiline"
 "multilisp"
@@ -8964,8 +9985,11 @@
 "namespace"
 "namespace-prefix-must-be-string"
 "nan?"
+"nand"
 "nanosecond"
 "nargs"
+"nargs_done"
+"nargs_next"
 "nb-arg-regs"
 "nb-gcs"
 "nb-gvm-regs"
@@ -8976,6 +10000,7 @@
 "nb_req_opt"
 "nbdig"
 "need"
+"neg"
 "negative"
 "negative?"
 "network-family"
@@ -9026,6 +10051,7 @@
 "nonptr"
 "nop"
 "nopreload"
+"nor"
 "noresult"
 "normal"
 "not"
@@ -9039,6 +10065,7 @@
 "not-owned"
 "not-pair?"
 "not-started"
+"not_proc"
 "nrp"
 "ns"
 "nstr"
@@ -9048,6 +10075,8 @@
 "null?"
 "null_obj"
 "num"
+"num_hit"
+"num_skip"
 "number"
 "number->string"
 "number-of-arguments-limit-exception"
@@ -9107,6 +10136,8 @@
 "optional"
 "optional_obj"
 "or"
+"orc1"
+"orc2"
 "os-exception"
 "os-exception-arguments"
 "os-exception-code"
@@ -9130,6 +10161,7 @@
 "output-readtable"
 "output-width"
 "over"
+"ovf_skip"
 "owner"
 "owner-mutex"
 "p"
@@ -9145,6 +10177,10 @@
 "pad6"
 "pad7"
 "pad8"
+"page21"
+"pageoff12"
+"pageoff12-add"
+"pageoff12-ldr64"
 "pair"
 "pair-list"
 "pair?"
@@ -9186,6 +10222,7 @@
 "peek-u8"
 "peer"
 "peps"
+"peq_skip"
 "perm"
 "permanent-close"
 "permission-denied-exception"
@@ -9204,6 +10241,7 @@
 "point"
 "poll"
 "poll-point"
+"poll_ok"
 "pollcount"
 "port"
 "port-io-exception-handler-set!"
@@ -9297,6 +10335,7 @@
 "quasiquote-keyword"
 "quasiquote-sym"
 "quasisyntax"
+"quo"
 "quote"
 "quote-keyword"
 "quote-sym"
@@ -9453,6 +10492,8 @@
 "ref-tag"
 "reg"
 "regular"
+"rel32"
+"rem"
 "remainder"
 "remove"
 "remove!"
@@ -9568,6 +10609,7 @@
 "s16vector?"
 "s16vectorp"
 "s2"
+"s2s_skip"
 "s32"
 "s32-expected"
 "s32_box"
@@ -9653,6 +10695,7 @@
 "script-directory"
 "script-file"
 "script-line"
+"sdiop_skip"
 "second"
 "seconds->time"
 "selector"
@@ -9832,6 +10875,8 @@
 "six.~x"
 "sixth"
 "size"
+"skp_hit"
+"skp_skip"
 "slice"
 "slice!"
 "slots"
@@ -9996,6 +11041,7 @@
 "structurep"
 "strval"
 "style"
+"sub"
 "sub-name"
 "subarray"
 "subf32vector"
@@ -10004,6 +11050,7 @@
 "subf64vector"
 "subf64vector-fill!"
 "subf64vector-move!"
+"subp_skip"
 "subproc"
 "subs16vector"
 "subs16vector-fill!"
@@ -10040,6 +11087,8 @@
 "successor"
 "super"
 "switch"
+"swsk_bkt"
+"swsk_end"
 "sym"
 "symbol"
 "symbol->string"
@@ -10414,6 +11463,7 @@
 "underflow"
 "unfulfilled-cond-expand"
 "unicode"
+"uninitialized"
 "uninitialized-thread-exception"
 "uninitialized-thread-exception-arguments"
 "uninitialized-thread-exception-procedure"
@@ -10490,6 +11540,7 @@
 "val"
 "val1"
 "valid_key"
+"valp_skip"
 "vals"
 "value"
 "valueOf"
@@ -10553,6 +11604,11 @@
 "wait"
 "warn"
 "warnings"
+"wb_done"
+"wb_imm"
+"wb_rel"
+"wb_slow_imm"
+"wb_slow_ptr"
 "wbuf"
 "wbuf-drain"
 "wchars"
@@ -10622,10 +11678,63 @@
 "wtimeout"
 "wtimeout-thunk"
 "x"
+"x64-add-offset"
+"x64-alu-ri"
+"x64-branch32"
+"x64-gotpcrel"
+"x64-lea-mem"
+"x64-load-sd"
+"x64-load32z"
+"x64-load64"
+"x64-pc32"
+"x64-store-sd"
+"x64-store32"
+"x64-store64"
+"x64-test-imm"
 "x86"
 "x86-32"
 "x86-64"
+"xabsp_nn"
+"xabsp_skip"
+"xand_skip"
+"xash_done"
+"xash_fail"
+"xash_okl"
+"xash_okr"
+"xash_r"
+"xashl_done"
+"xashl_fail"
+"xashr_done"
+"xashr_fail"
+"xashr_okc"
+"xbool_e"
+"xbool_t"
+"xboxp_skip"
+"xcharp_skip"
 "xcons"
+"xcport_skip"
+"xeint_hit"
+"xeint_skip"
+"xeq2_hit"
+"xfabs_ok"
+"xfeq_nan"
+"xfint_skip"
+"xfmm_done"
+"xfmm_y"
+"xfmod_done"
+"xfpar_skip"
+"xfrc_done"
+"xfrc_forced"
+"xgk_skip"
+"xglo_done"
+"xglo_esc_done"
+"xglo_esc_mark"
+"xglo_imm"
+"xglo_satb_done"
+"xglo_satb_pop"
+"xgr_skip"
+"xheap_ok"
+"xif_end"
 "xmm0"
 "xmm1"
 "xmm10"
@@ -10642,6 +11751,29 @@
 "xmm7"
 "xmm8"
 "xmm9"
+"xmsv_done"
+"xmsv_lp"
+"xnargs_done"
+"xnargs_next"
+"xnot_proc"
+"xnum_hit"
+"xnum_skip"
+"xor"
+"xovf_skip"
+"xpeq_skip"
+"xpoll_ok"
+"xs2s_skip"
+"xsdiop_skip"
+"xskp_hit"
+"xskp_skip"
+"xsubp_skip"
+"xswsk_bkt"
+"xswsk_end"
+"xvalp_skip"
+"xwb_done"
+"xwb_imm"
+"xwb_slow_imm"
+"xwb_slow_ptr"
 "y"
 "yield"
 "z"
@@ -11807,7 +12939,6 @@
 "##gc-hash-table-allocate"
 "##gc-hash-table-cursor-pin!"
 "##gc-hash-table-cursor-unpin!"
-"##gc-hash-table-flags-acquire"
 "##gc-hash-table-foldl"
 "##gc-hash-table-for-each"
 "##gc-hash-table-make"
@@ -11933,6 +13064,7 @@
 "##implode-structure"
 "##in-new-compilation-ctx"
 "##include-file-as-a-begin-expr"
+"##include-source-cache"
 "##inexact"
 "##inexact->exact"
 "##inexact?"
@@ -13506,6 +14638,7 @@
 "_gsclib#"
 "_gvm#"
 "_host#"
+"_host#0"
 "_io#"
 "_io#0"
 "_io#1"
@@ -13885,6 +15018,8 @@
 "c#**c-initialize-sym"
 "c#**c-lambda-expr?"
 "c#**c-lambda-sym"
+"c#**cached-host-mir-abi-layout"
+"c#**cached-host-native-abi-layout"
 "c#**case-expr?"
 "c#**case-memv-sym"
 "c#**case-sym"
@@ -13913,6 +15048,8 @@
 "c#**define-values-sym"
 "c#**delay-expr?"
 "c#**delay-sym"
+"c#**direct-mir-dyn-enabled?"
+"c#**direct-mir-enabled?"
 "c#**display-message-with-locat"
 "c#**do-expr?"
 "c#**do-sym"
@@ -13940,6 +15077,8 @@
 "c#**fxzero?-primitive"
 "c#**guard-expr?"
 "c#**guard-sym"
+"c#**host-mir-abi-layout"
+"c#**host-native-abi-layout"
 "c#**identity-primitive"
 "c#**identity-proc-obj"
 "c#**identity-sym"
@@ -13985,10 +15124,13 @@
 "c#**make-readenv"
 "c#**make-standard-readtable"
 "c#**meta-info->alist"
+"c#**mir-loader-available?"
+"c#**mir-pack-o1-file"
 "c#**namespace-expr?"
 "c#**namespace-scope-expr?"
 "c#**namespace-scope-sym"
 "c#**namespace-sym"
+"c#**native-obj-enabled?"
 "c#**not-primitive"
 "c#**not-proc-obj"
 "c#**not-sym"
@@ -14083,6 +15225,9 @@
 "c#*bb*"
 "c#*bbs*"
 "c#*global-env*"
+"c#*opnd-clo-table*"
+"c#*opnd-glo-table*"
+"c#*opnd-obj-table*"
 "c#*opnd-table*"
 "c#*opnd-table-alloc*"
 "c#*proc*"
@@ -14122,6 +15267,102 @@
 "c#UCS-4-sym"
 "c#UTF-16-string-sym"
 "c#UTF-8-string-sym"
+"c#a64-add-imm"
+"c#a64-add-offset"
+"c#a64-add-reg"
+"c#a64-add-sp-imm"
+"c#a64-add-sp-reg"
+"c#a64-adds-imm"
+"c#a64-adds-reg"
+"c#a64-adrp-add"
+"c#a64-adrp-ldr"
+"c#a64-and-lowbits"
+"c#a64-and-reg"
+"c#a64-ands-reg"
+"c#a64-asr-imm"
+"c#a64-asrv"
+"c#a64-b"
+"c#a64-b-cond"
+"c#a64-b-sym"
+"c#a64-bl-sym"
+"c#a64-blr"
+"c#a64-br"
+"c#a64-cbnz"
+"c#a64-cbz"
+"c#a64-cmp-asr63"
+"c#a64-cmp-imm"
+"c#a64-cmp-imm-scratch"
+"c#a64-csel"
+"c#a64-eor-reg"
+"c#a64-fabs-d"
+"c#a64-fadd-d"
+"c#a64-fcmp-d"
+"c#a64-fcmp-zero-d"
+"c#a64-fcsel-d"
+"c#a64-fcvtzs-d"
+"c#a64-fdiv-d"
+"c#a64-fmov-d"
+"c#a64-fmov-d-x"
+"c#a64-fmov-x-d"
+"c#a64-fmul-d"
+"c#a64-fneg-d"
+"c#a64-frintm-d"
+"c#a64-frintp-d"
+"c#a64-frintz-d"
+"c#a64-fsqrt-d"
+"c#a64-fsub-d"
+"c#a64-got-load"
+"c#a64-ldar"
+"c#a64-ldp-post"
+"c#a64-ldr-d-imm"
+"c#a64-ldr-imm"
+"c#a64-ldr-off"
+"c#a64-ldr-w-imm"
+"c#a64-ldr-w-off"
+"c#a64-ldr-w-reg"
+"c#a64-ldrb-reg"
+"c#a64-ldrh-reg"
+"c#a64-ldur"
+"c#a64-ldur-d"
+"c#a64-lsl-imm"
+"c#a64-lslv"
+"c#a64-lsr-imm"
+"c#a64-mask"
+"c#a64-mov"
+"c#a64-mov-imm64"
+"c#a64-mov-sp"
+"c#a64-movk"
+"c#a64-movn"
+"c#a64-movz"
+"c#a64-mul"
+"c#a64-orr-reg"
+"c#a64-resolve-fixups!"
+"c#a64-scvtf-d"
+"c#a64-sdiv"
+"c#a64-smulh"
+"c#a64-stlr"
+"c#a64-stlr-w"
+"c#a64-stp-pre"
+"c#a64-str-d-imm"
+"c#a64-str-imm"
+"c#a64-str-off"
+"c#a64-str-reg"
+"c#a64-str-w-imm"
+"c#a64-str-w-reg"
+"c#a64-strb-imm"
+"c#a64-strb-reg"
+"c#a64-strh-imm"
+"c#a64-strh-reg"
+"c#a64-stur"
+"c#a64-stur-d"
+"c#a64-sub-imm"
+"c#a64-sub-reg"
+"c#a64-sub-sp-imm"
+"c#a64-subs-imm"
+"c#a64-subs-reg"
+"c#a64-tbnz"
+"c#a64-tbz"
+"c#a64-tst-lowbits"
 "c#absent-desc"
 "c#absent-object"
 "c#absent-object?"
@@ -14146,6 +15387,7 @@
 "c#all-procs"
 "c#all-warnings"
 "c#alloc-frame"
+"c#alloc-opnd!"
 "c#allocation-limit"
 "c#allocation-limit-sym"
 "c#am-add"
@@ -14536,6 +15778,9 @@
 "c#dot-digraph-write"
 "c#double-sym"
 "c#dump-c-intf"
+"c#elf64-emit-shdr!"
+"c#elf64-emit-sym!"
+"c#elf64-reloc-spec"
 "c#else-sym"
 "c#emit-instr!"
 "c#emit-label!"
@@ -14557,6 +15802,7 @@
 "c#entry-bb"
 "c#entry-context"
 "c#entry-poll"
+"c#env-build-vars-table"
 "c#env-decl-ref"
 "c#env-decl-set"
 "c#env-declare"
@@ -14885,6 +16131,8 @@
 "c#lowest-dead-reg"
 "c#lowest-dead-slot"
 "c#lset-difference"
+"c#macho-emit-reloc!"
+"c#macho-reloc-spec"
 "c#macro-expand"
 "c#macro-expr?"
 "c#macro-scope-body"
@@ -14927,6 +16175,9 @@
 "c#make-label-task-entry"
 "c#make-label-task-return"
 "c#make-lbl"
+"c#make-mir-ctx"
+"c#make-nbuf"
+"c#make-nobj"
 "c#make-obj"
 "c#make-obj-opnd"
 "c#make-objs-used"
@@ -14968,6 +16219,119 @@
 "c#merge-contexts-and-seal-bb"
 "c#meroon-desc"
 "c#min-cases-for-switch"
+"c#mir-abi-box-size"
+"c#mir-abi-cpx-size"
+"c#mir-abi-fix-width"
+"c#mir-abi-glo-val"
+"c#mir-abi-hd-perm"
+"c#mir-abi-imm-eof"
+"c#mir-abi-imm-fal"
+"c#mir-abi-imm-nul"
+"c#mir-abi-imm-tru"
+"c#mir-abi-keyword-size"
+"c#mir-abi-label-size"
+"c#mir-abi-promise-state"
+"c#mir-abi-ps-cur-thread-off"
+"c#mir-abi-ps-fp"
+"c#mir-abi-ps-h-force"
+"c#mir-abi-ps-h-get-key"
+"c#mir-abi-ps-h-get-key-rest"
+"c#mir-abi-ps-h-get-rest"
+"c#mir-abi-ps-h-heap-limit"
+"c#mir-abi-ps-h-not-proc"
+"c#mir-abi-ps-h-not-proc-glo"
+"c#mir-abi-ps-h-stack-limit"
+"c#mir-abi-ps-h-wrong-nargs"
+"c#mir-abi-ps-heap-limit"
+"c#mir-abi-ps-hp"
+"c#mir-abi-ps-na"
+"c#mir-abi-ps-pc"
+"c#mir-abi-ps-stack-trip"
+"c#mir-abi-ps-temp1"
+"c#mir-abi-ps-temp2"
+"c#mir-abi-ps-temp3"
+"c#mir-abi-ps-temp4"
+"c#mir-abi-rat-size"
+"c#mir-abi-s-boxvalues"
+"c#mir-abi-s-cpxnum"
+"c#mir-abi-s-keyword"
+"c#mir-abi-s-ratnum"
+"c#mir-abi-s-structure"
+"c#mir-abi-s-symbol"
+"c#mir-abi-symbol-size"
+"c#mir-abi-t-boxvalues"
+"c#mir-abi-t-fixnum"
+"c#mir-abi-t-flonum"
+"c#mir-abi-t-mem1"
+"c#mir-abi-t-special"
+"c#mir-abi-t-structure"
+"c#mir-abi-t-subtyped"
+"c#mir-abi-version"
+"c#mir-analyze-cluster"
+"c#mir-branch-op?"
+"c#mir-compute-multi-in-bbs"
+"c#mir-ctx-layout"
+"c#mir-dump-one-sub-data!"
+"c#mir-dump-one-sub-data-named!"
+"c#mir-dump-sub-data-exports!"
+"c#mir-dump-sub-data-items!"
+"c#mir-dyn-emit-compound-sub!"
+"c#mir-dyn-emit-utf8-cstr!"
+"c#mir-dyn-heap-ref-hi-lo"
+"c#mir-emit-big-flip-idx!"
+"c#mir-emit-cluster-jump-pc!"
+"c#mir-emit-cluster-modules!"
+"c#mir-emit-clusters!"
+"c#mir-emit-cond-branch!"
+"c#mir-emit-extra-protos!"
+"c#mir-emit-fx-elem-mem"
+"c#mir-emit-fx-elem-mem-expr"
+"c#mir-emit-fx-elem-ptr!"
+"c#mir-emit-jump-pc!"
+"c#mir-emit-lbl-def!"
+"c#mir-emit-mem-isa-branch!"
+"c#mir-emit-nargs-arg!"
+"c#mir-emit-one-cluster!"
+"c#mir-emit-op!"
+"c#mir-emit-packed-u16!"
+"c#mir-emit-packed-u32!"
+"c#mir-emit-packed-u8!"
+"c#mir-emit-stmt!"
+"c#mir-emit-unbox-int!"
+"c#mir-eval-expr"
+"c#mir-eval-expr-reg"
+"c#mir-eval-f64"
+"c#mir-eval-f64-reg"
+"c#mir-flush-list-alloc!"
+"c#mir-fresh-f32t!"
+"c#mir-fresh-ft!"
+"c#mir-fresh-lbl!"
+"c#mir-fresh-t!"
+"c#mir-glo-addr-reg"
+"c#mir-gvm-reg-var"
+"c#mir-hv-shift"
+"c#mir-imm-const-str"
+"c#mir-int64->hi-lo"
+"c#mir-lbl-addr-into!"
+"c#mir-make-hd-bytes-str"
+"c#mir-make-hd-words-str"
+"c#mir-mark-reg-dirty!"
+"c#mir-mem-i64"
+"c#mir-mem-idx-typed"
+"c#mir-mem-typed"
+"c#mir-perm-header-hi-lo"
+"c#mir-prc-addr-into!"
+"c#mir-reg-f32!"
+"c#mir-reg-f64!"
+"c#mir-reg-i64!"
+"c#mir-reset-temps!"
+"c#mir-scan-clusters-imports"
+"c#mir-store-loc!"
+"c#mir-touch-fp-rw!"
+"c#mir-touch-hp-rw!"
+"c#mir-write-hex-u32!"
+"c#mir-write-insn!"
+"c#mir-write-u64-hi-lo!"
 "c#missing-argument-object"
 "c#missing-argument-object?"
 "c#missing-desc"
@@ -14983,14 +16347,136 @@
 "c#mostly-iflonum-sym"
 "c#multilisp-sym"
 "c#mutable?"
+"c#nabi-box-bytes"
+"c#nabi-chr"
+"c#nabi-cns-stride"
+"c#nabi-fal"
+"c#nabi-fix"
+"c#nabi-fix-width"
+"c#nabi-flo-bytes"
+"c#nabi-flo-off-f64"
+"c#nabi-gen-gc?"
+"c#nabi-glo-prm"
+"c#nabi-glo-val"
+"c#nabi-htb"
+"c#nabi-lbl-off-entry"
+"c#nabi-lbl-off-field"
+"c#nabi-lbl-off-host"
+"c#nabi-lbl-off-host-label"
+"c#nabi-lcs"
+"c#nabi-lf"
+"c#nabi-make-hd"
+"c#nabi-make-ifd"
+"c#nabi-make-ofd"
+"c#nabi-make-prd"
+"c#nabi-mem-alloc-bit-ok?"
+"c#nabi-movable0"
+"c#nabi-pair-bytes"
+"c#nabi-pair-car"
+"c#nabi-pair-cdr"
+"c#nabi-pair-off-car"
+"c#nabi-pair-off-cdr"
+"c#nabi-pair-words"
+"c#nabi-perm"
+"c#nabi-preserve-none?"
+"c#nabi-ps-current-thread"
+"c#nabi-ps-glo-overflow"
+"c#nabi-ps-h-force"
+"c#nabi-ps-h-get-key"
+"c#nabi-ps-h-get-key-rest"
+"c#nabi-ps-h-get-rest"
+"c#nabi-ps-h-heap"
+"c#nabi-ps-h-stack"
+"c#nabi-ps-h-wrong-nargs"
+"c#nabi-ps-heap-limit"
+"c#nabi-ps-na"
+"c#nabi-ps-satb-active"
+"c#nabi-ps-stack-trip"
+"c#nabi-ps-temp1"
+"c#nabi-ps-temp2"
+"c#nabi-ps-temp3"
+"c#nabi-ps-temp4"
+"c#nabi-ps-wb-fast-base"
+"c#nabi-ps-wb-fast-mask"
+"c#nabi-ps-young-escaped"
+"c#nabi-ref-key"
+"c#nabi-ref-mem"
+"c#nabi-ref-prc"
+"c#nabi-ref-sym"
+"c#nabi-ret-kind"
+"c#nabi-s-bignum"
+"c#nabi-s-boxvalues"
+"c#nabi-s-cpxnum"
+"c#nabi-s-keyword"
+"c#nabi-s-procedure"
+"c#nabi-s-promise"
+"c#nabi-s-ratnum"
+"c#nabi-s-structure"
+"c#nabi-s-symbol"
+"c#nabi-still"
+"c#nabi-sub-off-header"
+"c#nabi-sub-off-word"
+"c#nabi-subtyped-hdr-bytes"
+"c#nabi-t-char"
+"c#nabi-t-flonum"
+"c#nabi-t-pair"
+"c#nabi-t-subtyped"
+"c#nabi-tag-clear-mask"
+"c#nabi-tb"
+"c#nabi-tb-fixnum"
+"c#nabi-vec-off-body"
+"c#nabi-vec-off-header"
 "c#namable-boolean-decl"
 "c#namable-boolean-declarations"
 "c#namable-decl"
 "c#namable-declarations"
 "c#namespace-scope-body"
 "c#namespace-valid?"
+"c#native-encode-cns-words"
+"c#native-encode-ofd-words"
+"c#native-encode-sub-words"
+"c#native-expr-eligible?"
+"c#native-gfixed-c-id"
+"c#native-glo-c-id"
+"c#native-key-c-id"
+"c#native-lnk-c-id"
+"c#native-mangle-c-id"
+"c#native-module-eligible?"
+"c#native-nargs-terminal?"
+"c#native-pack-elem-words"
+"c#native-proc-eligible?"
+"c#native-proc-scratch-budget-ok?"
+"c#native-ref-obj"
+"c#native-stmt-eligible?"
+"c#native-supported-exprs"
+"c#native-supported-stmts"
+"c#native-sym-c-id"
+"c#native-write-linker-info-stub!"
 "c#nb-args-conforms?"
 "c#nb-slots"
+"c#nbuf->u8vector"
+"c#nbuf-align!"
+"c#nbuf-bytes!"
+"c#nbuf-cstring!"
+"c#nbuf-ensure!"
+"c#nbuf-fixed-string!"
+"c#nbuf-fixup!"
+"c#nbuf-get-u32"
+"c#nbuf-label!"
+"c#nbuf-len"
+"c#nbuf-ptr64!"
+"c#nbuf-put-u32!"
+"c#nbuf-reloc!"
+"c#nbuf-str->utf8"
+"c#nbuf-u16!"
+"c#nbuf-u32!"
+"c#nbuf-u64!"
+"c#nbuf-u8!"
+"c#nbuf-zeros!"
+"c#nctx-abi"
+"c#nctx-dynamic?"
+"c#nctx-lbl0"
+"c#nctx-text"
 "c#need-gvm-instr"
 "c#need-gvm-instrs"
 "c#need-gvm-loc"
@@ -15018,6 +16504,78 @@
 "c#next-node-stamp"
 "c#next-var-stamp"
 "c#nl-str"
+"c#nlow-alloc-stmt!"
+"c#nlow-branch!"
+"c#nlow-branch-eq2!"
+"c#nlow-branch-fix-ovf!"
+"c#nlow-branch-inbounds!"
+"c#nlow-call-gc-helper!"
+"c#nlow-close-nargs-chain!"
+"c#nlow-collect-pred-args"
+"c#nlow-direct-reg"
+"c#nlow-emit-alloc-pair!"
+"c#nlow-emit-epilogue!"
+"c#nlow-emit-f64-not-finite-jump!"
+"c#nlow-emit-gc-store-slot!"
+"c#nlow-emit-hd-len-fix!"
+"c#nlow-emit-jump-pc!"
+"c#nlow-emit-libm-call!"
+"c#nlow-emit-load-char-reg!"
+"c#nlow-emit-make-small-vec!"
+"c#nlow-emit-proc!"
+"c#nlow-emit-proc-check-jump!"
+"c#nlow-emit-set-glo!"
+"c#nlow-emit-set-glo-preserving!"
+"c#nlow-emit-set-nargs!"
+"c#nlow-emit-store-char-off!"
+"c#nlow-emit-store-char-reg!"
+"c#nlow-eval-reg!"
+"c#nlow-f64!"
+"c#nlow-f64-const-bits"
+"c#nlow-f64-index"
+"c#nlow-f64-val!"
+"c#nlow-fix-to-word-off!"
+"c#nlow-fixnum-branch!"
+"c#nlow-fixnum-val!"
+"c#nlow-get-glbl"
+"c#nlow-gvm-reg"
+"c#nlow-int-val"
+"c#nlow-load-f64v!"
+"c#nlow-load-glo-struct!"
+"c#nlow-load-mlbl!"
+"c#nlow-load-w!"
+"c#nlow-nothing-stmt?"
+"c#nlow-restore-w-regs!"
+"c#nlow-round-bytes-to-words"
+"c#nlow-save-w-regs!"
+"c#nlow-scan-proc-spills"
+"c#nlow-small-fix-imm"
+"c#nlow-stmt!"
+"c#nlow-store-f64v!"
+"c#nlow-store-loc!"
+"c#nlow-store-w!"
+"c#nlow-subtyped-pred-tag"
+"c#nlow-switch-stmt!"
+"c#nlow-unwrap"
+"c#nlow-val!"
+"c#nlow-vararg-stmt!"
+"c#nlow-w-hw-reg"
+"c#nlow-w-index"
+"c#nlow-with-dtmp-lo!"
+"c#nmeta-emit-static-module!"
+"c#nmeta-emit-x64-entry-procs!"
+"c#nobj->elf64-u8vector"
+"c#nobj->macho64-u8vector"
+"c#nobj-add-cstring!"
+"c#nobj-align-up"
+"c#nobj-alloc-bss!"
+"c#nobj-const"
+"c#nobj-cstring"
+"c#nobj-data"
+"c#nobj-def-sym!"
+"c#nobj-text"
+"c#nobj-write-elf64!"
+"c#nobj-write-macho64!"
 "c#node->comment"
 "c#node-children-set!"
 "c#node-env"
@@ -15216,7 +16774,6 @@
 "c#ptset->list"
 "c#ptset-adjoin"
 "c#ptset-empty"
-"c#ptset-empty-set"
 "c#ptset-empty?"
 "c#ptset-every?"
 "c#ptset-member?"
@@ -15529,10 +17086,13 @@
 "c#targ-c-entries?"
 "c#targ-c-entry-limit"
 "c#targ-c-hex-u32"
+"c#targ-c-id-gfixed"
 "c#targ-c-id-glo"
 "c#targ-c-id-glo2"
 "c#targ-c-id-host"
 "c#targ-c-unsigned-long"
+"c#targ-cached-rt-direct-fixed-key"
+"c#targ-cached-rt-direct-fixed-tbl"
 "c#targ-ceiling-log2"
 "c#targ-cell-set!"
 "c#targ-cell-val"
@@ -15550,12 +17110,25 @@
 "c#targ-cpxnum-space"
 "c#targ-current-filename"
 "c#targ-current-line-number"
+"c#targ-current-module-name"
 "c#targ-debug-info-state"
 "c#targ-define-count"
 "c#targ-define-prefix"
 "c#targ-delay-promise-space"
+"c#targ-demand-direct-fixed-prim"
+"c#targ-demanded-gfixed"
+"c#targ-demanded-gfixed-list"
 "c#targ-denominator"
 "c#targ-difference-rsrc"
+"c#targ-direct-mir-dyn-emitted?"
+"c#targ-direct-mir-dyn-emitted?-set!"
+"c#targ-direct-mir-dyn-enabled?"
+"c#targ-direct-mir-dyn-layout"
+"c#targ-direct-mir-dyn-output"
+"c#targ-direct-mir-dyn-output-set!"
+"c#targ-direct-mir-layout"
+"c#targ-direct-mir-override?"
+"c#targ-direct-mir-override?-set!"
 "c#targ-display"
 "c#targ-display-c-char"
 "c#targ-display-c-hex"
@@ -15575,11 +17148,14 @@
 "c#targ-dump-bigfixnum"
 "c#targ-dump-bignum"
 "c#targ-dump-cns"
+"c#targ-dump-cns-packed"
 "c#targ-dump-cod"
 "c#targ-dump-cpxnum"
 "c#targ-dump-flonum"
 "c#targ-dump-keyword"
 "c#targ-dump-linkfile"
+"c#targ-dump-mir-dyn-o1"
+"c#targ-dump-mir-module"
 "c#targ-dump-mod"
 "c#targ-dump-module-info"
 "c#targ-dump-nstring"
@@ -15588,6 +17164,8 @@
 "c#targ-dump-section"
 "c#targ-dump-string"
 "c#targ-dump-sub"
+"c#targ-dump-sub-entry"
+"c#targ-dump-sub-packed"
 "c#targ-dump-sym-key-glo-comp"
 "c#targ-dump-sym-key-glo-link"
 "c#targ-dump-symbol"
@@ -15685,6 +17263,7 @@
 "c#targ-ifjump-simp-gen"
 "c#targ-ifjump-simp-generator"
 "c#targ-ifjump-simp-s"
+"c#targ-ifjump-simp-se-u"
 "c#targ-ifjump-simp-u"
 "c#targ-iflonum?"
 "c#targ-imag-part"
@@ -15732,15 +17311,62 @@
 "c#targ-min-tag-bits"
 "c#targ-min-word-size"
 "c#targ-min-word-size-in-bits"
+"c#targ-mir-anchor-id"
+"c#targ-mir-biga-binop-kind"
+"c#targ-mir-bignum-abi-ok?"
+"c#targ-mir-bytevec-length-shift"
+"c#targ-mir-cadr-chain?"
+"c#targ-mir-cluster-id"
+"c#targ-mir-const-fixnum-int"
+"c#targ-mir-f64-const-str"
+"c#targ-mir-f64-lib1-callee"
+"c#targ-mir-f64-lib2-callee"
+"c#targ-mir-f64var-name"
+"c#targ-mir-fixnum-literal"
+"c#targ-mir-glbl-label"
+"c#targ-mir-glbl?"
+"c#targ-mir-glo-c-id"
+"c#targ-mir-homovec-alloc-add-spec"
+"c#targ-mir-homovec-alloc-begin-spec"
+"c#targ-mir-homovec-alloc-end-spec"
+"c#targ-mir-homovec-alloc-get-spec"
+"c#targ-mir-homovec-floref-spec"
+"c#targ-mir-homovec-floset-spec"
+"c#targ-mir-homovec-inbounds-spec"
+"c#targ-mir-homovec-ref-spec"
+"c#targ-mir-homovec-set-spec"
+"c#targ-mir-homovec-shrink-spec"
+"c#targ-mir-homovec-small-alloc-spec"
+"c#targ-mir-homovec-spec"
+"c#targ-mir-host-id"
+"c#targ-mir-loc-ok?"
+"c#targ-mir-local-host-c-id"
+"c#targ-mir-module-id"
+"c#targ-mir-sub-id"
+"c#targ-mir-subtype-pred-info"
+"c#targ-mir-type-field-idx"
+"c#targ-mir-unwrap-int"
+"c#targ-mir-wvar-name"
 "c#targ-mod-glo-rsrc"
 "c#targ-mod-key-rsrc"
 "c#targ-mod-mods-and-flags"
 "c#targ-mod-name"
 "c#targ-mod-sym-rsrc"
 "c#targ-module-max-stk-cache-vars"
+"c#targ-module-mir-dyn-eligible?"
 "c#targ-module-rd-res"
 "c#targ-module-wr-res"
 "c#targ-msection-fudge"
+"c#targ-name->c-id-tail"
+"c#targ-native-obj-dynamic?"
+"c#targ-native-obj-dynamic?-set!"
+"c#targ-native-obj-emitted?"
+"c#targ-native-obj-emitted?-set!"
+"c#targ-native-obj-enabled?"
+"c#targ-native-obj-keep-temp?"
+"c#targ-native-obj-keep-temp?-set!"
+"c#targ-native-obj-output"
+"c#targ-native-obj-output-set!"
 "c#targ-nb-arg-regs"
 "c#targ-nb-gvm-regs"
 "c#targ-nb-non-reg-res"
@@ -15763,6 +17389,7 @@
 "c#targ-out-of-line-frame?"
 "c#targ-pair-space"
 "c#targ-partition-host-shards"
+"c#targ-partition-mir-clusters"
 "c#targ-pop-pcontext"
 "c#targ-port"
 "c#targ-prc-objs"
@@ -15775,6 +17402,7 @@
 "c#targ-proc-code-length"
 "c#targ-proc-cur-bb-lbl"
 "c#targ-proc-cur-bb-zero-gc?"
+"c#targ-proc-direct-fixed-export?"
 "c#targ-proc-entry-frame"
 "c#targ-proc-entry-lbl"
 "c#targ-proc-exit-frame"
@@ -15786,6 +17414,7 @@
 "c#targ-proc-lbl-tbl"
 "c#targ-proc-lbl-tbl-ord"
 "c#targ-proc-max-stk-cache-vars"
+"c#targ-proc-mir-eligible?"
 "c#targ-proc-rd-res"
 "c#targ-proc-segments"
 "c#targ-proc-ssb-reserved"
@@ -15811,6 +17440,7 @@
 "c#targ-rsrc-supplied-and-demanded?"
 "c#targ-rsrc-supplied-and-not-demanded?"
 "c#targ-rsrc-supplied?"
+"c#targ-runtime-direct-fixed-table"
 "c#targ-s32->hex-string"
 "c#targ-s64->hi-lo-bits"
 "c#targ-s64-to-u64"
@@ -15826,7 +17456,7 @@
 "c#targ-setup-inlinable-proc-io-fast-path"
 "c#targ-setup-jump-inlinable"
 "c#targ-setup-test-proc"
-"c#targ-setup-test-proc*"
+"c#targ-setup-test-proc-with-se"
 "c#targ-sharing-table"
 "c#targ-sn-loc"
 "c#targ-sn-opnd"
@@ -15850,7 +17480,13 @@
 "c#targ-stk-cache-probe"
 "c#targ-stk-cache-var"
 "c#targ-string-space"
+"c#targ-sub-list-weight"
+"c#targ-sub-mir-data-eligible?"
+"c#targ-sub-mir-dyn-eligible?"
+"c#targ-sub-obj-weight"
 "c#targ-sub-objs"
+"c#targ-sub-pack-stats"
+"c#targ-sub-packable?"
 "c#targ-switch-testable?"
 "c#targ-sym-objs"
 "c#targ-sym-rsrc"
@@ -15859,6 +17495,7 @@
 "c#targ-track-scheme-option?"
 "c#targ-track-source"
 "c#targ-tree-shake?"
+"c#targ-try-emit-native-obj!"
 "c#targ-u32-to-s32"
 "c#targ-u64->hi-lo-bits"
 "c#targ-unboxed-index->code"
@@ -15885,6 +17522,7 @@
 "c#targ-vector-of-byte-elements-space"
 "c#targ-vector-space"
 "c#targ-will-space"
+"c#targ-with-packed-u32"
 "c#targ-wr-fp"
 "c#targ-wr-reg"
 "c#targ-wr-res"
@@ -16717,6 +18355,135 @@
 "c#write-gvm-instr"
 "c#write-gvm-opnd"
 "c#write-returning-len-without-read-macros"
+"c#x64-add-imm"
+"c#x64-add-offset"
+"c#x64-add-rr"
+"c#x64-alloc-stmt!"
+"c#x64-alu-ri"
+"c#x64-alu-rr"
+"c#x64-and-rr"
+"c#x64-branch!"
+"c#x64-branch-eq2!"
+"c#x64-branch-fix-ovf!"
+"c#x64-branch-inbounds!"
+"c#x64-call-gc-helper!"
+"c#x64-call-reg"
+"c#x64-call-sym"
+"c#x64-check-scr!"
+"c#x64-check-slot!"
+"c#x64-cmov"
+"c#x64-cqo"
+"c#x64-cvtsi2sd"
+"c#x64-cvttsd2si"
+"c#x64-depth-reg"
+"c#x64-direct-reg"
+"c#x64-emit-alloc-pair!"
+"c#x64-emit-binop!"
+"c#x64-emit-cl-shift!"
+"c#x64-emit-cl-shl-checked!"
+"c#x64-emit-comm-binop!"
+"c#x64-emit-epilogue!"
+"c#x64-emit-f64-not-finite-jump!"
+"c#x64-emit-floor-to!"
+"c#x64-emit-gc-store-slot!"
+"c#x64-emit-hd-len-fix!"
+"c#x64-emit-jump-pc!"
+"c#x64-emit-libm-call!"
+"c#x64-emit-load-char-sib!"
+"c#x64-emit-load-subtype!"
+"c#x64-emit-make-small-vec!"
+"c#x64-emit-proc!"
+"c#x64-emit-proc-check-jump!"
+"c#x64-emit-sdiv!"
+"c#x64-emit-set-glo!"
+"c#x64-emit-set-glo-preserving!"
+"c#x64-emit-set-nargs!"
+"c#x64-emit-store-char-sib!"
+"c#x64-emit-ucomisd-eq-branch!"
+"c#x64-eval-reg!"
+"c#x64-f64!"
+"c#x64-f64-val!"
+"c#x64-f64v-off"
+"c#x64-fix-to-word-off!"
+"c#x64-fixnum-branch!"
+"c#x64-fixnum-val!"
+"c#x64-got-load"
+"c#x64-gvm-reg"
+"c#x64-idiv-mem"
+"c#x64-imm32?"
+"c#x64-imm8?"
+"c#x64-imul-rr"
+"c#x64-jcc"
+"c#x64-jmp"
+"c#x64-jmp-reg"
+"c#x64-jmp-sym"
+"c#x64-lea-mem"
+"c#x64-lea-sym"
+"c#x64-load-f64v!"
+"c#x64-load-glo-struct!"
+"c#x64-load-mlbl!"
+"c#x64-load-sd"
+"c#x64-load-sd-sib"
+"c#x64-load-sym"
+"c#x64-load-temp!"
+"c#x64-load-w!"
+"c#x64-load16z-sib"
+"c#x64-load32z-sib"
+"c#x64-load64"
+"c#x64-load8z-sib"
+"c#x64-mem-op"
+"c#x64-modrm-mem"
+"c#x64-modrm-reg"
+"c#x64-modrm-sib"
+"c#x64-mov"
+"c#x64-mov-imm64"
+"c#x64-movq-g-x"
+"c#x64-movq-x-g"
+"c#x64-movsd-rr"
+"c#x64-neg"
+"c#x64-or-rr"
+"c#x64-pause"
+"c#x64-resolve-fixups!"
+"c#x64-restore-c-regs!"
+"c#x64-rex"
+"c#x64-sar-cl"
+"c#x64-sar-imm"
+"c#x64-save-c-regs!"
+"c#x64-scan-proc-frame"
+"c#x64-sd-rr"
+"c#x64-shift-cl"
+"c#x64-shift-imm"
+"c#x64-shl-cl"
+"c#x64-small-fix-imm"
+"c#x64-spill-off"
+"c#x64-stmt!"
+"c#x64-store-f64v!"
+"c#x64-store-loc!"
+"c#x64-store-sd"
+"c#x64-store-sd-sib"
+"c#x64-store-temp!"
+"c#x64-store-w!"
+"c#x64-store16-mem"
+"c#x64-store16-sib"
+"c#x64-store32"
+"c#x64-store32-sib"
+"c#x64-store64"
+"c#x64-store64-sib"
+"c#x64-store8-mem"
+"c#x64-store8-sib"
+"c#x64-sub-imm"
+"c#x64-sub-rr"
+"c#x64-switch-stmt!"
+"c#x64-temp-off"
+"c#x64-test-imm"
+"c#x64-test-rr"
+"c#x64-ucomisd"
+"c#x64-val!"
+"c#x64-vararg-stmt!"
+"c#x64-w-off"
+"c#x64-with-pair!"
+"c#x64-xor-rr"
+"c#x64-xorpd"
 "c#x86-32-info"
 "c#x86-32-registers"
 "c#x86-32-target"
@@ -17955,6 +19722,7 @@
 "##gc-hash-table-field-ref"
 "##gc-hash-table-field-set!"
 "##gc-hash-table-find!"
+"##gc-hash-table-flags-acquire"
 "##gc-hash-table-length"
 "##gc-hash-table-ref"
 "##gc-hash-table-rehash!"
@@ -18973,8 +20741,181 @@
 "c#**readtable-tag"
 "c#**subtype-set!"
 "c#**this-source-file-sym"
+"c#A64-CC"
+"c#A64-CS"
+"c#A64-EQ"
+"c#A64-FP"
+"c#A64-GE"
+"c#A64-GT"
+"c#A64-HI"
+"c#A64-HP"
+"c#A64-LE"
+"c#A64-LR"
+"c#A64-LS"
+"c#A64-LT"
+"c#A64-MI"
+"c#A64-NE"
+"c#A64-PC"
+"c#A64-PL"
+"c#A64-PS"
+"c#A64-R0"
+"c#A64-R1"
+"c#A64-R2"
+"c#A64-R3"
+"c#A64-R4"
+"c#A64-SP"
+"c#A64-VC"
+"c#A64-VS"
+"c#A64-X0"
+"c#A64-X1"
+"c#A64-X10"
+"c#A64-X11"
+"c#A64-X12"
+"c#A64-X13"
+"c#A64-X14"
+"c#A64-X15"
+"c#A64-X16"
+"c#A64-X17"
+"c#A64-X19"
+"c#A64-X2"
+"c#A64-X29"
+"c#A64-X3"
+"c#A64-X4"
+"c#A64-X5"
+"c#A64-X6"
+"c#A64-X7"
+"c#A64-X8"
+"c#A64-X9"
+"c#A64-XZR"
+"c#ARM64-RELOC-BRANCH26"
+"c#ARM64-RELOC-GOT-LOAD-PAGE21"
+"c#ARM64-RELOC-GOT-LOAD-PAGEOFF12"
+"c#ARM64-RELOC-PAGE21"
+"c#ARM64-RELOC-PAGEOFF12"
+"c#ARM64-RELOC-UNSIGNED"
+"c#CPU-SUBTYPE-ARM64"
+"c#CPU-SUBTYPE-X86-64"
+"c#CPU-TYPE-ARM64"
+"c#CPU-TYPE-X86-64"
+"c#ELF-CLASS-64"
+"c#ELF-DATA-2LSB"
+"c#ELF-EM-AARCH64"
+"c#ELF-EM-X86-64"
+"c#ELF-ET-REL"
+"c#ELF-EV-CURRENT"
+"c#ELF-OSABI-NONE"
+"c#LC-BUILD-VERSION"
+"c#LC-DYSYMTAB"
+"c#LC-SEGMENT-64"
+"c#LC-SYMTAB"
+"c#MACOS-MINOS-DEFAULT"
+"c#MH-MAGIC-64"
+"c#MH-OBJECT"
+"c#N-EXT"
+"c#N-SECT"
+"c#N-UNDF"
+"c#PLATFORM-MACOS"
+"c#R-AARCH64-ABS64"
+"c#R-AARCH64-ADD-ABS-LO12-NC"
+"c#R-AARCH64-ADR-GOT-PAGE"
+"c#R-AARCH64-ADR-PREL-PG-HI21"
+"c#R-AARCH64-CALL26"
+"c#R-AARCH64-JUMP26"
+"c#R-AARCH64-LD64-GOT-LO12-NC"
+"c#R-AARCH64-LDST64-ABS-LO12-NC"
+"c#R-X86-64-64"
+"c#R-X86-64-PC32"
+"c#R-X86-64-PLT32"
+"c#R-X86-64-REX-GOTPCRELX"
+"c#S-ATTR-PURE-INSTRUCTIONS"
+"c#S-ATTR-SOME-INSTRUCTIONS"
+"c#S-CSTRING-LITERALS"
+"c#S-REGULAR"
+"c#S-ZEROFILL"
+"c#SHF-ALLOC"
+"c#SHF-EXECINSTR"
+"c#SHF-INFO-LINK"
+"c#SHF-MERGE"
+"c#SHF-STRINGS"
+"c#SHF-WRITE"
+"c#SHT-NOBITS"
+"c#SHT-NULL"
+"c#SHT-PROGBITS"
+"c#SHT-RELA"
+"c#SHT-STRTAB"
+"c#SHT-SYMTAB"
+"c#STB-GLOBAL"
+"c#STB-LOCAL"
+"c#STT-FUNC"
+"c#STT-NOTYPE"
+"c#STT-OBJECT"
+"c#STV-DEFAULT"
 "c#USE_BRIDGE"
 "c#VARIANT-sym"
+"c#X64-A"
+"c#X64-AE"
+"c#X64-B"
+"c#X64-BE"
+"c#X64-CSAVE-BYTES"
+"c#X64-E"
+"c#X64-FP"
+"c#X64-G"
+"c#X64-GE"
+"c#X64-HP"
+"c#X64-L"
+"c#X64-LE"
+"c#X64-NE"
+"c#X64-NO"
+"c#X64-NP"
+"c#X64-NS"
+"c#X64-O"
+"c#X64-P"
+"c#X64-PC"
+"c#X64-PS"
+"c#X64-R0"
+"c#X64-R1"
+"c#X64-R10"
+"c#X64-R11"
+"c#X64-R12"
+"c#X64-R13"
+"c#X64-R14"
+"c#X64-R15"
+"c#X64-R2"
+"c#X64-R3"
+"c#X64-R4"
+"c#X64-R8"
+"c#X64-R9"
+"c#X64-RAX"
+"c#X64-RBP"
+"c#X64-RBX"
+"c#X64-RCX"
+"c#X64-RDI"
+"c#X64-RDX"
+"c#X64-RSI"
+"c#X64-RSP"
+"c#X64-S"
+"c#X64-SCR"
+"c#X86-64-RELOC-BRANCH"
+"c#X86-64-RELOC-GOT-LOAD"
+"c#X86-64-RELOC-SIGNED"
+"c#X86-64-RELOC-UNSIGNED"
+"c#a64-bits"
+"c#a64-bl"
+"c#a64-cmp-reg"
+"c#a64-emit"
+"c#a64-isb"
+"c#a64-ldr-d-sp-off"
+"c#a64-ldr-reg"
+"c#a64-ldr-sp-off"
+"c#a64-lsrv"
+"c#a64-msub"
+"c#a64-mvn"
+"c#a64-neg"
+"c#a64-ret"
+"c#a64-str-d-sp-off"
+"c#a64-str-sp-off"
+"c#a64-tst-reg"
+"c#a64-yield"
 "c#ac-mutables"
 "c#add-c-proc"
 "c#add-constant-var"
@@ -19168,9 +21109,313 @@
 "c#make-set"
 "c#make-source"
 "c#make-tst"
+"c#mir-abi-big-abase-width"
+"c#mir-abi-big-endian"
+"c#mir-abi-big-fbase-width"
+"c#mir-abi-big-mbase-width"
+"c#mir-abi-clo-freevars"
+"c#mir-abi-cpx-imag"
+"c#mir-abi-cpx-real"
+"c#mir-abi-flags"
+"c#mir-abi-flonum-size"
+"c#mir-abi-fmask"
+"c#mir-abi-foreign-tags"
+"c#mir-abi-glo-prm"
+"c#mir-abi-hd-movable0"
+"c#mir-abi-htb"
+"c#mir-abi-htmask"
+"c#mir-abi-imm-absent"
+"c#mir-abi-imm-deleted"
+"c#mir-abi-imm-keyobj"
+"c#mir-abi-imm-missing"
+"c#mir-abi-imm-optional"
+"c#mir-abi-imm-rest"
+"c#mir-abi-imm-unb1"
+"c#mir-abi-imm-unb2"
+"c#mir-abi-imm-unused"
+"c#mir-abi-imm-void"
+"c#mir-abi-label-bytes"
+"c#mir-abi-lbl-entry"
+"c#mir-abi-lcs"
+"c#mir-abi-lf"
+"c#mir-abi-lws"
+"c#mir-abi-max-chr"
+"c#mir-abi-padding-size"
+"c#mir-abi-pair-body"
+"c#mir-abi-pair-car"
+"c#mir-abi-pair-cdr"
+"c#mir-abi-pair-size"
+"c#mir-abi-promise-size"
+"c#mir-abi-promise-state-size"
+"c#mir-abi-ps-char-in-port-tc"
+"c#mir-abi-ps-char-out-port-tc"
+"c#mir-abi-ps-r0"
+"c#mir-abi-rat-den"
+"c#mir-abi-rat-num"
+"c#mir-abi-ref-to-body"
+"c#mir-abi-s-bignum"
+"c#mir-abi-s-continuation"
+"c#mir-abi-s-f32vector"
+"c#mir-abi-s-f64vector"
+"c#mir-abi-s-flonum"
+"c#mir-abi-s-foreign"
+"c#mir-abi-s-frame"
+"c#mir-abi-s-pair"
+"c#mir-abi-s-procedure"
+"c#mir-abi-s-promise"
+"c#mir-abi-s-return"
+"c#mir-abi-s-s16vector"
+"c#mir-abi-s-s32vector"
+"c#mir-abi-s-s64vector"
+"c#mir-abi-s-s8vector"
+"c#mir-abi-s-string"
+"c#mir-abi-s-u16vector"
+"c#mir-abi-s-u32vector"
+"c#mir-abi-s-u64vector"
+"c#mir-abi-s-u8vector"
+"c#mir-abi-s-vector"
+"c#mir-abi-sb"
+"c#mir-abi-smask"
+"c#mir-abi-struct-type-idx"
+"c#mir-abi-subtyped-body"
+"c#mir-abi-symbol-global-idx"
+"c#mir-abi-symkey-hash-idx"
+"c#mir-abi-symkey-name-idx"
+"c#mir-abi-t-mem2"
+"c#mir-abi-t-pair"
+"c#mir-abi-t-string"
+"c#mir-abi-t-vector"
+"c#mir-abi-tb"
+"c#mir-abi-tb-fixnum"
+"c#mir-abi-tmask"
+"c#mir-abi-type-fields-idx"
+"c#mir-abi-type-flags-idx"
+"c#mir-abi-type-id-idx"
+"c#mir-abi-type-name-idx"
+"c#mir-abi-type-super-idx"
+"c#mir-abi-vector-body"
+"c#mir-abi-ws"
+"c#mir-cluster-max-lbls"
+"c#mir-cluster-max-procs"
+"c#mir-cluster-max-stmts"
+"c#mir-ctx-cluster-can-cdisp?"
+"c#mir-ctx-cluster-fixed-tbl"
+"c#mir-ctx-cluster-lbl-tbl"
+"c#mir-ctx-dirty-fp?"
+"c#mir-ctx-dirty-fp?-set!"
+"c#mir-ctx-dirty-hp?"
+"c#mir-ctx-dirty-hp?-set!"
+"c#mir-ctx-dirty-regs-vec"
+"c#mir-ctx-f32-locals-rev"
+"c#mir-ctx-f32-locals-rev-set!"
+"c#mir-ctx-f32-locals-tbl"
+"c#mir-ctx-f32tmp-counter"
+"c#mir-ctx-f32tmp-counter-set!"
+"c#mir-ctx-f64-locals-rev"
+"c#mir-ctx-f64-locals-rev-set!"
+"c#mir-ctx-f64-locals-tbl"
+"c#mir-ctx-ftmp-counter"
+"c#mir-ctx-ftmp-counter-set!"
+"c#mir-ctx-glo-addr-tbl"
+"c#mir-ctx-glo-idx-tbl"
+"c#mir-ctx-i64-locals-rev"
+"c#mir-ctx-i64-locals-rev-set!"
+"c#mir-ctx-i64-locals-tbl"
+"c#mir-ctx-insns-rev"
+"c#mir-ctx-insns-rev-set!"
+"c#mir-ctx-l-cdisp"
+"c#mir-ctx-l-exit"
+"c#mir-ctx-l-fixed"
+"c#mir-ctx-l-fixed-set!"
+"c#mir-ctx-lbl-counter"
+"c#mir-ctx-lbl-counter-set!"
+"c#mir-ctx-list-alloc-off"
+"c#mir-ctx-list-alloc-off-set!"
+"c#mir-ctx-lpfx"
+"c#mir-ctx-lpfx-set!"
+"c#mir-ctx-need-cns?"
+"c#mir-ctx-need-cns?-set!"
+"c#mir-ctx-need-glo?"
+"c#mir-ctx-need-glo?-set!"
+"c#mir-ctx-need-key?"
+"c#mir-ctx-need-key?-set!"
+"c#mir-ctx-need-lp?"
+"c#mir-ctx-need-lp?-set!"
+"c#mir-ctx-need-sub?"
+"c#mir-ctx-need-sub?-set!"
+"c#mir-ctx-need-sym?"
+"c#mir-ctx-need-sym?-set!"
+"c#mir-ctx-ph-lbl0"
+"c#mir-ctx-ph-lbl0-set!"
+"c#mir-ctx-self-reg"
+"c#mir-ctx-tmp-counter"
+"c#mir-ctx-tmp-counter-set!"
+"c#mir-eval-expr-opnd"
+"c#mir-hex-digits"
+"c#mir-hv-sub"
+"c#mir-hv-tag"
+"c#mir-hv-ty"
+"c#mir-hv-vkind"
+"c#mir-mem-d"
+"c#mir-mem-f"
+"c#mir-two32"
 "c#mov-into"
 "c#n-ary"
+"c#nabi-absent"
+"c#nabi-arch"
+"c#nabi-box-size"
+"c#nabi-clo-freevars"
+"c#nabi-clo-tramp-size"
+"c#nabi-cpxnum-size"
+"c#nabi-deleted"
+"c#nabi-eof"
+"c#nabi-flo-off-header"
+"c#nabi-flonum-size"
+"c#nabi-gc-card-shift"
+"c#nabi-gs-round"
+"c#nabi-gs-satb-barrier-val"
+"c#nabi-gs-satb-imm-trap"
+"c#nabi-gs-store-barrier-trap"
+"c#nabi-ifd-fs-width"
+"c#nabi-keyobj"
+"c#nabi-keyword-size"
+"c#nabi-kind-width"
+"c#nabi-lbl-entry"
+"c#nabi-lbl-header"
+"c#nabi-lbl-host"
+"c#nabi-lbl-host-label"
+"c#nabi-lbl-off-header"
+"c#nabi-lws"
+"c#nabi-macos-minos"
+"c#nabi-missing"
+"c#nabi-mod-cns-packed"
+"c#nabi-mod-cnscount"
+"c#nabi-mod-cnstbl"
+"c#nabi-mod-flags"
+"c#nabi-mod-glo-names"
+"c#nabi-mod-glocount"
+"c#nabi-mod-glotbl"
+"c#nabi-mod-init-mod"
+"c#nabi-mod-key-names"
+"c#nabi-mod-keycount"
+"c#nabi-mod-keytbl"
+"c#nabi-mod-kind"
+"c#nabi-mod-lblcount"
+"c#nabi-mod-lbltbl"
+"c#nabi-mod-lp"
+"c#nabi-mod-moddescr"
+"c#nabi-mod-name"
+"c#nabi-mod-next"
+"c#nabi-mod-ofd-length"
+"c#nabi-mod-ofdtbl"
+"c#nabi-mod-script-line"
+"c#nabi-mod-setup-mod"
+"c#nabi-mod-sizeof-gs"
+"c#nabi-mod-sizeof-mod"
+"c#nabi-mod-sizeof-ps"
+"c#nabi-mod-sizeof-vms"
+"c#nabi-mod-sub-packed"
+"c#nabi-mod-sub-pool"
+"c#nabi-mod-sub-unpacked"
+"c#nabi-mod-subcount"
+"c#nabi-mod-subtbl"
+"c#nabi-mod-supcount"
+"c#nabi-mod-sym-names"
+"c#nabi-mod-symcount"
+"c#nabi-mod-symtbl"
+"c#nabi-mod-version"
+"c#nabi-module-kind"
+"c#nabi-movable1"
+"c#nabi-nb-gvm-regs"
+"c#nabi-nbparms-width"
+"c#nabi-nul"
+"c#nabi-obj-fmt"
+"c#nabi-ofd-fs-width"
+"c#nabi-optional"
+"c#nabi-pair-body"
+"c#nabi-pair-off-header"
+"c#nabi-pair-size"
+"c#nabi-promise-state"
+"c#nabi-promise-state-size"
+"c#nabi-ps-fp"
+"c#nabi-ps-h-not-proc"
+"c#nabi-ps-h-not-proc-glo"
+"c#nabi-ps-hp"
+"c#nabi-ps-pc"
+"c#nabi-ps-r0"
+"c#nabi-ps-type-cache-char-in"
+"c#nabi-ps-type-cache-char-out"
+"c#nabi-ps-wb-hot-cards"
+"c#nabi-ps-wb-hot-still"
+"c#nabi-ratnum-size"
+"c#nabi-ref-cns"
+"c#nabi-ref-sub"
+"c#nabi-rest"
+"c#nabi-reti"
+"c#nabi-retn"
+"c#nabi-rett"
+"c#nabi-s-continuation"
+"c#nabi-s-f32vector"
+"c#nabi-s-f64vector"
+"c#nabi-s-flonum"
+"c#nabi-s-pair"
+"c#nabi-s-return"
+"c#nabi-s-s16vector"
+"c#nabi-s-s32vector"
+"c#nabi-s-s64vector"
+"c#nabi-s-s8vector"
+"c#nabi-s-string"
+"c#nabi-s-u16vector"
+"c#nabi-s-u32vector"
+"c#nabi-s-u64vector"
+"c#nabi-s-u8vector"
+"c#nabi-s-vector"
+"c#nabi-sb"
+"c#nabi-sizeof-gs"
+"c#nabi-sizeof-lbl"
+"c#nabi-sizeof-module"
+"c#nabi-sizeof-ps"
+"c#nabi-sizeof-vms"
+"c#nabi-subtyped-body"
+"c#nabi-symbol-global"
+"c#nabi-symbol-size"
+"c#nabi-symkey-hash"
+"c#nabi-symkey-name"
+"c#nabi-t-fixnum"
+"c#nabi-t-special"
+"c#nabi-t-vector"
+"c#nabi-tru"
+"c#nabi-type-fields"
+"c#nabi-type-flags"
+"c#nabi-type-id"
+"c#nabi-type-name"
+"c#nabi-type-super"
+"c#nabi-unb1"
+"c#nabi-unb2"
+"c#nabi-unused"
+"c#nabi-version"
+"c#nabi-void"
+"c#nabi-ws"
+"c#nbuf-bytes"
+"c#nbuf-fixups"
+"c#nbuf-labels"
+"c#nbuf-relocs"
+"c#nctx-dtmp-lo"
+"c#nctx-dtmp-lo-set!"
+"c#nctx-entry-tbl"
+"c#nctx-fixed-tbl"
+"c#nctx-frame-bytes"
+"c#nctx-glbl-tbl"
+"c#nctx-glo-tbl"
+"c#nctx-key-tbl"
+"c#nctx-obj"
+"c#nctx-sym-tbl"
+"c#nctx-w-spill-bytes"
 "c#new-variables"
+"c#nlow-emit-fixmulp-core!"
+"c#nlow-emit-store-u8-off!"
+"c#nobj-bss-len"
+"c#nobj-defs"
 "c#node-bfv"
 "c#node-bfv-set!"
 "c#node-children"
@@ -19216,6 +21461,7 @@
 "c#proc-obj-strict-pat-set!"
 "c#proc-obj-type-set!"
 "c#ptree?"
+"c#ptset-empty-set"
 "c#read-datum-or-eof"
 "c#reason-need-hint-loc"
 "c#reason-pred-false-live"
@@ -19266,6 +21512,7 @@
 "c#targ-c-long-long"
 "c#targ-c-string"
 "c#targ-cast-to-fixnum32"
+"c#targ-cns-hex-digits"
 "c#targ-combine-checks?"
 "c#targ-compactness"
 "c#targ-default-compactness"
@@ -19277,6 +21524,7 @@
 "c#targ-fresh-young-clear!"
 "c#targ-gen-label-return"
 "c#targ-gen-label-simple"
+"c#targ-gfixed-tag"
 "c#targ-glo-tag"
 "c#targ-glo2-tag"
 "c#targ-header-words"
@@ -19309,6 +21557,8 @@
 "c#targ-new-lbl"
 "c#targ-obj-subtype-integer"
 "c#targ-op"
+"c#targ-packed-cns-threshold"
+"c#targ-packed-sub-threshold"
 "c#targ-prm2-tag"
 "c#targ-rsrc-demanders"
 "c#targ-rsrc-demanders-set!"
@@ -19317,6 +21567,7 @@
 "c#targ-rsrc-suppliers-set!"
 "c#targ-s32-to-u32"
 "c#targ-set-of"
+"c#targ-setup-test-proc*"
 "c#targ-ssb-preallocated"
 "c#targ-ssb-reserve-and-check"
 "c#targ-sub-name"
@@ -19424,6 +21675,27 @@
 "c#write-bbs"
 "c#write-returning-len"
 "c#write-word"
+"c#x64-addsd"
+"c#x64-align-nop!"
+"c#x64-and-imm"
+"c#x64-cmp-imm"
+"c#x64-cmp-rr"
+"c#x64-divsd"
+"c#x64-emit-store-char-off!"
+"c#x64-frame-layout"
+"c#x64-idiv"
+"c#x64-load32z"
+"c#x64-mulsd"
+"c#x64-not"
+"c#x64-or-imm"
+"c#x64-ret"
+"c#x64-shl-imm"
+"c#x64-shr-cl"
+"c#x64-shr-imm"
+"c#x64-sqrtsd"
+"c#x64-subsd"
+"c#x64-u32?"
+"c#x64-xor-imm"
 "c#zero-gc-c99-array-elem-type"
 "c#zero-gc-c99-array-len"
 "c#zero-gc-c99-format-params"
@@ -20239,6 +22511,7900 @@
 ( #|*/"*/"globals-ns|#
 ) #|*/"*/"globals-ns|#
 ( #|*/"*/"meta-info|#
+(direct-fixed-procs
+ #|*/"*/"direct-fixed-procs|#("_kernel#" 0 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##kernel-handlers" 0 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##dynamic-env-bind" 2 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##assq-cdr" 2 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##assq" 2 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##append-reverse!" 2 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##reverse!" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##vector-last" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##disable-interrupts!" 0 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##enable-interrupts!" 0 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##sync-op-interrupt!" 0 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##interrupt-handler" 0 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##interrupt-vector-set!" 2 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##get-heartbeat-interval!" 2 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##set-heartbeat-interval!" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##raise-high-level-interrupt" 2 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##get-next-high-level-interrupt" 0 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##argument-list-remove-absent!" 2 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##argument-list-remove-absent-keys!" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##argument-list-fix-rest-param!" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##extract-procedure-and-arguments" 6 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("type-exception?" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("type-exception-procedure" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("type-exception-arguments" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("type-exception-arg-id" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("type-exception-type-id" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##raise-type-exception" 4 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("heap-overflow-exception?" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("stack-overflow-exception?" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##raise-heap-overflow-exception" 0 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##raise-stack-overflow-exception" 0 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("nonprocedure-operator-exception?" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("nonprocedure-operator-exception-operator" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("nonprocedure-operator-exception-arguments" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("nonprocedure-operator-exception-code" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("nonprocedure-operator-exception-rte" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##apply-with-procedure-check" 2 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##raise-nonprocedure-operator-exception" 4 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("wrong-number-of-arguments-exception?" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("wrong-number-of-arguments-exception-procedure" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("wrong-number-of-arguments-exception-arguments" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##raise-wrong-number-of-arguments-exception" 2 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("wrong-number-of-values-exception?" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("wrong-number-of-values-exception-vals" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##raise-wrong-number-of-values-exception" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("keyword-expected-exception?" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("keyword-expected-exception-procedure" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("keyword-expected-exception-arguments" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##raise-keyword-expected-exception" 2 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("unknown-keyword-argument-exception?" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("unknown-keyword-argument-exception-procedure" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("unknown-keyword-argument-exception-arguments" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##raise-unknown-keyword-argument-exception" 2 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("os-exception?" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("os-exception-procedure" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("os-exception-arguments" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("os-exception-message" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("os-exception-code" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("no-such-file-or-directory-exception?" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("no-such-file-or-directory-exception-procedure" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("no-such-file-or-directory-exception-arguments" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("file-exists-exception?" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("file-exists-exception-procedure" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("file-exists-exception-arguments" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("permission-denied-exception?" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("permission-denied-exception-procedure" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("permission-denied-exception-arguments" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("cfun-conversion-exception?" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("cfun-conversion-exception-procedure" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("cfun-conversion-exception-arguments" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("cfun-conversion-exception-code" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("cfun-conversion-exception-message" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("sfun-conversion-exception?" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("sfun-conversion-exception-procedure" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("sfun-conversion-exception-arguments" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("sfun-conversion-exception-code" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("sfun-conversion-exception-message" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("multiple-c-return-exception?" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("wrong-processor-c-return-exception?" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("number-of-arguments-limit-exception?" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("number-of-arguments-limit-exception-procedure" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("number-of-arguments-limit-exception-arguments" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##raise-sfun-conversion-exception" 3 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##raise-multiple-c-return-exception" 0 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##raise-wrong-processor-c-return-exception" 0 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##c-return-on-other-processor-hook-set!" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##c-return-on-other-processor" 2 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##raise-number-of-arguments-limit-exception" 2 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##vector-ref-acquire" 2 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##btq-owner-acquire" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##threading-ready-set!" 0 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##make-lazy-mutex" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##lazy-mutex-get" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##with-lazy-mutex" 2 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##force-out-of-line" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##make-jobs" 0 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##add-job-at-tail!" 2 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##add-job!" 2 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##execute-jobs!" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##execute-and-clear-jobs!" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##clear-jobs!" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##check-heap-limit" 0 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##check-heap" 0 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##rest-param-check-heap" 3 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##rest-param-heap-overflow" 2 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##rest-param-resume-procedure" 3 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##gc-without-exceptions" 0 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##gc" 0 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##add-gc-interrupt-job!" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##clear-gc-interrupt-jobs!" 0 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##gc-finalizing-threads-load" 0 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##final-will-registry-load" 0 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##will-action-load-acquire" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##will-testator-load-acquire" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##will-testator-exchange!" 2 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##will-claim-action!" 2 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##gc-finalizing-member?" 2 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##gc-finalizing-remq" 2 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##gc-finalizing-enter!" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##gc-finalizing-leave!" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##gc-pop-executable-will!" 0 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##gc-register-thread-control-state-slot!" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##gc-register-tc-private-slot!" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##gc-has-executable-wills?" 0 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##vm-gc-intr-mark-pending!" 0 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##gc-finalize!" 0 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##will-execute!" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##final-will-registry-push!" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##final-will-registry-take-all!" 0 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##execute-final-wills!" 0 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##gc-final-will-registry!" 0 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##make-final-will" 2 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##handle-gc-interrupt!" 0 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##intr-gc-handler-set!" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##get-min-heap" 0 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##set-min-heap!" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##get-max-heap" 0 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##set-max-heap!" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##get-live-percent" 0 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##set-live-percent!" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##get-parallelism-level" 0 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##set-parallelism-level!" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##get-standard-level" 0 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##set-standard-level!" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##get-debug-settings" 0 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##set-debug-settings!" 2 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##get-io-settings" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##set-io-settings!" 2 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##get-module-search-order" 0 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##get-module-whitelist" 0 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##get-module-install-mode" 0 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##set-module-install-mode!" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##cpu-cycle-count-start" 0 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##cpu-cycle-count-end" 0 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##core-count" 0 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##still-copy" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##still-obj-refcount-inc!" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##still-obj-refcount-dec!" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-stage-012!" 3 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-stage-345!" 3 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-stage-67!" 2 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##call-in-zero-gc-region-staged" 3 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-pre-enter-hook-set!" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##call-in-zero-gc-request-arena-staged" 3 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-region-last-violation" 0 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##with-zero-gc-enclave-core" 11 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-region-stats" 0 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##make-zero-gc-ring" 2 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-ring-try-push-fixnum!" 2 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-ring-try-pop-fixnum!" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-ring-try-push-f64!" 3 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-ring-try-pop-f64!" 3 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-ring-try-push-s64!" 3 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-ring-try-pop-s64!" 3 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-ring-try-push-u8!" 3 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-ring-try-pop-u8!" 2 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-ring-count" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-ring-capacity" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##make-zero-gc-mpsc" 2 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-mpsc-try-push-fixnum!" 2 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-mpsc-try-pop-fixnum!" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-mpsc-try-push-f64!" 3 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-mpsc-try-pop-f64!" 3 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-mpsc-try-push-s64!" 3 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-mpsc-try-pop-s64!" 3 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-mpsc-try-push-u8!" 3 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-mpsc-try-pop-u8!" 2 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-mpsc-count" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-mpsc-capacity" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-mpsc-try-push-f64-batch!" 4 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-mpsc-try-pop-f64-batch!" 4 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-mpsc-try-push-s64-batch!" 4 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-mpsc-try-pop-s64-batch!" 4 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-ring-wait-nonempty-raw!" 3 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-ring-wait-nonempty!" 3 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-ring-wake!" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-mpsc-wait-nonempty-raw!" 3 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-mpsc-wait-nonempty!" 3 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-mpsc-wake!" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-broadcast-byte-size" 2 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-broadcast-init!" 3 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##make-zero-gc-broadcast" 2 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-broadcast?" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-broadcast-capacity" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-broadcast-slot-bytes" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-broadcast-write-seq" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##make-zero-gc-broadcast-cursor" 0 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-broadcast-cursor-attach!" 2 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-broadcast-publish-fixnum!" 2 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-broadcast-try-read-fixnum!" 4 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-broadcast-publish-f64!" 4 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-broadcast-try-read-f64!" 5 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-broadcast-publish-s64!" 4 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-broadcast-try-read-s64!" 5 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-broadcast-publish-f64-batch!" 4 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-broadcast-try-read-f64-batch!" 5 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-broadcast-publish-s64-batch!" 4 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-broadcast-try-read-s64-batch!" 5 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-broadcast-publish-u8!" 3 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-broadcast-try-read-u8!" 3 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-broadcast-wake-all!" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-broadcast-wait-check" 3 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-broadcast-wait-park!" 3 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-broadcast-wait!" 4 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-slab-byte-size" 2 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-slab-init!" 3 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##make-zero-gc-slab" 2 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-slab?" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-slab-capacity" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-slab-slot-bytes" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-slab-in-use" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-slab-shard-count" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-slab-alloc!" 2 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-slab-retain!" 2 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-slab-release!" 2 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-slab-handle-valid?" 2 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-slab-handle-refcnt" 2 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-slab-payload-len" 2 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-slab-set-payload-len!" 3 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-slab-u8-ref" 3 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-slab-u8-set!" 4 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-slab-fixnum-ref" 3 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-slab-fixnum-set!" 4 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-slab-write-u8!" 6 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-slab-read-u8!" 6 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-slab-write-s64!" 6 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-slab-read-s64!" 6 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-slab-write-f64!" 6 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-slab-read-f64!" 6 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-slab-fd-try-read!" 5 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-slab-fd-try-write!" 5 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-slab-fd-read!" 5 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-slab-fd-write!" 5 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-fd-set-nonblock!" 2 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-fd-pipe!" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-fd-close!" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-slab-fd-try-readv!" 6 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-slab-fd-try-writev!" 6 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-slab-fd-readv!" 6 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-slab-fd-writev!" 6 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-monotonic-ns" 0 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-fd-socketpair!" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##make-zero-gc-poller" 0 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-poller?" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-poller-close!" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-poller-add!" 4 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-poller-mod!" 4 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-poller-del!" 2 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-poller-wake!" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-poller-try-poll!" 3 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-poller-wait-raw!" 4 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-poller-wait!" 4 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-shm-ring-required-bytes" 2 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-shm-ring-init-at" 4 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-shm-ring-attach" 2 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-shm-ring-try-push-u8!" 3 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-shm-ring-try-pop-u8!" 2 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-shm-view-detach!" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-shm-view-active-pins" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-shm-view-detached?" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-still-u8vector-addr" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-shm-broadcast-required-bytes" 2 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-shm-broadcast-init-at" 4 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-shm-broadcast-attach" 2 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-shm-broadcast-publish-u8!" 3 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-shm-broadcast-try-read-u8!" 3 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-shm-broadcast-publish-f64!" 3 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-shm-broadcast-try-read-f64!" 3 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-shm-broadcast-publish-f32!" 3 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-shm-broadcast-try-read-f32!" 3 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-shm-broadcast-publish-s64!" 3 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-shm-broadcast-try-read-s64!" 3 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-shm-broadcast-publish-u64!" 3 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-shm-broadcast-try-read-u64!" 3 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-shm-slab-required-bytes" 2 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-shm-slab-init-at" 4 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-shm-slab-attach" 2 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-shm-slab-alloc!" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-shm-slab-retain!" 2 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-shm-slab-release!" 2 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-shm-slab-write-u8!" 4 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-shm-slab-read-u8!" 3 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-shm-slab-write-f64!" 6 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-shm-slab-read-f64!" 6 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-shm-slab-write-f32!" 6 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-shm-slab-read-f32!" 6 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-shm-slab-write-s64!" 6 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-shm-slab-read-s64!" 6 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-shm-slab-write-u64!" 6 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-shm-slab-read-u64!" 6 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-shm-slab-make-span" 0 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-shm-slab-span-bind!" 5 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-shm-ring-reserve-span!" 4 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-shm-ring-commit-span!" 3 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-shm-ring-peek-span!" 3 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##zero-gc-shm-ring-release-span!" 2 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##atomic-fence" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##atomic-flag-test-and-set!" 2 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##atomic-flag-clear!" 2 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##atomic-box-ref" 2 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##atomic-box-set!" 3 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##atomic-box-swap!" 3 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##atomic-box-compare-and-swap!" 4 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##atomic-fxbox-set!" 3 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##atomic-fxbox-swap!" 3 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##atomic-fxbox-compare-and-swap!" 4 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##atomic-fxbox+/fetch!" 3 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##atomic-fxbox-/fetch!" 3 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##atomic-fxbox-and/fetch!" 3 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##atomic-fxbox-ior/fetch!" 3 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##atomic-fxbox-xor/fetch!" 3 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##atomic-pair-ref" 2 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##atomic-pair-compare-and-swap!" 5 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##make-machine-code-block" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##machine-code-block-ref" 2 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##machine-code-block-set!" 3 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##machine-code-block-fixup" 3 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##machine-code-fixup" 3 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##closure?" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##make-closure" 2 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##closure-length" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##closure-code" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##closure-ref" 2 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##closure-set!" 3 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##subprocedure?" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##subprocedure-id" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##subprocedure-parent" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##subprocedure-nb-parameters" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##subprocedure-nb-closed" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##make-subprocedure" 2 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##subprocedure-parent-info" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##subprocedure-parent-name" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##continuation-frame" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##continuation-frame-set!" 2 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##continuation-denv" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##continuation-denv-set!" 2 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##frame-ret" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##continuation-ret" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##return-fs" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##frame-fs" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##continuation-fs" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##frame-link" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##continuation-link" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##frame-slot-live?" 2 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##continuation-slot-live?" 2 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##frame-ref" 2 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##frame-set!" 3 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##continuation-ref" 2 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##continuation-set!" 3 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##make-frame" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##make-continuation" 2 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##continuation-copy" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##continuation-next!" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##continuation-next" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##continuation-last" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##symbol-table" 0 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##keyword-table" 0 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##make-interned-symbol" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##make-interned-keyword" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##make-interned-symkey" 2 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##find-interned-symbol" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##find-interned-keyword" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##find-interned-symkey" 2 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##symkey-table-snapshot" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##symkey-table-snapshot-foldl" 3 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##symkey-table-foldl" 3 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##symbol-table-foldl" 2 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##make-global-var" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##global-var?" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##global-var-ref" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##global-var-primitive-ref" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##global-var-set!" 2 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##global-var-primitive-set!" 2 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##object->global-var->identifier" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##object->global-var" 2 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##global-var->identifier" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##global-var-table-foldl" 2 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("foreign?" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##foreign-tags" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("foreign-tags" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##foreign-released?" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("foreign-released?" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##foreign-release!" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("foreign-release!" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##foreign-address" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("foreign-address" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##default-compile-options-string-set!" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##fixnum-width" 0 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##fixnum-width-neg" 0 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##least-fixnum" 0 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##greatest-fixnum" 0 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##bignum.adigit-width" 0 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##bignum.mdigit-width" 0 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##bignum.fdigit-width" 0 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##process-statistics" 0 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##process-times" 0 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##get-current-time!" 2 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##tail-call-with-r0" 3 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##get-monotonic-time!" 2 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##get-monotonic-time-frequency!" 2 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##get-bytes-allocated!" 2 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##actlog-start" 0 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##actlog-stop" 0 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("err-code->string" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##os-condvar-select!" 2 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##os-epoll-state" 0 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##os-epoll-restart!" 0 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##os-epoll-next-ready!" 0 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##os-epoll-make-condvars" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##os-condvar-epoll-add!" 2 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##os-condvar-epoll-remove!" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##device-select-abort!" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##vm-work-park-epoch" 0 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##vm-work-notify-one!" 0 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##vm-work-notify-all!" 0 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##vm-work-park-wait-if-unchanged!" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##exit-with-err-code-no-cleanup" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##add-exit-job!" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##clear-exit-jobs!" 0 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##exit-cleanup-sync" 0 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##exit-cleanup" 0 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##exit-with-err-code" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##exit-with-exception" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##intr-terminate-handler-set!" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##with-no-result-expected" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##with-no-result-expected-toplevel" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##dead-end" 0 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("dead-end" 0 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##poll-point" 0 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("poll-point" 0 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##system-version" 0 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("system-version" 0 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##system-version-string" 0 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("system-version-string" 0 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##system-type" 0 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("system-type" 0 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##system-type-string" 0 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("system-type-string" 0 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##configure-command-string" 0 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("configure-command-string" 0 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##system-stamp" 0 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("system-stamp" 0 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##type-id" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##type-name" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##type-flags" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##type-super" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##type-fields" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##structure-direct-instance-of?" 2 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##structure-instance-of?" 2 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##type?" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##structure-type" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##structure-type-set!" 2 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##make-structure" 2 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##structure-length" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##structure-ref" 4 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##structure-set!" 5 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##structure-set" 5 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##structure-cas!" 6 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##direct-structure-ref" 4 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##direct-structure-set!" 5 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##direct-structure-set" 5 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##direct-structure-cas!" 6 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##unchecked-structure-ref" 4 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##unchecked-structure-set!" 5 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##unchecked-structure-cas!" 6 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##structure-copy" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##main-set!" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##init-mod" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##registered-modules-box-load" 0 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##lookup-registered-module" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##remove-module-pair" 2 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##remove-registered-module" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##lookup-module" 2 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##register-module-descr!" 2 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##register-module-descrs" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("module-not-found-exception?" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("module-not-found-exception-procedure" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("module-not-found-exception-arguments" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##default-get-module" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##get-module-set!" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("##load-vm" 0 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("_kernel#0" 0 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("_kernel#1" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("_kernel#2" 0 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("_kernel#3" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("_kernel#4" 0 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("_kernel#5" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("_kernel#6" 0 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("_kernel#7" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("_kernel#8" 0 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("_kernel#9" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("_kernel#10" 0 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("_kernel#11" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("_kernel#12" 2 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("_kernel#13" 0 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("_kernel#14" 5 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("_kernel#15" 5 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("_kernel#16" 6 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("_kernel#17" 6 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("_kernel#18" 4 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("_kernel#19" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("_kernel#20" 2 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("_kernel#21" 3 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("_kernel#22" 4 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("_kernel#23" 3 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("_kernel#24" 2 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("_kernel#25" 2 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("_kernel#26" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("_kernel#27" 0 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("_kernel#28" 0 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("_kernel#29" 0 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("_kernel#30" 0 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("_kernel#31" 0 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("_kernel#32" 0 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("_kernel#33" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("_kernel#34" 3 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("_kernel#35" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("_kernel#36" 0 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("_kernel#37" 0 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("_kernel#38" 0 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("_kernel#39" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("_kernel#40" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("_kernel#41" 0 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("_kernel#42" 0 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("_kernel#43" 0 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("_kernel#44" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("_kernel#45" 2 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("_kernel#46" 2 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("_kernel#47" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("_kernel#48" 3 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("_kernel#49" 4 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("_kernel#50" 4 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("_kernel#51" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("_kernel#52" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("_kernel#53" 2 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("_kernel#54" 2 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("_kernel#55" 3 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("_kernel#56" 4 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("_kernel#57" 2 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("_kernel#58" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("_kernel#59" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("_kernel#60" 7 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("_kernel#61" 7 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("_kernel#62" 2 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("_kernel#63" 5 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("_kernel#64" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("_kernel#65" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("_kernel#66" 3 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("_kernel#67" 4 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("_kernel#68" 4 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("_kernel#69" 3 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("_kernel#70" 2 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("_kernel#71" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("_kernel#72" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("_kernel#73" 2 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("_kernel#74" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("_kernel#75" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("_kernel#76" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("_kernel#77" 3 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("_kernel#78" 3 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("_kernel#79" 2 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("_kernel#80" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("_kernel#81" 2 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("_kernel#82" 2 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("_kernel#83" 2 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("_kernel#84" 6 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("_kernel#85" 0 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("_kernel#86" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("_kernel#87" 3 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("_kernel#88" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("_kernel#89" 3 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("_kernel#90" 3 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("_kernel#91" 2 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("_kernel#92" 0 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("_kernel#93" 2 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("_kernel#94" 6 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("_kernel#95" 2 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("_kernel#96" 0 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("_kernel#97" 3 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("_kernel#98" 2 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("_kernel#99" 2 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("_kernel#100" 0 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("_kernel#101" 0 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("_kernel#102" 2 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("_kernel#103" 2 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("_kernel#104" 2 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("_kernel#105" 2 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("_kernel#106" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("_kernel#107" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("_kernel#108" 3 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("_kernel#109" 2 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("_kernel#110" 1 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("_kernel#111" 2 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("_kernel#112" 0 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("_kernel#113" 0 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("_kernel#114" 0 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("_kernel#115" 0 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("_kernel#116" 0 "_kernel")
+ #|*/"*/"direct-fixed-procs|#("_system#" 0 "_system")
+ #|*/"*/"direct-fixed-procs|#("##fixnum?" 1 "_system")
+ #|*/"*/"direct-fixed-procs|#("##flonum?" 1 "_system")
+ #|*/"*/"direct-fixed-procs|#("##iflonum?" 1 "_system")
+ #|*/"*/"direct-fixed-procs|#("##bignum?" 1 "_system")
+ #|*/"*/"direct-fixed-procs|#("##ratnum?" 1 "_system")
+ #|*/"*/"direct-fixed-procs|#("##cpxnum?" 1 "_system")
+ #|*/"*/"direct-fixed-procs|#("##structure?" 1 "_system")
+ #|*/"*/"direct-fixed-procs|#("##frame?" 1 "_system")
+ #|*/"*/"direct-fixed-procs|#("##continuation?" 1 "_system")
+ #|*/"*/"direct-fixed-procs|#("##promise?" 1 "_system")
+ #|*/"*/"direct-fixed-procs|#("##return?" 1 "_system")
+ #|*/"*/"direct-fixed-procs|#("##unbound?" 1 "_system")
+ #|*/"*/"direct-fixed-procs|#("##foreign?" 1 "_system")
+ #|*/"*/"direct-fixed-procs|#("##type" 1 "_system")
+ #|*/"*/"direct-fixed-procs|#("##type-cast" 2 "_system")
+ #|*/"*/"direct-fixed-procs|#("##subtype" 1 "_system")
+ #|*/"*/"direct-fixed-procs|#("##subtype-set!" 2 "_system")
+ #|*/"*/"direct-fixed-procs|#("##subtyped?" 1 "_system")
+ #|*/"*/"direct-fixed-procs|#("##subtyped.vector?" 1 "_system")
+ #|*/"*/"direct-fixed-procs|#("##subtyped.symbol?" 1 "_system")
+ #|*/"*/"direct-fixed-procs|#("##subtyped.flonum?" 1 "_system")
+ #|*/"*/"direct-fixed-procs|#("##subtyped.bignum?" 1 "_system")
+ #|*/"*/"direct-fixed-procs|#("##special?" 1 "_system")
+ #|*/"*/"direct-fixed-procs|#("##meroon?" 1 "_system")
+ #|*/"*/"direct-fixed-procs|#("##jazz?" 1 "_system")
+ #|*/"*/"direct-fixed-procs|#("##gc-hash-table?" 1 "_system")
+ #|*/"*/"direct-fixed-procs|#("##quasi-append" 2 "_system")
+ #|*/"*/"direct-fixed-procs|#("##quasi-cons" 2 "_system")
+ #|*/"*/"direct-fixed-procs|#("##quasi-list->vector" 1 "_system")
+ #|*/"*/"direct-fixed-procs|#("##case-memv" 2 "_system")
+ #|*/"*/"direct-fixed-procs|#("##eqv?" 2 "_system")
+ #|*/"*/"direct-fixed-procs|#("eqv?" 2 "_system")
+ #|*/"*/"direct-fixed-procs|#("##eq?" 2 "_system")
+ #|*/"*/"direct-fixed-procs|#("eq?" 2 "_system")
+ #|*/"*/"direct-fixed-procs|#("##possibly-eqv?" 2 "_system")
+ #|*/"*/"direct-fixed-procs|#("##possibly-equal?" 2 "_system")
+ #|*/"*/"direct-fixed-procs|#("##equal?" 2 "_system")
+ #|*/"*/"direct-fixed-procs|#("equal?" 2 "_system")
+ #|*/"*/"direct-fixed-procs|#("##symbol-hash" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("symbol-hash" 1 "_system")
+ #|*/"*/"direct-fixed-procs|#("##keyword-hash" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("keyword-hash" 1 "_system")
+ #|*/"*/"direct-fixed-procs|#("##string=?-hash" 1 "_system")
+ #|*/"*/"direct-fixed-procs|#("string=?-hash" 1 "_system")
+ #|*/"*/"direct-fixed-procs|#("##string-ci=?-hash" 1 "_system")
+ #|*/"*/"direct-fixed-procs|#("string-ci=?-hash" 1 "_system")
+ #|*/"*/"direct-fixed-procs|#("##generic-hash" 1 "_system")
+ #|*/"*/"direct-fixed-procs|#("##eq?-hash" 1 "_system")
+ #|*/"*/"direct-fixed-procs|#("eq?-hash" 1 "_system")
+ #|*/"*/"direct-fixed-procs|#("##eqv?-hash" 1 "_system")
+ #|*/"*/"direct-fixed-procs|#("eqv?-hash" 1 "_system")
+ #|*/"*/"direct-fixed-procs|#("##fleqv?-hash" 1 "_system")
+ #|*/"*/"direct-fixed-procs|#("##equal?-hash" 1 "_system")
+ #|*/"*/"direct-fixed-procs|#("equal?-hash" 1 "_system")
+ #|*/"*/"direct-fixed-procs|#("invalid-hash-number-exception?" 1 "_system")
+ #|*/"*/"direct-fixed-procs|#("invalid-hash-number-exception-procedure" 1 "_system")
+ #|*/"*/"direct-fixed-procs|#("invalid-hash-number-exception-arguments" 1 "_system")
+ #|*/"*/"direct-fixed-procs|#("unbound-key-exception?" 1 "_system")
+ #|*/"*/"direct-fixed-procs|#("unbound-key-exception-procedure" 1 "_system")
+ #|*/"*/"direct-fixed-procs|#("unbound-key-exception-arguments" 1 "_system")
+ #|*/"*/"direct-fixed-procs|#("##table?" 1 "_system")
+ #|*/"*/"direct-fixed-procs|#("table?" 1 "_system")
+ #|*/"*/"direct-fixed-procs|#("##mem-allocated?" 1 "_system")
+ #|*/"*/"direct-fixed-procs|#("##gc-hash-table-make" 5 "_system")
+ #|*/"*/"direct-fixed-procs|#("##gc-hash-table-length" 1 "_system")
+ #|*/"*/"direct-fixed-procs|#("##gc-hash-table-field-ref" 2 "_system")
+ #|*/"*/"direct-fixed-procs|#("##gc-hash-table-field-set!" 3 "_system")
+ #|*/"*/"direct-fixed-procs|#("##gc-hash-table-ref" 2 "_system")
+ #|*/"*/"direct-fixed-procs|#("##gc-hash-table-set!" 3 "_system")
+ #|*/"*/"direct-fixed-procs|#("##gc-hash-table-union!" 3 "_system")
+ #|*/"*/"direct-fixed-procs|#("##gc-hash-table-find!" 3 "_system")
+ #|*/"*/"direct-fixed-procs|#("##gc-hash-table-rehash!" 2 "_system")
+ #|*/"*/"direct-fixed-procs|#("##explode-gc-hash-table" 1 "_system")
+ #|*/"*/"direct-fixed-procs|#("##gc-hash-table-reconstruction-begin" 4 "_system")
+ #|*/"*/"direct-fixed-procs|#("##gc-hash-table-reconstruction-commit!" 2 "_system")
+ #|*/"*/"direct-fixed-procs|#("##implode-gc-hash-table" 2 "_system")
+ #|*/"*/"direct-fixed-procs|#("##smallest-prime-no-less-than" 1 "_system")
+ #|*/"*/"direct-fixed-procs|#("##loose-smallest-prime-no-less-than" 1 "_system")
+ #|*/"*/"direct-fixed-procs|#("##gc-hash-table-resize!" 2 "_system")
+ #|*/"*/"direct-fixed-procs|#("##gc-hash-table-allocate" 3 "_system")
+ #|*/"*/"direct-fixed-procs|#("##gc-hash-table-allocate2" 3 "_system")
+ #|*/"*/"direct-fixed-procs|#("##gc-hash-table-flags-acquire" 1 "_system")
+ #|*/"*/"direct-fixed-procs|#("##gc-hash-table-cursor-pin!" 1 "_system")
+ #|*/"*/"direct-fixed-procs|#("##gc-hash-table-cursor-unpin!" 1 "_system")
+ #|*/"*/"direct-fixed-procs|#("##gc-hash-table-for-each" 2 "_system")
+ #|*/"*/"direct-fixed-procs|#("##gc-hash-table-search" 2 "_system")
+ #|*/"*/"direct-fixed-procs|#("##gc-hash-table-foldl" 4 "_system")
+ #|*/"*/"direct-fixed-procs|#("##table-get-eq-gcht" 2 "_system")
+ #|*/"*/"direct-fixed-procs|#("##table-get-gcht-not-mem-alloc" 1 "_system")
+ #|*/"*/"direct-fixed-procs|#("##table-get-gcht" 1 "_system")
+ #|*/"*/"direct-fixed-procs|#("##table-length" 1 "_system")
+ #|*/"*/"direct-fixed-procs|#("table-length" 1 "_system")
+ #|*/"*/"direct-fixed-procs|#("##table-access" 5 "_system")
+ #|*/"*/"direct-fixed-procs|#("##table-resize!" 1 "_system")
+ #|*/"*/"direct-fixed-procs|#("##table-search" 2 "_system")
+ #|*/"*/"direct-fixed-procs|#("table-search" 2 "_system")
+ #|*/"*/"direct-fixed-procs|#("##table-for-each" 2 "_system")
+ #|*/"*/"direct-fixed-procs|#("table-for-each" 2 "_system")
+ #|*/"*/"direct-fixed-procs|#("##table-foldl" 4 "_system")
+ #|*/"*/"direct-fixed-procs|#("##table->list" 1 "_system")
+ #|*/"*/"direct-fixed-procs|#("table->list" 1 "_system")
+ #|*/"*/"direct-fixed-procs|#("##table-copy" 1 "_system")
+ #|*/"*/"direct-fixed-procs|#("table-copy" 1 "_system")
+ #|*/"*/"direct-fixed-procs|#("unbound-serial-number-exception?" 1 "_system")
+ #|*/"*/"direct-fixed-procs|#("unbound-serial-number-exception-procedure" 1 "_system")
+ #|*/"*/"direct-fixed-procs|#("unbound-serial-number-exception-arguments" 1 "_system")
+ #|*/"*/"direct-fixed-procs|#("##serial-number-raw-delete!" 2 "_system")
+ #|*/"*/"direct-fixed-procs|#("##object->serial-number" 1 "_system")
+ #|*/"*/"direct-fixed-procs|#("object->serial-number" 1 "_system")
+ #|*/"*/"direct-fixed-procs|#("##get-subprocedure-from-name-and-id" 2 "_system")
+ #|*/"*/"direct-fixed-procs|#("##unknown-procedure-handler-set!" 1 "_system")
+ #|*/"*/"direct-fixed-procs|#("_system#0" 1 "_system")
+ #|*/"*/"direct-fixed-procs|#("_num#" 0 "_num")
+ #|*/"*/"direct-fixed-procs|#("##use-fast-bignum-algorithms?" 0 "_num")
+ #|*/"*/"direct-fixed-procs|#("range-exception?" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("range-exception-procedure" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("range-exception-arguments" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("range-exception-arg-id" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("divide-by-zero-exception?" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("divide-by-zero-exception-procedure" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("divide-by-zero-exception-arguments" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("fixnum-overflow-exception?" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("fixnum-overflow-exception-procedure" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("fixnum-overflow-exception-arguments" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##number?" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##complex?" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("number?" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("complex?" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##real?" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("real?" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##rational?" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("rational?" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##integer?" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("integer?" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##exact-integer?" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("exact-integer?" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##exact?" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("exact?" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##inexact?" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("inexact?" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##=2" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##zero?" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("zero?" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##positive?" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("positive?" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##negative?" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("negative?" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##odd?" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("odd?" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##exact-int.odd?" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##even?" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("even?" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##finite?" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("finite?" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##infinite?" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("infinite?" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##nan?" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("nan?" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##max2" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##min2" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##+2" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##*2" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##exact-int.*" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##square" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("square" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##exact-int.square" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##negate" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##-2" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##inverse" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##/2" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##exact-int.negative?" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##abs" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("abs" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##division" 3 "_num")
+ #|*/"*/"direct-fixed-procs|#("##truncate/" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("truncate/" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##truncate-quotient" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("truncate-quotient" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##truncate-remainder" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("truncate-remainder" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##floor/" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("floor/" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##floor-quotient" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("floor-quotient" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##floor-remainder" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("floor-remainder" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##ceiling/" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("ceiling/" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##ceiling-quotient" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("ceiling-quotient" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##ceiling-remainder" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("ceiling-remainder" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##round/" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("round/" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##round-quotient" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("round-quotient" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##round-remainder" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("round-remainder" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##euclidean/" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("euclidean/" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##euclidean-quotient" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("euclidean-quotient" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##euclidean-remainder" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("euclidean-remainder" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##balanced/" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("balanced/" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##balanced-quotient" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("balanced-quotient" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##balanced-remainder" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("balanced-remainder" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##quotient" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("quotient" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##remainder" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("remainder" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##modulo" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("modulo" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##gcd2" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##lcm2" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##numerator" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("numerator" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##denominator" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("denominator" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##floor" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("floor" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##ceiling" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("ceiling" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##truncate" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("truncate" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##round" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("round" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##rationalize" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("rationalize" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##carg" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##csquare" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##cssqs" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##csqrt" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##cacos" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##cacosh" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##casin" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##casinh" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##catanh" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##ctanh" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##conjugate" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("conjugate" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##exp" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("exp" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##flonum-full-precision?" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##log2" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##sin" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("sin" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##cos" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("cos" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##tan" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("tan" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##asin" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("asin" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##acos" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("acos" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##atan2" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##sinh" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("sinh" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##cosh" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("cosh" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##tanh" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("tanh" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##asinh" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("asinh" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##acosh" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("acosh" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##atanh" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("atanh" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##sqrt" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("sqrt" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##power-of-two?" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##expt" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("expt" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##make-rectangular" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("make-rectangular" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##make-polar" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("make-polar" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##real-part" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("real-part" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##imag-part" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("imag-part" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##magnitude" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("magnitude" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##angle" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("angle" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##exact->inexact" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("exact->inexact" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##inexact" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("inexact" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##inexact->exact" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("inexact->exact" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##exact" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("exact" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##exact-int.expt" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##nonneg-exact-int.expt" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##flonum-printout" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##flonum->string-host" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##bitwise-ior2" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##bitwise-xor2" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##bitwise-and2" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##bitwise-not" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("bitwise-not" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##bitwise-andc1" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("bitwise-andc1" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##bitwise-andc2" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("bitwise-andc2" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##bitwise-nand" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##bitwise-eqv2" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("bitwise-nand" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##bitwise-nor" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("bitwise-nor" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##bitwise-orc1" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("bitwise-orc1" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##bitwise-orc2" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("bitwise-orc2" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##arithmetic-shift" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("arithmetic-shift" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##bit-count" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("bit-count" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##integer-length" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("integer-length" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##bitwise-merge" 3 "_num")
+ #|*/"*/"direct-fixed-procs|#("bitwise-merge" 3 "_num")
+ #|*/"*/"direct-fixed-procs|#("##bit-set?" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("bit-set?" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##any-bits-set?" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("any-bits-set?" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##all-bits-set?" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("all-bits-set?" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##first-set-bit" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("first-set-bit" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##bignum.extract-bit-field" 3 "_num")
+ #|*/"*/"direct-fixed-procs|#("##extract-bit-field" 3 "_num")
+ #|*/"*/"direct-fixed-procs|#("extract-bit-field" 3 "_num")
+ #|*/"*/"direct-fixed-procs|#("##test-bit-field?" 3 "_num")
+ #|*/"*/"direct-fixed-procs|#("test-bit-field?" 3 "_num")
+ #|*/"*/"direct-fixed-procs|#("##clear-bit-field" 3 "_num")
+ #|*/"*/"direct-fixed-procs|#("clear-bit-field" 3 "_num")
+ #|*/"*/"direct-fixed-procs|#("##replace-bit-field" 4 "_num")
+ #|*/"*/"direct-fixed-procs|#("replace-bit-field" 4 "_num")
+ #|*/"*/"direct-fixed-procs|#("##copy-bit-field" 4 "_num")
+ #|*/"*/"direct-fixed-procs|#("copy-bit-field" 4 "_num")
+ #|*/"*/"direct-fixed-procs|#("##bit-mask" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("list->bits" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("vector->bits" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##bitwise-if" 3 "_num")
+ #|*/"*/"direct-fixed-procs|#("bitwise-if" 3 "_num")
+ #|*/"*/"direct-fixed-procs|#("##copy-bit" 3 "_num")
+ #|*/"*/"direct-fixed-procs|#("copy-bit" 3 "_num")
+ #|*/"*/"direct-fixed-procs|#("##bit-swap" 3 "_num")
+ #|*/"*/"direct-fixed-procs|#("bit-swap" 3 "_num")
+ #|*/"*/"direct-fixed-procs|#("##any-bit-set?" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("any-bit-set?" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##every-bit-set?" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("every-bit-set?" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##bit-field" 3 "_num")
+ #|*/"*/"direct-fixed-procs|#("bit-field" 3 "_num")
+ #|*/"*/"direct-fixed-procs|#("##bit-field-any?" 3 "_num")
+ #|*/"*/"direct-fixed-procs|#("bit-field-any?" 3 "_num")
+ #|*/"*/"direct-fixed-procs|#("##bit-field-every?" 3 "_num")
+ #|*/"*/"direct-fixed-procs|#("bit-field-every?" 3 "_num")
+ #|*/"*/"direct-fixed-procs|#("##bit-field-clear" 3 "_num")
+ #|*/"*/"direct-fixed-procs|#("bit-field-clear" 3 "_num")
+ #|*/"*/"direct-fixed-procs|#("##bit-field-set" 3 "_num")
+ #|*/"*/"direct-fixed-procs|#("bit-field-set" 3 "_num")
+ #|*/"*/"direct-fixed-procs|#("##bit-field-replace" 4 "_num")
+ #|*/"*/"direct-fixed-procs|#("bit-field-replace" 4 "_num")
+ #|*/"*/"direct-fixed-procs|#("##bit-field-replace-same" 4 "_num")
+ #|*/"*/"direct-fixed-procs|#("bit-field-replace-same" 4 "_num")
+ #|*/"*/"direct-fixed-procs|#("##bit-field-rotate" 4 "_num")
+ #|*/"*/"direct-fixed-procs|#("bit-field-rotate" 4 "_num")
+ #|*/"*/"direct-fixed-procs|#("##bit-field-reverse" 3 "_num")
+ #|*/"*/"direct-fixed-procs|#("bit-field-reverse" 3 "_num")
+ #|*/"*/"direct-fixed-procs|#("##bitwise-fold" 3 "_num")
+ #|*/"*/"direct-fixed-procs|#("bitwise-fold" 3 "_num")
+ #|*/"*/"direct-fixed-procs|#("##bitwise-for-each" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("bitwise-for-each" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##bitwise-unfold" 4 "_num")
+ #|*/"*/"direct-fixed-procs|#("bitwise-unfold" 4 "_num")
+ #|*/"*/"direct-fixed-procs|#("##make-bitwise-generator" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("make-bitwise-generator" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("fixnum?" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##fxzero?" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("fxzero?" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##fxpositive?" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("fxpositive?" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##fxnegative?" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("fxnegative?" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##fxodd?" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("fxodd?" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##fxeven?" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("fxeven?" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##fx+?" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##fx*?" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##fxwrapquotient" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("fxwrapquotient" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##fxquotient" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("fxquotient" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##fxremainder" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("fxremainder" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##fxmodulo" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("fxmodulo" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##fxnot" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("fxnot" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##fxandc1" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("fxandc1" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##fxandc2" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("fxandc2" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##fxnand" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("fxnand" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##fxnor" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("fxnor" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##fxorc1" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("fxorc1" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##fxorc2" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("fxorc2" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##fxif" 3 "_num")
+ #|*/"*/"direct-fixed-procs|#("fxif" 3 "_num")
+ #|*/"*/"direct-fixed-procs|#("##fxbit-count" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("fxbit-count" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##fxlength" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("fxlength" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##fxfirst-set-bit" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("fxfirst-set-bit" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##fxbit-set?" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("fxbit-set?" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##fxwraparithmetic-shift" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("fxwraparithmetic-shift" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##fxwraparithmetic-shift?" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##fxarithmetic-shift" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("fxarithmetic-shift" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##fxarithmetic-shift?" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##fxwraparithmetic-shift-left" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("fxwraparithmetic-shift-left" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##fxwraparithmetic-shift-left?" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##fxarithmetic-shift-left" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("fxarithmetic-shift-left" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##fxarithmetic-shift-left?" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##fxarithmetic-shift-right" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("fxarithmetic-shift-right" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##fxarithmetic-shift-right?" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##fxwraplogical-shift-right" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("fxwraplogical-shift-right" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##fxwraplogical-shift-right?" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##fxwrapabs" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("fxwrapabs" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##fxabs" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("fxabs" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##fxabs?" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##fxwrapsquare" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("fxwrapsquare" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##fxsquare" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("fxsquare" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##fxsquare?" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##integer->char" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##char->integer" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##bignum.naive-mul-max-width-set!" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##bignum.fft-mul-min-width-set!" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##bignum.fft-mul-max-width-set!" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##bignum.fast-gcd-size-set!" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##bignum.negative?" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##bignum.adigit-length" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##bignum.adigit-inc!" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##bignum.adigit-dec!" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##bignum.adigit-add!" 5 "_num")
+ #|*/"*/"direct-fixed-procs|#("##bignum.adigit-sub!" 5 "_num")
+ #|*/"*/"direct-fixed-procs|#("##bignum.mdigit-length" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##bignum.mdigit-ref" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##bignum.mdigit-set!" 3 "_num")
+ #|*/"*/"direct-fixed-procs|#("##bignum.mdigit-mul!" 6 "_num")
+ #|*/"*/"direct-fixed-procs|#("##bignum.mdigit-div!" 6 "_num")
+ #|*/"*/"direct-fixed-procs|#("##bignum.mdigit-quotient" 3 "_num")
+ #|*/"*/"direct-fixed-procs|#("##bignum.mdigit-remainder" 4 "_num")
+ #|*/"*/"direct-fixed-procs|#("##bignum.mdigit-test?" 4 "_num")
+ #|*/"*/"direct-fixed-procs|#("##bignum.adigit-ones?" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##bignum.adigit-zero?" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##bignum.adigit-negative?" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##bignum.adigit-=" 3 "_num")
+ #|*/"*/"direct-fixed-procs|#("##bignum.adigit-<" 3 "_num")
+ #|*/"*/"direct-fixed-procs|#("##fixnum->bignum" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##bignum.adigit-shrink!" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##bignum.adigit-copy!" 4 "_num")
+ #|*/"*/"direct-fixed-procs|#("##bignum.adigit-cat!" 7 "_num")
+ #|*/"*/"direct-fixed-procs|#("##bignum.adigit-bitwise-and!" 4 "_num")
+ #|*/"*/"direct-fixed-procs|#("##bignum.adigit-bitwise-andc1!" 4 "_num")
+ #|*/"*/"direct-fixed-procs|#("##bignum.adigit-bitwise-andc2!" 4 "_num")
+ #|*/"*/"direct-fixed-procs|#("##bignum.adigit-bitwise-eqv!" 4 "_num")
+ #|*/"*/"direct-fixed-procs|#("##bignum.adigit-bitwise-ior!" 4 "_num")
+ #|*/"*/"direct-fixed-procs|#("##bignum.adigit-bitwise-nand!" 4 "_num")
+ #|*/"*/"direct-fixed-procs|#("##bignum.adigit-bitwise-nor!" 4 "_num")
+ #|*/"*/"direct-fixed-procs|#("##bignum.adigit-bitwise-not!" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##bignum.adigit-bitwise-orc1!" 4 "_num")
+ #|*/"*/"direct-fixed-procs|#("##bignum.adigit-bitwise-orc2!" 4 "_num")
+ #|*/"*/"direct-fixed-procs|#("##bignum.adigit-bitwise-xor!" 4 "_num")
+ #|*/"*/"direct-fixed-procs|#("##bignum.fdigit-length" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##bignum.fdigit-ref" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##bignum.fdigit-set!" 3 "_num")
+ #|*/"*/"direct-fixed-procs|#("##bignum.adigit-mod" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##bignum.adigit-div" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##bignum.mdigit-mod" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##bignum.mdigit-div" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##bignum.make" 3 "_num")
+ #|*/"*/"direct-fixed-procs|#("##bignum.copy" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##bignum.make-zeros" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##bignum.+" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##bignum.-" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##bignum.propagate-carry-and-normalize!" 5 "_num")
+ #|*/"*/"direct-fixed-procs|#("##bignum->fixnum?" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##bignum.normalize!" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##bignum.*" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##bignum.arithmetic-shift" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##bignum.arithmetic-shift-into!" 3 "_num")
+ #|*/"*/"direct-fixed-procs|#("##with-reciprocal-cache" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##reciprocal-cache-ref" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##reciprocal-cache-set!" 3 "_num")
+ #|*/"*/"direct-fixed-procs|#("##exact-int.=" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##exact-int.<" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##exact-int.compare" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##exact-int.*-expt2" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##exact-int.nth-root" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##integer-nth-root" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("integer-nth-root" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##exact-int.sqrt" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##integer-sqrt" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("integer-sqrt" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##exact-integer-sqrt" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("exact-integer-sqrt" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##ratnum-make" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##ratnum-numerator" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##ratnum-denominator" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##ratnum.=" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##ratnum.<" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##ratnum.+" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##ratnum.-" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##ratnum.*" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##ratnum./" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##ratnum.normalize" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("flonum?" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##fleqv?" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##ifleqv?" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##flinteger?" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##iflinteger?" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("flinteger?" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##flzero?" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##iflzero?" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("flzero?" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##flpositive?" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##iflpositive?" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("flpositive?" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##flnegative?" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##iflnegative?" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("flnegative?" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##flodd?" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##iflodd?" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("flodd?" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##fleven?" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##ifleven?" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("fleven?" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##flfinite?" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##iflfinite?" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("flfinite?" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##flinfinite?" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##iflinfinite?" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("flinfinite?" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##flnan?" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##iflnan?" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("flnan?" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##fl+*" 3 "_num")
+ #|*/"*/"direct-fixed-procs|#("fl+*" 3 "_num")
+ #|*/"*/"direct-fixed-procs|#("##flabs" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##iflabs" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("flabs" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##flnumerator" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##iflnumerator" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("flnumerator" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##fldenominator" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##ifldenominator" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("fldenominator" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##flfloor" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##iflfloor" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("flfloor" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##flceiling" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##iflceiling" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("flceiling" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##fltruncate" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##ifltruncate" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("fltruncate" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##flround" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##iflround" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("flround" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##flscalbn" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##iflscalbn" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("flscalbn" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##flilogb" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##iflilogb" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("flilogb" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##flexp" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##iflexp" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("flexp" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##flexpm1" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##iflexpm1" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("flexpm1" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##fllog1p" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##ifllog1p" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("fllog1p" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##flsin" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##iflsin" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("flsin" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##flcos" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##iflcos" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("flcos" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##fltan" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##ifltan" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("fltan" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##flasin" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##iflasin" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("flasin" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##flacos" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##iflacos" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("flacos" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##flsinh" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##iflsinh" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("flsinh" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##flcosh" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##iflcosh" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("flcosh" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##fltanh" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##ifltanh" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("fltanh" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##flasinh" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##iflasinh" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("flasinh" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##flacosh" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##iflacosh" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("flacosh" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##flatanh" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##iflatanh" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("flatanh" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##flexpt" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##iflexpt" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("flexpt" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##flsqrt" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##iflsqrt" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("flsqrt" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##flsquare" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##iflsquare" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("flsquare" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("fixnum->flonum" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##flcopysign" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##iflcopysign" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##flhypot" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##iflhypot" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("flhypot" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##flonum->fixnum" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##iflonum->fixnum" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##fixnum->flonum" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##fixnum->flonum-exact?" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##exact-int->flonum-exact?" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##flonum-expt2" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##flonum->exact-int" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##flonum->inexact-exponential-format" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##flonum->exact-exponential-format" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##flonum->exact" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##flonum->ratnum" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##flonum->ieee754-32" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##ieee754-32->flonum" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##flonum->ieee754-64" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##ieee754-64->flonum" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##cpxnum-make" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##cpxnum-real" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##cpxnum-imag" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##cpxnum.=" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##cpxnum.+" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##cpxnum.*" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##cpxnum.-" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##cpxnum./" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##make-random-source-mrg32k3a" 0 "_num")
+ #|*/"*/"direct-fixed-procs|#("make-random-source" 0 "_num")
+ #|*/"*/"direct-fixed-procs|#("random-source?" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##random-source-state-ref" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("random-source-state-ref" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##random-source-state-set!" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("random-source-state-set!" 2 "_num")
+ #|*/"*/"direct-fixed-procs|#("##random-source-randomize!" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("random-source-randomize!" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##random-source-pseudo-randomize!" 3 "_num")
+ #|*/"*/"direct-fixed-procs|#("random-source-pseudo-randomize!" 3 "_num")
+ #|*/"*/"direct-fixed-procs|#("##random-source-make-integers" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("random-source-make-integers" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("##random-source-make-u8vectors" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("random-source-make-u8vectors" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("_num#0" 5 "_num")
+ #|*/"*/"direct-fixed-procs|#("_num#1" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("_num#2" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("_num#3" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("_num#4" 1 "_num")
+ #|*/"*/"direct-fixed-procs|#("_std#" 0 "_std")
+ #|*/"*/"direct-fixed-procs|#("length-mismatch-exception?" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("length-mismatch-exception-procedure" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("length-mismatch-exception-arguments" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("length-mismatch-exception-arg-id" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##mutable?" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##boolean?" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("boolean?" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##not" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("not" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##make-uninterned-symbol" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##symbol-name" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##symbol-name-set!" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##symbol-hash-set!" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##symbol-interned?" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##symbol?" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("symbol?" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##symbol->string?" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##symbol->string" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("symbol->string" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##string->symbol" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("string->symbol" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##uninterned-symbol?" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("uninterned-symbol?" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##make-uninterned-keyword" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##keyword-name" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##keyword-name-set!" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##keyword-hash-set!" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##keyword-interned?" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##keyword?" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("keyword?" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##keyword->string?" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##keyword->string" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("keyword->string" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##string->keyword" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("string->keyword" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##uninterned-keyword?" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("uninterned-keyword?" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##partial-bit-reverse" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##max-char-code" 0 "_std")
+ #|*/"*/"direct-fixed-procs|#("##char?" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("char?" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##char-alphabetic?" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("char-alphabetic?" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##char-numeric?" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("char-numeric?" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##char-whitespace?" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("char-whitespace?" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##char-upper-case?" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("char-upper-case?" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##char-lower-case?" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("char-lower-case?" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("char->integer" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("integer->char" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##char-upcase" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("char-upcase" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##char-downcase" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("char-downcase" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##char-foldcase" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("char-foldcase" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##digit-value" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("digit-value" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##char-set?" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("char-set?" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##char-set=2" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##char-set<=2" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##char-set-cursor" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("char-set-cursor" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##char-set-cursor-range" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##char-set-ref" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("char-set-ref" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##char-set-cursor-next" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("char-set-cursor-next" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##char-set-cursor-next-nonneg" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##end-of-char-set?" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("end-of-char-set?" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##char-set-fold" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("char-set-fold" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("##char-set-unfold!" 5 "_std")
+ #|*/"*/"direct-fixed-procs|#("char-set-unfold!" 5 "_std")
+ #|*/"*/"direct-fixed-procs|#("##char-set-for-each" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("char-set-for-each" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##char-set-map" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("char-set-map" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##char-set-copy" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("char-set-copy" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##char-set-aux" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##char->char-set" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##list->char-set!" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("list->char-set!" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##char-list->code-list" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##code-list->boundaries-list!" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##boundaries-list-add!" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##code-list->char-set" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##boundaries-list->char-set" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##string->char-set!" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("string->char-set!" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##char-set-filter!" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("char-set-filter!" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("##ucs-range->char-set!" 4 "_std")
+ #|*/"*/"direct-fixed-procs|#("ucs-range->char-set!" 4 "_std")
+ #|*/"*/"direct-fixed-procs|#("##->char-set" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("->char-set" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##char-set-size" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("char-set-size" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##char-set-count" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("char-set-count" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##char-set->list" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("char-set->list" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##char-set->string" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("char-set->string" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##char-set-contains?" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("char-set-contains?" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##char-set-contains?-code" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##char-set-boundaries-lookup" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##char-set-every" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("char-set-every" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##char-set-any" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("char-set-any" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##char-set-adjoin-aux" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##char-set-delete-aux" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##char-set-adjoin!-aux" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##char-set-delete!-aux" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##char-set-complement" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("char-set-complement" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##char-set-complement!" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("char-set-complement!" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##char-set-merge-boundaries" 4 "_std")
+ #|*/"*/"direct-fixed-procs|#("##char-set-union2-possibly-no-alloc" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##char-set-union2" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##char-set-intersection2" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##char-set-difference2" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##char-set-xor2" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##char-set-diff+intersection-aux" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##char-set-union!-aux" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##char-set-intersection!-aux" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##char-set-difference!-aux" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##char-set-xor!-aux" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##char-set-diff+intersection!-aux" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##pair?" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("pair?" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##cons" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("cons" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##car" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("car" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##cdr" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("cdr" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##caar" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("caar" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##cadr" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("cadr" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##cdar" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("cdar" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##cddr" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("cddr" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##caaar" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("caaar" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##caadr" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("caadr" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##cadar" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("cadar" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##caddr" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("caddr" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##cdaar" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("cdaar" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##cdadr" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("cdadr" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##cddar" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("cddar" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##cdddr" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("cdddr" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##caaaar" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("caaaar" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##caaadr" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("caaadr" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##caadar" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("caadar" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##caaddr" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("caaddr" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##cadaar" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("cadaar" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##cadadr" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("cadadr" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##caddar" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("caddar" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##cadddr" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("cadddr" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##cdaaar" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("cdaaar" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##cdaadr" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("cdaadr" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##cdadar" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("cdadar" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##cdaddr" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("cdaddr" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##cddaar" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("cddaar" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##cddadr" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("cddadr" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##cdddar" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("cdddar" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##cddddr" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("cddddr" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##set-car!" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("set-car!" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##set-cdr!" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("set-cdr!" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##null?" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("null?" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##possibly-cyclic-tail" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##proper-list?" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("proper-list?" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##circular-list?" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("circular-list?" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##dotted-list?" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("dotted-list?" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##list?" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("list?" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##list-aux" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##length" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("length" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##length+" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("length+" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##proper-list-append2" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##append2" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##append-lists" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##append!-aux" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##proper-list-reverse" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##reverse" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("reverse" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##list-ref" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("list-ref" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##list-set!" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("list-set!" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("##list-set" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("list-set" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("##memq" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("memq" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##memv" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("memv" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("assq" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##assv" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("assv" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##assoc-string-equal?" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##filter" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("filter" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("filter!" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##remove" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("remove" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("remove!" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##remq" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("remq" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##partition" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("partition" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##partition!" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("partition!" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##allow-length-mismatch?-set!" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##proper-list-length" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##cars" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##cdrs" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##list-tail" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("list-tail" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##xcons" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("xcons" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##cons*-aux" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##list-tabulate" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("list-tabulate" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##proper-list-copy" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##list-copy" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("list-copy" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##circular-list-aux" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##take" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("take" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##drop" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("drop" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##take-right" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("take-right" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##drop-right" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("drop-right" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##take!" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("take!" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##drop-right!" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("drop-right!" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##split-at" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("split-at" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##split-at!" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("split-at!" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##last-pair" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("last-pair" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##last" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("last" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##butlast" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##concatenate!" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("concatenate!" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("reverse!" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##append-reverse" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("append-reverse" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("append-reverse!" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##list-sort!" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("list-sort!" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##list-sort" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("list-sort" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##nth-pair" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##first" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("first" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##second" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("second" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##third" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("third" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##fourth" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("fourth" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##fifth" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("fifth" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##sixth" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("sixth" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##seventh" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("seventh" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##eighth" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("eighth" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##ninth" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("ninth" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##tenth" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("tenth" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##not-pair?" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("not-pair?" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##null-list?" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("null-list?" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##car+cdr" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("car+cdr" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("unzip1" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("unzip2" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("unzip3" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("unzip4" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("unzip5" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##vector?" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("vector?" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##vector-length" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("vector-length" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##vector-ref" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("vector-ref" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##vector-set!" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("vector-set!" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("##vector-set" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("##vector-set-small" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("vector-set" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("##vector-swap!" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("vector-swap!" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("##list->vector" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("list->vector" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##vector-delete" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##vector-delete-small" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##vector-insert" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("##vector-insert-small" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("##subvector" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("subvector" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("##vector-append-aux" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##subvector-move!" 5 "_std")
+ #|*/"*/"direct-fixed-procs|#("subvector-move!" 5 "_std")
+ #|*/"*/"direct-fixed-procs|#("##subvector-fill!" 4 "_std")
+ #|*/"*/"direct-fixed-procs|#("subvector-fill!" 4 "_std")
+ #|*/"*/"direct-fixed-procs|#("##vector-shrink!" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("vector-shrink!" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##vector-equal?" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##vector-in-bounds?" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##u8vector?" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("u8vector?" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##u8vector-length" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("u8vector-length" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##u8vector-ref" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("u8vector-ref" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##u8vector-set!" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("u8vector-set!" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("##u8vector-set" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("##u8vector-set-small" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("u8vector-set" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("##u8vector-swap!" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("u8vector-swap!" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("##list->u8vector" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("list->u8vector" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##u8vector-delete" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##u8vector-delete-small" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##u8vector-insert" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("##u8vector-insert-small" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("##subu8vector" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("subu8vector" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("##u8vector-append-aux" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##subu8vector-move!" 5 "_std")
+ #|*/"*/"direct-fixed-procs|#("subu8vector-move!" 5 "_std")
+ #|*/"*/"direct-fixed-procs|#("##subu8vector-fill!" 4 "_std")
+ #|*/"*/"direct-fixed-procs|#("subu8vector-fill!" 4 "_std")
+ #|*/"*/"direct-fixed-procs|#("##u8vector-shrink!" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("u8vector-shrink!" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##u8vector-equal?" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##u8vector-in-bounds?" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##s8vector?" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("s8vector?" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##s8vector-length" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("s8vector-length" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##s8vector-ref" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("s8vector-ref" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##s8vector-set!" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("s8vector-set!" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("##s8vector-set" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("##s8vector-set-small" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("s8vector-set" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("##s8vector-swap!" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("s8vector-swap!" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("##list->s8vector" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("list->s8vector" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##s8vector-delete" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##s8vector-delete-small" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##s8vector-insert" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("##s8vector-insert-small" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("##subs8vector" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("subs8vector" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("##s8vector-append-aux" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##subs8vector-move!" 5 "_std")
+ #|*/"*/"direct-fixed-procs|#("subs8vector-move!" 5 "_std")
+ #|*/"*/"direct-fixed-procs|#("##subs8vector-fill!" 4 "_std")
+ #|*/"*/"direct-fixed-procs|#("subs8vector-fill!" 4 "_std")
+ #|*/"*/"direct-fixed-procs|#("##s8vector-shrink!" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("s8vector-shrink!" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##s8vector-equal?" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##s8vector-in-bounds?" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##u16vector?" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("u16vector?" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##u16vector-length" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("u16vector-length" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##u16vector-ref" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("u16vector-ref" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##u16vector-set!" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("u16vector-set!" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("##u16vector-set" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("##u16vector-set-small" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("u16vector-set" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("##u16vector-swap!" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("u16vector-swap!" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("##list->u16vector" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("list->u16vector" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##u16vector-delete" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##u16vector-delete-small" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##u16vector-insert" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("##u16vector-insert-small" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("##subu16vector" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("subu16vector" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("##u16vector-append-aux" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##subu16vector-move!" 5 "_std")
+ #|*/"*/"direct-fixed-procs|#("subu16vector-move!" 5 "_std")
+ #|*/"*/"direct-fixed-procs|#("##subu16vector-fill!" 4 "_std")
+ #|*/"*/"direct-fixed-procs|#("subu16vector-fill!" 4 "_std")
+ #|*/"*/"direct-fixed-procs|#("##u16vector-shrink!" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("u16vector-shrink!" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##u16vector-equal?" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##u16vector-in-bounds?" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##s16vector?" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("s16vector?" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##s16vector-length" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("s16vector-length" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##s16vector-ref" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("s16vector-ref" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##s16vector-set!" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("s16vector-set!" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("##s16vector-set" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("##s16vector-set-small" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("s16vector-set" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("##s16vector-swap!" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("s16vector-swap!" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("##list->s16vector" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("list->s16vector" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##s16vector-delete" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##s16vector-delete-small" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##s16vector-insert" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("##s16vector-insert-small" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("##subs16vector" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("subs16vector" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("##s16vector-append-aux" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##subs16vector-move!" 5 "_std")
+ #|*/"*/"direct-fixed-procs|#("subs16vector-move!" 5 "_std")
+ #|*/"*/"direct-fixed-procs|#("##subs16vector-fill!" 4 "_std")
+ #|*/"*/"direct-fixed-procs|#("subs16vector-fill!" 4 "_std")
+ #|*/"*/"direct-fixed-procs|#("##s16vector-shrink!" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("s16vector-shrink!" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##s16vector-equal?" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##s16vector-in-bounds?" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##u32vector?" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("u32vector?" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##u32vector-length" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("u32vector-length" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##u32vector-ref" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("u32vector-ref" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##u32vector-ref-fixnum" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##u32vector-set!" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("u32vector-set!" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("##u32vector-set!-fixnum" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("##u32vector-set" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("##u32vector-set-small" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("u32vector-set" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("##u32vector-swap!" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("u32vector-swap!" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("##list->u32vector" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("list->u32vector" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##u32vector-delete" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##u32vector-delete-small" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##u32vector-insert" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("##u32vector-insert-small" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("##subu32vector" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("subu32vector" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("##u32vector-append-aux" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##subu32vector-move!" 5 "_std")
+ #|*/"*/"direct-fixed-procs|#("subu32vector-move!" 5 "_std")
+ #|*/"*/"direct-fixed-procs|#("##subu32vector-fill!" 4 "_std")
+ #|*/"*/"direct-fixed-procs|#("subu32vector-fill!" 4 "_std")
+ #|*/"*/"direct-fixed-procs|#("##u32vector-shrink!" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("u32vector-shrink!" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##u32vector-equal?" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##u32vector-in-bounds?" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##s32vector?" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("s32vector?" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##s32vector-length" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("s32vector-length" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##s32vector-ref" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("s32vector-ref" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##s32vector-ref-fixnum" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##s32vector-set!" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("s32vector-set!" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("##s32vector-set!-fixnum" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("##s32vector-set" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("##s32vector-set-small" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("s32vector-set" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("##s32vector-swap!" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("s32vector-swap!" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("##list->s32vector" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("list->s32vector" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##s32vector-delete" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##s32vector-delete-small" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##s32vector-insert" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("##s32vector-insert-small" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("##subs32vector" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("subs32vector" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("##s32vector-append-aux" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##subs32vector-move!" 5 "_std")
+ #|*/"*/"direct-fixed-procs|#("subs32vector-move!" 5 "_std")
+ #|*/"*/"direct-fixed-procs|#("##subs32vector-fill!" 4 "_std")
+ #|*/"*/"direct-fixed-procs|#("subs32vector-fill!" 4 "_std")
+ #|*/"*/"direct-fixed-procs|#("##s32vector-shrink!" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("s32vector-shrink!" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##s32vector-equal?" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##s32vector-in-bounds?" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##u64vector?" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("u64vector?" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##u64vector-length" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("u64vector-length" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##u64vector-ref" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("u64vector-ref" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##u64vector-ref-fixnum" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##u64vector-set!" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("u64vector-set!" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("##u64vector-set!-fixnum" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("##u64vector-set" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("##u64vector-set-small" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("u64vector-set" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("##u64vector-swap!" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("u64vector-swap!" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("##list->u64vector" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("list->u64vector" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##u64vector-delete" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##u64vector-delete-small" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##u64vector-insert" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("##u64vector-insert-small" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("##subu64vector" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("subu64vector" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("##u64vector-append-aux" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##subu64vector-move!" 5 "_std")
+ #|*/"*/"direct-fixed-procs|#("subu64vector-move!" 5 "_std")
+ #|*/"*/"direct-fixed-procs|#("##subu64vector-fill!" 4 "_std")
+ #|*/"*/"direct-fixed-procs|#("subu64vector-fill!" 4 "_std")
+ #|*/"*/"direct-fixed-procs|#("##u64vector-shrink!" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("u64vector-shrink!" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##u64vector-equal?" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##u64vector-in-bounds?" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##s64vector?" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("s64vector?" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##s64vector-length" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("s64vector-length" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##s64vector-ref" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("s64vector-ref" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##s64vector-ref-fixnum" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##s64vector-set!" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("s64vector-set!" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("##s64vector-set!-fixnum" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("##s64vector-set" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("##s64vector-set-small" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("s64vector-set" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("##s64vector-swap!" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("s64vector-swap!" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("##list->s64vector" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("list->s64vector" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##s64vector-delete" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##s64vector-delete-small" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##s64vector-insert" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("##s64vector-insert-small" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("##subs64vector" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("subs64vector" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("##s64vector-append-aux" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##subs64vector-move!" 5 "_std")
+ #|*/"*/"direct-fixed-procs|#("subs64vector-move!" 5 "_std")
+ #|*/"*/"direct-fixed-procs|#("##subs64vector-fill!" 4 "_std")
+ #|*/"*/"direct-fixed-procs|#("subs64vector-fill!" 4 "_std")
+ #|*/"*/"direct-fixed-procs|#("##s64vector-shrink!" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("s64vector-shrink!" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##s64vector-equal?" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##s64vector-in-bounds?" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##f32vector?" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("f32vector?" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##f32vector-length" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("f32vector-length" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##f32vector-ref" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("f32vector-ref" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##f32vector-set!" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("f32vector-set!" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("##f32vector-set" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("##f32vector-set-small" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("f32vector-set" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("##f32vector-swap!" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("f32vector-swap!" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("##list->f32vector" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("list->f32vector" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##f32vector-delete" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##f32vector-delete-small" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##f32vector-insert" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("##f32vector-insert-small" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("##subf32vector" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("subf32vector" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("##f32vector-append-aux" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##subf32vector-move!" 5 "_std")
+ #|*/"*/"direct-fixed-procs|#("subf32vector-move!" 5 "_std")
+ #|*/"*/"direct-fixed-procs|#("##subf32vector-fill!" 4 "_std")
+ #|*/"*/"direct-fixed-procs|#("subf32vector-fill!" 4 "_std")
+ #|*/"*/"direct-fixed-procs|#("##f32vector-shrink!" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("f32vector-shrink!" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##f32vector-equal?" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##f32vector-in-bounds?" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##f64vector?" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("f64vector?" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##f64vector-length" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("f64vector-length" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##f64vector-ref" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("f64vector-ref" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##f64vector-set!" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("f64vector-set!" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("##f64vector-set" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("##f64vector-set-small" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("f64vector-set" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("##f64vector-swap!" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("f64vector-swap!" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("##list->f64vector" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("list->f64vector" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##f64vector-delete" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##f64vector-delete-small" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##f64vector-insert" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("##f64vector-insert-small" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("##subf64vector" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("subf64vector" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("##f64vector-append-aux" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##subf64vector-move!" 5 "_std")
+ #|*/"*/"direct-fixed-procs|#("subf64vector-move!" 5 "_std")
+ #|*/"*/"direct-fixed-procs|#("##subf64vector-fill!" 4 "_std")
+ #|*/"*/"direct-fixed-procs|#("subf64vector-fill!" 4 "_std")
+ #|*/"*/"direct-fixed-procs|#("##f64vector-shrink!" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("f64vector-shrink!" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##f64vector-equal?" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##f64vector-in-bounds?" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##values?" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##values-length" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##values-ref" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##values-set!" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("##values-set" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("##values-set-small" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("##values-swap!" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("##list->values" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##values-delete" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##values-delete-small" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##values-insert" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("##values-insert-small" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("##subvalues-move!" 5 "_std")
+ #|*/"*/"direct-fixed-procs|#("##vector-cas!" 4 "_std")
+ #|*/"*/"direct-fixed-procs|#("vector-cas!" 4 "_std")
+ #|*/"*/"direct-fixed-procs|#("vector-cumulate" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("##bytevector?" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("bytevector?" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##bytevector-length" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("bytevector-length" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##bytevector-u8-ref" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("bytevector-u8-ref" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##bytevector-u8-set!" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("bytevector-u8-set!" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("##bytevector-append-aux" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##bytevector-in-bounds?" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##string?" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("string?" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##string-length" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("string-length" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##string-ref" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("string-ref" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##string-set!" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("string-set!" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("##string-set" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("##string-set-small" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("string-set" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("##string-swap!" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("string-swap!" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("##list->string" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("list->string" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##string-delete" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##string-delete-small" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##string-insert" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("##string-insert-small" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("##substring" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("substring" 3 "_std")
+ #|*/"*/"direct-fixed-procs|#("##string-append-aux" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##substring-move!" 5 "_std")
+ #|*/"*/"direct-fixed-procs|#("substring-move!" 5 "_std")
+ #|*/"*/"direct-fixed-procs|#("##substring-fill!" 4 "_std")
+ #|*/"*/"direct-fixed-procs|#("substring-fill!" 4 "_std")
+ #|*/"*/"direct-fixed-procs|#("##string-shrink!" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("string-shrink!" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##string-equal?" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##string-in-bounds?" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##string<?2" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##string-cmp-ci" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##string-ci=?2" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##string-ci<?2" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##string-upcase" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("string-upcase" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##string-downcase" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("string-downcase" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##string-foldcase" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("string-foldcase" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##copy-string-list" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##string-prefix-strip" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("##string-suffix-strip" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("invalid-utf8-encoding-exception?" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("invalid-utf8-encoding-exception-procedure" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("invalid-utf8-encoding-exception-arguments" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##procedure?" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("procedure?" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##make-delay-promise" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##promise-state" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##promise-state-set!" 2 "_std")
+ #|*/"*/"direct-fixed-procs|#("promise?" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("make-promise" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("##force" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("force" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("touch" 1 "_std")
+ #|*/"*/"direct-fixed-procs|#("_eval#" 0 "_eval")
+ #|*/"*/"direct-fixed-procs|#("expression-parsing-exception?" 1 "_eval")
+ #|*/"*/"direct-fixed-procs|#("expression-parsing-exception-kind" 1 "_eval")
+ #|*/"*/"direct-fixed-procs|#("expression-parsing-exception-source" 1 "_eval")
+ #|*/"*/"direct-fixed-procs|#("expression-parsing-exception-parameters" 1 "_eval")
+ #|*/"*/"direct-fixed-procs|#("unbound-global-exception?" 1 "_eval")
+ #|*/"*/"direct-fixed-procs|#("unbound-global-exception-code" 1 "_eval")
+ #|*/"*/"direct-fixed-procs|#("unbound-global-exception-rte" 1 "_eval")
+ #|*/"*/"direct-fixed-procs|#("unbound-global-exception-variable" 1 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##raise-unbound-global-exception" 3 "_eval")
+ #|*/"*/"direct-fixed-procs|#("not-in-compilation-context-exception?" 1 "_eval")
+ #|*/"*/"direct-fixed-procs|#("not-in-compilation-context-exception-procedure" 1 "_eval")
+ #|*/"*/"direct-fixed-procs|#("not-in-compilation-context-exception-arguments" 1 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##make-code*" 6 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##no-stepper" 0 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##make-source" 2 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##sourcify" 2 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##sourcify-aux1" 2 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##sourcify-aux2" 2 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##sourcify-deep" 2 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##source?" 1 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##source-code" 1 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##source-code-set!" 2 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##source-locat" 1 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##source-path" 1 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##source-strip" 1 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##desourcify" 1 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##make-alias-syntax" 1 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##readenv->locat" 1 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##locat-with-end-position?-set!" 1 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##make-locat" 3 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##locat?" 1 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##locat-container" 1 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##locat-start-position" 1 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##locat-end-position" 1 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##port-name->container" 1 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##path->container-hook-set!" 1 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##path->container" 1 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##container->path-hook-set!" 1 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##container->path" 1 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##container->id-hook-set!" 1 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##container->id" 1 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##position->filepos" 1 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##filepos->position" 1 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##cte-top" 1 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##cte-top?" 1 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##cte-top-cte" 1 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##cte-top-cte-set!" 2 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##cte-parent-cte" 1 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##cte-parent-cte-set!" 2 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##cte-frame" 2 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##cte-frame?" 1 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##cte-frame-vars" 1 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##cte-frame-i" 2 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##var-i" 1 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##var-i?" 1 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##var-i-name" 1 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##var-c" 2 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##var-c?" 1 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##var-c-name" 1 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##var-c-boxed?" 1 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##cte-macro" 3 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##cte-macro?" 1 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##cte-macro-name" 1 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##cte-macro-descr" 1 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##cte-decl" 3 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##cte-decl?" 1 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##cte-decl-name" 1 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##cte-decl-value" 1 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##cte-namespace" 3 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##cte-namespace?" 1 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##cte-namespace-prefix" 1 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##cte-namespace-aliases" 1 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##cte-relink" 2 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##cte-add-macro" 3 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##cte-add-namespace" 3 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##check-namespace" 1 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##cte-process-declare" 2 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##cte-process-namespace" 2 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##cte-get-top-cte" 1 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##cte-mutate-top-cte!" 2 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##make-top-cte" 0 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##top-cte-add-macro!" 3 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##top-cte-add-macro-no-dups!" 3 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##top-cte-process-declare!" 2 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##top-cte-process-namespace!" 2 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##top-cte-clone" 1 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##cte-lookup" 2 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##cte-global-macro-name" 2 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##cte-namespace-lookup" 2 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##namespace-separators-set!" 1 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##namespace-separator-index" 1 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##full-name?" 1 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##namespace-split" 1 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##make-full-name" 2 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##namespace-valid?" 1 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##var-lookup" 2 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##make-macro-descr" 4 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##macro-descr-def-syntax?" 1 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##macro-descr-size" 1 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##macro-descr-expander" 1 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##macro-descr-expander-src" 1 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##macro-lookup-set!" 1 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##macro-expand-set!" 1 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##macro-descr-set!" 1 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##form-size" 1 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##cte-lookup-decl" 3 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##tail-call?" 2 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##self-eval?" 1 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##variable" 1 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##shape" 3 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##raise-ill-formed-special-form" 1 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##shape?" 2 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##proper-length" 1 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##include-file-as-a-begin-expr" 1 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##path->start-syntax" 1 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##expand-source-set!" 1 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##compile-top" 2 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##compile-inner" 2 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##extract-demand-modules" 2 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##setup-requirements-and-run" 2 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##compile-in-new-compilation-ctx" 4 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##convert-source-to-locat!" 1 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##in-new-compilation-ctx" 2 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##compilation-supply-modules-add!" 1 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##compilation-demand-modules-add!" 1 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##compilation-meta-info-add!" 2 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##compilation-module-aliases-add!" 1 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##compilation-target" 0 "_eval")
+ #|*/"*/"direct-fixed-procs|#("compilation-target" 0 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##compilation-extra-info" 0 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##make-extra-info" 0 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##make-import-cache" 0 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##default-module-aliases-set!" 1 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##extend-module-aliases" 2 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##make-meta-info" 0 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##meta-info->alist" 1 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##meta-info-add!" 3 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##meta-info-combine!" 3 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##add-to-tail!" 2 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##add-to-set-ordered!" 2 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##compilation-module-ref-set!" 1 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##comp-top" 3 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##comp-top*" 3 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##comp-top-begin" 3 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##comp-top-seq" 4 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##comp-top-seq-aux" 4 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##comp-top-define" 3 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##comp-top-define-values" 3 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##optimize-single-var-bind-values?-set!" 1 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##comp-top-include" 3 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##comp-top-define-macro" 3 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##comp-top-define-syntax" 3 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##comp-top-define-macro-or-syntax" 4 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##comp-top-declare" 3 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##comp-top-namespace" 3 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##comp-inner" 3 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##comp-subexpr" 3 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##comp-expr" 4 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##comp-simple" 3 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##comp-define" 4 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##allow-inner-global-define?-set!" 1 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##comp-begin" 4 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##comp-seq" 5 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##comp-seq-aux" 5 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##comp-internal-expr" 4 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##comp-aux" 4 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##comp-ref" 3 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##comp-cst" 3 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##comp-quote" 3 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##comp-quasiquote" 3 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##comp-template" 5 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##comp-list-template" 5 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##comp-set!" 3 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##comp-lambda" 3 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##comp-lambda-aux" 5 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##extract-parameters" 2 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##source->parms" 1 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##comp-body" 4 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##definition-name" 1 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##definition-value" 1 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##define-values-names" 1 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##define-values-vals" 1 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##append-names-checking-duplicates" 2 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##comp-if" 3 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##comp-cond" 3 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##comp-cond-clauses" 5 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##comp-guard" 3 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##comp-and" 3 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##comp-and-aux" 4 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##comp-or" 3 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##comp-or-aux" 4 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##comp-case" 3 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##comp-case-clauses" 4 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##allow-multi-var-bindings?-set!" 1 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##comp-let" 3 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##comp-let*" 3 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##comp-let-values" 3 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##comp-let*-values" 3 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##comp-letrec" 3 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##comp-letrec*" 3 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##comp-letrec-values" 3 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##comp-letrec*-values" 3 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##comp-let-like-form" 6 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##comp-vals" 3 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##extract-bindings" 4 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##comp-do" 3 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##comp-app" 3 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##comp-delay" 3 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##comp-future" 3 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##cprc-top" 2 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##gen-top" 4 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##cprc-cst" 2 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##gen-cst" 4 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##gen-cst-no-step" 4 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##cprc-loc-ref-0-1" 2 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##cprc-loc-ref-0-2" 2 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##cprc-loc-ref-0-3" 2 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##cprc-loc-ref-1-1" 2 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##cprc-loc-ref-1-2" 2 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##cprc-loc-ref-1-3" 2 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##cprc-loc-ref-2-1" 2 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##cprc-loc-ref-2-2" 2 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##cprc-loc-ref-2-3" 2 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##cprc-loc-ref" 2 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##gen-loc-ref-aux" 6 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##cprc-loc-ref-box" 2 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##gen-loc-ref-box" 6 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##gen-loc-ref" 6 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##gen-loc-ref-no-step" 5 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##cprc-glo-ref" 2 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##gen-glo-ref" 4 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##cprc-loc-set" 2 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##cprc-loc-set-box" 2 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##gen-loc-set" 7 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##cprc-glo-set" 2 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##gen-glo-set" 5 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##cprc-glo-def" 2 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##gen-glo-def" 5 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##cprc-glo-define-values" 2 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##gen-glo-define-values" 5 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##cprc-glo-define-values-rest" 2 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##gen-glo-define-values-rest" 5 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##cprc-loc-define-values" 2 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##gen-loc-define-values-no-step" 5 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##cprc-if2" 2 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##gen-if2" 5 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##cprc-if3" 2 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##gen-if3" 6 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##cprc-seq" 2 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##gen-seq" 5 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##cprc-quasi-list->vector" 2 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##gen-quasi-list->vector" 4 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##cprc-quasi-append" 2 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##gen-quasi-append" 5 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##cprc-quasi-cons" 2 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##gen-quasi-cons" 5 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##cprc-cond-if" 2 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##gen-cond-if" 6 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##cprc-cond-or" 2 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##gen-cond-or" 5 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##cprc-cond-send-red" 2 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##cprc-cond-send-sub" 2 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##gen-cond-send" 6 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##cprc-reraise" 2 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##gen-reraise" 4 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##cprc-guard" 2 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##gen-guard" 6 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##cprc-or" 2 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##gen-or" 5 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##cprc-and" 2 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##gen-and" 5 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##cprc-case" 2 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##gen-case" 5 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##cprc-case-list" 2 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##gen-case-list" 6 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##cprc-case-else" 2 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##gen-case-else" 4 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##cprc-case-send-red" 2 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##cprc-case-send-sub" 2 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##gen-case-send" 6 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##cprc-let" 2 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##gen-let" 7 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##cprc-let-values" 2 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##gen-let-values" 8 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##cprc-loc-def-vals" 2 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##gen-loc-def-vals" 6 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##cprc-prc-req0" 2 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##cprc-prc-req1" 2 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##cprc-prc-req2" 2 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##cprc-prc-req3" 2 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##cprc-prc-req" 2 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##gen-prc-req-aux" 6 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##gen-prc-req" 5 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##gen-prc-req-no-step" 5 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##cprc-prc-rest" 2 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##gen-prc-rest" 5 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##cprc-prc" 2 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##gen-prc" 8 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##cprc-app0-red" 2 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##cprc-app1-red" 2 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##cprc-app2-red" 2 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##cprc-app3-red" 2 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##cprc-app4-red" 2 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##cprc-app-red" 2 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##cprc-app0-sub" 2 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##cprc-app1-sub" 2 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##cprc-app2-sub" 2 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##cprc-app3-sub" 2 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##cprc-app4-sub" 2 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##cprc-app-sub" 2 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##gen-app-aux" 6 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##gen-app" 5 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##gen-app-no-step" 5 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##subproblem-apply0" 3 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##subproblem-apply1" 4 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##subproblem-apply2" 5 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##subproblem-apply3" 6 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##subproblem-apply4" 7 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##subproblem-apply" 4 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##cprc-delay" 2 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##gen-delay" 4 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##cprc-future" 2 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##gen-future" 4 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##eval-module-set!" 1 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##eval-top-set!" 1 "_eval")
+ #|*/"*/"direct-fixed-procs|#("interaction-environment" 0 "_eval")
+ #|*/"*/"direct-fixed-procs|#("null-environment" 0 "_eval")
+ #|*/"*/"direct-fixed-procs|#("scheme-report-environment" 1 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##wrap-datum" 2 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##unwrap-datum" 2 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##read-expr-from-port" 1 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##load" 6 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##load-source-if-more-recent-set!" 1 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##load-object-file" 3 "_eval")
+ #|*/"*/"direct-fixed-procs|#("load" 1 "_eval")
+ #|*/"*/"direct-fixed-procs|#("##load-support-libraries" 0 "_eval")
+ #|*/"*/"direct-fixed-procs|#("_module#" 0 "_module")
+ #|*/"*/"direct-fixed-procs|#("##with-module-config-lock" 1 "_module")
+ #|*/"*/"direct-fixed-procs|#("##module-whitelist-reset!" 0 "_module")
+ #|*/"*/"direct-fixed-procs|#("module-whitelist-reset!" 0 "_module")
+ #|*/"*/"direct-fixed-procs|#("##module-whitelist-add!" 1 "_module")
+ #|*/"*/"direct-fixed-procs|#("module-whitelist-add!" 1 "_module")
+ #|*/"*/"direct-fixed-procs|#("##module-search-order-reset!" 0 "_module")
+ #|*/"*/"direct-fixed-procs|#("module-search-order-reset!" 0 "_module")
+ #|*/"*/"direct-fixed-procs|#("##module-search-order-add!" 1 "_module")
+ #|*/"*/"direct-fixed-procs|#("module-search-order-add!" 1 "_module")
+ #|*/"*/"direct-fixed-procs|#("##module-search-directory?" 1 "_module")
+ #|*/"*/"direct-fixed-procs|#("##modref->path" 3 "_module")
+ #|*/"*/"direct-fixed-procs|#("##modref-hosted?" 1 "_module")
+ #|*/"*/"direct-fixed-procs|#("##modref-force-not-hosted" 1 "_module")
+ #|*/"*/"direct-fixed-procs|#("##modref->namespace" 1 "_module")
+ #|*/"*/"direct-fixed-procs|#("##make-module-var" 2 "_module")
+ #|*/"*/"direct-fixed-procs|#("##module-var-ref" 2 "_module")
+ #|*/"*/"direct-fixed-procs|#("##module-var-set!" 3 "_module")
+ #|*/"*/"direct-fixed-procs|#("##search-module-with-exts" 5 "_module")
+ #|*/"*/"direct-fixed-procs|#("##search-module-at" 4 "_module")
+ #|*/"*/"direct-fixed-procs|#("##search-module-in-dir" 2 "_module")
+ #|*/"*/"direct-fixed-procs|#("##default-search-module-in-search-order" 2 "_module")
+ #|*/"*/"direct-fixed-procs|#("##search-module-in-search-order-set!" 1 "_module")
+ #|*/"*/"direct-fixed-procs|#("##module-build-subdir-path" 3 "_module")
+ #|*/"*/"direct-fixed-procs|#("##module-build-subdir-name" 2 "_module")
+ #|*/"*/"direct-fixed-procs|#("##module-system-configuration-string" 1 "_module")
+ #|*/"*/"direct-fixed-procs|#("##compile-mod" 6 "_module")
+ #|*/"*/"direct-fixed-procs|#("##get-module-from-file" 3 "_module")
+ #|*/"*/"direct-fixed-procs|#("##build-module-subprocess" 3 "_module")
+ #|*/"*/"direct-fixed-procs|#("##build-module-subprocess-default-options-set!" 1 "_module")
+ #|*/"*/"direct-fixed-procs|#("##module-prefix=?" 2 "_module")
+ #|*/"*/"direct-fixed-procs|#("##install-module-set!" 1 "_module")
+ #|*/"*/"direct-fixed-procs|#("##debug-modules?-set!" 1 "_module")
+ #|*/"*/"direct-fixed-procs|#("##extend-aliases-from-rpath" 2 "_module")
+ #|*/"*/"direct-fixed-procs|#("##make-pattern-module-alias" 2 "_module")
+ #|*/"*/"direct-fixed-procs|#("##apply-module-alias" 2 "_module")
+ #|*/"*/"direct-fixed-procs|#("##validate-define-module-alias" 1 "_module")
+ #|*/"*/"direct-fixed-procs|#("##parse-define-module-alias" 1 "_module")
+ #|*/"*/"direct-fixed-procs|#("##find-mod-info" 2 "_module")
+ #|*/"*/"direct-fixed-procs|#("##gsi-option-update" 1 "_module")
+ #|*/"*/"direct-fixed-procs|#("##gsi-option-install" 1 "_module")
+ #|*/"*/"direct-fixed-procs|#("##gsi-option-uninstall" 1 "_module")
+ #|*/"*/"direct-fixed-procs|#("syn#syntax-form-transformer" 2 "_module")
+ #|*/"*/"direct-fixed-procs|#("syn#syntax-case-form-transformer" 1 "_module")
+ #|*/"*/"direct-fixed-procs|#("syn#syntax-rules->crules" 1 "_module")
+ #|*/"*/"direct-fixed-procs|#("syn#syntax-rules-form-transformer" 1 "_module")
+ #|*/"*/"direct-fixed-procs|#("syn#pattern-pvar?" 1 "_module")
+ #|*/"*/"direct-fixed-procs|#("syn#pattern-ellipsis?" 1 "_module")
+ #|*/"*/"direct-fixed-procs|#("syn#cp-list" 7 "_module")
+ #|*/"*/"direct-fixed-procs|#("syn#cp" 5 "_module")
+ #|*/"*/"direct-fixed-procs|#("syn#compile-pattern" 3 "_module")
+ #|*/"*/"direct-fixed-procs|#("syn#match-success?" 1 "_module")
+ #|*/"*/"direct-fixed-procs|#("syn#fail?" 1 "_module")
+ #|*/"*/"direct-fixed-procs|#("syn#mp-list" 4 "_module")
+ #|*/"*/"direct-fixed-procs|#("syn#mp" 3 "_module")
+ #|*/"*/"direct-fixed-procs|#("syn#match-pattern" 2 "_module")
+ #|*/"*/"direct-fixed-procs|#("syn#template-pvar?" 1 "_module")
+ #|*/"*/"direct-fixed-procs|#("syn#template-ellipsis?" 1 "_module")
+ #|*/"*/"direct-fixed-procs|#("syn#ct-list" 5 "_module")
+ #|*/"*/"direct-fixed-procs|#("syn#ct" 3 "_module")
+ #|*/"*/"direct-fixed-procs|#("syn#compile-template" 2 "_module")
+ #|*/"*/"direct-fixed-procs|#("syn#et" 4 "_module")
+ #|*/"*/"direct-fixed-procs|#("syn#expand-template" 2 "_module")
+ #|*/"*/"direct-fixed-procs|#("syn#pvar-id" 1 "_module")
+ #|*/"*/"direct-fixed-procs|#("datum->syntax" 2 "_module")
+ #|*/"*/"direct-fixed-procs|#("syntax->datum" 1 "_module")
+ #|*/"*/"direct-fixed-procs|#("syntax->list" 1 "_module")
+ #|*/"*/"direct-fixed-procs|#("syntax->vector" 1 "_module")
+ #|*/"*/"direct-fixed-procs|#("syn#apply-rules" 2 "_module")
+ #|*/"*/"direct-fixed-procs|#("syn#define-syntax-form-transformer" 1 "_module")
+ #|*/"*/"direct-fixed-procs|#("_io#" 0 "_io")
+ #|*/"*/"direct-fixed-procs|#("datum-parsing-exception?" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("datum-parsing-exception-kind" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("datum-parsing-exception-readenv" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("datum-parsing-exception-parameters" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("read-error?" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("unterminated-process-exception?" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("unterminated-process-exception-procedure" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("unterminated-process-exception-arguments" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("nonempty-input-port-character-buffer-exception?" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("nonempty-input-port-character-buffer-exception-procedure" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("nonempty-input-port-character-buffer-exception-arguments" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##raise-io-exception" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("file-error?" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##make-writeenv" 11 "_io")
+ #|*/"*/"direct-fixed-procs|#("##make-readenv" 7 "_io")
+ #|*/"*/"direct-fixed-procs|#("##readenv-current-filepos" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##readenv-relative-filepos" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##make-psettings" 5 "_io")
+ #|*/"*/"direct-fixed-procs|#("##parse-psettings!" 5 "_io")
+ #|*/"*/"direct-fixed-procs|#("##psettings->roptions" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##psettings->woptions" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##psettings->input-readtable" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##psettings->output-readtable" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##psettings-options->options" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##psettings->device-flags" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##psettings->permissions" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##port?" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("port?" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##input-port?" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("input-port?" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##output-port?" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("output-port?" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("textual-port?" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("binary-port?" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##make-io-condvar" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##make-io-condvar-for-reading" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##make-io-condvar-for-writing" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##make-io-condvar-for-event" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##io-condvar?" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##io-condvar-port" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##io-condvar-port-set!" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##make-dummy-port" 0 "_io")
+ #|*/"*/"direct-fixed-procs|#("##open-dummy" 0 "_io")
+ #|*/"*/"direct-fixed-procs|#("open-dummy" 0 "_io")
+ #|*/"*/"direct-fixed-procs|#("##port-char-buf-len" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##make-device-port" 4 "_io")
+ #|*/"*/"direct-fixed-procs|#("##make-device-port-from-single-device" 3 "_io")
+ #|*/"*/"direct-fixed-procs|#("##wait-device" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##close-device" 4 "_io")
+ #|*/"*/"direct-fixed-procs|#("##char-rbuf-fill" 3 "_io")
+ #|*/"*/"direct-fixed-procs|#("##byte-rbuf-fill" 3 "_io")
+ #|*/"*/"direct-fixed-procs|#("##char-wbuf-drain-no-reset" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##char-wbuf-drain" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##byte-wbuf-drain-no-reset" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##byte-wbuf-drain" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##vect-port-options" 3 "_io")
+ #|*/"*/"direct-fixed-procs|#("##subvector->fifo" 4 "_io")
+ #|*/"*/"direct-fixed-procs|#("##fifo->vector" 3 "_io")
+ #|*/"*/"direct-fixed-procs|#("##get-output-vector" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("get-output-vector" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##call-with-input-vector" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("call-with-input-vector" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##call-with-output-vector-aux" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##with-input-from-vector" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("with-input-from-vector" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##with-output-to-vector-aux" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##substring->fifo" 4 "_io")
+ #|*/"*/"direct-fixed-procs|#("##fifo->string" 3 "_io")
+ #|*/"*/"direct-fixed-procs|#("##get-output-string" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("get-output-string" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##call-with-input-string" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("call-with-input-string" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##call-with-output-string-aux" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##with-input-from-string" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("with-input-from-string" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##with-output-to-string-aux" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##subu8vector->fifo" 4 "_io")
+ #|*/"*/"direct-fixed-procs|#("##fifo->u8vector" 3 "_io")
+ #|*/"*/"direct-fixed-procs|#("##get-output-u8vector" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("get-output-u8vector" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##call-with-input-u8vector" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("call-with-input-u8vector" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##call-with-output-u8vector-aux" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##with-input-from-u8vector" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("with-input-from-u8vector" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##with-output-to-u8vector-aux" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##make-marktable" 0 "_io")
+ #|*/"*/"direct-fixed-procs|#("##marktable-table-get!" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##marktable-mark!" 3 "_io")
+ #|*/"*/"direct-fixed-procs|#("##marktable-lookup!" 3 "_io")
+ #|*/"*/"direct-fixed-procs|#("##marktable-save" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##marktable-restore!" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##port-of-kind?" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##port-kind" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##port-device" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##port-name" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##port-name-set!" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##write-generic-to-character-port" 6 "_io")
+ #|*/"*/"direct-fixed-procs|#("##write-with-style" 5 "_io")
+ #|*/"*/"direct-fixed-procs|#("##newline1" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##newline0" 0 "_io")
+ #|*/"*/"direct-fixed-procs|#("##flush-input-buffering" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##force-output-catching-exceptions" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##wait-input-port" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##wait-output-port" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##device-port-wait-for-input!" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##device-port-wait-for-output!" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##close-input-port" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("close-input-port" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##close-output-port" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("close-output-port" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##close-port" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("close-port" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("input-port-open?" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("output-port-open?" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##input-port-readtable" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("input-port-readtable" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##input-port-readtable-set!" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("input-port-readtable-set!" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##output-port-readtable" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("output-port-readtable" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##output-port-readtable-set!" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("output-port-readtable-set!" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##port-io-exception-handler-set!" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("port-io-exception-handler-set!" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##input-port-char-position" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("input-port-char-position" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##output-port-char-position" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("output-port-char-position" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##input-port-line-set!" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##input-port-line" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("input-port-line" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##input-port-column-set!" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##input-port-column" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("input-port-column" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##output-port-line-set!" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##output-port-line" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("output-port-line" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##output-port-column-set!" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##output-port-column" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("output-port-column" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##output-port-width" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("output-port-width" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##input-port-max-char-code" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##output-port-max-char-code" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##options->max-char-code" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##string->limited-string" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##force-limited-string!" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##input-port-characters-buffered" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("input-port-characters-buffered" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##char-input-port?-cached" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##char-output-port?-cached" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##char-ready?1" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##char-ready?0" 0 "_io")
+ #|*/"*/"direct-fixed-procs|#("##peek-char1" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##peek-char1?" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##peek-char0" 0 "_io")
+ #|*/"*/"direct-fixed-procs|#("##peek-char0?" 0 "_io")
+ #|*/"*/"direct-fixed-procs|#("##read-char1" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##read-char1?" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##read-char0" 0 "_io")
+ #|*/"*/"direct-fixed-procs|#("##read-char0?" 0 "_io")
+ #|*/"*/"direct-fixed-procs|#("##write-char2" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##write-char2?" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##write-char1" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##write-char1?" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##write-substring" 4 "_io")
+ #|*/"*/"direct-fixed-procs|#("##write-string" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##input-port-bytes-buffered" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("input-port-bytes-buffered" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##u8-ready?1" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##u8-ready?0" 0 "_io")
+ #|*/"*/"direct-fixed-procs|#("open-input-bytevector" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("open-output-bytevector" 0 "_io")
+ #|*/"*/"direct-fixed-procs|#("get-output-bytevector" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##options-set!" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##port-settings-set!" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("port-settings-set!" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##tty?" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("tty?" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##tty-type-set!" 3 "_io")
+ #|*/"*/"direct-fixed-procs|#("tty-type-set!" 3 "_io")
+ #|*/"*/"direct-fixed-procs|#("##tty-text-attributes-set!" 3 "_io")
+ #|*/"*/"direct-fixed-procs|#("tty-text-attributes-set!" 3 "_io")
+ #|*/"*/"direct-fixed-procs|#("##tty-capability" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##tty-history" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("tty-history" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##tty-history-set!" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("tty-history-set!" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##tty-history-max-length-set!" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("tty-history-max-length-set!" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##tty-paren-balance-duration-set!" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("tty-paren-balance-duration-set!" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##tty-mode-set!" 6 "_io")
+ #|*/"*/"direct-fixed-procs|#("##tty-mode-reset" 0 "_io")
+ #|*/"*/"direct-fixed-procs|#("##make-process-psettings" 4 "_io")
+ #|*/"*/"direct-fixed-procs|#("##open-process" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("open-process" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##open-input-process" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("open-input-process" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##open-output-process" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("open-output-process" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##call-with-input-process" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("call-with-input-process" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##call-with-output-process" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("call-with-output-process" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##with-input-from-process" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("with-input-from-process" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##with-output-to-process" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("with-output-to-process" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##process-pid" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("process-pid" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("host-info?" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("host-info-name" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("host-info-aliases" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("host-info-addresses" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("host-info" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##host-name" 0 "_io")
+ #|*/"*/"direct-fixed-procs|#("host-name" 0 "_io")
+ #|*/"*/"direct-fixed-procs|#("##string-or-ip-address?" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##ip-address?" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("service-info?" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("service-info-name" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("service-info-aliases" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("service-info-port-number" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("service-info-protocol" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("protocol-info?" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("protocol-info-name" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("protocol-info-aliases" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("protocol-info-number" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##protocol-info" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("protocol-info" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("network-info?" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("network-info-name" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("network-info-aliases" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("network-info-number" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##network-info" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("network-info" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##make-tcp-psettings" 4 "_io")
+ #|*/"*/"direct-fixed-procs|#("##make-tcp-client-port" 3 "_io")
+ #|*/"*/"direct-fixed-procs|#("##open-tcp-client" 4 "_io")
+ #|*/"*/"direct-fixed-procs|#("open-tcp-client" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("socket-info?" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("socket-info-family" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("socket-info-port-number" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("socket-info-address" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##socket-info-setup!" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##tcp-client-local-socket-info" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("tcp-client-local-socket-info" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("tcp-client-self-socket-info" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##tcp-client-peer-socket-info" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("tcp-client-peer-socket-info" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("address-info?" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("address-info-family" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("address-info-socket-type" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("address-info-protocol" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("address-info-socket-info" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##net-family-encode" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##net-family-decode" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##net-socket-type-encode" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##net-socket-type-decode" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##net-protocol-encode" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##net-protocol-decode" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##address-info-setup!" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##make-tcp-server-port" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##process-tcp-server-psettings" 7 "_io")
+ #|*/"*/"direct-fixed-procs|#("##open-tcp-server-aux" 8 "_io")
+ #|*/"*/"direct-fixed-procs|#("##open-tcp-server" 7 "_io")
+ #|*/"*/"direct-fixed-procs|#("open-tcp-server" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##tcp-server-socket-info" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("tcp-server-socket-info" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##string->address-and-port-number" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##make-udp-psettings" 3 "_io")
+ #|*/"*/"direct-fixed-procs|#("##make-udp-port" 3 "_io")
+ #|*/"*/"direct-fixed-procs|#("##open-udp" 4 "_io")
+ #|*/"*/"direct-fixed-procs|#("##udp-read-subu8vector" 6 "_io")
+ #|*/"*/"direct-fixed-procs|#("##udp-read-u8vector" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##udp-socket-info" 3 "_io")
+ #|*/"*/"direct-fixed-procs|#("##udp-local-socket-info" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##udp-source-socket-info" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##udp-socket-receive-buffer-size" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##udp-socket-send-buffer-size" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##udp-write-subu8vector" 5 "_io")
+ #|*/"*/"direct-fixed-procs|#("##udp-write-u8vector" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##make-directory-psettings" 4 "_io")
+ #|*/"*/"direct-fixed-procs|#("##make-directory-port" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##make-event-queue-port" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##open-event-queue" 4 "_io")
+ #|*/"*/"direct-fixed-procs|#("open-event-queue" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##make-path-psettings" 4 "_io")
+ #|*/"*/"direct-fixed-procs|#("##make-input-path-psettings" 3 "_io")
+ #|*/"*/"direct-fixed-procs|#("##path-reference" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##open-file" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("open-file" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##open-input-file" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("open-input-file" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("open-binary-input-file" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##open-output-file" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("open-output-file" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("open-binary-output-file" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##call-with-input-file" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("call-with-input-file" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##call-with-output-file" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("call-with-output-file" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##with-input-from-file" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("with-input-from-file" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##with-output-to-file" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("with-output-to-file" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##call-with-port" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("call-with-port" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##with-input-from-port" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("with-input-from-port" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##with-output-to-port" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("with-output-to-port" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##make-raw-device-port" 5 "_io")
+ #|*/"*/"direct-fixed-procs|#("console-port" 0 "_io")
+ #|*/"*/"direct-fixed-procs|#("##open-all-predefined" 0 "_io")
+ #|*/"*/"direct-fixed-procs|#("##make-filepos" 3 "_io")
+ #|*/"*/"direct-fixed-procs|#("##filepos-line" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##filepos-col" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##readtable?" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("readtable?" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##readtable-copy-shallow" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##readtable-copy" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("readtable-case-conversion?" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("readtable-case-conversion?-set" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("readtable-keywords-allowed?" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("readtable-keywords-allowed?-set" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("readtable-sharing-allowed?" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("readtable-sharing-allowed?-set" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("readtable-eval-allowed?" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("readtable-eval-allowed?-set" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("readtable-write-extended-read-macros?" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("readtable-write-extended-read-macros?-set" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("readtable-write-cdr-read-macros?" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("readtable-write-cdr-read-macros?-set" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("readtable-max-write-level" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("readtable-max-write-level-set" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("readtable-max-write-length" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("readtable-max-write-length-set" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("readtable-max-unescaped-char" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("readtable-max-unescaped-char-set" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("readtable-comment-handler" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("readtable-comment-handler-set" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("readtable-start-syntax" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("readtable-start-syntax-set" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##scheme-file-extensions-set!" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##language-specs-set!" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##extract-language-and-tail" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##readtable-setup-for-language-set!" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##readtable-setup-for-standard-level!" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##make-readtable-parameter" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##default-wr" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##wr-set!" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##wr-str" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##wr-substr" 4 "_io")
+ #|*/"*/"direct-fixed-procs|#("##wr-ch" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##wr-filler" 3 "_io")
+ #|*/"*/"direct-fixed-procs|#("##wr-spaces" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##pretty-print-shifting-allowed?-set!" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##wr-indent" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##shifted-column" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##wr-sn" 4 "_io")
+ #|*/"*/"direct-fixed-procs|#("##wr-sn*" 4 "_io")
+ #|*/"*/"direct-fixed-procs|#("##wr-no-display" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##wr-mark-begin" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##wr-mark-end" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##wr-mark" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##wr-stamp" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##wr-symbol" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##escape-symbol?" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##escape-symkey?" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##wr-keyword" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##escape-keyword?" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##wr-pair" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##print-marker" 0 "_io")
+ #|*/"*/"direct-fixed-procs|#("##wr-one-line-pretty-print" 3 "_io")
+ #|*/"*/"direct-fixed-procs|#("##wr-fits-on-line" 4 "_io")
+ #|*/"*/"direct-fixed-procs|#("##wr-complex" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##wr-char" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##wr-hex" 3 "_io")
+ #|*/"*/"direct-fixed-procs|#("##wr-oct" 3 "_io")
+ #|*/"*/"direct-fixed-procs|#("##wr-string" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##wr-escaped-string" 3 "_io")
+ #|*/"*/"direct-fixed-procs|#("##reader->open-close" 3 "_io")
+ #|*/"*/"direct-fixed-procs|#("##head->open-close" 3 "_io")
+ #|*/"*/"direct-fixed-procs|#("##wr-vector" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##wr-vector-aux1" 5 "_io")
+ #|*/"*/"direct-fixed-procs|#("##wr-vector-aux2" 4 "_io")
+ #|*/"*/"direct-fixed-procs|#("##wr-vector-aux3" 5 "_io")
+ #|*/"*/"direct-fixed-procs|#("##wr-foreign" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##with-foreign-write-handler-lock" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##readtable-foreign-write-handler-register!" 3 "_io")
+ #|*/"*/"direct-fixed-procs|#("##explode-structure" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##implode-structure" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##explode-frame" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##implode-frame" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##explode-continuation" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##implode-continuation" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##explode-procedure" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##explode-closure" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##explode-subprocedure" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##implode-procedure" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##implode-procedure-or-return" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##explode-return" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##implode-return" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##wr-opaque" 6 "_io")
+ #|*/"*/"direct-fixed-procs|#("##wr-serialize" 4 "_io")
+ #|*/"*/"direct-fixed-procs|#("##wr-u8vector" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##wr-s8vector" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##wr-u16vector" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##wr-s16vector" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##wr-u32vector" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##wr-s32vector" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##wr-u64vector" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##wr-s64vector" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##wr-f32vector" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##wr-f64vector" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##wr-structure" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##wr-gc-hash-table" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##wr-meroon-set!" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##wr-jazz-set!" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##wr-frame" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##wr-continuation" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##wr-promise" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##explode-promise" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##implode-promise" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##wr-will" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##wr-procedure" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##wr-return" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##wr-box" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##wr-other" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##eof-object?" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("eof-object?" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##eof-object" 0 "_io")
+ #|*/"*/"direct-fixed-procs|#("eof-object" 0 "_io")
+ #|*/"*/"direct-fixed-procs|#("transcript-on" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("transcript-off" 0 "_io")
+ #|*/"*/"direct-fixed-procs|#("##list-max-head-set!" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##structure-max-head-set!" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##structure-max-field-set!" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##structure-indent-set!" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##make-chartable" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##chartable-copy" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##chartable-ref" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##chartable-set!" 3 "_io")
+ #|*/"*/"direct-fixed-procs|#("##readtable-char-delimiter?" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##readtable-char-delimiter?-set!" 3 "_io")
+ #|*/"*/"direct-fixed-procs|#("##readtable-char-handler" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##readtable-char-handler-set!" 3 "_io")
+ #|*/"*/"direct-fixed-procs|#("##readtable-char-sharp-handler" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##readtable-char-sharp-handler-set!" 3 "_io")
+ #|*/"*/"direct-fixed-procs|#("##readtable-char-class-set!" 4 "_io")
+ #|*/"*/"direct-fixed-procs|#("##convert-case" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##readtable-parse-keyword" 4 "_io")
+ #|*/"*/"direct-fixed-procs|#("##read-datum-or-eof" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##read-datum-or-label" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##read-datum-or-label-or-none" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##read-datum-or-label-or-none-or-dot" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##script-marker" 0 "_io")
+ #|*/"*/"direct-fixed-procs|#("##none-marker" 0 "_io")
+ #|*/"*/"direct-fixed-procs|#("##dot-marker" 0 "_io")
+ #|*/"*/"direct-fixed-procs|#("##label-marker?" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##label-marker-enter!" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##label-marker-reference" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##label-marker-fixup-handler-add!" 3 "_io")
+ #|*/"*/"direct-fixed-procs|#("##label-marker-define" 3 "_io")
+ #|*/"*/"direct-fixed-procs|#("##label-marker-fixup!" 3 "_io")
+ #|*/"*/"direct-fixed-procs|#("##read-check-labels!" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##build-list" 4 "_io")
+ #|*/"*/"direct-fixed-procs|#("##read-next-char-expecting" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##build-vector" 4 "_io")
+ #|*/"*/"direct-fixed-procs|#("##build-delimited-string" 3 "_io")
+ #|*/"*/"direct-fixed-procs|#("##build-delimited-number/keyword/symbol" 3 "_io")
+ #|*/"*/"direct-fixed-procs|#("##string->number/keyword/symbol" 3 "_io")
+ #|*/"*/"direct-fixed-procs|#("##char-octal?" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##char-hexadecimal?" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##build-escaped-string-up-to" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##build-decimal-integer" 3 "_io")
+ #|*/"*/"direct-fixed-procs|#("##build-read-macro" 4 "_io")
+ #|*/"*/"direct-fixed-procs|#("##skip-extended-comment" 5 "_io")
+ #|*/"*/"direct-fixed-procs|#("##skip-single-line-comment" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##skip-comment-done" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##read-sharp" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##read-sharp-aux" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##read-sharp-vector" 3 "_io")
+ #|*/"*/"direct-fixed-procs|#("##read-sharp-char" 3 "_io")
+ #|*/"*/"direct-fixed-procs|#("##read-sharp-comment" 3 "_io")
+ #|*/"*/"direct-fixed-procs|#("##case-conversion-set!" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##read-script-line" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##read-sharp-bang" 3 "_io")
+ #|*/"*/"direct-fixed-procs|#("##read-sharp-keyword/symbol" 3 "_io")
+ #|*/"*/"direct-fixed-procs|#("##read-sharp-colon" 3 "_io")
+ #|*/"*/"direct-fixed-procs|#("##read-sharp-semicolon" 3 "_io")
+ #|*/"*/"direct-fixed-procs|#("##read-sharp-quotation" 3 "_io")
+ #|*/"*/"direct-fixed-procs|#("##read-sharp-ampersand" 3 "_io")
+ #|*/"*/"direct-fixed-procs|#("##read-sharp-dot" 3 "_io")
+ #|*/"*/"direct-fixed-procs|#("##read-sharp-less" 3 "_io")
+ #|*/"*/"direct-fixed-procs|#("##read-sharp-digit" 3 "_io")
+ #|*/"*/"direct-fixed-procs|#("##wrap" 3 "_io")
+ #|*/"*/"direct-fixed-procs|#("##wrap-op" 4 "_io")
+ #|*/"*/"direct-fixed-procs|#("##wrap-op0" 3 "_io")
+ #|*/"*/"direct-fixed-procs|#("##wrap-op1" 4 "_io")
+ #|*/"*/"direct-fixed-procs|#("##wrap-op1*" 4 "_io")
+ #|*/"*/"direct-fixed-procs|#("##wrap-op2" 5 "_io")
+ #|*/"*/"direct-fixed-procs|#("##wrap-op3" 6 "_io")
+ #|*/"*/"direct-fixed-procs|#("##wrap-op4" 7 "_io")
+ #|*/"*/"direct-fixed-procs|#("##read-sharp-other" 3 "_io")
+ #|*/"*/"direct-fixed-procs|#("##read-whitespace" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##read-single-line-comment" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##read-escaped-string" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##read-quotation" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##closing-parenthesis-for" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##read-vector-or-list" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##read-list" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##read-vector" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##read-other" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##read-none" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##read-illegal" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##read-dot" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##read-number/keyword/symbol" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##read-assoc-string=?" 3 "_io")
+ #|*/"*/"direct-fixed-procs|#("##read-string=?" 3 "_io")
+ #|*/"*/"direct-fixed-procs|#("##read-six" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("##read-six-datum-or-eof" 3 "_io")
+ #|*/"*/"direct-fixed-procs|#("##six-escape-to-scheme-set!" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##six-type?" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##six-types-set!" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##main-readtable-set!" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("##start-main" 1 "_io")
+ #|*/"*/"direct-fixed-procs|#("_io#0" 0 "_io")
+ #|*/"*/"direct-fixed-procs|#("_io#1" 2 "_io")
+ #|*/"*/"direct-fixed-procs|#("_nonstd#" 0 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("error-exception?" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("error-exception-message" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("error-exception-parameters" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("##raise-error-exception" 2 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("unbound-os-environment-variable-exception?" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("unbound-os-environment-variable-exception-procedure" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("unbound-os-environment-variable-exception-arguments" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("##deconstruct-call" 3 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("##expand-source-template" 2 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("error-object?" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("error-object-message" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("error-object-irritants" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("##expand-supply-or-demand-module" 2 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("##expand-meta-info" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("##parameterize-build" 3 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("##cond-expand-build" 2 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("##add-cond-expand-features" 2 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("##type-field-count" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("##type-all-fields" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("##define-type-expand" 4 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("##define-type-expansion-show?-set!" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("##define-type-parser" 4 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("##ill-formed-special-form" 2 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("##constant-expression?" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("##constant-expression-value" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("gc-report-set!" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("##gc-report-set!" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("##display-gc-report" 0 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("##identity" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("identity" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("##void" 0 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("void" 0 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("##absent-object" 0 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("process-times" 0 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("cpu-time" 0 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("real-time" 0 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("##will?" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("will?" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("##make-will" 2 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("make-will" 2 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("##will-testator" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("will-testator" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("##will-testator-set!" 2 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("##will-action" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("##will-action-set!" 2 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("will-execute!" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("##box?" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("box?" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("##box" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("box" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("##unbox" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("unbox" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("##set-box!" 2 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("set-box!" 2 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("##get-environment-variables" 0 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("get-environment-variables" 0 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("##get-environment-variable" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("get-environment-variable" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("##get-command-line" 0 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("##shell-args-numbered" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("##shell-install-dirs" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("##processed-command-line-set!" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("##script-command-line-set!" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("##command-line" 0 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("command-line" 0 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("##command-name" 0 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("command-name" 0 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("##command-args" 0 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("command-args" 0 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("##script-file" 0 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("script-file" 0 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("##script-directory" 0 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("script-directory" 0 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("##shell-command-blocking" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("##get-shell-program" 0 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("file-info?" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("file-info-type" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("file-info-device" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("file-info-inode" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("file-info-mode" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("file-info-number-of-links" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("file-info-owner" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("file-info-group" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("file-info-size" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("file-info-last-access-time" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("file-info-last-modification-time" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("file-info-last-change-time" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("file-info-attributes" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("file-info-creation-time" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("##file-info?" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("##file-info-type" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("##file-info-device" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("##file-info-inode" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("##file-info-mode" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("##file-info-number-of-links" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("##file-info-owner" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("##file-info-group" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("##file-info-size" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("##file-info-last-access-time" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("##file-info-last-modification-time" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("##file-info-last-change-time" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("##file-info-attributes" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("##file-info-creation-time" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("file-type" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("file-device" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("file-inode" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("file-mode" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("file-number-of-links" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("file-owner" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("file-group" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("file-size" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("file-last-access-time" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("file-last-modification-time" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("file-last-change-time" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("file-attributes" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("file-creation-time" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("##read-file-string" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("read-file-string" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("##read-file-string-list" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("read-file-string-list" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("##read-file-u8vector" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("read-file-u8vector" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("##write-file-string" 2 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("write-file-string" 2 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("##write-file-string-list" 2 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("write-file-string-list" 2 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("##write-file-u8vector" 2 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("write-file-u8vector" 2 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("user-info?" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("user-info-name" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("user-info-uid" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("user-info-gid" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("user-info-home" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("user-info-shell" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("user-info" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("##user-name" 0 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("user-name" 0 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("group-info?" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("group-info-name" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("group-info-gid" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("group-info-members" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("##group-info" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("group-info" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("##uri-scheme-prefix-end" 3 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("##uri-scheme-prefixed?" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("##path-volume-end-using-dir-sep" 2 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("##path-resolve-hook-set!" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("##path-resolve" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("##default-path-resolve" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("##path-unresolve-hook-set!" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("##path-unresolve" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("##default-path-unresolve" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("##path-expand-hook-set!" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("##path-expand-in-initial-current-directory" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("##path-join" 2 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("##path-join-reversed" 2 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("##path-extension-start" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("##path-extension" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("path-extension" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("##path-strip-extension" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("path-strip-extension" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("##path-directory-end" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("##path-directory" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("path-directory" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("##path-strip-directory" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("path-strip-directory" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("##path-strip-trailing-directory-separator" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("path-strip-trailing-directory-separator" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("##path-volume-end" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("##path-volume" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("path-volume" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("##path-strip-volume" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("path-strip-volume" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("##executable-path" 0 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("executable-path" 0 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("##process-mnemonic-identifier" 0 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("create-directory" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("create-fifo" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("create-link" 2 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("create-symbolic-link" 2 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("delete-directory" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("copy-file" 2 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("delete-file" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("##c-id-initial?" 2 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("##c-id-subsequent?" 2 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("##infix-id" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("##infix-lvalue-access" 4 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("##infix-lvalue-fetch" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("##infix-update-in-place" 5 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("##infix-compound-expand" 2 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("##infix-variable-binding" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("##object->encoding" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("##encoding->object" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("_nonstd#0" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("_nonstd#1" 2 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("_nonstd#2" 0 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("_nonstd#3" 1 "_nonstd")
+ #|*/"*/"direct-fixed-procs|#("_thread#" 0 "_thread")
+ #|*/"*/"direct-fixed-procs|#("deadlock-exception?" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("abandoned-mutex-exception?" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("scheduler-exception?" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("scheduler-exception-reason" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("noncontinuable-exception?" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("noncontinuable-exception-reason" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("initialized-thread-exception?" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("initialized-thread-exception-procedure" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("initialized-thread-exception-arguments" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("uninitialized-thread-exception?" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("uninitialized-thread-exception-procedure" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("uninitialized-thread-exception-arguments" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("inactive-thread-exception?" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("inactive-thread-exception-procedure" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("inactive-thread-exception-arguments" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("started-thread-exception?" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("started-thread-exception-procedure" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("started-thread-exception-arguments" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("terminated-thread-exception?" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("terminated-thread-exception-procedure" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("terminated-thread-exception-arguments" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("uncaught-exception?" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("uncaught-exception-procedure" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("uncaught-exception-arguments" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("uncaught-exception-reason" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("join-timeout-exception?" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("join-timeout-exception-procedure" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("join-timeout-exception-arguments" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("mailbox-receive-timeout-exception?" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("mailbox-receive-timeout-exception-procedure" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("mailbox-receive-timeout-exception-arguments" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("rpc-remote-error-exception?" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("rpc-remote-error-exception-procedure" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("rpc-remote-error-exception-arguments" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("rpc-remote-error-exception-message" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##raise-rpc-remote-error-exception" 3 "_thread")
+ #|*/"*/"direct-fixed-procs|#("thread-state-uninitialized?" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("thread-state-initialized?" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("thread-state-normally-terminated?" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("thread-state-normally-terminated-result" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("thread-state-abnormally-terminated?" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("thread-state-abnormally-terminated-reason" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("thread-state-waiting?" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("thread-state-waiting-for" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("thread-state-waiting-timeout" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("thread-state-running?" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("thread-state-running-processor" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##current-directory-set-filter" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##path-normalize-directory-existing" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##parameter?" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##parameterize1" 3 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##dynamic-ref" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##dynamic-set!" 2 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##dynamic-let" 3 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##dynamic-env->list" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##env-insert" 2 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##env-lookup" 2 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##env-flatten" 2 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##absrel-timeout->timeout" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##timeout->time" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##btq-insert!" 2 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##btq-remove!" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##btq-reposition!" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##btq-insert-lifo!" 2 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##toq-insert!" 2 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##toq-remove!" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##toq-reposition!" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##current-thread" 0 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##current-processor" 0 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##current-processor-id" 0 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##processor" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##current-vm" 0 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##primitive-lock!" 3 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##primitive-trylock!" 3 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##primitive-unlock!" 3 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##object-before?" 2 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##vm-enqueue-epoch-sum" 0 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##thread-priority-successor" 2 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##thread-priority-predecessor" 2 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##thread-priority-oldest-highest" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##add-thread-to-run-queue-of-current-processor-preferably-out-of-line!" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##add-thread-to-run-queue-of-some-processor-out-of-line!" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##thread-lock-remove-btq-toq!" 3 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##lock-2-threads!" 2 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##unlock-2-threads!" 2 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##lock-3-threads!" 3 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##unlock-3-threads!" 3 "_thread")
+ #|*/"*/"direct-fixed-procs|#("current-processor" 0 "_thread")
+ #|*/"*/"direct-fixed-procs|#("processor?" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("processor-id" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("current-thread" 0 "_thread")
+ #|*/"*/"direct-fixed-procs|#("thread?" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("thread" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##thread" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("thread-name" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("thread-thread-group" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("thread-specific" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("thread-specific-set!" 2 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##thread-control-state" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##thread-control-state-set!" 2 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##thread-intr!" 3 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##thread-intr-propagate!" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##other-interrupt!" 0 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##thread-call" 2 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##thread-continuation-capture" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("thread-start!" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##thread-pin!" 2 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##thread-start!" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("thread-terminate!" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##thread-terminate!" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##thread-end-with-uncaught-exception!" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##thread-end!" 3 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##thread-end-current-thread!" 2 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##thread-end-locked!" 3 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##btq-abandon-owned!" 2 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##btq-abandon!" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##thread-join!" 3 "_thread")
+ #|*/"*/"direct-fixed-procs|#("thread-yield!" 0 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##thread-yield!" 0 "_thread")
+ #|*/"*/"direct-fixed-procs|#("thread-sleep!" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##thread-sleep!" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("thread-state" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##thread-state" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("thread-quantum" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("thread-quantum-set!" 2 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##thread-quantum-set!" 2 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##thread-quantum-set-locked!" 2 "_thread")
+ #|*/"*/"direct-fixed-procs|#("thread-base-priority" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("thread-base-priority-set!" 2 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##thread-base-priority-set!" 2 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##thread-base-priority-set-locked!" 2 "_thread")
+ #|*/"*/"direct-fixed-procs|#("thread-priority-boost" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("thread-priority-boost-set!" 2 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##thread-priority-boost-set!" 2 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##thread-priority-boost-set-locked!" 2 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##thread-effective-priority-sync!" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##thread-boosted-priority-changed!" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##thread-effective-priority-changed!" 2 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##thread-effective-priority-downgrade!" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##thread-btq-insert!" 2 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##thread-btq-remove!" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##thread-toq-remove!" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##thread-check-timeouts!" 0 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##wait!" 2 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##wait-idle-if-unchanged!" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##wait-abort!" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##wait-abort-no-remove!" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##wake-up-one-processor" 0 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##waiting-processors" 0 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##io-epoll-set!" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##thread-poll-devices!" 0 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##thread-check-devices!" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##thread-heartbeat!" 0 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##thread-reschedule!" 0 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##service-interrupts!" 0 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##thread-drain-interrupts!" 0 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##thread-resume-execution!" 0 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##thread-schedule!" 0 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##thread-schedule-with-acquired-processor!" 0 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##thread-schedule-with-acquired-processor-retry!" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##thread-report-scheduler-error!" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##thread-execute-and-end!" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##thread-check-interrupts!" 0 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##thread-void-action!" 0 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##thread-void-defer-action!" 0 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##thread-abandoned-mutex-action!" 0 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##thread-abandoned-mutex-defer-action!" 0 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##thread-locked-mutex-action!" 0 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##thread-signaled-condvar-action!" 0 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##thread-timeout-action!" 0 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##thread-deadlock-action!" 0 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##thread-suspend!" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##thread-resume!" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##primordial-exception-handler" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##primordial-exception-handler-hook-set!" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##startup-processor!" 0 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##processor-evacuate-unpinned-runq!" 0 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##thread-migrate-to!" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##thread-start-on!" 2 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##cvmr" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##startup-parallelism!" 0 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##startup-threading!" 0 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##gc-interrupt-drain-pending!" 0 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##gc-interrupt-run-or-defer!" 0 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##gc-interrupt!" 0 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##interrupt-some-thread-async!" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##thread-mailbox-get!" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##thread-mailbox-rewind" 0 "_thread")
+ #|*/"*/"direct-fixed-procs|#("thread-mailbox-rewind" 0 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##thread-mailbox-extract-and-rewind" 0 "_thread")
+ #|*/"*/"direct-fixed-procs|#("thread-mailbox-extract-and-rewind" 0 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##thread-mailbox-next-or-receive" 4 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##thread-send" 2 "_thread")
+ #|*/"*/"direct-fixed-procs|#("thread-send" 2 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##make-mutex" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##mutex-lock!" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##mutex-unlock!" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##mutex-unlock-defer!" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##mutex-lock-defer!" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##with-mutex" 2 "_thread")
+ #|*/"*/"direct-fixed-procs|#("mutex?" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("mutex-name" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("mutex-specific" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("mutex-specific-set!" 2 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##mutex-state" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("mutex-state" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##mutex-lock-anonymously-out-of-line!" 2 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##mutex-lock-out-of-line!" 3 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##mutex-lock-save-body!" 5 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##mutex-lock-out-of-line-impl!" 4 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##mutex-unlock-out-of-line!" 2 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##mutex-signal!" 3 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##mutex-signal-no-reschedule!" 3 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##mutex-signal-and-condvar-wait!" 3 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##wait-for-io!" 2 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##device-condvar-broadcast-no-reschedule!" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##make-condvar" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("condition-variable?" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##condvar-signal!" 2 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##condvar-signal-no-reschedule!" 2 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##condvar-signal-locked-no-reschedule!" 2 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##make-tgroup" 2 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##tgroup-suspend!" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##tgroup-resume!" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##tgroup-terminate!" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##tgroup->tgroup-vector" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##tgroup->tgroup-list" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##tgroup-ensure-shards!" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##tgroup-deq->thread-vector" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##tgroup->thread-vector" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##tgroup->thread-list" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##current-time-point" 0 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##current-time" 0 "_thread")
+ #|*/"*/"direct-fixed-procs|#("current-time" 0 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##time?" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("time?" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##time->seconds" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("time->seconds" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##seconds->time" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("seconds->time" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("timeout->time" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("current-second" 0 "_thread")
+ #|*/"*/"direct-fixed-procs|#("current-jiffy" 0 "_thread")
+ #|*/"*/"direct-fixed-procs|#("jiffies-per-second" 0 "_thread")
+ #|*/"*/"direct-fixed-procs|#("thread-suspend!" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("thread-resume!" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("condition-variable-name" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("condition-variable-specific" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("condition-variable-specific-set!" 2 "_thread")
+ #|*/"*/"direct-fixed-procs|#("condition-variable-signal!" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("condition-variable-broadcast!" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("thread-group?" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("thread-group-name" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("thread-group-parent" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("thread-group-specific" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("thread-group-specific-set!" 2 "_thread")
+ #|*/"*/"direct-fixed-procs|#("thread-group-suspend!" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("thread-group-resume!" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("thread-group-terminate!" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("thread-group->thread-group-vector" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("thread-group->thread-group-list" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("thread-group->thread-vector" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("thread-group->thread-list" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##with-exception-handler" 2 "_thread")
+ #|*/"*/"direct-fixed-procs|#("with-exception-handler" 2 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##with-exception-catcher" 2 "_thread")
+ #|*/"*/"direct-fixed-procs|#("with-exception-catcher" 2 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##raise" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("raise" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##abort" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("abort" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##r7rs-with-exception-handler" 2 "_thread")
+ #|*/"*/"direct-fixed-procs|#("r7rs-with-exception-handler" 2 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##r7rs-with-exception-catcher" 2 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##r7rs-reraise" 2 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##r7rs-raise" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("r7rs-raise" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##r7rs-raise-continuable" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("r7rs-raise-continuable" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##call-with-values" 2 "_thread")
+ #|*/"*/"direct-fixed-procs|#("call-with-values" 2 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##dynamic-wind" 3 "_thread")
+ #|*/"*/"direct-fixed-procs|#("dynamic-wind" 3 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##procedure->continuation" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("continuation?" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##continuation-capture-aux" 5 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##continuation-unwind-wind" 3 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##continuation-graft-aux" 6 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##continuation-return-aux" 2 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##tcp-service-serve" 3 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##tcp-service-update!" 2 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##tcp-service-register!" 4 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##tcp-service-unregister!" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("tcp-service-unregister!" 1 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##defer-user-interrupts" 0 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##user-interrupt!" 0 "_thread")
+ #|*/"*/"direct-fixed-procs|#("##handle-user-interrupt!" 0 "_thread")
+ #|*/"*/"direct-fixed-procs|#("_repl#" 0 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##extract-container" 2 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##begin?" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##cond?" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##and?" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##or?" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##void-constant?" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##lambda?" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##degen-top" 2 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##degen-cst" 2 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##degen-loc-ref-x-y" 4 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##degen-up-over" 4 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##degen-loc-ref" 2 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##degen-glo-ref" 2 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##degen-loc-set" 2 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##degen-glo-set" 2 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##degen-glo-def" 2 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##degen-if2" 2 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##degen-if3" 2 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##degen-seq" 2 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##degen-quasi-list->vector" 2 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##degen-quasi-append" 2 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##degen-quasi-cons" 2 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##degen-quasi-append-aux" 2 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##degen-quasi-unquote" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##degen-quasi-unquote-splicing-cdr" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##degen-quasi-unquote-splicing" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##degen-quasi-optimize" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##degen-quasi-extract" 2 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##degen-cond-if" 2 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##degen-cond-or" 2 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##degen-cond-send" 2 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##build-cond" 2 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##degen-or" 2 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##degen-and" 2 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##degen-case" 2 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##degen-case-list" 2 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##degen-case-else" 2 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##degen-case-send" 2 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##degen-let" 2 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##degen-let-values" 2 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##degen-loc-def-vals" 2 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##make-bindings-values" 3 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##make-bindings" 2 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##degen-prc-req" 2 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##degen-prc-rest" 2 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##degen-prc" 2 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##make-params" 4 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##degen-app0" 2 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##degen-app1" 2 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##degen-app2" 2 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##degen-app3" 2 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##degen-app4" 2 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##degen-app" 2 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##degen-delay" 2 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##degen-future" 2 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##degen-reraise" 2 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##degen-guard" 3 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##decomp" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##decomp-body" 2 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##unbegin" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##decompile" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##procedure-locat" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##code-locat" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##code-root-parent" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##subprocedure-source-info" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##subprocedure-info" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##procedure-friendly-name" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##procedure-name" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##object->lexical-var->identifier" 3 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##hidden-local-var?" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##hidden-parameter?" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##interp-procedure?" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##interp-procedure-code" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##interp-procedure-rte" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##continuation-parent" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##show-all-continuations?-set!" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##hidden-continuation?" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##default-hidden-continuation-parent?" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##hidden-continuation-parent?-set!" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##interp-subproblem-continuation?" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##interp-internal-continuation?" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##interp-continuation?" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##continuation-creator" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##continuation-locat" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##interp-continuation-code" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##interp-continuation-rte" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##local->value" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##interesting-continuation?" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##continuation-first-frame" 2 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##continuation-next-frame" 2 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##continuation-count-frames" 2 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##cmd-?" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##values-with-sn?-set!" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##backtrace-default-max-head-set!" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##backtrace-default-max-tail-set!" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##frame-locat-display?-set!" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##frame-locat-highlight?-set!" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##frame-call-display?-set!" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##cmd-b" 4 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##highlight-source-default-line-numbers?-set!" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##highlight-source-default-context-inner-set!" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##highlight-source-default-context-outer-set!" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##highlight-source-setup" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##highlight-source-aux" 9 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##cmd-y" 3 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##display-continuation-frame" 11 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##display-spaces" 2 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##display-locat" 3 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##display-filepos" 3 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##default-pinpoint-locat" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##pinpoint-locat-hook-set!" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##pinpoint-locat" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##repl-path-normalize-hook-set!" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##repl-path-normalize" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##default-repl-path-normalize" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##repl-location-relative-set!" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##repl-location-origin-set!" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##inverse-eval-in-env" 2 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##inverse-eval" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##display-var-val" 5 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##display-var-val-aux" 6 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##display-rte" 4 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##for-each-rte-binding" 3 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##display-vars" 4 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##display-locals" 4 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##display-parameters" 4 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##display-continuation-environment" 3 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##display-continuation-dynamic-environment" 3 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##display-continuation-env" 4 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##cmd-e" 3 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##cont-like->continuation" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##display-procedure-environment" 3 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##cmd-i" 2 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##cmd-st" 2 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##display-thread-state" 2 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##display-thread-state-relative" 3 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##display-thread-group-state" 2 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##top" 3 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##interp-procedure-entry-hook" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##interp-procedure-entry-hook-set!" 2 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##interp-procedure-default-entry-hook" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##make-default-entry-hook" 0 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##make-friendly-call-form" 5 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##make-friendly-form" 5 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##trace-generate" 4 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##nontail-call-for-leap" 2 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##nontail-call-for-step" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##trace" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##untrace" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##break" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##unbreak" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("step" 0 "_repl")
+ #|*/"*/"direct-fixed-procs|#("step-level-set!" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##step-handler-continuation?" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##with-no-result-expected-continuation?" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##with-no-result-expected-toplevel-continuation?" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##step-handler-get-command" 2 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##step-handler-continue" 6 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##for-each-interp-procedure" 4 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##interp-procedure-wrapper" 2 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##make-interp-procedure" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##thread-repl-channel-get!" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##default-thread-make-repl-channel" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##thread-make-repl-channel-set!" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##repl-input-port" 0 "_repl")
+ #|*/"*/"direct-fixed-procs|#("repl-input-port" 0 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##repl-output-port" 0 "_repl")
+ #|*/"*/"direct-fixed-procs|#("repl-output-port" 0 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##repl-error-port" 0 "_repl")
+ #|*/"*/"direct-fixed-procs|#("repl-error-port" 0 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##repl-channel-acquire-ownership!" 0 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##repl-channel-release-ownership!" 0 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##repl-channel-have-ownership?" 0 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##repl-channel-input-port" 0 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##repl-channel-output-port" 0 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##repl-channel-read-command" 2 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##repl-channel-write-results" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##repl-channel-display-continuation" 2 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##repl-channel-pinpoint-continuation" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##repl-channel-really-exit?" 0 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##repl-channel-newline" 0 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##repl-channel-ask" 2 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##repl-channel-confirm" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##make-empty-repl-result-history" 0 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##repl-channel-result-history-add" 2 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##repl-channel-result-history-max-length-set!" 2 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##repl-result-history-ref" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("repl-result-history-ref" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##repl-result-history-max-length-set!" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("repl-result-history-max-length-set!" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##exit-with-exception-on-exception" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##make-repl-channel-ports" 3 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##repl-channel-ports-read-command" 3 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##repl-channel-ports-write-results" 2 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##repl-channel-ports-display-continuation" 3 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##repl-channel-ports-pinpoint-continuation" 2 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##repl-channel-ports-really-exit?" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##repl-channel-ports-newline" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##repl-channel-ports-ask" 3 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##repl-channel-ports-confirm" 2 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##repl-channel-discard-buffered-input" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##thread-repl-context-get!" 0 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##make-initial-repl-context" 0 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##repl-set!" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##repl-debug-main" 0 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##write-system-banner" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##repl-context-display-continuation" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##repl-within" 4 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##repl-context-restart-pinpointing-continuation" 2 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##repl-context-restart" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##repl-context-restart-exec" 2 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##default-repl-context-prompt" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##repl-context-prompt-set!" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##default-repl-context-command" 2 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##repl-context-command-set!" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##repl-context-goto-depth" 2 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##repl-context-get-context" 2 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##repl-context-cont-in-step-handler?" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##repl-context-cont-in-with-no-result-expected?" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##repl-context-with-clean-exception-handling" 2 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##repl-context-return" 2 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##repl-first-interesting" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##repl-cmd-eval-print" 2 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##repl-cmd-unknown" 2 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##repl-cmd-invalid" 2 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##repl-cmd-?" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##repl-cmd-h" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##repl-cmd-d" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##repl-cmd-t" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##repl-cmd-q" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##repl-cmd-qt" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##repl-cmd-st" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##repl-cmd-b" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##repl-cmd-be" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##repl-cmd-bed" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##repl-cmd-b-be-bed" 2 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##repl-cmd-i" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##repl-cmd-y" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##repl-cmd-e" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##repl-cmd-ed" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##repl-cmd-e-ed" 2 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##repl-cmd-c" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##repl-cmd-s" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##repl-cmd-l" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##repl-cmd-c-s-l" 2 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##repl-commands-no-args-set!" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##repl-cmd-h-with-1-arg" 2 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##repl-cmd-c-with-1-arg" 2 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##repl-cmd-s-with-1-arg" 2 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##repl-cmd-l-with-1-arg" 2 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##repl-cmd-c-s-l-with-1-arg" 3 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##repl-cmd-b-with-1-arg" 2 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##repl-cmd-be-with-1-arg" 2 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##repl-cmd-bed-with-1-arg" 2 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##repl-cmd-e-with-1-arg" 2 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##repl-cmd-ed-with-1-arg" 2 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##repl-cmd-v-with-1-arg" 2 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##repl-cmd-b-be-bed-e-ed-v-with-1-arg" 3 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##repl-cmd-st-with-1-arg" 2 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##repl-commands-with-1-arg-set!" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##repl-within-proc" 2 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##eval-within" 4 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##repl-exception-handler-hook" 2 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##default-user-interrupt-handler" 0 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##user-interrupt-current-thread!" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##exception->kind" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##exception->procedure" 2 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##exception->locat" 2 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##display-situation" 5 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##default-display-exception" 2 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##value->string" 4 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##exception-procedure-and-arguments" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##with-structure-display-exception-handler-lock" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##structure-display-exception-handler-table-get" 0 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##structure-display-exception-handler-ref" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##structure-display-exception-handler-register!" 2 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##display-exception-hook-set!" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##display-exception" 2 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##type-exception-names-set!" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##datum-parsing-exception-names-set!" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##expression-parsing-exception-names-set!" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##gambdoc-set!" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##escape-link" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##show-help" 2 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##show-definition-of" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##default-help" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##help-hook-set!" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##help" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##exec-stats" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##startup-repl-server" 0 "_repl")
+ #|*/"*/"direct-fixed-procs|#("##start-repl-server" 1 "_repl")
+ #|*/"*/"direct-fixed-procs|#("_host#" 0 "_host")
+ #|*/"*/"direct-fixed-procs|#("c#string->keyword-object" 1 "_host")
+ #|*/"*/"direct-fixed-procs|#("c#keyword-object->string" 1 "_host")
+ #|*/"*/"direct-fixed-procs|#("c#keyword-object?" 1 "_host")
+ #|*/"*/"direct-fixed-procs|#("c#keyword-object-interned?" 1 "_host")
+ #|*/"*/"direct-fixed-procs|#("c#false-object?" 1 "_host")
+ #|*/"*/"direct-fixed-procs|#("c#absent-object?" 1 "_host")
+ #|*/"*/"direct-fixed-procs|#("c#unused-object?" 1 "_host")
+ #|*/"*/"direct-fixed-procs|#("c#deleted-object?" 1 "_host")
+ #|*/"*/"direct-fixed-procs|#("c#void-object?" 1 "_host")
+ #|*/"*/"direct-fixed-procs|#("c#unbound1-object?" 1 "_host")
+ #|*/"*/"direct-fixed-procs|#("c#unbound2-object?" 1 "_host")
+ #|*/"*/"direct-fixed-procs|#("c#end-of-file-object?" 1 "_host")
+ #|*/"*/"direct-fixed-procs|#("c#optional-object?" 1 "_host")
+ #|*/"*/"direct-fixed-procs|#("c#key-object?" 1 "_host")
+ #|*/"*/"direct-fixed-procs|#("c#rest-object?" 1 "_host")
+ #|*/"*/"direct-fixed-procs|#("c#missing-argument-object?" 1 "_host")
+ #|*/"*/"direct-fixed-procs|#("c#symbol-object?" 1 "_host")
+ #|*/"*/"direct-fixed-procs|#("c#symbol-object-interned?" 1 "_host")
+ #|*/"*/"direct-fixed-procs|#("c#box-object?" 1 "_host")
+ #|*/"*/"direct-fixed-procs|#("c#box-object" 1 "_host")
+ #|*/"*/"direct-fixed-procs|#("c#unbox-object" 1 "_host")
+ #|*/"*/"direct-fixed-procs|#("c#set-box-object!" 2 "_host")
+ #|*/"*/"direct-fixed-procs|#("c#structure-object?" 1 "_host")
+ #|*/"*/"direct-fixed-procs|#("c#structure->list" 1 "_host")
+ #|*/"*/"direct-fixed-procs|#("c#open-input-file*" 1 "_host")
+ #|*/"*/"direct-fixed-procs|#("c#open-input-file*-preserving-case" 1 "_host")
+ #|*/"*/"direct-fixed-procs|#("c#open-output-file-preserving-case" 1 "_host")
+ #|*/"*/"direct-fixed-procs|#("c#pp-expression" 2 "_host")
+ #|*/"*/"direct-fixed-procs|#("c#write-returning-len" 2 "_host")
+ #|*/"*/"direct-fixed-procs|#("c#write-returning-len-without-read-macros" 2 "_host")
+ #|*/"*/"direct-fixed-procs|#("c#display-returning-len" 2 "_host")
+ #|*/"*/"direct-fixed-procs|#("c#write-word" 2 "_host")
+ #|*/"*/"direct-fixed-procs|#("c#character->unicode" 1 "_host")
+ #|*/"*/"direct-fixed-procs|#("c#unicode->character" 1 "_host")
+ #|*/"*/"direct-fixed-procs|#("c#in-char-range?" 1 "_host")
+ #|*/"*/"direct-fixed-procs|#("c#in-integer-range?" 3 "_host")
+ #|*/"*/"direct-fixed-procs|#("c#fatal-err" 2 "_host")
+ #|*/"*/"direct-fixed-procs|#("c#scheme-global-var" 1 "_host")
+ #|*/"*/"direct-fixed-procs|#("c#scheme-global-var-ref" 1 "_host")
+ #|*/"*/"direct-fixed-procs|#("c#scheme-global-var-define!" 2 "_host")
+ #|*/"*/"direct-fixed-procs|#("c#scheme-global-eval" 2 "_host")
+ #|*/"*/"direct-fixed-procs|#("c#format-filepos" 3 "_host")
+ #|*/"*/"direct-fixed-procs|#("c#**make-locat" 3 "_host")
+ #|*/"*/"direct-fixed-procs|#("c#**locat-start-position" 1 "_host")
+ #|*/"*/"direct-fixed-procs|#("c#**locat-end-position" 1 "_host")
+ #|*/"*/"direct-fixed-procs|#("c#**display-message-with-locat" 5 "_host")
+ #|*/"*/"direct-fixed-procs|#("c#make-u8vect" 1 "_host")
+ #|*/"*/"direct-fixed-procs|#("c#make-s8vect" 1 "_host")
+ #|*/"*/"direct-fixed-procs|#("c#make-u16vect" 1 "_host")
+ #|*/"*/"direct-fixed-procs|#("c#make-s16vect" 1 "_host")
+ #|*/"*/"direct-fixed-procs|#("c#make-u32vect" 1 "_host")
+ #|*/"*/"direct-fixed-procs|#("c#make-s32vect" 1 "_host")
+ #|*/"*/"direct-fixed-procs|#("c#make-u64vect" 1 "_host")
+ #|*/"*/"direct-fixed-procs|#("c#make-s64vect" 1 "_host")
+ #|*/"*/"direct-fixed-procs|#("c#make-f32vect" 1 "_host")
+ #|*/"*/"direct-fixed-procs|#("c#make-f64vect" 1 "_host")
+ #|*/"*/"direct-fixed-procs|#("c#vector-object?" 1 "_host")
+ #|*/"*/"direct-fixed-procs|#("c#**comply-to-standard-scheme?" 0 "_host")
+ #|*/"*/"direct-fixed-procs|#("c#**subtype-set!" 2 "_host")
+ #|*/"*/"direct-fixed-procs|#("c#max-lines" 0 "_host")
+ #|*/"*/"direct-fixed-procs|#("c#max-fixnum32-div-max-lines" 0 "_host")
+ #|*/"*/"direct-fixed-procs|#("c#subtype-structure" 0 "_host")
+ #|*/"*/"direct-fixed-procs|#("c#symbol-object-hash" 1 "_host")
+ #|*/"*/"direct-fixed-procs|#("c#keyword-object-hash" 1 "_host")
+ #|*/"*/"direct-fixed-procs|#("c#**make-macro-descr" 4 "_host")
+ #|*/"*/"direct-fixed-procs|#("c#**macro-descr-def-syntax?" 1 "_host")
+ #|*/"*/"direct-fixed-procs|#("c#**macro-descr-size" 1 "_host")
+ #|*/"*/"direct-fixed-procs|#("c#**macro-descr-expander" 1 "_host")
+ #|*/"*/"direct-fixed-procs|#("c#**macro-descr-expander-src" 1 "_host")
+ #|*/"*/"direct-fixed-procs|#("c#**in-new-compilation-ctx" 2 "_host")
+ #|*/"*/"direct-fixed-procs|#("c#**compilation-meta-info-add!" 2 "_host")
+ #|*/"*/"direct-fixed-procs|#("c#**compilation-module-ref-set!" 1 "_host")
+ #|*/"*/"direct-fixed-procs|#("c#**default-c-entry-limit" 0 "_host")
+ #|*/"*/"direct-fixed-procs|#("c#**default-host-shard-weight" 0 "_host")
+ #|*/"*/"direct-fixed-procs|#("c#**direct-mir-enabled?" 0 "_host")
+ #|*/"*/"direct-fixed-procs|#("c#**mir-loader-available?" 0 "_host")
+ #|*/"*/"direct-fixed-procs|#("c#**mir-pack-o1-file" 1 "_host")
+ #|*/"*/"direct-fixed-procs|#("c#**direct-mir-dyn-enabled?" 0 "_host")
+ #|*/"*/"direct-fixed-procs|#("c#**host-mir-abi-layout" 0 "_host")
+ #|*/"*/"direct-fixed-procs|#("c#**native-obj-enabled?" 0 "_host")
+ #|*/"*/"direct-fixed-procs|#("c#**host-native-abi-layout" 0 "_host")
+ #|*/"*/"direct-fixed-procs|#("c#**compilation-target" 0 "_host")
+ #|*/"*/"direct-fixed-procs|#("c#**compilation-extra-info" 0 "_host")
+ #|*/"*/"direct-fixed-procs|#("c#**macro-compilation-ctx-supply-modules" 1 "_host")
+ #|*/"*/"direct-fixed-procs|#("c#**macro-compilation-ctx-supply-modules-set!" 2 "_host")
+ #|*/"*/"direct-fixed-procs|#("c#**macro-compilation-ctx-demand-modules" 1 "_host")
+ #|*/"*/"direct-fixed-procs|#("c#**macro-compilation-ctx-demand-modules-set!" 2 "_host")
+ #|*/"*/"direct-fixed-procs|#("c#**macro-compilation-ctx-meta-info" 1 "_host")
+ #|*/"*/"direct-fixed-procs|#("c#**macro-compilation-ctx-meta-info-set!" 2 "_host")
+ #|*/"*/"direct-fixed-procs|#("c#**meta-info->alist" 1 "_host")
+ #|*/"*/"direct-fixed-procs|#("c#**macro-compilation-ctx-module-ref" 1 "_host")
+ #|*/"*/"direct-fixed-procs|#("c#**macro-compilation-ctx-module-ref-set!" 2 "_host")
+ #|*/"*/"direct-fixed-procs|#("c#**macro-compilation-ctx-module-aliases" 1 "_host")
+ #|*/"*/"direct-fixed-procs|#("c#**macro-compilation-ctx-module-aliases-set!" 2 "_host")
+ #|*/"*/"direct-fixed-procs|#("c#**macro-compilation-ctx-target" 1 "_host")
+ #|*/"*/"direct-fixed-procs|#("c#**macro-compilation-ctx-target-set!" 2 "_host")
+ #|*/"*/"direct-fixed-procs|#("c#**macro-compilation-ctx-extra-info" 1 "_host")
+ #|*/"*/"direct-fixed-procs|#("c#**macro-compilation-ctx-extra-info-set!" 2 "_host")
+ #|*/"*/"direct-fixed-procs|#("_host#0" 1 "_host")
+ #|*/"*/"direct-fixed-procs|#("_utils#" 0 "_utils")
+ #|*/"*/"direct-fixed-procs|#("c#append-lists" 1 "_utils")
+ #|*/"*/"direct-fixed-procs|#("c#reverse-append!" 2 "_utils")
+ #|*/"*/"direct-fixed-procs|#("c#list-length" 1 "_utils")
+ #|*/"*/"direct-fixed-procs|#("c#make-counter" 1 "_utils")
+ #|*/"*/"direct-fixed-procs|#("c#for-each-index" 2 "_utils")
+ #|*/"*/"direct-fixed-procs|#("c#map-index" 2 "_utils")
+ #|*/"*/"direct-fixed-procs|#("c#pos-in-list" 2 "_utils")
+ #|*/"*/"direct-fixed-procs|#("c#object-pos-in-list" 2 "_utils")
+ #|*/"*/"direct-fixed-procs|#("c#string-pos-in-list" 2 "_utils")
+ #|*/"*/"direct-fixed-procs|#("c#pair-up" 2 "_utils")
+ #|*/"*/"direct-fixed-procs|#("c#keep" 2 "_utils")
+ #|*/"*/"direct-fixed-procs|#("c#every?" 2 "_utils")
+ #|*/"*/"direct-fixed-procs|#("c#remq" 2 "_utils")
+ #|*/"*/"direct-fixed-procs|#("c#sort-list" 2 "_utils")
+ #|*/"*/"direct-fixed-procs|#("c#list->vect" 1 "_utils")
+ #|*/"*/"direct-fixed-procs|#("c#vect->list" 1 "_utils")
+ #|*/"*/"direct-fixed-procs|#("c#list->str" 1 "_utils")
+ #|*/"*/"direct-fixed-procs|#("c#str->list" 1 "_utils")
+ #|*/"*/"direct-fixed-procs|#("c#read-line*" 1 "_utils")
+ #|*/"*/"direct-fixed-procs|#("c#string-substitute" 3 "_utils")
+ #|*/"*/"direct-fixed-procs|#("c#make-stretchable-vector" 1 "_utils")
+ #|*/"*/"direct-fixed-procs|#("c#stretchable-vector-length" 1 "_utils")
+ #|*/"*/"direct-fixed-procs|#("c#stretchable-vector-ref" 2 "_utils")
+ #|*/"*/"direct-fixed-procs|#("c#stretchable-vector-set!" 3 "_utils")
+ #|*/"*/"direct-fixed-procs|#("c#stretch-vector" 3 "_utils")
+ #|*/"*/"direct-fixed-procs|#("c#stretchable-vector-copy" 1 "_utils")
+ #|*/"*/"direct-fixed-procs|#("c#stretchable-vector-for-each" 2 "_utils")
+ #|*/"*/"direct-fixed-procs|#("c#stretchable-vector->list" 1 "_utils")
+ #|*/"*/"direct-fixed-procs|#("c#make-ordered-table" 1 "_utils")
+ #|*/"*/"direct-fixed-procs|#("c#ordered-table-length" 1 "_utils")
+ #|*/"*/"direct-fixed-procs|#("c#ordered-table-index" 2 "_utils")
+ #|*/"*/"direct-fixed-procs|#("c#ordered-table-lookup" 2 "_utils")
+ #|*/"*/"direct-fixed-procs|#("c#ordered-table-enter" 3 "_utils")
+ #|*/"*/"direct-fixed-procs|#("c#ordered-table->list" 1 "_utils")
+ #|*/"*/"direct-fixed-procs|#("c#bits-and" 2 "_utils")
+ #|*/"*/"direct-fixed-procs|#("c#bits-or" 2 "_utils")
+ #|*/"*/"direct-fixed-procs|#("c#bits-shl" 2 "_utils")
+ #|*/"*/"direct-fixed-procs|#("c#bits-shr" 2 "_utils")
+ #|*/"*/"direct-fixed-procs|#("c#with-exception-handling" 1 "_utils")
+ #|*/"*/"direct-fixed-procs|#("c#compiler-abort" 0 "_utils")
+ #|*/"*/"direct-fixed-procs|#("c#make-gnode" 2 "_utils")
+ #|*/"*/"direct-fixed-procs|#("c#gnode-var" 1 "_utils")
+ #|*/"*/"direct-fixed-procs|#("c#gnode-depvars" 1 "_utils")
+ #|*/"*/"direct-fixed-procs|#("c#transitive-closure" 1 "_utils")
+ #|*/"*/"direct-fixed-procs|#("c#topological-sort" 1 "_utils")
+ #|*/"*/"direct-fixed-procs|#("c#cycle-tolerant-topological-sort" 1 "_utils")
+ #|*/"*/"direct-fixed-procs|#("c#ptset-empty" 0 "_utils")
+ #|*/"*/"direct-fixed-procs|#("c#list->ptset" 1 "_utils")
+ #|*/"*/"direct-fixed-procs|#("c#ptset->list" 1 "_utils")
+ #|*/"*/"direct-fixed-procs|#("c#ptset-size" 1 "_utils")
+ #|*/"*/"direct-fixed-procs|#("c#ptset-empty?" 1 "_utils")
+ #|*/"*/"direct-fixed-procs|#("c#ptset-member?" 2 "_utils")
+ #|*/"*/"direct-fixed-procs|#("c#ptset-adjoin" 2 "_utils")
+ #|*/"*/"direct-fixed-procs|#("c#ptset-every?" 2 "_utils")
+ #|*/"*/"direct-fixed-procs|#("c#ptset-remove" 2 "_utils")
+ #|*/"*/"direct-fixed-procs|#("c#varset-reverse-append!" 2 "_utils")
+ #|*/"*/"direct-fixed-procs|#("c#varset-wrap" 1 "_utils")
+ #|*/"*/"direct-fixed-procs|#("c#varset-unwrap" 1 "_utils")
+ #|*/"*/"direct-fixed-procs|#("c#varset-empty" 0 "_utils")
+ #|*/"*/"direct-fixed-procs|#("c#varset-singleton" 1 "_utils")
+ #|*/"*/"direct-fixed-procs|#("c#list->varset" 1 "_utils")
+ #|*/"*/"direct-fixed-procs|#("c#varset->list" 1 "_utils")
+ #|*/"*/"direct-fixed-procs|#("c#varset-size" 1 "_utils")
+ #|*/"*/"direct-fixed-procs|#("c#varset-empty?" 1 "_utils")
+ #|*/"*/"direct-fixed-procs|#("c#varset-<" 2 "_utils")
+ #|*/"*/"direct-fixed-procs|#("c#varset-member?" 2 "_utils")
+ #|*/"*/"direct-fixed-procs|#("c#varset-adjoin" 2 "_utils")
+ #|*/"*/"direct-fixed-procs|#("c#varset-remove" 2 "_utils")
+ #|*/"*/"direct-fixed-procs|#("c#varset-equal?" 2 "_utils")
+ #|*/"*/"direct-fixed-procs|#("c#varset-difference" 2 "_utils")
+ #|*/"*/"direct-fixed-procs|#("c#varset-union" 2 "_utils")
+ #|*/"*/"direct-fixed-procs|#("c#varset-intersection" 2 "_utils")
+ #|*/"*/"direct-fixed-procs|#("c#varset-intersects?" 2 "_utils")
+ #|*/"*/"direct-fixed-procs|#("c#varset-union-multi" 1 "_utils")
+ #|*/"*/"direct-fixed-procs|#("c#n-ary" 3 "_utils")
+ #|*/"*/"direct-fixed-procs|#("c#list->queue" 1 "_utils")
+ #|*/"*/"direct-fixed-procs|#("c#queue->list" 1 "_utils")
+ #|*/"*/"direct-fixed-procs|#("c#queue-empty" 0 "_utils")
+ #|*/"*/"direct-fixed-procs|#("c#queue-empty?" 1 "_utils")
+ #|*/"*/"direct-fixed-procs|#("c#queue-get!" 1 "_utils")
+ #|*/"*/"direct-fixed-procs|#("c#queue-put!" 2 "_utils")
+ #|*/"*/"direct-fixed-procs|#("c#base92-encode" 1 "_utils")
+ #|*/"*/"direct-fixed-procs|#("c#lset-difference" 2 "_utils")
+ #|*/"*/"direct-fixed-procs|#("_source#" 0 "_source")
+ #|*/"*/"direct-fixed-procs|#("c#make-source" 2 "_source")
+ #|*/"*/"direct-fixed-procs|#("c#source?" 1 "_source")
+ #|*/"*/"direct-fixed-procs|#("c#source-code" 1 "_source")
+ #|*/"*/"direct-fixed-procs|#("c#source-locat" 1 "_source")
+ #|*/"*/"direct-fixed-procs|#("c#source-path" 1 "_source")
+ #|*/"*/"direct-fixed-procs|#("c#sourcify" 2 "_source")
+ #|*/"*/"direct-fixed-procs|#("c#sourcify-deep" 2 "_source")
+ #|*/"*/"direct-fixed-procs|#("c#**make-readenv" 5 "_source")
+ #|*/"*/"direct-fixed-procs|#("c#**readenv-port" 1 "_source")
+ #|*/"*/"direct-fixed-procs|#("c#**readenv-readtable" 1 "_source")
+ #|*/"*/"direct-fixed-procs|#("c#**readenv-error-proc" 1 "_source")
+ #|*/"*/"direct-fixed-procs|#("c#**readenv-wrap" 2 "_source")
+ #|*/"*/"direct-fixed-procs|#("c#**readenv-unwrap" 2 "_source")
+ #|*/"*/"direct-fixed-procs|#("c#**readenv-filepos" 1 "_source")
+ #|*/"*/"direct-fixed-procs|#("c#**readenv-filepos-set!" 2 "_source")
+ #|*/"*/"direct-fixed-procs|#("c#**readenv-line-count" 1 "_source")
+ #|*/"*/"direct-fixed-procs|#("c#**readenv-line-count-set!" 2 "_source")
+ #|*/"*/"direct-fixed-procs|#("c#**readenv-char-count" 1 "_source")
+ #|*/"*/"direct-fixed-procs|#("c#**readenv-char-count-set!" 2 "_source")
+ #|*/"*/"direct-fixed-procs|#("c#**readenv-line-start" 1 "_source")
+ #|*/"*/"direct-fixed-procs|#("c#**readenv-line-start-set!" 2 "_source")
+ #|*/"*/"direct-fixed-procs|#("c#**readenv-current-filepos" 1 "_source")
+ #|*/"*/"direct-fixed-procs|#("c#**readenv-previous-filepos" 2 "_source")
+ #|*/"*/"direct-fixed-procs|#("c#**peek-next-char-or-eof" 1 "_source")
+ #|*/"*/"direct-fixed-procs|#("c#**read-next-char-or-eof" 1 "_source")
+ #|*/"*/"direct-fixed-procs|#("c#**make-filepos" 3 "_source")
+ #|*/"*/"direct-fixed-procs|#("c#**filepos-line" 1 "_source")
+ #|*/"*/"direct-fixed-procs|#("c#**filepos-col" 1 "_source")
+ #|*/"*/"direct-fixed-procs|#("c#**readenv-open" 1 "_source")
+ #|*/"*/"direct-fixed-procs|#("c#**readenv-close" 1 "_source")
+ #|*/"*/"direct-fixed-procs|#("c#false-obj" 0 "_source")
+ #|*/"*/"direct-fixed-procs|#("c#**string-concatenate" 1 "_source")
+ #|*/"*/"direct-fixed-procs|#("c#string->canonical-symbol" 1 "_source")
+ #|*/"*/"direct-fixed-procs|#("c#re->locat" 2 "_source")
+ #|*/"*/"direct-fixed-procs|#("c#expr->locat" 2 "_source")
+ #|*/"*/"direct-fixed-procs|#("c#locat-show" 3 "_source")
+ #|*/"*/"direct-fixed-procs|#("c#locat-filename-and-line" 1 "_source")
+ #|*/"*/"direct-fixed-procs|#("c#locat-filename" 1 "_source")
+ #|*/"*/"direct-fixed-procs|#("c#expression->source" 2 "_source")
+ #|*/"*/"direct-fixed-procs|#("c#source->expression" 1 "_source")
+ #|*/"*/"direct-fixed-procs|#("c#include-expr->sourcezzzzz" 2 "_source")
+ #|*/"*/"direct-fixed-procs|#("c#read-source" 3 "_source")
+ #|*/"*/"direct-fixed-procs|#("c#include-expr->source" 2 "_source")
+ #|*/"*/"direct-fixed-procs|#("c#**make-chartable" 1 "_source")
+ #|*/"*/"direct-fixed-procs|#("c#**chartable-ref" 2 "_source")
+ #|*/"*/"direct-fixed-procs|#("c#**chartable-set!" 3 "_source")
+ #|*/"*/"direct-fixed-procs|#("c#**make-readtable" 7 "_source")
+ #|*/"*/"direct-fixed-procs|#("c#**readtable-case-conversion?" 1 "_source")
+ #|*/"*/"direct-fixed-procs|#("c#**readtable-case-conversion?-set!" 2 "_source")
+ #|*/"*/"direct-fixed-procs|#("c#**readtable-keywords-allowed?" 1 "_source")
+ #|*/"*/"direct-fixed-procs|#("c#**readtable-keywords-allowed?-set!" 2 "_source")
+ #|*/"*/"direct-fixed-procs|#("c#**readtable-escaped-char-table" 1 "_source")
+ #|*/"*/"direct-fixed-procs|#("c#**readtable-escaped-char-table-set!" 2 "_source")
+ #|*/"*/"direct-fixed-procs|#("c#**readtable-named-char-table" 1 "_source")
+ #|*/"*/"direct-fixed-procs|#("c#**readtable-named-char-table-set!" 2 "_source")
+ #|*/"*/"direct-fixed-procs|#("c#**readtable-sharp-bang-table" 1 "_source")
+ #|*/"*/"direct-fixed-procs|#("c#**readtable-sharp-bang-table-set!" 2 "_source")
+ #|*/"*/"direct-fixed-procs|#("c#**readtable-char-delimiter?-table" 1 "_source")
+ #|*/"*/"direct-fixed-procs|#("c#**readtable-char-delimiter?-table-set!" 2 "_source")
+ #|*/"*/"direct-fixed-procs|#("c#**readtable-char-handler-table" 1 "_source")
+ #|*/"*/"direct-fixed-procs|#("c#**readtable-char-handler-table-set!" 2 "_source")
+ #|*/"*/"direct-fixed-procs|#("c#**readtable-char-delimiter?" 2 "_source")
+ #|*/"*/"direct-fixed-procs|#("c#**readtable-char-delimiter?-set!" 3 "_source")
+ #|*/"*/"direct-fixed-procs|#("c#**readtable-char-handler" 2 "_source")
+ #|*/"*/"direct-fixed-procs|#("c#**readtable-char-handler-set!" 3 "_source")
+ #|*/"*/"direct-fixed-procs|#("c#**readtable-char-class-set!" 4 "_source")
+ #|*/"*/"direct-fixed-procs|#("c#**readtable-convert-case" 2 "_source")
+ #|*/"*/"direct-fixed-procs|#("c#**readtable-string-convert-case!" 2 "_source")
+ #|*/"*/"direct-fixed-procs|#("c#**readtable-parse-keyword" 2 "_source")
+ #|*/"*/"direct-fixed-procs|#("c#**read-error-datum-or-eof-expected" 1 "_source")
+ #|*/"*/"direct-fixed-procs|#("c#**read-error-datum-expected" 1 "_source")
+ #|*/"*/"direct-fixed-procs|#("c#**read-error-improperly-placed-dot" 1 "_source")
+ #|*/"*/"direct-fixed-procs|#("c#**read-error-incomplete-form-eof-reached" 1 "_source")
+ #|*/"*/"direct-fixed-procs|#("c#**read-error-incomplete" 1 "_source")
+ #|*/"*/"direct-fixed-procs|#("c#**read-error-char-name" 2 "_source")
+ #|*/"*/"direct-fixed-procs|#("c#**read-error-illegal-char" 2 "_source")
+ #|*/"*/"direct-fixed-procs|#("c#**read-error-u8" 1 "_source")
+ #|*/"*/"direct-fixed-procs|#("c#**read-error-u16" 1 "_source")
+ #|*/"*/"direct-fixed-procs|#("c#**read-error-u32" 1 "_source")
+ #|*/"*/"direct-fixed-procs|#("c#**read-error-u64" 1 "_source")
+ #|*/"*/"direct-fixed-procs|#("c#**read-error-f32/f64" 1 "_source")
+ #|*/"*/"direct-fixed-procs|#("c#**read-error-hex" 1 "_source")
+ #|*/"*/"direct-fixed-procs|#("c#**read-error-escaped-char" 2 "_source")
+ #|*/"*/"direct-fixed-procs|#("c#**read-error-vector" 1 "_source")
+ #|*/"*/"direct-fixed-procs|#("c#**read-error-sharp-token" 2 "_source")
+ #|*/"*/"direct-fixed-procs|#("c#**read-error-sharp-bang-name" 2 "_source")
+ #|*/"*/"direct-fixed-procs|#("c#**read-error-char-range" 1 "_source")
+ #|*/"*/"direct-fixed-procs|#("c#**peek-next-char" 1 "_source")
+ #|*/"*/"direct-fixed-procs|#("c#**read-next-char" 1 "_source")
+ #|*/"*/"direct-fixed-procs|#("c#**read-next-char-expecting" 2 "_source")
+ #|*/"*/"direct-fixed-procs|#("c#**read-datum-or-eof" 1 "_source")
+ #|*/"*/"direct-fixed-procs|#("c#**read-datum" 1 "_source")
+ #|*/"*/"direct-fixed-procs|#("c#**read-datum-or-none" 1 "_source")
+ #|*/"*/"direct-fixed-procs|#("c#**read-datum-or-none-or-dot" 1 "_source")
+ #|*/"*/"direct-fixed-procs|#("c#**none-marker" 0 "_source")
+ #|*/"*/"direct-fixed-procs|#("c#**dot-marker" 0 "_source")
+ #|*/"*/"direct-fixed-procs|#("c#**build-list" 4 "_source")
+ #|*/"*/"direct-fixed-procs|#("c#**build-vector" 4 "_source")
+ #|*/"*/"direct-fixed-procs|#("c#**build-delimited-string" 3 "_source")
+ #|*/"*/"direct-fixed-procs|#("c#**build-delimited-number/keyword/symbol" 2 "_source")
+ #|*/"*/"direct-fixed-procs|#("c#**build-delimited-symbol" 3 "_source")
+ #|*/"*/"direct-fixed-procs|#("c#**build-escaped-string-up-to" 2 "_source")
+ #|*/"*/"direct-fixed-procs|#("c#**skip-extended-comment" 5 "_source")
+ #|*/"*/"direct-fixed-procs|#("c#**skip-single-line-comment" 1 "_source")
+ #|*/"*/"direct-fixed-procs|#("c#**read-sharp" 2 "_source")
+ #|*/"*/"direct-fixed-procs|#("c#**read-whitespace" 2 "_source")
+ #|*/"*/"direct-fixed-procs|#("c#**read-single-line-comment" 2 "_source")
+ #|*/"*/"direct-fixed-procs|#("c#**read-escaped-string" 2 "_source")
+ #|*/"*/"direct-fixed-procs|#("c#**read-escaped-symbol" 2 "_source")
+ #|*/"*/"direct-fixed-procs|#("c#**read-quotation" 2 "_source")
+ #|*/"*/"direct-fixed-procs|#("c#**read-quasiquotation" 2 "_source")
+ #|*/"*/"direct-fixed-procs|#("c#**read-unquotation" 2 "_source")
+ #|*/"*/"direct-fixed-procs|#("c#**read-list" 2 "_source")
+ #|*/"*/"direct-fixed-procs|#("c#**read-none" 2 "_source")
+ #|*/"*/"direct-fixed-procs|#("c#**read-illegal" 2 "_source")
+ #|*/"*/"direct-fixed-procs|#("c#**read-dot" 2 "_source")
+ #|*/"*/"direct-fixed-procs|#("c#**read-number/keyword/symbol" 2 "_source")
+ #|*/"*/"direct-fixed-procs|#("c#**read-assoc-string-ci=?" 2 "_source")
+ #|*/"*/"direct-fixed-procs|#("c#**make-standard-readtable" 0 "_source")
+ #|*/"*/"direct-fixed-procs|#("_parms#" 0 "_parms")
+ #|*/"*/"direct-fixed-procs|#("c#compiler-version" 0 "_parms")
+ #|*/"*/"direct-fixed-procs|#("c#compiler-version-string" 0 "_parms")
+ #|*/"*/"direct-fixed-procs|#("_env#" 0 "_env")
+ #|*/"*/"direct-fixed-procs|#("c#make-var" 6 "_env")
+ #|*/"*/"direct-fixed-procs|#("c#var?" 1 "_env")
+ #|*/"*/"direct-fixed-procs|#("c#var-name" 1 "_env")
+ #|*/"*/"direct-fixed-procs|#("c#var-bound" 1 "_env")
+ #|*/"*/"direct-fixed-procs|#("c#var-refs" 1 "_env")
+ #|*/"*/"direct-fixed-procs|#("c#var-sets" 1 "_env")
+ #|*/"*/"direct-fixed-procs|#("c#var-source" 1 "_env")
+ #|*/"*/"direct-fixed-procs|#("c#var-boxed?" 1 "_env")
+ #|*/"*/"direct-fixed-procs|#("c#var-info" 1 "_env")
+ #|*/"*/"direct-fixed-procs|#("c#var-stamp" 1 "_env")
+ #|*/"*/"direct-fixed-procs|#("c#var-constant" 1 "_env")
+ #|*/"*/"direct-fixed-procs|#("c#var-clone" 1 "_env")
+ #|*/"*/"direct-fixed-procs|#("c#var-temp?" 1 "_env")
+ #|*/"*/"direct-fixed-procs|#("c#var-name-set!" 2 "_env")
+ #|*/"*/"direct-fixed-procs|#("c#var-bound-set!" 2 "_env")
+ #|*/"*/"direct-fixed-procs|#("c#var-refs-set!" 2 "_env")
+ #|*/"*/"direct-fixed-procs|#("c#var-sets-set!" 2 "_env")
+ #|*/"*/"direct-fixed-procs|#("c#var-source-set!" 2 "_env")
+ #|*/"*/"direct-fixed-procs|#("c#var-boxed?-set!" 2 "_env")
+ #|*/"*/"direct-fixed-procs|#("c#var-info-set!" 2 "_env")
+ #|*/"*/"direct-fixed-procs|#("c#var-stamp-set!" 2 "_env")
+ #|*/"*/"direct-fixed-procs|#("c#var-constant-set!" 2 "_env")
+ #|*/"*/"direct-fixed-procs|#("c#var-clone-set!" 2 "_env")
+ #|*/"*/"direct-fixed-procs|#("c#var-temp?-set!" 2 "_env")
+ #|*/"*/"direct-fixed-procs|#("c#var-lexical-level" 1 "_env")
+ #|*/"*/"direct-fixed-procs|#("c#make-temp-var" 1 "_env")
+ #|*/"*/"direct-fixed-procs|#("c#resize-var-list" 2 "_env")
+ #|*/"*/"direct-fixed-procs|#("c#env-build-vars-table" 1 "_env")
+ #|*/"*/"direct-fixed-procs|#("c#env-frame" 2 "_env")
+ #|*/"*/"direct-fixed-procs|#("c#env-new-var!" 3 "_env")
+ #|*/"*/"direct-fixed-procs|#("c#env-macro" 3 "_env")
+ #|*/"*/"direct-fixed-procs|#("c#env-macros-set" 2 "_env")
+ #|*/"*/"direct-fixed-procs|#("c#env-declare" 2 "_env")
+ #|*/"*/"direct-fixed-procs|#("c#env-decl-set" 2 "_env")
+ #|*/"*/"direct-fixed-procs|#("c#env-namespace" 2 "_env")
+ #|*/"*/"direct-fixed-procs|#("c#env-namespace-set" 2 "_env")
+ #|*/"*/"direct-fixed-procs|#("c#env-vars-ref" 1 "_env")
+ #|*/"*/"direct-fixed-procs|#("c#env-vars-set!" 2 "_env")
+ #|*/"*/"direct-fixed-procs|#("c#env-macros-ref" 1 "_env")
+ #|*/"*/"direct-fixed-procs|#("c#env-decl-ref" 1 "_env")
+ #|*/"*/"direct-fixed-procs|#("c#env-namespace-ref" 1 "_env")
+ #|*/"*/"direct-fixed-procs|#("c#env-parent-ref" 1 "_env")
+ #|*/"*/"direct-fixed-procs|#("c#env-externals-ref" 1 "_env")
+ #|*/"*/"direct-fixed-procs|#("c#env-namespace-lookup" 2 "_env")
+ #|*/"*/"direct-fixed-procs|#("c#env-namespace-lookup-both" 2 "_env")
+ #|*/"*/"direct-fixed-procs|#("c#env-lookup" 4 "_env")
+ #|*/"*/"direct-fixed-procs|#("c#namespace-valid?" 1 "_env")
+ #|*/"*/"direct-fixed-procs|#("c#full-name?" 1 "_env")
+ #|*/"*/"direct-fixed-procs|#("c#make-full-name" 2 "_env")
+ #|*/"*/"direct-fixed-procs|#("c#env-lookup-var" 3 "_env")
+ #|*/"*/"direct-fixed-procs|#("c#env-define-var" 3 "_env")
+ #|*/"*/"direct-fixed-procs|#("c#env-lookup-global-var" 2 "_env")
+ #|*/"*/"direct-fixed-procs|#("c#env-global-variables" 1 "_env")
+ #|*/"*/"direct-fixed-procs|#("c#env-global-env" 1 "_env")
+ #|*/"*/"direct-fixed-procs|#("c#env-lookup-macro" 2 "_env")
+ #|*/"*/"direct-fixed-procs|#("c#define-flag-decl" 2 "_env")
+ #|*/"*/"direct-fixed-procs|#("c#define-parameterized-decl" 2 "_env")
+ #|*/"*/"direct-fixed-procs|#("c#define-boolean-decl" 1 "_env")
+ #|*/"*/"direct-fixed-procs|#("c#define-namable-decl" 2 "_env")
+ #|*/"*/"direct-fixed-procs|#("c#define-namable-boolean-decl" 1 "_env")
+ #|*/"*/"direct-fixed-procs|#("c#flag-decl" 3 "_env")
+ #|*/"*/"direct-fixed-procs|#("c#parameterized-decl" 3 "_env")
+ #|*/"*/"direct-fixed-procs|#("c#boolean-decl" 3 "_env")
+ #|*/"*/"direct-fixed-procs|#("c#namable-decl" 4 "_env")
+ #|*/"*/"direct-fixed-procs|#("c#namable-boolean-decl" 4 "_env")
+ #|*/"*/"direct-fixed-procs|#("c#declaration-value" 4 "_env")
+ #|*/"*/"direct-fixed-procs|#("c#env.begin!" 0 "_env")
+ #|*/"*/"direct-fixed-procs|#("c#env.end!" 0 "_env")
+ #|*/"*/"direct-fixed-procs|#("_ptree1#" 0 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#node-parent" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#node-children" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#node-fv" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#node-bfv" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#node-env" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#node-source" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#node-stamp" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#node-parent-set!" 2 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#node-fv-set!" 2 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#node-bfv-set!" 2 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#node-env-set!" 2 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#node-source-set!" 2 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#node-stamp-set!" 2 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#make-cst" 7 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#cst?" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#cst-val" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#cst-val-set!" 2 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#make-ref" 7 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#ref?" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#ref-var" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#ref-var-set!" 2 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#make-set" 7 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#set?" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#set-var" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#set-var-set!" 2 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#make-def" 7 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#def?" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#def-var" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#def-var-set!" 2 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#make-tst" 6 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#tst?" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#make-conj" 6 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#conj?" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#make-disj" 6 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#disj?" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#make-prc" 13 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#prc?" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#prc-name" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#prc-c-name" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#prc-parms" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#prc-opts" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#prc-keys" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#prc-rest?" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#prc-proc-obj" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#prc-name-set!" 2 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#prc-c-name-set!" 2 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#prc-parms-set!" 2 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#prc-opts-set!" 2 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#prc-keys-set!" 2 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#prc-rest?-set!" 2 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#prc-proc-obj-set!" 2 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#make-app" 6 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#app?" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#make-fut" 6 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#fut?" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#ptree?" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#node-children-set!" 2 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#node-fv-invalidate!" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#new-cst" 3 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#new-ref" 3 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#new-ref-extended-bindings" 3 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#new-set" 4 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#set-val" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#new-def" 4 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#def-val" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#new-tst" 5 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#tst-pre" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#tst-con" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#tst-alt" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#new-conj" 4 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#conj-pre" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#conj-alt" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#new-disj" 4 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#disj-pre" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#disj-alt" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#new-prc" 9 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#prc-body" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#prc-req-and-opt-parms-only?" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#prc-proc-obj-get" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#new-call" 4 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#new-call*" 4 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#app-oper" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#app-args" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#oper-pos?" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#new-fut" 3 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#fut-val" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#new-disj-call" 5 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#new-seq" 4 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#new-let" 5 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#new-temp-variable-name" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#new-temp-variable" 2 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#new-variables" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#new-variable" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#set-prc-names!" 2 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#free-variables" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#bound-free-variables" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#bound-variables" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#mutable?" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#bound?" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#global?" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#global-single-def" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#global-ref-proc-obj" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#global-proc-obj" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#global-standard-proc-obj" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#global-singly-bound?" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#app->specialized-proc" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#specialize-app" 3 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#specialize-proc" 3 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#nb-args-conforms?" 2 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#scheme-dialect" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#constant-fold?" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#lambda-lift?" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#inline?" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#inline-primitive?" 2 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#add-not-inline-primitives" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#inlining-limit" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#block-compilation?" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#core?" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#standard-binding?" 2 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#extended-binding?" 2 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#add-extended-bindings" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#run-time-binding?" 2 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#remove-std-ext-rt-bindings" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#safe?" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#add-safe" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#add-not-safe" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#warnings?" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#intrs-enabled?" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#add-not-interrupts-enabled" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#poll-on-return?" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#debug?" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#debug-location?" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#debug-source?" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#debug-environments?" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#environment-map?" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#proper-tail-calls?" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#add-proper-tail-calls" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#generative-lambda?" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#optimize-dead-local-variables?" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#optimize-dead-definitions?" 2 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#standard-proc-obj" 3 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#standard-procedure?" 4 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#parse-program" 4 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#check-global-defs" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#pt" 3 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#macro-expand" 2 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#var-macro-expr?" 2 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#var-macro-expand" 2 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#pt-self-eval" 3 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#pt-quote" 3 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#pt-quasiquote" 3 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#pt-quasiquotation" 3 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#pt-quasiquotation-list" 4 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#append-form" 4 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#cons-form" 4 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#vector-form" 3 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#list-construction?" 3 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#pt-var" 3 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#pt-set!" 3 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#pt-lambda" 3 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#parameter-name" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#parameter-source" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#parameter-default-source" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#extract-parameters" 2 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#source->parms" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#pt-body" 4 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#pt-non-def-sequence" 3 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#pt-sequence" 4 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#pt-if" 3 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#pt-cond" 3 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#pt-cond-clauses" 5 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#pt-cond-clauses-else?" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#pt-and" 3 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#pt-or" 3 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#pt-case" 3 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#pt-let" 3 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#pt-let*" 3 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#pt-letrec" 4 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#pt-recursive-let" 7 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#pt-let-values" 4 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#gen-bind-multiple" 6 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#pt-begin" 3 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#pt-do" 3 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#pt-guard" 4 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#pt-combination" 3 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#pt-delay" 3 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#pt-future" 3 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#self-eval-expr?" 2 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#self-evaluating?" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#**quote-expr?" 2 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#**quasiquote-expr?" 2 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#quasiquote-expr?" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#unquote-expr?" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#unquote-splicing-expr?" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#var-expr?" 2 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#not-macro" 3 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#bindable-var?" 2 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#**set!-expr?" 2 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#**lambda-expr?" 2 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#lambda-expr?" 2 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#**if-expr?" 2 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#**cond-expr?" 2 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#**and-expr?" 2 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#**or-expr?" 2 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#**case-expr?" 2 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#**let-expr?" 2 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#**let*-expr?" 2 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#**letrec-expr?" 2 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#**letrec*-expr?" 2 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#**let-values-expr?" 2 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#**let*-values-expr?" 2 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#**do-expr?" 2 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#**guard-expr?" 2 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#**r7rs-guard-expr?" 2 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#proper-guard?" 3 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#combination-expr?" 2 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#**delay-expr?" 2 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#**future-expr?" 2 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#macro-expr?" 2 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#**begin-cmd-or-expr?" 2 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#**begin-expr?" 2 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#**define-expr?" 2 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#**define-values-expr?" 2 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#**define-macro-expr?" 2 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#**define-syntax-expr?" 2 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#**include-expr?" 2 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#**declare-expr?" 2 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#**namespace-expr?" 2 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#**declare-scope-expr?" 2 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#declare-scope-body" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#**namespace-scope-expr?" 2 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#namespace-scope-body" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#**macro-scope-expr?" 2 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#macro-scope-body" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#match" 4 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#ill-formed-special-form" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#proper-length" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#definition-name" 2 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#definition-value" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#define-values-formals" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#define-values-body" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#parms->source" 2 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#proper-cond/guard-clauses?" 3 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#proper-case-clauses?" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#proper-selector-list?" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#proper-bindings?" 3 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#extract-bindings" 5 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#extract-values-formals" 4 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#proper-do-bindings?" 2 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#proper-do-exit?" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#begin-body" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#length?" 2 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#transform-declaration" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#extract-names" 2 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#add-declarations" 2 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#add-namespace" 2 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#add-macro" 2 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#ptree.begin!" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#ptree.end!" 0 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc?" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-bare?" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-bare-f32?" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-bare-reentrant?" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-extern?" 2 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-export?" 2 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-sig-valid-const-vec?" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-sig-valid-mv-ret?" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-sig-valid-struct-val?" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-sig-valid-struct-ref?" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-sig-valid-struct-slice?" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-sig-valid-array-field?" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-sig-valid-struct-field-type?" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#parse-zero-gc-struct-entry" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-struct-defs" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-bare-imports" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#parse-zero-gc-const-entry" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-const-defs" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#parse-zero-gc-disjoint-entry" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-disjoint-defs" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-max-stack" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#parse-zero-gc-sig-entry" 1 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-sig" 2 "_ptree1")
+ #|*/"*/"direct-fixed-procs|#("_ptree2#" 0 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#normalize-program" 1 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#delete-ptree" 1 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#clone-ptree" 1 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#cp" 2 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#expand-primitive-calls" 1 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#epc" 1 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#epc-ref" 1 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#epc-app" 1 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#gen-prc" 4 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#gen-disj-multi" 3 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#gen-var-type-checks" 5 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#gen-temp-vars" 2 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#gen-var-refs" 3 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#gen-call-prim-vars" 4 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#gen-call-prim-vars-notsafe" 4 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#gen-call-prim" 4 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#gen-call-prim-notsafe" 4 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#gen-call-maybe-dead-end" 5 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#dead-end-calls?" 1 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#add-dead-end-calls" 1 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#gen-eq-proc" 4 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#assignment-convert" 1 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#ac" 2 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#ac-proc" 2 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#ac-let" 2 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#ac-mutables" 1 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#clone-vars" 1 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#remove-dead-definitions" 1 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#br" 4 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#br-combine-conj" 4 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#br-float-let" 6 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#br-equiv?" 3 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#known-truthiness?" 1 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#var-subst" 2 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#var-to-val" 2 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#br-let?" 1 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#br-app" 6 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#br-let" 4 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#br-extend-substs" 3 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#br-app-inline" 6 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#br-app-simplify" 6 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#ptree-size" 1 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#side-effects-impossible?" 1 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#lambda-lift" 1 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#ll!" 3 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#ll!-call" 3 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#ll!-let" 3 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#ll-lifted-vars" 3 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#ll-rename!" 1 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#se" 4 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#se-gen" 3 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#se-constant" 3 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#se-var->id" 2 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#se-parameters" 8 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#se-bindings" 5 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#se-rename" 3 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#c-interface-begin" 1 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#c-interface-end" 0 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#add-c-type" 2 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#add-c-decl" 1 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#add-c-proc" 1 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#add-c-init" 1 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#add-c-obj" 2 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#make-c-intf" 4 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#c-intf-decls" 1 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#c-intf-decls-set!" 2 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#c-intf-procs" 1 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#c-intf-procs-set!" 2 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#c-intf-inits" 1 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#c-intf-inits-set!" 2 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#c-intf-objs" 1 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#c-intf-objs-set!" 2 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#make-c-proc" 4 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#c-proc?" 1 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#c-proc-scheme-name" 1 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#c-proc-c-name" 1 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#c-proc-arity" 1 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#c-proc-body" 1 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#**c-define-type-expr?" 2 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#proper-c-type-definition?" 1 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#c-type-definition-name" 1 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#c-type-definition-type" 1 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#**c-declare-expr?" 2 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#c-declaration-body" 1 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#**c-initialize-expr?" 2 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#c-initialization-body" 1 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#**c-lambda-expr?" 2 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#**c-define-expr?" 2 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#proper-c-definition?" 2 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#c-definition-name" 1 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#c-definition-value" 1 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#c-definition-param-types" 1 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#c-definition-result-type" 1 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#c-definition-proc-name" 1 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#c-definition-scope" 1 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#check-c-function-type" 3 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#check-c-arg-types" 2 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#check-c-result-type" 2 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#check-c-type" 3 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#resolve-type" 1 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#void-type?" 1 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#scmobj-type?" 1 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#type-needs-cleanup?" 1 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#type-accessed-indirectly?" 1 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#pt-c-lambda" 3 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#c-lambda-param-types" 1 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#c-lambda-result-type" 1 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#c-lambda-proc-name" 1 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#number-from-1" 1 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#c-type-converter" 4 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#c-preproc-define" 4 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#c-preproc-define-default-empty" 2 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#c-result" 2 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#c-argument" 2 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#c-declare-argument" 3 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#c-convert-representation" 7 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#c-convert-argument" 3 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#c-set-result" 2 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#c-make-function" 5 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#comma-separated" 1 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#c-type-decl" 2 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#c-param-list-with-types" 1 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#c-param-id" 1 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#c-param-list-with-ids" 1 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#c-function-decl" 5 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#c-function" 5 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#fn-param-converter" 1 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#build-c-define" 4 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#strip-param-typs" 1 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#build-c-lambda" 3 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#nonneg-integer->c-id" 1 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#char->c-id" 1 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#string->c-id" 1 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#scheme-id->c-id" 1 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#c-id-initial?" 1 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#c-id-subsequent?" 1 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#valid-c-id?" 2 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#valid-c-or-c++-function-id?" 1 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#valid-c-or-c++-type-id?" 1 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-sig-ty->c-lambda-ty" 1 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-slice-base-ty" 1 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-slice-elem-c-type" 1 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-sig-ret-c-type" 1 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-c99-make-c-proc" 3 "_ptree2")
+ #|*/"*/"direct-fixed-procs|#("_gvm#" 0 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#make-reg" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#reg?" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#reg-num" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#make-stk" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#stk?" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#stk-num" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#make-glo" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#glo?" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#glo-name" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#make-clo" 2 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#clo?" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#clo-base" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#clo-index" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#make-lbl" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#lbl?" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#lbl-num" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#make-obj" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#obj?" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#obj-val" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#extend-opnd-table!" 0 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#alloc-opnd!" 2 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#enter-opnd" 2 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#contains-opnd?" 2 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#any-contains-opnd?" 2 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#make-pcontext" 2 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#pcontext-fs" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#pcontext-map" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#make-frame" 5 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#frame-size" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#frame-slots" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#frame-regs" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#frame-closed" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#frame-live" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#frame-eq?" 2 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#frame-truncate" 2 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#frame-live?" 2 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#make-proc-obj" 10 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#proc-obj?" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#proc-obj-name" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#proc-obj-c-name" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#proc-obj-primitive?" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#proc-obj-code" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#proc-obj-call-pat" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#proc-obj-testable?" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#proc-obj-test" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#proc-obj-expandable?" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#proc-obj-expand" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#proc-obj-inlinable?" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#proc-obj-inline" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#proc-obj-jump-inlinable?" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#proc-obj-jump-inline" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#proc-obj-specialize" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#proc-obj-simplify" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#proc-obj-side-effects?" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#proc-obj-strict-pat" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#proc-obj-lift-pat" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#proc-obj-type" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#proc-obj-standard" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#proc-obj-dead-end?" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#proc-obj-zero-gc?" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#proc-obj-zero-gc-export?" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#proc-obj-zero-gc-sig" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#proc-obj-name-set!" 2 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#proc-obj-c-name-set!" 2 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#proc-obj-primitive?-set!" 2 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#proc-obj-code-set!" 2 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#proc-obj-call-pat-set!" 2 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#proc-obj-testable?-set!" 2 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#proc-obj-test-set!" 2 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#proc-obj-expandable?-set!" 2 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#proc-obj-expand-set!" 2 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#proc-obj-inlinable?-set!" 2 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#proc-obj-inline-set!" 2 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#proc-obj-jump-inlinable?-set!" 2 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#proc-obj-jump-inline-set!" 2 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#proc-obj-specialize-set!" 2 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#proc-obj-simplify-set!" 2 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#proc-obj-side-effects?-set!" 2 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#proc-obj-strict-pat-set!" 2 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#proc-obj-lift-pat-set!" 2 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#proc-obj-type-set!" 2 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#proc-obj-standard-set!" 2 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#proc-obj-dead-end?-set!" 2 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#proc-obj-zero-gc?-set!" 2 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#proc-obj-zero-gc-export?-set!" 2 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#proc-obj-zero-gc-sig-set!" 2 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#make-pattern" 4 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#pattern-member?" 2 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#type-name" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#type-pot-fut?" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#make-bbs" 0 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#bbs?" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#bbs-next-lbl-num" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#bbs-next-lbl-num-set!" 2 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#bbs-basic-blocks" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#bbs-basic-blocks-set!" 2 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#bbs-entry-lbl-num" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#bbs-entry-lbl-num-set!" 2 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#bbs-for-each-bb" 2 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#bbs-bb-remove!" 2 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#bbs-new-lbl!" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#lbl-num->bb" 2 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#make-bb" 2 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#bb-lbl-num" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#bb-label-type" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#bb-label-instr" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#bb-label-instr-set!" 2 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#bb-non-branch-instrs" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#bb-non-branch-instrs-set!" 2 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#bb-branch-instr" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#bb-branch-instr-set!" 2 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#bb-references" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#bb-references-set!" 2 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#bb-precedents" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#bb-precedents-set!" 2 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#bb-zero-gc?" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#bb-zero-gc?-set!" 2 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#bb-entry-frame-size" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#bb-exit-frame-size" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#bb-slots-gained" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#bb-put-non-branch!" 2 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#bb-put-branch!" 2 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#bb-add-reference!" 2 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#bb-add-precedent!" 2 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#bb-last-non-branch-instr" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#gvm-instr-type" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#gvm-instr-frame" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#gvm-instr-comment" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#make-label-simple" 3 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#make-label-entry" 8 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#make-label-return" 3 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#make-label-task-entry" 3 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#make-label-task-return" 3 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#label-lbl-num" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#label-lbl-num-set!" 2 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#label-type" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#label-entry-nb-parms" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#label-entry-opts" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#label-entry-keys" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#label-entry-rest?" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#label-entry-closed?" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#make-apply" 5 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#apply-prim" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#apply-opnds" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#apply-loc" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#make-copy" 4 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#copy-opnd" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#copy-loc" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#make-close" 3 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#close-parms" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#make-closure-parms" 3 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#closure-parms-loc" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#closure-parms-lbl" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#closure-parms-opnds" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#make-ifjump" 7 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#ifjump-test" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#ifjump-opnds" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#ifjump-true" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#ifjump-false" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#ifjump-poll?" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#make-switch" 6 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#switch-opnd" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#switch-cases" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#switch-default" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#switch-poll?" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#make-switch-case" 2 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#switch-case-obj" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#switch-case-lbl" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#make-jump" 7 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#jump-opnd" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#jump-ret" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#jump-nb-args" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#jump-poll?" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#jump-check" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#jump-safe?" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#first-class-jump?" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#make-comment" 0 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#comment-put!" 3 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#comment-get" 2 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#bb-clone" 2 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#bb-clone-replacing-lbls" 4 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#gvm-instr-clone-replacing-lbls" 2 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#bbs-determine-refs!" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#bb-determine-refs!" 2 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#gvm-instr-determine-refs!" 3 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#purify-procs" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#bbs-purify" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#bbs-remove-jump-cascades" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#jump-lbl?" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#bbs-remove-dead-code" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#bbs-remove-common-code" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#bbs-remove-common-code-aux" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#bbs-remove-useless-jumps" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#bbs-order" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#make-code" 3 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#code-bb" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#code-gvm-instr" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#code-slots-needed" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#code-slots-needed-set!" 2 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#bbs->code-list" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#linearize" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#setup-slots-needed!" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#need-gvm-instrs" 2 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#need-gvm-instr" 2 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#need-gvm-loc" 2 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#need-gvm-loc-opnd" 2 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#need-gvm-opnd" 2 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#need-gvm-opnds" 2 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#write-bb" 2 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#useful-gvm-instr?" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#write-bbs" 2 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#virtual.dump-gvm" 2 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#virtual.dump-cfg" 2 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#virtual.dump-dg" 3 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#reachable-procs" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#make-dot-digraph" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#dot-digraph-nodes" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#dot-digraph-nodes-set!" 2 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#dot-digraph-edges" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#dot-digraph-edges-set!" 2 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#dot-digraph-name" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#dot-digraph-name-set!" 2 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#dot-digraph-add-node!" 2 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#dot-digraph-add-edge!" 2 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#dot-digraph-gen-digraph" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#dot-digraph-gen-edge" 3 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#dot-digraph-gen-node" 2 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#dot-digraph-gen-table" 3 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#dot-digraph-gen-row" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#dot-digraph-gen-col" 4 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#dot-digraph-gen-font" 3 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#dot-digraph-gen-html-label" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#dot-digraph-gen-html-escape" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#dot-digraph-write" 2 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#write-frame" 2 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#write-gvm-opnd" 2 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#format-gvm-opnd" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#format-gvm-lbl" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#format-gvm-obj" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#make-debug-info-state" 0 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#debug-info-generate" 3 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#debug-info-compact-using-sharing" 2 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#debug-info-add!" 4 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#virtual.begin!" 0 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#virtual.end!" 0 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-str-member?" 2 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-safe-apply-prim?" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-safe-callee-name?" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-instr-loc" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-bb-entry-declared?" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-bb-outgoing-lbls" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-mark-reachable-bbs!" 2 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-reset-module-witnesses!" 0 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-record-verified-export!" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-record-required-extern!" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-instr-env" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-sig-boxed-bridge-return?" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-lookup-local-sig" 2 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-check-instr" 5 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-verify-proc!" 3 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-verify-procs!" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-f64-result-prim?" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-loc-member?" 2 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-loc-add" 2 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-loc-remove" 2 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-loc-intersect" 2 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-loc-same-set?" 2 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-const-f64-opnd?" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-bb-local-succs" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-bb-live-entry-loc?" 2 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-simulate-bb-f64" 2 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-analyze-cross-bb-f64" 1 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-f64-in-locs" 2 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-f64-out-locs" 2 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-f64-carried-loc?" 3 "_gvm")
+ #|*/"*/"direct-fixed-procs|#("_back#" 0 "_back")
+ #|*/"*/"direct-fixed-procs|#("c#make-target" 6 "_back")
+ #|*/"*/"direct-fixed-procs|#("c#target-name" 1 "_back")
+ #|*/"*/"direct-fixed-procs|#("c#target-file-extensions" 1 "_back")
+ #|*/"*/"direct-fixed-procs|#("c#target-semantics-changing-options" 1 "_back")
+ #|*/"*/"direct-fixed-procs|#("c#target-semantics-preserving-options" 1 "_back")
+ #|*/"*/"direct-fixed-procs|#("c#target-begin!" 1 "_back")
+ #|*/"*/"direct-fixed-procs|#("c#target-begin!-set!" 2 "_back")
+ #|*/"*/"direct-fixed-procs|#("c#target-end!" 1 "_back")
+ #|*/"*/"direct-fixed-procs|#("c#target-end!-set!" 2 "_back")
+ #|*/"*/"direct-fixed-procs|#("c#target-dump" 1 "_back")
+ #|*/"*/"direct-fixed-procs|#("c#target-dump-set!" 2 "_back")
+ #|*/"*/"direct-fixed-procs|#("c#target-link-info" 1 "_back")
+ #|*/"*/"direct-fixed-procs|#("c#target-link-info-set!" 2 "_back")
+ #|*/"*/"direct-fixed-procs|#("c#target-link" 1 "_back")
+ #|*/"*/"direct-fixed-procs|#("c#target-link-set!" 2 "_back")
+ #|*/"*/"direct-fixed-procs|#("c#target-nb-regs" 1 "_back")
+ #|*/"*/"direct-fixed-procs|#("c#target-nb-regs-set!" 2 "_back")
+ #|*/"*/"direct-fixed-procs|#("c#target-nb-arg-regs" 1 "_back")
+ #|*/"*/"direct-fixed-procs|#("c#target-nb-arg-regs-set!" 2 "_back")
+ #|*/"*/"direct-fixed-procs|#("c#target-compactness" 1 "_back")
+ #|*/"*/"direct-fixed-procs|#("c#target-compactness-set!" 2 "_back")
+ #|*/"*/"direct-fixed-procs|#("c#target-max-small-allocation" 1 "_back")
+ #|*/"*/"direct-fixed-procs|#("c#target-max-small-allocation-set!" 2 "_back")
+ #|*/"*/"direct-fixed-procs|#("c#target-prim-info" 1 "_back")
+ #|*/"*/"direct-fixed-procs|#("c#target-prim-info-set!" 2 "_back")
+ #|*/"*/"direct-fixed-procs|#("c#target-label-info" 1 "_back")
+ #|*/"*/"direct-fixed-procs|#("c#target-label-info-set!" 2 "_back")
+ #|*/"*/"direct-fixed-procs|#("c#target-jump-info" 1 "_back")
+ #|*/"*/"direct-fixed-procs|#("c#target-jump-info-set!" 2 "_back")
+ #|*/"*/"direct-fixed-procs|#("c#target-frame-constraints" 1 "_back")
+ #|*/"*/"direct-fixed-procs|#("c#target-frame-constraints-set!" 2 "_back")
+ #|*/"*/"direct-fixed-procs|#("c#target-proc-result" 1 "_back")
+ #|*/"*/"direct-fixed-procs|#("c#target-proc-result-set!" 2 "_back")
+ #|*/"*/"direct-fixed-procs|#("c#target-switch-testable?" 1 "_back")
+ #|*/"*/"direct-fixed-procs|#("c#target-switch-testable?-set!" 2 "_back")
+ #|*/"*/"direct-fixed-procs|#("c#target-eq-testable?" 1 "_back")
+ #|*/"*/"direct-fixed-procs|#("c#target-eq-testable?-set!" 2 "_back")
+ #|*/"*/"direct-fixed-procs|#("c#target-object-type" 1 "_back")
+ #|*/"*/"direct-fixed-procs|#("c#target-object-type-set!" 2 "_back")
+ #|*/"*/"direct-fixed-procs|#("c#target-extra" 2 "_back")
+ #|*/"*/"direct-fixed-procs|#("c#target-extra-set!" 3 "_back")
+ #|*/"*/"direct-fixed-procs|#("c#make-frame-constraints" 2 "_back")
+ #|*/"*/"direct-fixed-procs|#("c#frame-constraints-reserve" 1 "_back")
+ #|*/"*/"direct-fixed-procs|#("c#frame-constraints-align" 1 "_back")
+ #|*/"*/"direct-fixed-procs|#("c#target-get" 1 "_back")
+ #|*/"*/"direct-fixed-procs|#("c#targets-loaded" 0 "_back")
+ #|*/"*/"direct-fixed-procs|#("c#target-add" 1 "_back")
+ #|*/"*/"direct-fixed-procs|#("c#default-target" 0 "_back")
+ #|*/"*/"direct-fixed-procs|#("c#target-options" 1 "_back")
+ #|*/"*/"direct-fixed-procs|#("c#get-option" 3 "_back")
+ #|*/"*/"direct-fixed-procs|#("c#make-prim-proc-table" 0 "_back")
+ #|*/"*/"direct-fixed-procs|#("c#prim-proc-add!" 2 "_back")
+ #|*/"*/"direct-fixed-procs|#("c#prim-proc-info" 2 "_back")
+ #|*/"*/"direct-fixed-procs|#("c#default-label-info" 3 "_back")
+ #|*/"*/"direct-fixed-procs|#("c#default-jump-info" 2 "_back")
+ #|*/"*/"direct-fixed-procs|#("c#target-select!" 3 "_back")
+ #|*/"*/"direct-fixed-procs|#("c#target-unselect!" 0 "_back")
+ #|*/"*/"direct-fixed-procs|#("c#arith-implementation" 2 "_back")
+ #|*/"*/"direct-fixed-procs|#("c#mostly-arith-implementation" 2 "_back")
+ #|*/"*/"direct-fixed-procs|#("c#allocation-limit" 1 "_back")
+ #|*/"*/"direct-fixed-procs|#("c#link-modules" 5 "_back")
+ #|*/"*/"direct-fixed-procs|#("c#get-link-info" 2 "_back")
+ #|*/"*/"direct-fixed-procs|#("_front#" 0 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#handle-options" 2 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#reset-options" 0 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#compile-frontend-aux" 5 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#compile-frontend" 5 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#compile-program" 4 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#dump-c-intf" 3 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#generate-report" 1 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#compile-parsed-program" 5 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#trace-indent" 1 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#trace-unindent" 1 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#emit-label!" 1 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#emit-instr!" 1 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#emit-opnds!" 1 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#emit-opnd!" 2 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#emit-obj!" 2 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#make-definition" 0 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#definition-reached?" 1 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#definition-reached?-set!" 2 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#definition-generate" 1 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#definition-generate-set!" 2 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#reach-definition!" 1 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#reach-global-var!" 2 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#register-dependency" 2 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#gen-definition" 2 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#call-pattern" 1 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#make-context" 6 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#context-nb-slots" 1 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#context-slots" 1 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#context-regs" 1 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#context-closed" 1 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#context-poll" 1 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#context-entry-bb" 1 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#context-entry-bb-set!" 2 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#restore-context" 1 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#clear-context" 0 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#current-context" 0 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#current-frame" 1 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#context->frame" 2 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#make-poll" 2 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#poll-since-entry?" 1 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#poll-delta" 1 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#entry-poll" 0 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#return-poll" 2 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#poll-merge" 2 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#entry-context" 2 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#get-var" 1 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#put-var" 2 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#flush-regs" 0 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#push-slot" 0 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#adjust-slots" 3 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#shrink-slots2" 1 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#extend-slots2" 3 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#extend-slots" 3 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#shrink-slots" 1 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#replace-nth" 3 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#live-vars" 1 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#live-reg-var?" 2 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#live-slot-var?" 2 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#dead-reg/stk?" 2 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#live-slots" 1 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#dead-slots" 1 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#live-regs" 1 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#lowest-dead-slot" 1 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#highest-live-slot" 1 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#lowest-dead-reg" 1 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#highest-dead-reg" 1 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#highest" 1 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#lowest" 1 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#var->opnd" 1 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#node->comment" 1 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#sort-variables" 1 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#add-constant-var" 2 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#let-constant-var" 3 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#constant-var?" 1 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#not-constant-var?" 1 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#add-known-proc" 1 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#gen-proc" 2 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#proc-body-live-varset" 1 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#schedule-gen-proc" 2 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#make-proc-info" 6 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#proc-info-proc" 1 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#proc-info-lbl1" 1 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#proc-info-lbl2" 1 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#proc-info-bb" 1 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#proc-info-bb-set!" 2 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#proc-info-context" 1 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#proc-info-pcontext" 1 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#make-reason-tail" 0 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#reason-tail?" 1 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#make-reason-side" 0 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#reason-side?" 1 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#make-reason-need" 1 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#reason-need?" 1 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#reason-need-hint-loc" 1 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#make-reason-pred" 2 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#reason-pred?" 1 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#reason-pred-true-live" 1 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#reason-pred-false-live" 1 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#reason-pred-invert" 1 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#make-branchpoints" 4 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#branchpoints-true-context" 1 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#branchpoints-true-bb" 1 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#branchpoints-false-context" 1 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#branchpoints-false-bb" 1 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#branchpoints-invert" 1 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#gen-node" 3 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#gen-return" 4 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#gen-conditional" 5 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#not-constant-closed-vars" 1 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#gen-tst/switch" 3 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#gen-switch" 5 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#detect-case" 2 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#gen-tst" 3 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#join-execution-paths" 3 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#join2" 6 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#join-execution-paths-aux" 6 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#join-execution-paths-aux2" 6 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#merge-contexts-and-seal-bb" 5 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#seal-bb" 2 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#reg->var" 2 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#stk->var" 2 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#gen-conj/disj" 3 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#gen-call" 3 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#gen-return-label" 5 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#contained-reg/slot" 1 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#opnd-needed" 2 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#save-opnd" 3 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#save-regs-to-stk" 3 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#save-opnd-to-reg" 5 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#save-opnd-to-stk" 5 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#all-args-trivial?" 1 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#every-trivial?" 1 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#trivial?" 1 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#boolean-value?" 1 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#boolean-app?" 1 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#pcontext->jump-state" 2 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#args->jump-state" 1 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#proc-info->jump-state" 2 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#make-jump-state" 2 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#jump-state-in-stk" 1 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#jump-state-in-reg" 1 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#arg-eval-order" 2 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#free-vars-order" 1 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#compute-live-vars-at-each-expr" 4 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#gen-let" 4 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#save-arg" 4 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#save-val" 4 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#save-in-slot" 4 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#save-var" 4 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#put-copy" 5 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#var-useless?" 1 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#vals-live-vars" 2 "_front")
+ #|*/"*/"direct-fixed-procs|#("c#gen-fut" 3 "_front")
+ #|*/"*/"direct-fixed-procs|#("_prims#" 0 "_prims")
+ #|*/"*/"direct-fixed-procs|#("c#setup-prim-specializers" 1 "_prims")
+ #|*/"*/"direct-fixed-procs|#("c#setup-prim-expanders" 1 "_prims")
+ #|*/"*/"direct-fixed-procs|#("c#setup-prim-simplifiers" 1 "_prims")
+ #|*/"*/"direct-fixed-procs|#("c#setup-prims" 1 "_prims")
+ #|*/"*/"direct-fixed-procs|#("_assert#" 0 "_assert")
+ #|*/"*/"direct-fixed-procs|#("_asm#" 0 "_asm")
+ #|*/"*/"direct-fixed-procs|#("_asm#asm-make-code-block" 2 "_asm")
+ #|*/"*/"direct-fixed-procs|#("_asm#asm-init-code-block" 3 "_asm")
+ #|*/"*/"direct-fixed-procs|#("_asm#asm-copy-code-block" 1 "_asm")
+ #|*/"*/"direct-fixed-procs|#("_asm#asm-8" 2 "_asm")
+ #|*/"*/"direct-fixed-procs|#("_asm#asm-16" 2 "_asm")
+ #|*/"*/"direct-fixed-procs|#("_asm#asm-16-be" 2 "_asm")
+ #|*/"*/"direct-fixed-procs|#("_asm#asm-16-le" 2 "_asm")
+ #|*/"*/"direct-fixed-procs|#("_asm#asm-32" 2 "_asm")
+ #|*/"*/"direct-fixed-procs|#("_asm#asm-32-be" 2 "_asm")
+ #|*/"*/"direct-fixed-procs|#("_asm#asm-32-le" 2 "_asm")
+ #|*/"*/"direct-fixed-procs|#("_asm#asm-64" 2 "_asm")
+ #|*/"*/"direct-fixed-procs|#("_asm#asm-64-be" 2 "_asm")
+ #|*/"*/"direct-fixed-procs|#("_asm#asm-64-le" 2 "_asm")
+ #|*/"*/"direct-fixed-procs|#("_asm#asm-int" 3 "_asm")
+ #|*/"*/"direct-fixed-procs|#("_asm#asm-int-be" 3 "_asm")
+ #|*/"*/"direct-fixed-procs|#("_asm#asm-int-le" 3 "_asm")
+ #|*/"*/"direct-fixed-procs|#("_asm#asm-f32" 2 "_asm")
+ #|*/"*/"direct-fixed-procs|#("_asm#asm-f64" 2 "_asm")
+ #|*/"*/"direct-fixed-procs|#("_asm#asm-UTF-8-string" 2 "_asm")
+ #|*/"*/"direct-fixed-procs|#("_asm#asm-label?" 1 "_asm")
+ #|*/"*/"direct-fixed-procs|#("_asm#asm-label" 2 "_asm")
+ #|*/"*/"direct-fixed-procs|#("_asm#asm-label-id" 1 "_asm")
+ #|*/"*/"direct-fixed-procs|#("_asm#asm-label-name" 1 "_asm")
+ #|*/"*/"direct-fixed-procs|#("_asm#asm-label-pos" 1 "_asm")
+ #|*/"*/"direct-fixed-procs|#("_asm#asm-listing" 2 "_asm")
+ #|*/"*/"direct-fixed-procs|#("_asm#asm-separated-list" 2 "_asm")
+ #|*/"*/"direct-fixed-procs|#("_asm#asm-assemble" 1 "_asm")
+ #|*/"*/"direct-fixed-procs|#("_asm#asm-assemble-to-file" 2 "_asm")
+ #|*/"*/"direct-fixed-procs|#("_asm#asm-assemble-to-u8vector" 1 "_asm")
+ #|*/"*/"direct-fixed-procs|#("_asm#asm-make-stream" 0 "_asm")
+ #|*/"*/"direct-fixed-procs|#("_asm#asm-code-extend" 2 "_asm")
+ #|*/"*/"direct-fixed-procs|#("_asm#asm-signed8?" 1 "_asm")
+ #|*/"*/"direct-fixed-procs|#("_asm#asm-signed16?" 1 "_asm")
+ #|*/"*/"direct-fixed-procs|#("_asm#asm-signed32?" 1 "_asm")
+ #|*/"*/"direct-fixed-procs|#("_asm#asm-signed-lo8" 1 "_asm")
+ #|*/"*/"direct-fixed-procs|#("_asm#asm-unsigned-lo8" 1 "_asm")
+ #|*/"*/"direct-fixed-procs|#("_asm#asm-signed-lo16" 1 "_asm")
+ #|*/"*/"direct-fixed-procs|#("_asm#asm-unsigned-lo16" 1 "_asm")
+ #|*/"*/"direct-fixed-procs|#("_asm#asm-signed-lo32" 1 "_asm")
+ #|*/"*/"direct-fixed-procs|#("_asm#asm-unsigned-lo32" 1 "_asm")
+ #|*/"*/"direct-fixed-procs|#("_asm#asm-signed-lo64" 1 "_asm")
+ #|*/"*/"direct-fixed-procs|#("_asm#asm-unsigned-lo64" 1 "_asm")
+ #|*/"*/"direct-fixed-procs|#("_asm#asm-signed-lo" 2 "_asm")
+ #|*/"*/"direct-fixed-procs|#("_asm#asm-unsigned-lo" 2 "_asm")
+ #|*/"*/"direct-fixed-procs|#("_asm#asm-bits-0-to-7" 1 "_asm")
+ #|*/"*/"direct-fixed-procs|#("_asm#asm-bits-8-and-up" 1 "_asm")
+ #|*/"*/"direct-fixed-procs|#("_asm#asm-bits-16-and-up" 1 "_asm")
+ #|*/"*/"direct-fixed-procs|#("_asm#asm-bits-32-and-up" 1 "_asm")
+ #|*/"*/"direct-fixed-procs|#("_asm#asm-float->inexact-exponential-format" 2 "_asm")
+ #|*/"*/"direct-fixed-procs|#("_asm#asm-float->exact-exponential-format" 2 "_asm")
+ #|*/"*/"direct-fixed-procs|#("_asm#asm-float->bits" 2 "_asm")
+ #|*/"*/"direct-fixed-procs|#("_x86#" 0 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-register-name" 1 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-arch-set!" 2 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-64bit-mode?" 1 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-word-width" 1 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-force-width" 2 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-force-width?" 1 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-force-width-opnd" 1 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-force-width-width" 1 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-imm?" 1 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-imm-int?" 1 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-imm-int-width" 1 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-imm-int-value" 1 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-imm-lbl?" 1 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-imm-lbl-offset" 1 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-imm-lbl-label" 1 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-imm-glo" 1 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-imm-glo?" 1 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-imm-glo-name" 1 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-imm-late" 2 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-imm-late?" 1 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-imm-late-width" 1 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-imm-late-handler" 1 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-imm-obj" 1 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-imm-obj?" 1 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-imm-obj-value" 1 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-mem?" 1 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-mem-offset" 1 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-mem-reg1" 1 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-mem-reg2" 1 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-mem-scale" 1 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-mem-abs?" 1 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-offset->string" 1 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-width-suffix" 2 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-xmm-width-suffix" 2 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-esc-opcode" 1 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-opnd-prefix-reg-opnd" 3 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-opnd-prefix-opnd" 3 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-opnd-modrm/sib-reg-opnd" 3 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-opnd-prefix" 5 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-opnd-size-override-prefix" 2 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-addr-size-override-prefix" 2 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-opnd-modrm/sib" 3 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-imm-encode" 3 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-imm-lbl-encode" 3 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-imm-glo-encode" 3 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-imm-obj-encode" 3 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-label" 2 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-data-elems" 3 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-op" 5 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-inc-dec" 4 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-lea" 3 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-enter" 3 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-nop" 1 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-pushf" 1 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-popf" 1 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-leave" 1 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-hlt" 1 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-cmc" 1 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-clc" 1 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-stc" 1 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-cli" 1 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-sti" 1 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-cld" 1 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-std" 1 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-no-opnd-instr" 2 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-int" 2 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-int3" 1 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-syscall" 1 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-sysret" 1 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-wrmsr" 1 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-rdtsc" 1 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-rdmsr" 1 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-rdpmc" 1 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-cpuid" 1 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-no-opnd-instr-esc" 2 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-jmp" 2 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-call" 2 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-jo" 2 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-jno" 2 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-jb" 2 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-jae" 2 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-je" 2 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-jne" 2 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-jbe" 2 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-ja" 2 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-js" 2 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-jns" 2 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-jp" 2 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-jnp" 2 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-jl" 2 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-jge" 2 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-jle" 2 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-jg" 2 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-jump-label" 4 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-jump-general" 3 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-seto" 2 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-setno" 2 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-setb" 2 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-setae" 2 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-sete" 2 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-setne" 2 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-setbe" 2 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-seta" 2 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-sets" 2 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-setns" 2 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-setp" 2 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-setnp" 2 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-setl" 2 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-setge" 2 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-setle" 2 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-setg" 2 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-set-cc" 3 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-push" 2 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-pop" 2 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-push-pop" 3 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-cwde" 1 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-cdq" 1 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-cbw" 1 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-cwd" 1 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-cdqe" 1 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-cqo" 1 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-widen" 2 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-shift" 5 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-negate" 4 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-xchg" 3 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-multiply-divide" 6 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-move-extended" 5 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-bit-op" 5 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-cmovcc" 6 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-count" 5 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-in-imm" 3 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-in-dx" 2 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-out-imm" 3 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_x86#x86-out-dx" 2 "_x86")
+ #|*/"*/"direct-fixed-procs|#("_arm#" 0 "_arm")
+ #|*/"*/"direct-fixed-procs|#("_arm#arm-register-name" 1 "_arm")
+ #|*/"*/"direct-fixed-procs|#("_arm#arm-condition-name" 1 "_arm")
+ #|*/"*/"direct-fixed-procs|#("_arm#arm-arch-set!" 2 "_arm")
+ #|*/"*/"direct-fixed-procs|#("_arm#arm-thumb-mode?" 1 "_arm")
+ #|*/"*/"direct-fixed-procs|#("_arm#arm-imm?" 1 "_arm")
+ #|*/"*/"direct-fixed-procs|#("_arm#arm-imm-int?" 1 "_arm")
+ #|*/"*/"direct-fixed-procs|#("_arm#arm-imm-int-value" 1 "_arm")
+ #|*/"*/"direct-fixed-procs|#("_arm#arm-imm-int-imm12" 1 "_arm")
+ #|*/"*/"direct-fixed-procs|#("_arm#arm-imm->imm12" 1 "_arm")
+ #|*/"*/"direct-fixed-procs|#("_arm#arm-imm32->imm12" 1 "_arm")
+ #|*/"*/"direct-fixed-procs|#("_arm#arm-imm12->imm32" 1 "_arm")
+ #|*/"*/"direct-fixed-procs|#("_arm#arm-condition-name*" 1 "_arm")
+ #|*/"*/"direct-fixed-procs|#("_arm#arm-label" 2 "_arm")
+ #|*/"*/"direct-fixed-procs|#("_arm#arm-data-elems" 3 "_arm")
+ #|*/"*/"direct-fixed-procs|#("_arm#arm-branch" 4 "_arm")
+ #|*/"*/"direct-fixed-procs|#("_arm#arm-shift" 7 "_arm")
+ #|*/"*/"direct-fixed-procs|#("_arm#arm-add-sub" 7 "_arm")
+ #|*/"*/"direct-fixed-procs|#("_arm#arm-and-eor-adc-sbc-orr-bic" 7 "_arm")
+ #|*/"*/"direct-fixed-procs|#("_arm#arm-rev-sub" 7 "_arm")
+ #|*/"*/"direct-fixed-procs|#("_arm#arm-negate" 5 "_arm")
+ #|*/"*/"direct-fixed-procs|#("_arm#arm-tst-teq-cmn" 5 "_arm")
+ #|*/"*/"direct-fixed-procs|#("_arm#arm-move" 6 "_arm")
+ #|*/"*/"direct-fixed-procs|#("_arm#arm-multiply" 8 "_arm")
+ #|*/"*/"direct-fixed-procs|#("_arm#arm-load-store" 9 "_arm")
+ #|*/"*/"direct-fixed-procs|#("_arm#arm-data-instr" 6 "_arm")
+ #|*/"*/"direct-fixed-procs|#("_arm#arm-instr-movw-movt" 4 "_arm")
+ #|*/"*/"direct-fixed-procs|#("_arm#arm-movw" 3 "_arm")
+ #|*/"*/"direct-fixed-procs|#("_arm#arm-movt" 3 "_arm")
+ #|*/"*/"direct-fixed-procs|#("_riscv#" 0 "_riscv")
+ #|*/"*/"direct-fixed-procs|#("_riscv#riscv-register-name" 1 "_riscv")
+ #|*/"*/"direct-fixed-procs|#("_riscv#riscv-arch-set!" 2 "_riscv")
+ #|*/"*/"direct-fixed-procs|#("_riscv#riscv-64bit-mode?" 1 "_riscv")
+ #|*/"*/"direct-fixed-procs|#("_riscv#riscv-word-width" 1 "_riscv")
+ #|*/"*/"direct-fixed-procs|#("_riscv#riscv-imm?" 1 "_riscv")
+ #|*/"*/"direct-fixed-procs|#("_riscv#riscv-imm-int?" 1 "_riscv")
+ #|*/"*/"direct-fixed-procs|#("_riscv#riscv-imm-int-type" 1 "_riscv")
+ #|*/"*/"direct-fixed-procs|#("_riscv#riscv-imm-int-value" 1 "_riscv")
+ #|*/"*/"direct-fixed-procs|#("_riscv#riscv-imm-lbl?" 1 "_riscv")
+ #|*/"*/"direct-fixed-procs|#("_riscv#riscv-imm-lbl-offset" 1 "_riscv")
+ #|*/"*/"direct-fixed-procs|#("_riscv#riscv-imm-lbl-label" 1 "_riscv")
+ #|*/"*/"direct-fixed-procs|#("_riscv#riscv-imm->instr" 1 "_riscv")
+ #|*/"*/"direct-fixed-procs|#("_riscv#riscv-label" 2 "_riscv")
+ #|*/"*/"direct-fixed-procs|#("_riscv#riscv-data-elems" 3 "_riscv")
+ #|*/"*/"direct-fixed-procs|#("_riscv#riscv-nop" 1 "_riscv")
+ #|*/"*/"direct-fixed-procs|#("_riscv#riscv-li" 3 "_riscv")
+ #|*/"*/"direct-fixed-procs|#("_riscv#riscv-mv" 3 "_riscv")
+ #|*/"*/"direct-fixed-procs|#("_riscv#riscv-not" 3 "_riscv")
+ #|*/"*/"direct-fixed-procs|#("_riscv#riscv-neg" 3 "_riscv")
+ #|*/"*/"direct-fixed-procs|#("_riscv#riscv-negw" 3 "_riscv")
+ #|*/"*/"direct-fixed-procs|#("_riscv#riscv-sext.w" 3 "_riscv")
+ #|*/"*/"direct-fixed-procs|#("_riscv#riscv-seqz" 3 "_riscv")
+ #|*/"*/"direct-fixed-procs|#("_riscv#riscv-snez" 3 "_riscv")
+ #|*/"*/"direct-fixed-procs|#("_riscv#riscv-sltz" 3 "_riscv")
+ #|*/"*/"direct-fixed-procs|#("_riscv#riscv-sgtz" 3 "_riscv")
+ #|*/"*/"direct-fixed-procs|#("_riscv#riscv-beqz" 3 "_riscv")
+ #|*/"*/"direct-fixed-procs|#("_riscv#riscv-bnez" 3 "_riscv")
+ #|*/"*/"direct-fixed-procs|#("_riscv#riscv-blez" 3 "_riscv")
+ #|*/"*/"direct-fixed-procs|#("_riscv#riscv-bgez" 3 "_riscv")
+ #|*/"*/"direct-fixed-procs|#("_riscv#riscv-bltz" 3 "_riscv")
+ #|*/"*/"direct-fixed-procs|#("_riscv#riscv-bgtz" 3 "_riscv")
+ #|*/"*/"direct-fixed-procs|#("_riscv#riscv-bgt" 4 "_riscv")
+ #|*/"*/"direct-fixed-procs|#("_riscv#riscv-ble" 4 "_riscv")
+ #|*/"*/"direct-fixed-procs|#("_riscv#riscv-bgtu" 4 "_riscv")
+ #|*/"*/"direct-fixed-procs|#("_riscv#riscv-bleu" 4 "_riscv")
+ #|*/"*/"direct-fixed-procs|#("_riscv#riscv-j" 2 "_riscv")
+ #|*/"*/"direct-fixed-procs|#("_riscv#riscv-jal*" 2 "_riscv")
+ #|*/"*/"direct-fixed-procs|#("_riscv#riscv-jr" 2 "_riscv")
+ #|*/"*/"direct-fixed-procs|#("_riscv#riscv-jalr*" 2 "_riscv")
+ #|*/"*/"direct-fixed-procs|#("_riscv#riscv-ret" 1 "_riscv")
+ #|*/"*/"direct-fixed-procs|#("_riscv#riscv-call" 2 "_riscv")
+ #|*/"*/"direct-fixed-procs|#("_riscv#riscv-tail" 2 "_riscv")
+ #|*/"*/"direct-fixed-procs|#("_riscv#riscv-add" 4 "_riscv")
+ #|*/"*/"direct-fixed-procs|#("_riscv#riscv-sub" 4 "_riscv")
+ #|*/"*/"direct-fixed-procs|#("_riscv#riscv-sll" 4 "_riscv")
+ #|*/"*/"direct-fixed-procs|#("_riscv#riscv-slt" 4 "_riscv")
+ #|*/"*/"direct-fixed-procs|#("_riscv#riscv-sltu" 4 "_riscv")
+ #|*/"*/"direct-fixed-procs|#("_riscv#riscv-xor" 4 "_riscv")
+ #|*/"*/"direct-fixed-procs|#("_riscv#riscv-srl" 4 "_riscv")
+ #|*/"*/"direct-fixed-procs|#("_riscv#riscv-sra" 4 "_riscv")
+ #|*/"*/"direct-fixed-procs|#("_riscv#riscv-or" 4 "_riscv")
+ #|*/"*/"direct-fixed-procs|#("_riscv#riscv-and" 4 "_riscv")
+ #|*/"*/"direct-fixed-procs|#("_riscv#riscv-addw" 4 "_riscv")
+ #|*/"*/"direct-fixed-procs|#("_riscv#riscv-subw" 4 "_riscv")
+ #|*/"*/"direct-fixed-procs|#("_riscv#riscv-sllw" 4 "_riscv")
+ #|*/"*/"direct-fixed-procs|#("_riscv#riscv-srlw" 4 "_riscv")
+ #|*/"*/"direct-fixed-procs|#("_riscv#riscv-sraw" 4 "_riscv")
+ #|*/"*/"direct-fixed-procs|#("_riscv#riscv-jalr" 4 "_riscv")
+ #|*/"*/"direct-fixed-procs|#("_riscv#riscv-lb" 4 "_riscv")
+ #|*/"*/"direct-fixed-procs|#("_riscv#riscv-lh" 4 "_riscv")
+ #|*/"*/"direct-fixed-procs|#("_riscv#riscv-lw" 4 "_riscv")
+ #|*/"*/"direct-fixed-procs|#("_riscv#riscv-lbu" 4 "_riscv")
+ #|*/"*/"direct-fixed-procs|#("_riscv#riscv-lhu" 4 "_riscv")
+ #|*/"*/"direct-fixed-procs|#("_riscv#riscv-addi" 4 "_riscv")
+ #|*/"*/"direct-fixed-procs|#("_riscv#riscv-slti" 4 "_riscv")
+ #|*/"*/"direct-fixed-procs|#("_riscv#riscv-sltiu" 4 "_riscv")
+ #|*/"*/"direct-fixed-procs|#("_riscv#riscv-xori" 4 "_riscv")
+ #|*/"*/"direct-fixed-procs|#("_riscv#riscv-ori" 4 "_riscv")
+ #|*/"*/"direct-fixed-procs|#("_riscv#riscv-andi" 4 "_riscv")
+ #|*/"*/"direct-fixed-procs|#("_riscv#riscv-slli" 4 "_riscv")
+ #|*/"*/"direct-fixed-procs|#("_riscv#riscv-srli" 4 "_riscv")
+ #|*/"*/"direct-fixed-procs|#("_riscv#riscv-srai" 4 "_riscv")
+ #|*/"*/"direct-fixed-procs|#("_riscv#riscv-lwu" 4 "_riscv")
+ #|*/"*/"direct-fixed-procs|#("_riscv#riscv-ld" 4 "_riscv")
+ #|*/"*/"direct-fixed-procs|#("_riscv#riscv-addiw" 4 "_riscv")
+ #|*/"*/"direct-fixed-procs|#("_riscv#riscv-slliw" 4 "_riscv")
+ #|*/"*/"direct-fixed-procs|#("_riscv#riscv-srliw" 4 "_riscv")
+ #|*/"*/"direct-fixed-procs|#("_riscv#riscv-sraiw" 4 "_riscv")
+ #|*/"*/"direct-fixed-procs|#("_riscv#riscv-sb" 4 "_riscv")
+ #|*/"*/"direct-fixed-procs|#("_riscv#riscv-sh" 4 "_riscv")
+ #|*/"*/"direct-fixed-procs|#("_riscv#riscv-sw" 4 "_riscv")
+ #|*/"*/"direct-fixed-procs|#("_riscv#riscv-sd" 4 "_riscv")
+ #|*/"*/"direct-fixed-procs|#("_riscv#riscv-beq" 4 "_riscv")
+ #|*/"*/"direct-fixed-procs|#("_riscv#riscv-bne" 4 "_riscv")
+ #|*/"*/"direct-fixed-procs|#("_riscv#riscv-blt" 4 "_riscv")
+ #|*/"*/"direct-fixed-procs|#("_riscv#riscv-bge" 4 "_riscv")
+ #|*/"*/"direct-fixed-procs|#("_riscv#riscv-bltu" 4 "_riscv")
+ #|*/"*/"direct-fixed-procs|#("_riscv#riscv-bgeu" 4 "_riscv")
+ #|*/"*/"direct-fixed-procs|#("_riscv#riscv-lui" 3 "_riscv")
+ #|*/"*/"direct-fixed-procs|#("_riscv#riscv-auipc" 3 "_riscv")
+ #|*/"*/"direct-fixed-procs|#("_riscv#riscv-type-u" 4 "_riscv")
+ #|*/"*/"direct-fixed-procs|#("_riscv#riscv-jal" 3 "_riscv")
+ #|*/"*/"direct-fixed-procs|#("_riscv#riscv-type-j" 4 "_riscv")
+ #|*/"*/"direct-fixed-procs|#("_riscv#riscv-fence.i" 1 "_riscv")
+ #|*/"*/"direct-fixed-procs|#("_riscv#riscv-ecall" 1 "_riscv")
+ #|*/"*/"direct-fixed-procs|#("_riscv#riscv-ebreak" 1 "_riscv")
+ #|*/"*/"direct-fixed-procs|#("_codegen#" 0 "_codegen")
+ #|*/"*/"direct-fixed-procs|#("_codegen#make-codegen-context" 0 "_codegen")
+ #|*/"*/"direct-fixed-procs|#("_codegen#codegen-context-listing-format" 1 "_codegen")
+ #|*/"*/"direct-fixed-procs|#("_codegen#codegen-context-listing-format-set!" 2 "_codegen")
+ #|*/"*/"direct-fixed-procs|#("_codegen#codegen-context-arch" 1 "_codegen")
+ #|*/"*/"direct-fixed-procs|#("_codegen#codegen-context-arch-set!" 2 "_codegen")
+ #|*/"*/"direct-fixed-procs|#("_codegen#codegen-context-target" 1 "_codegen")
+ #|*/"*/"direct-fixed-procs|#("_codegen#codegen-context-target-set!" 2 "_codegen")
+ #|*/"*/"direct-fixed-procs|#("_codegen#codegen-context-fixup-locs" 1 "_codegen")
+ #|*/"*/"direct-fixed-procs|#("_codegen#codegen-context-fixup-locs-set!" 2 "_codegen")
+ #|*/"*/"direct-fixed-procs|#("_codegen#codegen-context-fixup-objs" 1 "_codegen")
+ #|*/"*/"direct-fixed-procs|#("_codegen#codegen-context-fixup-objs-set!" 2 "_codegen")
+ #|*/"*/"direct-fixed-procs|#("_codegen#codegen-context-current-proc" 1 "_codegen")
+ #|*/"*/"direct-fixed-procs|#("_codegen#codegen-context-current-proc-set!" 2 "_codegen")
+ #|*/"*/"direct-fixed-procs|#("_codegen#codegen-context-current-code" 1 "_codegen")
+ #|*/"*/"direct-fixed-procs|#("_codegen#codegen-context-current-code-set!" 2 "_codegen")
+ #|*/"*/"direct-fixed-procs|#("_codegen#codegen-context-frame" 1 "_codegen")
+ #|*/"*/"direct-fixed-procs|#("_codegen#codegen-context-frame-set!" 2 "_codegen")
+ #|*/"*/"direct-fixed-procs|#("_codegen#codegen-context-nargs" 1 "_codegen")
+ #|*/"*/"direct-fixed-procs|#("_codegen#codegen-context-nargs-set!" 2 "_codegen")
+ #|*/"*/"direct-fixed-procs|#("_codegen#codegen-context-delayed-actions" 1 "_codegen")
+ #|*/"*/"direct-fixed-procs|#("_codegen#codegen-context-delayed-actions-set!" 2 "_codegen")
+ #|*/"*/"direct-fixed-procs|#("_codegen#codegen-context-label-struct-position" 1 "_codegen")
+ #|*/"*/"direct-fixed-procs|#("_codegen#codegen-context-label-struct-position-set!" 2 "_codegen")
+ #|*/"*/"direct-fixed-procs|#("_codegen#codegen-context-registers-status" 1 "_codegen")
+ #|*/"*/"direct-fixed-procs|#("_codegen#codegen-context-registers-status-set!" 2 "_codegen")
+ #|*/"*/"direct-fixed-procs|#("_codegen#codegen-context-memory-allocated" 1 "_codegen")
+ #|*/"*/"direct-fixed-procs|#("_codegen#codegen-context-memory-allocated-set!" 2 "_codegen")
+ #|*/"*/"direct-fixed-procs|#("_codegen#codegen-context-primitive-labels-table" 1 "_codegen")
+ #|*/"*/"direct-fixed-procs|#("_codegen#codegen-context-primitive-labels-table-set!" 2 "_codegen")
+ #|*/"*/"direct-fixed-procs|#("_codegen#codegen-context-proc-labels-table" 1 "_codegen")
+ #|*/"*/"direct-fixed-procs|#("_codegen#codegen-context-proc-labels-table-set!" 2 "_codegen")
+ #|*/"*/"direct-fixed-procs|#("_codegen#codegen-context-other-labels-table" 1 "_codegen")
+ #|*/"*/"direct-fixed-procs|#("_codegen#codegen-context-other-labels-table-set!" 2 "_codegen")
+ #|*/"*/"direct-fixed-procs|#("_codegen#codegen-context-fixup-locs-add!" 3 "_codegen")
+ #|*/"*/"direct-fixed-procs|#("_codegen#codegen-context-fixup-locs->vector" 1 "_codegen")
+ #|*/"*/"direct-fixed-procs|#("_codegen#codegen-context-fixup-obj-register!" 2 "_codegen")
+ #|*/"*/"direct-fixed-procs|#("_codegen#codegen-context-fixup-objs->vector" 1 "_codegen")
+ #|*/"*/"direct-fixed-procs|#("_codegen#codegen-fixup-obj-generic!" 6 "_codegen")
+ #|*/"*/"direct-fixed-procs|#("_codegen#codegen-fixup-handler!" 4 "_codegen")
+ #|*/"*/"direct-fixed-procs|#("_t-univ-1#" 0 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-get-semantics-changing-option" 2 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-module-representation" 1 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-procedure-representation" 1 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-frame-representation" 1 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-null-representation" 1 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-void-representation" 1 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-eof-representation" 1 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-absent-representation" 1 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-deleted-representation" 1 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-missing-argument-representation" 1 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-unused-representation" 1 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-unbound-representation" 1 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-optional-representation" 1 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-key-representation" 1 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-rest-representation" 1 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-boolean-representation" 1 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-char-representation" 1 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-fixnum-representation" 1 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-flonum-representation" 1 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-values-representation" 1 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-vector-representation" 2 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-structure-representation" 1 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-string-representation" 1 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-symbol-representation" 1 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-keyword-representation" 1 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-tostr-method-name" 1 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-ns-prefix" 1 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-ns-prefix-class" 1 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-label-ns" 1 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-php-pre53?" 1 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-python-pre3?" 1 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-java-pre7?" 1 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-always-return-jump?" 1 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-never-return-jump?" 1 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-stack-resizable?" 1 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-setup" 4 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-nb-gvm-regs" 1 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-nb-arg-regs" 1 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-compactness" 1 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-set-nb-regs" 2 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-comment" 2 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-single-line-comment-prefix" 1 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-constant" 1 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-box" 2 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-box?" 1 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-unbox" 1 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-display" 2 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-display-to-file" 2 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-display-to-string" 1 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-prim-info" 2 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-prim-info*" 1 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-switch-testable?" 2 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-eq-testable?" 2 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-object-type" 2 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-popcount!" 2 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-map" 3 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-call-with-arg-array" 3 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-expr-statement" 2 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-if-expr" 5 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-if-instanceof" 5 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-while" 3 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-try-catch" 4 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-eq?" 3 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-*" 3 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-/" 3 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-wrap" 2 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-wrap+" 3 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-wrap*" 3 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-wrap/" 3 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-<<" 3 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit->>" 3 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit->>>" 3 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-bitnot" 2 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-bitand" 3 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-bitior" 3 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-bitxor" 3 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-=" 3 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-!=" 3 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-<" 3 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-<=" 3 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit->" 3 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit->=" 3 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-comparison" 4 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-not" 2 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-&&" 3 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-and" 3 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-or" 3 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-concat" 3 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-tostr" 2 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-conv*" 3 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-cast" 3 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-cast*" 3 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-cast*-scmobj" 2 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-cast*-jumpable" 2 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-upcast*" 4 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-downcast*" 3 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-downupcast*" 4 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-seq" 3 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-parens" 2 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-parens-php" 2 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-local-var" 2 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-global-var" 2 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-global-function" 2 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-this-mod-field" 3 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-this-mod-method" 3 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-this-mod-jumpable" 3 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-mod-member" 3 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-mod-field" 4 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-mod-method" 4 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-mod-jumpable-is-field?" 1 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-mod-jumpable" 4 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-id-to-jumpable" 2 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-rts-method" 3 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-rts-method-ref" 3 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-rts-method-use" 3 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-rts-field" 3 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-rts-field-ref" 3 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-rts-field-use" 3 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-rts-jumpable-use" 2 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-rts-class" 3 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-rts-class-ref" 3 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-rts-class-use" 3 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-rts-module-name" 1 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-prefix" 3 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-prefix-class" 3 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-assign-expr" 3 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-assign" 3 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-alias" 2 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-unalias" 2 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-array?" 2 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-array-length" 2 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-array-push!" 3 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-array-shrink!" 3 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-array-shrink-possibly-copy!" 3 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-move-array-to-array" 6 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-copy-array-to-extensible-array" 3 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-extensible-array-to-array!" 3 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-extensible-subarray" 4 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-subarray" 4 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-array-index" 3 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-prop-index" 5 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-prop-index-or-null" 4 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-prop-index-exists?" 3 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-get" 3 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-set" 4 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-attribute-exists?" 3 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-dump" 8 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-dump-code" 8 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-module-register" 2 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-defs->code" 3 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-link-info-header" 6 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-link-info-footer" 1 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-link-info" 2 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-link-semantics-changing-options" 2 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-link-mods-and-flags" 1 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-link-features-used" 3 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-link" 6 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-objs-defs" 1 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-obj-use" 4 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#make-objs-used" 0 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#objs-used-stack" 1 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#objs-used-stack-set!" 2 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#objs-used-table" 1 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#objs-used-table-set!" 2 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-dump-procs" 2 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-label-entry" 4 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-separated-list" 2 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-map-index" 2 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-gensym" 2 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-closure-alloc" 4 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#make-ctx" 16 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#ctx-target" 1 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#ctx-target-set!" 2 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#ctx-semantics-changing-options" 1 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#ctx-semantics-changing-options-set!" 2 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#ctx-semantics-preserving-options" 1 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#ctx-semantics-preserving-options-set!" 2 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#ctx-module-name" 1 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#ctx-module-name-set!" 2 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#ctx-rts-module-name" 1 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#ctx-rts-module-name-set!" 2 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#ctx-ns-prefix" 1 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#ctx-ns-prefix-set!" 2 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#ctx-ns-prefix-class" 1 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#ctx-ns-prefix-class-set!" 2 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#ctx-ns" 1 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#ctx-ns-set!" 2 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#ctx-stack-base-offset" 1 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#ctx-stack-base-offset-set!" 2 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#ctx-serial-num" 1 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#ctx-serial-num-set!" 2 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#ctx-allow-jump-destination-inlining?" 1 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#ctx-allow-jump-destination-inlining?-set!" 2 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#ctx-resources-used-rd" 1 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#ctx-resources-used-rd-set!" 2 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#ctx-resources-used-wr" 1 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#ctx-resources-used-wr-set!" 2 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#ctx-globals-used" 1 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#ctx-globals-used-set!" 2 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#ctx-objs-used" 1 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#ctx-objs-used-set!" 2 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#ctx-rtlib-features-used" 1 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#ctx-rtlib-features-used-set!" 2 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#ctx-glo-used" 1 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#ctx-glo-used-set!" 2 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#ctx-decls" 1 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#ctx-decls-set!" 2 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#ctx-inits" 1 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#ctx-inits-set!" 2 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#ctx-imports" 1 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#ctx-imports-set!" 2 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#ctx-label-table" 1 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#ctx-label-table-set!" 2 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#ctx-label-ns" 1 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#ctx-label-ns-set!" 2 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-add-module-init" 2 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-add-module-import" 2 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#with-stack-base-offset" 3 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#with-stack-pointer-adjust" 3 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#with-allow-jump-destination-inlining?" 3 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#with-new-resources-used" 2 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#make-resource-set" 0 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#resource-set-add!" 2 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#resource-set-member?" 2 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#resource-set-stack" 1 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#resource-set-pop" 1 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#use-resource-rd" 2 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#use-resource-wr" 2 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#use-global" 2 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-use-rtlib" 2 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#use-resource" 3 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#gvm-state-pollcount" 1 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#gvm-state-returncount" 1 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#gvm-state-nargs" 1 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#gvm-state-reg" 2 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#gvm-state-stack" 1 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#gvm-state-sp" 1 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#gvm-state-peps" 1 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#gvm-state-glo" 1 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#gvm-state-current-vm" 1 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#gvm-state-current-processor" 1 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#gvm-state-current-thread" 1 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#gvm-state-pollcount-use" 2 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#gvm-state-returncount-use" 2 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#gvm-state-nargs-use" 2 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#gvm-state-reg-use" 3 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#gvm-state-stack-use" 2 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#gvm-state-sp-use" 2 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#gvm-state-peps-use" 2 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#gvm-state-glo-use" 2 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-tos" 1 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-pop" 2 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-push" 2 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-getnargs" 1 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-setnargs" 2 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-getreg" 2 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-setreg" 3 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-stk-slot-from-tos" 2 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-stk-location" 2 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-getstk" 2 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-setstk" 3 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-clo-slots" 2 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-getclo" 3 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-setclo" 4 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-glo-dependency" 3 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-glo-use" 3 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-get-symbol-name" 2 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-getpeps" 2 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-setpeps" 3 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-getglo" 2 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-setglo" 3 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-glo-var?" 2 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-glo-var-ref" 2 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-glo-var-primitive-ref" 2 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-glo-var-set!" 3 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-glo-var-primitive-set!" 3 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-getopnd" 2 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-getopnds" 2 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-setloc" 3 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-obj*" 3 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-obj-proc-as" 3 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-obj" 2 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-obj-type" 1 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-bignum->digits" 1 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-typed-array-constructor" 2 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-array-constructor" 2 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-array-literal" 3 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-extensible-array-literal" 3 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-new-array" 3 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-make-array" 5 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-num-array-constant" 3 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-field-rename" 2 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-rts-field-low-level-name" 2 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-rts-method-low-level-name" 2 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-compactness>=?" 2 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#gvm-lbl-use" 2 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#gvm-lbl-use-aux" 2 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#gvm-proc-use" 2 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#gvm-bb-use" 3 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#lbl->id" 3 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#label->id" 4 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-foldr-range" 4 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-pop-args-to-vars" 2 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-push-args" 1 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-pop-args-to-regs" 2 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-min-memoized-fixnum" 1 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("c#univ-max-memoized-fixnum" 1 "_t-univ-1")
+ #|*/"*/"direct-fixed-procs|#("_t-univ-2#" 0 "_t-univ-2")
+ #|*/"*/"direct-fixed-procs|#("c#univ-class" 10 "_t-univ-2")
+ #|*/"*/"direct-fixed-procs|#("c#univ-class-root-name" 1 "_t-univ-2")
+ #|*/"*/"direct-fixed-procs|#("c#univ-class-properties" 1 "_t-univ-2")
+ #|*/"*/"direct-fixed-procs|#("c#univ-class-extends" 1 "_t-univ-2")
+ #|*/"*/"direct-fixed-procs|#("c#univ-class-class-fields" 1 "_t-univ-2")
+ #|*/"*/"direct-fixed-procs|#("c#univ-class-instance-fields" 1 "_t-univ-2")
+ #|*/"*/"direct-fixed-procs|#("c#univ-class-class-methods" 1 "_t-univ-2")
+ #|*/"*/"direct-fixed-procs|#("c#univ-class-instance-methods" 1 "_t-univ-2")
+ #|*/"*/"direct-fixed-procs|#("c#univ-class-class-classes" 1 "_t-univ-2")
+ #|*/"*/"direct-fixed-procs|#("c#univ-class-constructor" 1 "_t-univ-2")
+ #|*/"*/"direct-fixed-procs|#("c#univ-class-inits" 1 "_t-univ-2")
+ #|*/"*/"direct-fixed-procs|#("c#univ-method-name" 1 "_t-univ-2")
+ #|*/"*/"direct-fixed-procs|#("c#univ-method-properties" 1 "_t-univ-2")
+ #|*/"*/"direct-fixed-procs|#("c#univ-method-result-type" 1 "_t-univ-2")
+ #|*/"*/"direct-fixed-procs|#("c#univ-method-params" 1 "_t-univ-2")
+ #|*/"*/"direct-fixed-procs|#("c#univ-method-attribs" 1 "_t-univ-2")
+ #|*/"*/"direct-fixed-procs|#("c#univ-method-body" 1 "_t-univ-2")
+ #|*/"*/"direct-fixed-procs|#("c#univ-method-modifier" 1 "_t-univ-2")
+ #|*/"*/"direct-fixed-procs|#("c#univ-method?" 1 "_t-univ-2")
+ #|*/"*/"direct-fixed-procs|#("c#univ-field-name" 1 "_t-univ-2")
+ #|*/"*/"direct-fixed-procs|#("c#univ-field-properties" 1 "_t-univ-2")
+ #|*/"*/"direct-fixed-procs|#("c#univ-field-type" 1 "_t-univ-2")
+ #|*/"*/"direct-fixed-procs|#("c#univ-field-init" 1 "_t-univ-2")
+ #|*/"*/"direct-fixed-procs|#("c#univ-field-inherited?" 1 "_t-univ-2")
+ #|*/"*/"direct-fixed-procs|#("c#univ-decl-properties" 1 "_t-univ-2")
+ #|*/"*/"direct-fixed-procs|#("c#univ-def-kind" 1 "_t-univ-2")
+ #|*/"*/"direct-fixed-procs|#("c#univ-rename-fields" 2 "_t-univ-2")
+ #|*/"*/"direct-fixed-procs|#("c#univ-rtlib-feature" 2 "_t-univ-2")
+ #|*/"*/"direct-fixed-procs|#("c#univ-define-rtlib-feature" 2 "_t-univ-2")
+ #|*/"*/"direct-fixed-procs|#("c#old-univ-rtlib-feature" 2 "_t-univ-2")
+ #|*/"*/"direct-fixed-procs|#("c#univ-get-time" 1 "_t-univ-2")
+ #|*/"*/"direct-fixed-procs|#("c#univ-entry-defs" 2 "_t-univ-2")
+ #|*/"*/"direct-fixed-procs|#("c#univ-main-defs" 2 "_t-univ-2")
+ #|*/"*/"direct-fixed-procs|#("c#univ-rtlib-init" 2 "_t-univ-2")
+ #|*/"*/"direct-fixed-procs|#("c#univ-rtlib-defs" 2 "_t-univ-2")
+ #|*/"*/"direct-fixed-procs|#("c#univ-rtlib-gen" 1 "_t-univ-2")
+ #|*/"*/"direct-fixed-procs|#("c#univ-link-info-prefix" 1 "_t-univ-2")
+ #|*/"*/"direct-fixed-procs|#("c#univ-source-file-header" 1 "_t-univ-2")
+ #|*/"*/"direct-fixed-procs|#("c#univ-source-file-footer" 1 "_t-univ-2")
+ #|*/"*/"direct-fixed-procs|#("c#univ-module-header" 2 "_t-univ-2")
+ #|*/"*/"direct-fixed-procs|#("c#univ-module-footer" 1 "_t-univ-2")
+ #|*/"*/"direct-fixed-procs|#("c#univ-external-libs" 1 "_t-univ-2")
+ #|*/"*/"direct-fixed-procs|#("_t-univ-3#" 0 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-defs" 5 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-defs-fields" 1 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-defs-methods" 1 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-defs-classes" 1 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-defs-inits" 1 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-defs-all" 1 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-make-empty-defs" 0 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-add-field" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-add-method" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-add-class" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-add-init" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-defs-combine" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-defs-combine-list" 1 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-var-decl" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-rts-type-alias" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-decl" 3 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-type" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-procedure-declaration" 7 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-defs" 3 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-capitalize" 1 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-jumpable-declaration-defs" 7 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-force-init" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-jumpable-inheritance" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-construct-nested" 3 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-jump-method-name" 1 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-function-attribs" 3 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-use-ctrlpt-init?" 1 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-fn-body" 3 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-call-with-globals" 3 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-field-param" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-return-poll" 4 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-poll-or-continue" 4 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-return-jump" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-return" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-null" 1 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-null?" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-null-obj" 1 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-null-obj?" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-void" 1 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-void?" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-void-obj" 1 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-str->string" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-string->str" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-void-obj?" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-str?" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-js-number?" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-js-number?-inline" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-js-bigint?" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-float?" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-int?" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-eof" 1 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-absent" 1 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-deleted" 1 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-missing-argument" 1 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-unused" 1 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-unbound1" 1 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-unbound2" 1 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-unbound?" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-optional" 1 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-key" 1 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-rest" 1 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-bool" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-bool?" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-boolean-obj" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-boolean-box" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-boolean-unbox" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-boolean?" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-chr" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-char-obj" 3 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-char-box" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-char-box-uninterned" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-char-unbox" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-chr-fromint" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-chr-toint" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-chr-tostr" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-char?" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-int" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-num-of-type" 3 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-fixnum-box" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-fixnum-unbox" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-fixnum?" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-empty-dict" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-dict-key-exists?" 3 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-dict-get" 5 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-dict-get-or-null" 4 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-dict-set" 5 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-dict-delete" 3 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-dict-length" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-member" 3 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-field" 3 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-public" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-with-ctrlpt-attribs" 4 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-get-ctrlpt-attrib" 3 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-set-ctrlpt-attrib" 4 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-call-with-ctrlpt-attrib" 5 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-pair?" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-pair?-inline" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-cons" 3 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-cons-inline" 3 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-getcar" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-getcdr" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-setcar" 3 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-setcdr" 3 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-float" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-float-fromint" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-float-toint" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-float-abs" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-float-floor" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-float-ceiling" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-ident-when-special-float" 3 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-float-truncate" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-float-round-half-up" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-float-round-half-towards-0" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-float-round-half-to-even" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-float-mod" 3 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-float-exp" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-float-expm1" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-float-log" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-float-log1p" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-float-sin" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-float-cos" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-float-tan" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-float-asin" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-float-acos" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-float-atan" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-float-atan2" 3 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-float-sinh" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-float-cosh" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-float-tanh" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-float-asinh" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-float-acosh" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-float-atanh" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-float-hypot" 3 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-float-expt" 3 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-float-sqrt" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-float-scalbn" 3 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-float-ilogb" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-float-integer?" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-float-finite?" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-float-infinite?" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-float-nan?" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-float-copysign" 3 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-float-has-negative-sign?" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-floats-have-same-sign?" 3 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-float-eqv?" 3 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-flonum-box" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-flonum-box-inline" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-flonum-unbox" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-flonum?" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-flonum?-inline" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-cpxnum-make" 3 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-cpxnum?" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-ratnum-make" 3 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-ratnum?" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-bignum" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-bignum?" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-bignum-digits" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-u32-box" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-u32-unbox" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-s32-box" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-s32-unbox" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-u64-box" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-u64-unbox" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-s64-box" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-s64-unbox" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-box?" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-box" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-unbox" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-setbox" 3 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-values-box" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-values-unbox" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-values?" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-values-length" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-values-ref" 3 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-values-set!" 4 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-vect-box" 3 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-vect-unbox" 3 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-vect?" 3 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-vector-box" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-vector-unbox" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-vector?" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-vector?-inline" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-vector-length" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-vector-shrink!" 3 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-vector-ref" 3 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-vector-set!" 4 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-u8vector-box" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-u8vector-unbox" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-u8vector?" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-u8vector-length" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-shrink-by-copying-elems!" 4 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-u8vector-shrink!" 3 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-u8vector-ref" 3 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-u8vector-set!" 4 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-u16vector-box" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-u16vector-unbox" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-u16vector?" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-u16vector-length" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-u16vector-shrink!" 3 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-u16vector-ref" 3 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-u16vector-set!" 4 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-u32vector-box" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-u32vector-unbox" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-u32vector?" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-u32vector-length" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-u32vector-shrink!" 3 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-u32vector-ref" 3 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-u32vector-set!" 4 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-u64vector-box" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-u64vector-unbox" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-u64vector?" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-u64vector-length" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-u64vector-shrink!" 3 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-u64vector-ref" 3 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-u64vector-set!" 4 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-s8vector-box" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-s8vector-unbox" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-s8vector?" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-s8vector-length" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-s8vector-shrink!" 3 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-s8vector-ref" 3 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-s8vector-set!" 4 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-s16vector-box" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-s16vector-unbox" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-s16vector?" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-s16vector-length" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-s16vector-shrink!" 3 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-s16vector-ref" 3 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-s16vector-set!" 4 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-s32vector-box" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-s32vector-unbox" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-s32vector?" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-s32vector-length" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-s32vector-shrink!" 3 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-s32vector-ref" 3 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-s32vector-set!" 4 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-s64vector-box" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-s64vector-unbox" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-s64vector?" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-s64vector-length" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-s64vector-shrink!" 3 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-s64vector-ref" 3 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-s64vector-set!" 4 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-f32vector-box" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-f32vector-unbox" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-f32vector?" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-f32vector-length" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-f32vector-shrink!" 3 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-f32vector-ref" 3 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-f32vector-set!" 4 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-f64vector-box" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-f64vector-unbox" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-f64vector?" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-f64vector-length" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-f64vector-shrink!" 3 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-f64vector-ref" 3 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-f64vector-set!" 4 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-structure-box" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-structure-unbox" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-structure?" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-structure-ref" 3 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-structure-set!" 4 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-str" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-convert-string" 3 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-str-to-codes" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-str-to-num-array-constant" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-str-length" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-str-index-code" 3 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-string-obj" 3 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-string-box" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-string-unbox" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-string?" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-string?-inline" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-string-length" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-string-shrink!" 3 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-string-ref" 3 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-string-set!" 4 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-substring" 4 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-str-toint" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-str-tofloat" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-symbol-obj" 3 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-symbol-box" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-symbol-box-uninterned" 4 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-symbol-unbox" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-symbol?" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-keyword-obj" 3 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-keyword-box" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-keyword-box-uninterned" 4 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-keyword-unbox" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-keyword?" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-frame-box" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-frame-unbox" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-frame-slots" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-frame?" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-new-continuation" 3 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-continuation?" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-function?" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-procedure?" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-return?" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-closure?" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-closure-length" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-closure-code" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-closure-ref" 3 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-closure-set!" 4 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-new-delay-promise" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-promise?" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-new-will" 3 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-will?" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-new-foreign" 3 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-foreign?" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-new-scheme" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-scheme?" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-call-prim-aux" 3 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-call-aux" 3 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-apply" 3 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-apply-aux" 5 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-this" 1 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-new*" 3 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-construct*" 3 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-typeof" 3 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-instanceof" 3 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-emit-host-primitive?" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-throw" 2 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-fxquotient" 3 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-fxmodulo" 3 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-fxremainder" 3 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-define-prim-bool" 3 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#univ-fold-select" 1 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("c#make-translated-operand-generator" 1 "_t-univ-3")
+ #|*/"*/"direct-fixed-procs|#("_t-univ-4#" 0 "_t-univ-4")
+ #|*/"*/"direct-fixed-procs|#("c#univ-ieee/" 3 "_t-univ-4")
+ #|*/"*/"direct-fixed-procs|#("c#univ-cxxxxr-init" 0 "_t-univ-4")
+ #|*/"*/"direct-fixed-procs|#("c#univ-ctrlpt-reference-type" 1 "_t-univ-4")
+ #|*/"*/"direct-fixed-procs|#("c#univ-ctrlpt-reference" 2 "_t-univ-4")
+ #|*/"*/"direct-fixed-procs|#("c#univ-prm-name" 2 "_t-univ-4")
+ #|*/"*/"direct-fixed-procs|#("c#univ-ctrlpt-reference-to-ctrlpt" 2 "_t-univ-4")
+ #|*/"*/"direct-fixed-procs|#("c#univ-parent-entry-point-has-null-parent?" 1 "_t-univ-4")
+ #|*/"*/"direct-fixed-procs|#("c#univ-method-reference" 2 "_t-univ-4")
+ #|*/"*/"direct-fixed-procs|#("c#univ-stringify-method" 1 "_t-univ-4")
+ #|*/"*/"direct-fixed-procs|#("c#univ-unstringify-method" 1 "_t-univ-4")
+ #|*/"*/"direct-fixed-procs|#("c#univ-subprocedure-parent" 3 "_t-univ-4")
+ #|*/"*/"direct-fixed-procs|#("c#univ-end-of-cont-marker" 1 "_t-univ-4")
+ #|*/"*/"direct-fixed-procs|#("c#univ-get-cont-ra-field" 1 "_t-univ-4")
+ #|*/"*/"direct-fixed-procs|#("c#univ-frame-ra" 2 "_t-univ-4")
+ #|*/"*/"direct-fixed-procs|#("c#univ-get-frame-ra-field" 1 "_t-univ-4")
+ #|*/"*/"direct-fixed-procs|#("c#univ-frame-ref" 3 "_t-univ-4")
+ #|*/"*/"direct-fixed-procs|#("c#univ-frame-set!" 4 "_t-univ-4")
+ #|*/"*/"direct-fixed-procs|#("c#univ-frame-slot-live?" 3 "_t-univ-4")
+ #|*/"*/"direct-fixed-procs|#("c#univ-get-return-ra-field" 1 "_t-univ-4")
+ #|*/"*/"direct-fixed-procs|#("c#univ-get-ra-field" 4 "_t-univ-4")
+ #|*/"*/"direct-fixed-procs|#("c#univ-expand-inline-host-code" 3 "_t-univ-4")
+ #|*/"*/"direct-fixed-procs|#("c#univ-jump-inline" 9 "_t-univ-4")
+ #|*/"*/"direct-fixed-procs|#("_t-cpu-abstract-machine#" 0 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#make-backend" 4 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#cpu-make-info" 13 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#make-instruction-dictionnary" 10 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#make-routine-dictionnary" 5 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#get-in-target" 3 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#get-in-cgc" 3 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#exec-in-cgc" 4 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#get-make-cgc-fun" 1 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#get-arch-name" 1 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#get-word-width" 1 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#get-word-width-bits" 1 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#get-endianness" 1 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#is-load-store?" 1 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#get-frame-offset" 1 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#get-clo-trampoline-size" 1 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#get-primitives" 1 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#get-gvm-reg-count" 1 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#get-gvm-arg-reg-count" 1 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#get-registers" 1 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#get-pstate-pointer" 1 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#get-frame-pointer" 1 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#get-heap-pointer" 1 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#get-primitive-table" 1 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#get-primitive-object" 2 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#apply-instruction" 3 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#apply-routine" 3 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#table-get-or-set" 3 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#get-proc-label" 3 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#set-proc-label-index" 4 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#get-label" 2 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#get-unique-id" 0 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#tagged-object?" 2 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#int-opnd" 1 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#int-opnd?" 1 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#int-opnd-value" 1 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#int-opnd-negative" 1 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#obj-opnd" 1 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#obj-opnd?" 1 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#obj-opnd-value" 1 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#mem-opnd?" 1 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#mem-opnd-base" 1 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#mem-opnd-offset" 1 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#mem-opnd-reg-offset" 1 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#mem-opnd-scale" 1 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#lbl-opnd?" 1 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#lbl-opnd-label" 1 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#lbl-opnd-offset" 1 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#glo-opnd" 1 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#glo-opnd?" 1 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#glo-opnd-name" 1 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#opnd-with-offset" 2 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#make-opnd" 2 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#make-obj-opnd" 1 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#opnd-type" 1 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#frame" 3 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#alloc-frame" 2 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#mk-test" 3 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#test-condition" 1 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#test-operand1" 1 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#test-operand2" 1 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#condition-greater" 2 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#condition-lesser" 2 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#get-condition" 1 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#cond-is-equal" 1 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#cond-is-signed" 1 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#invert-condition" 1 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#get-register" 2 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#get-self-register" 1 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#get-register-index" 2 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#get-free-register" 3 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#load-if-necessary" 4 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#load-multiple-if-necessary" 4 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#mov-into" 5 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#dead-register?" 1 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#live-register?" 1 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#filled-register?" 1 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#filled-register-opnd" 1 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#filled-register-time" 1 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#live-saved-register" 1 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#live-saved-register?" 1 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#live-saved-register-opnd" 1 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#reset-registers-status" 1 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#get-time-id" 0 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#update-registers-status-from-frame" 3 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#get-multiple-free-registers" 4 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#choose-register" 4 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#am-default-poll" 2 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#am-default-set-nargs" 2 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#am-default-check-nargs" 7 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#am-default-allocate-memory" 1 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#am-default-place-extra-data" 1 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#jump-with-return-point" 5 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#call-handler" 4 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#get-nth-arg" 4 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#get-args-opnds" 3 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#make-am-data" 4 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#delayed-action" 3 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#add-delayed-action" 4 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#add-delayed-action-unique" 4 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#remove-delayed-action" 2 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#delayed-action-exist?" 2 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#get-delayed-actions" 2 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#get-other-delayed-actions" 2 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#execute-delayed-actions" 2 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#encode-procs" 2 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#put-primitive-if-needed" 3 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#encode-gvm-instr" 4 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#table-find-label" 2 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#get-next-label" 4 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#get-fun-fs" 2 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#put-entry-point-label" 6 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#put-return-point-label" 4 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#encode-label-instr" 4 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#get-next-label-type" 2 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#encode-jump-instr" 4 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#encode-ifjump-instr" 4 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#encode-apply-instr" 4 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#apply-ifjump-optimization?" 3 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#encode-copy-instr" 4 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#encode-close-instr" 4 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#encode-switch-instr" 4 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#get-code-list" 1 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#get-bb" 2 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#get-parent-proc-label" 2 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#proc-lbl-frame-size" 1 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#proc-jmp-frame-size" 1 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#proc-frame-slots-gained" 1 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#label-instr-label" 3 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("c#get-processor-state-field" 2 "_t-cpu-abstract-machine")
+ #|*/"*/"direct-fixed-procs|#("_t-cpu-primitives#" 0 "_t-cpu-primitives")
+ #|*/"*/"direct-fixed-procs|#("c#get-primitive-function" 1 "_t-cpu-primitives")
+ #|*/"*/"direct-fixed-procs|#("c#get-primitive-arity" 1 "_t-cpu-primitives")
+ #|*/"*/"direct-fixed-procs|#("c#get-primitive-inlinable?" 1 "_t-cpu-primitives")
+ #|*/"*/"direct-fixed-procs|#("c#get-primitive-testable?" 1 "_t-cpu-primitives")
+ #|*/"*/"direct-fixed-procs|#("c#get-primitive-jump-inlinable?" 1 "_t-cpu-primitives")
+ #|*/"*/"direct-fixed-procs|#("c#then-jump?" 1 "_t-cpu-primitives")
+ #|*/"*/"direct-fixed-procs|#("c#then-jump-move?" 1 "_t-cpu-primitives")
+ #|*/"*/"direct-fixed-procs|#("c#then-jump-true-location" 1 "_t-cpu-primitives")
+ #|*/"*/"direct-fixed-procs|#("c#then-jump-false-location" 1 "_t-cpu-primitives")
+ #|*/"*/"direct-fixed-procs|#("c#then-jump-store-location" 1 "_t-cpu-primitives")
+ #|*/"*/"direct-fixed-procs|#("c#then-move" 1 "_t-cpu-primitives")
+ #|*/"*/"direct-fixed-procs|#("c#then-move?" 1 "_t-cpu-primitives")
+ #|*/"*/"direct-fixed-procs|#("c#then-move-store-location" 1 "_t-cpu-primitives")
+ #|*/"*/"direct-fixed-procs|#("c#then-return" 2 "_t-cpu-primitives")
+ #|*/"*/"direct-fixed-procs|#("c#then-return?" 1 "_t-cpu-primitives")
+ #|*/"*/"direct-fixed-procs|#("c#then-return-label" 1 "_t-cpu-primitives")
+ #|*/"*/"direct-fixed-procs|#("c#then-return-prim-name" 1 "_t-cpu-primitives")
+ #|*/"*/"direct-fixed-procs|#("c#then-nothing?" 1 "_t-cpu-primitives")
+ #|*/"*/"direct-fixed-procs|#("c#am-return-const" 3 "_t-cpu-primitives")
+ #|*/"*/"direct-fixed-procs|#("c#call-with-nargs" 2 "_t-cpu-primitives")
+ #|*/"*/"direct-fixed-procs|#("c#const-nargs-prim" 4 "_t-cpu-primitives")
+ #|*/"*/"direct-fixed-procs|#("_t-cpu-object-desc#" 0 "_t-cpu-object-desc")
+ #|*/"*/"direct-fixed-procs|#("c#type-tag" 1 "_t-cpu-object-desc")
+ #|*/"*/"direct-fixed-procs|#("c#head-type-tag" 1 "_t-cpu-object-desc")
+ #|*/"*/"direct-fixed-procs|#("c#subtype-tag" 1 "_t-cpu-object-desc")
+ #|*/"*/"direct-fixed-procs|#("c#body-offset" 2 "_t-cpu-object-desc")
+ #|*/"*/"direct-fixed-procs|#("c#header-offset" 2 "_t-cpu-object-desc")
+ #|*/"*/"direct-fixed-procs|#("c#desc-type" 1 "_t-cpu-object-desc")
+ #|*/"*/"direct-fixed-procs|#("c#desc-encoder" 1 "_t-cpu-object-desc")
+ #|*/"*/"direct-fixed-procs|#("c#desc-type-tag" 1 "_t-cpu-object-desc")
+ #|*/"*/"direct-fixed-procs|#("c#desc-encoder?" 1 "_t-cpu-object-desc")
+ #|*/"*/"direct-fixed-procs|#("c#imm-desc" 2 "_t-cpu-object-desc")
+ #|*/"*/"direct-fixed-procs|#("c#imm-type?" 1 "_t-cpu-object-desc")
+ #|*/"*/"direct-fixed-procs|#("c#imm-desc?" 1 "_t-cpu-object-desc")
+ #|*/"*/"direct-fixed-procs|#("c#ref-subtype" 1 "_t-cpu-object-desc")
+ #|*/"*/"direct-fixed-procs|#("c#ref-size" 1 "_t-cpu-object-desc")
+ #|*/"*/"direct-fixed-procs|#("c#ref-subtype-tag" 1 "_t-cpu-object-desc")
+ #|*/"*/"direct-fixed-procs|#("c#ref-type?" 1 "_t-cpu-object-desc")
+ #|*/"*/"direct-fixed-procs|#("c#ref-subtype?" 1 "_t-cpu-object-desc")
+ #|*/"*/"direct-fixed-procs|#("c#ref-size?" 1 "_t-cpu-object-desc")
+ #|*/"*/"direct-fixed-procs|#("c#ref-desc?" 1 "_t-cpu-object-desc")
+ #|*/"*/"direct-fixed-procs|#("c#tagged-value" 2 "_t-cpu-object-desc")
+ #|*/"*/"direct-fixed-procs|#("c#special-desc" 1 "_t-cpu-object-desc")
+ #|*/"*/"direct-fixed-procs|#("c#object->desc" 1 "_t-cpu-object-desc")
+ #|*/"*/"direct-fixed-procs|#("c#imm-object?" 1 "_t-cpu-object-desc")
+ #|*/"*/"direct-fixed-procs|#("c#ref-object?" 1 "_t-cpu-object-desc")
+ #|*/"*/"direct-fixed-procs|#("c#imm-encode" 1 "_t-cpu-object-desc")
+ #|*/"*/"direct-fixed-procs|#("c#ref-encode" 1 "_t-cpu-object-desc")
+ #|*/"*/"direct-fixed-procs|#("_t-cpu-utils#" 0 "_t-cpu-utils")
+ #|*/"*/"direct-fixed-procs|#("c#safe-car" 1 "_t-cpu-utils")
+ #|*/"*/"direct-fixed-procs|#("c#safe-cdr" 1 "_t-cpu-utils")
+ #|*/"*/"direct-fixed-procs|#("c#flip" 1 "_t-cpu-utils")
+ #|*/"*/"direct-fixed-procs|#("c#in-range?" 3 "_t-cpu-utils")
+ #|*/"*/"direct-fixed-procs|#("c#filter" 2 "_t-cpu-utils")
+ #|*/"*/"direct-fixed-procs|#("_t-cpu-backend-x86#" 0 "_t-cpu-backend-x86")
+ #|*/"*/"direct-fixed-procs|#("c#x86-32-target" 0 "_t-cpu-backend-x86")
+ #|*/"*/"direct-fixed-procs|#("c#make-cgc-x86-32" 0 "_t-cpu-backend-x86")
+ #|*/"*/"direct-fixed-procs|#("c#x86-64-target" 0 "_t-cpu-backend-x86")
+ #|*/"*/"direct-fixed-procs|#("c#make-cgc-x86-64" 0 "_t-cpu-backend-x86")
+ #|*/"*/"direct-fixed-procs|#("c#x86-32-info" 0 "_t-cpu-backend-x86")
+ #|*/"*/"direct-fixed-procs|#("c#x86-64-info" 0 "_t-cpu-backend-x86")
+ #|*/"*/"direct-fixed-procs|#("c#x86-instructions" 0 "_t-cpu-backend-x86")
+ #|*/"*/"direct-fixed-procs|#("c#make-x86-opnd" 1 "_t-cpu-backend-x86")
+ #|*/"*/"direct-fixed-procs|#("c#shrink-x86-opnd" 3 "_t-cpu-backend-x86")
+ #|*/"*/"direct-fixed-procs|#("c#x86-arith-instr" 1 "_t-cpu-backend-x86")
+ #|*/"*/"direct-fixed-procs|#("c#x86-jmp-instr" 2 "_t-cpu-backend-x86")
+ #|*/"*/"direct-fixed-procs|#("c#get-jumps" 1 "_t-cpu-backend-x86")
+ #|*/"*/"direct-fixed-procs|#("c#get-moves" 1 "_t-cpu-backend-x86")
+ #|*/"*/"direct-fixed-procs|#("c#x86-routines" 0 "_t-cpu-backend-x86")
+ #|*/"*/"direct-fixed-procs|#("c#make-function-x86-opnds" 1 "_t-cpu-backend-x86")
+ #|*/"*/"direct-fixed-procs|#("c#x86-prim-**boolean-or?" 1 "_t-cpu-backend-x86")
+ #|*/"*/"direct-fixed-procs|#("c#x86-prim-**type-ref" 1 "_t-cpu-backend-x86")
+ #|*/"*/"direct-fixed-procs|#("c#x86-prim-**subtype?" 1 "_t-cpu-backend-x86")
+ #|*/"*/"direct-fixed-procs|#("c#x86-prim-**subtyped.subtype?" 1 "_t-cpu-backend-x86")
+ #|*/"*/"direct-fixed-procs|#("c#x86-prim-**cpx-part" 1 "_t-cpu-backend-x86")
+ #|*/"*/"direct-fixed-procs|#("c#x86-prim-**fx+" 1 "_t-cpu-backend-x86")
+ #|*/"*/"direct-fixed-procs|#("c#x86-prim-**fx+?" 3 "_t-cpu-backend-x86")
+ #|*/"*/"direct-fixed-procs|#("c#x86-prim-**fx-" 1 "_t-cpu-backend-x86")
+ #|*/"*/"direct-fixed-procs|#("c#x86-prim-**fx-?" 3 "_t-cpu-backend-x86")
+ #|*/"*/"direct-fixed-procs|#("c#x86-prim-**fx*" 1 "_t-cpu-backend-x86")
+ #|*/"*/"direct-fixed-procs|#("c#x86-prim-**fx/" 1 "_t-cpu-backend-x86")
+ #|*/"*/"direct-fixed-procs|#("c#x86-prim-**fxsquare" 1 "_t-cpu-backend-x86")
+ #|*/"*/"direct-fixed-procs|#("c#x86-prim-**fxlength" 0 "_t-cpu-backend-x86")
+ #|*/"*/"direct-fixed-procs|#("c#x86-compare-prim" 1 "_t-cpu-backend-x86")
+ #|*/"*/"direct-fixed-procs|#("c#x86-prim-**integer-char" 1 "_t-cpu-backend-x86")
+ #|*/"*/"direct-fixed-procs|#("c#x86-prim-**fxparity?" 1 "_t-cpu-backend-x86")
+ #|*/"*/"direct-fixed-procs|#("c#x86-prim-**fxsign?" 1 "_t-cpu-backend-x86")
+ #|*/"*/"direct-fixed-procs|#("c#x86-prim-**fxshift?" 1 "_t-cpu-backend-x86")
+ #|*/"*/"direct-fixed-procs|#("c#x86-prim-**fxshift-dir" 2 "_t-cpu-backend-x86")
+ #|*/"*/"direct-fixed-procs|#("c#x86-prim-**cons" 3 "_t-cpu-backend-x86")
+ #|*/"*/"direct-fixed-procs|#("c#x86-prim-**make-uninterned" 1 "_t-cpu-backend-x86")
+ #|*/"*/"direct-fixed-procs|#("c#x86-object-dyn-read-prim" 1 "_t-cpu-backend-x86")
+ #|*/"*/"direct-fixed-procs|#("c#x86-object-dyn-set-prim" 1 "_t-cpu-backend-x86")
+ #|*/"*/"direct-fixed-procs|#("c#x86-prim-**vector-shrink!" 1 "_t-cpu-backend-x86")
+ #|*/"*/"direct-fixed-procs|#("c#x86-prim-field-ref" 1 "_t-cpu-backend-x86")
+ #|*/"*/"direct-fixed-procs|#("c#x86-prim-field-set" 1 "_t-cpu-backend-x86")
+ #|*/"*/"direct-fixed-procs|#("_t-cpu-backend-arm#" 0 "_t-cpu-backend-arm")
+ #|*/"*/"direct-fixed-procs|#("c#arm-target" 0 "_t-cpu-backend-arm")
+ #|*/"*/"direct-fixed-procs|#("c#make-cgc-arm" 0 "_t-cpu-backend-arm")
+ #|*/"*/"direct-fixed-procs|#("c#arm-info" 0 "_t-cpu-backend-arm")
+ #|*/"*/"direct-fixed-procs|#("c#arm-instructions" 0 "_t-cpu-backend-arm")
+ #|*/"*/"direct-fixed-procs|#("c#make-arm-opnd" 1 "_t-cpu-backend-arm")
+ #|*/"*/"direct-fixed-procs|#("c#arm-add-instr" 4 "_t-cpu-backend-arm")
+ #|*/"*/"direct-fixed-procs|#("c#arm-sub-instr" 4 "_t-cpu-backend-arm")
+ #|*/"*/"direct-fixed-procs|#("c#arm-mul-instr" 4 "_t-cpu-backend-arm")
+ #|*/"*/"direct-fixed-procs|#("c#arm-div-instr" 4 "_t-cpu-backend-arm")
+ #|*/"*/"direct-fixed-procs|#("c#arm-jmp-instr" 2 "_t-cpu-backend-arm")
+ #|*/"*/"direct-fixed-procs|#("c#arm-get-branch-conditions" 1 "_t-cpu-backend-arm")
+ #|*/"*/"direct-fixed-procs|#("c#arm-load-label" 3 "_t-cpu-backend-arm")
+ #|*/"*/"direct-fixed-procs|#("c#arm-load-obj" 3 "_t-cpu-backend-arm")
+ #|*/"*/"direct-fixed-procs|#("c#arm-load-glo" 3 "_t-cpu-backend-arm")
+ #|*/"*/"direct-fixed-procs|#("c#arm-load-data" 4 "_t-cpu-backend-arm")
+ #|*/"*/"direct-fixed-procs|#("c#arm-routines" 0 "_t-cpu-backend-arm")
+ #|*/"*/"direct-fixed-procs|#("c#arm-prim-**boolean-or?" 1 "_t-cpu-backend-arm")
+ #|*/"*/"direct-fixed-procs|#("c#arm-prim-**subtype?" 1 "_t-cpu-backend-arm")
+ #|*/"*/"direct-fixed-procs|#("c#arm-prim-**fx+?" 3 "_t-cpu-backend-arm")
+ #|*/"*/"direct-fixed-procs|#("c#arm-prim-**fx-?" 3 "_t-cpu-backend-arm")
+ #|*/"*/"direct-fixed-procs|#("c#arm-compare-prim" 1 "_t-cpu-backend-arm")
+ #|*/"*/"direct-fixed-procs|#("c#arm-prim-**fxparity?" 1 "_t-cpu-backend-arm")
+ #|*/"*/"direct-fixed-procs|#("c#arm-prim-**fxsign?" 1 "_t-cpu-backend-arm")
+ #|*/"*/"direct-fixed-procs|#("c#arm-prim-**cons" 3 "_t-cpu-backend-arm")
+ #|*/"*/"direct-fixed-procs|#("c#arm-sp?" 1 "_t-cpu-backend-arm")
+ #|*/"*/"direct-fixed-procs|#("c#arm-pc?" 1 "_t-cpu-backend-arm")
+ #|*/"*/"direct-fixed-procs|#("c#reg-or-8imm-opnd?" 1 "_t-cpu-backend-arm")
+ #|*/"*/"direct-fixed-procs|#("c#in-range-aligned?" 4 "_t-cpu-backend-arm")
+ #|*/"*/"direct-fixed-procs|#("_t-cpu-backend-riscv#" 0 "_t-cpu-backend-riscv")
+ #|*/"*/"direct-fixed-procs|#("c#make-cgc-riscv" 1 "_t-cpu-backend-riscv")
+ #|*/"*/"direct-fixed-procs|#("c#riscv-32-target" 0 "_t-cpu-backend-riscv")
+ #|*/"*/"direct-fixed-procs|#("c#make-cgc-riscv-32" 0 "_t-cpu-backend-riscv")
+ #|*/"*/"direct-fixed-procs|#("c#riscv-32-info" 0 "_t-cpu-backend-riscv")
+ #|*/"*/"direct-fixed-procs|#("c#riscv-64-target" 0 "_t-cpu-backend-riscv")
+ #|*/"*/"direct-fixed-procs|#("c#make-cgc-riscv-64" 0 "_t-cpu-backend-riscv")
+ #|*/"*/"direct-fixed-procs|#("c#riscv-64-info" 0 "_t-cpu-backend-riscv")
+ #|*/"*/"direct-fixed-procs|#("c#riscv-info" 3 "_t-cpu-backend-riscv")
+ #|*/"*/"direct-fixed-procs|#("c#riscv-instructions" 0 "_t-cpu-backend-riscv")
+ #|*/"*/"direct-fixed-procs|#("c#make-riscv-opnd" 1 "_t-cpu-backend-riscv")
+ #|*/"*/"direct-fixed-procs|#("c#riscv-load-lbl" 3 "_t-cpu-backend-riscv")
+ #|*/"*/"direct-fixed-procs|#("c#riscv-load-obj" 3 "_t-cpu-backend-riscv")
+ #|*/"*/"direct-fixed-procs|#("c#riscv-load-glo" 3 "_t-cpu-backend-riscv")
+ #|*/"*/"direct-fixed-procs|#("c#riscv-load-data" 4 "_t-cpu-backend-riscv")
+ #|*/"*/"direct-fixed-procs|#("c#riscv-arith-instr" 5 "_t-cpu-backend-riscv")
+ #|*/"*/"direct-fixed-procs|#("c#riscv-add-instr" 4 "_t-cpu-backend-riscv")
+ #|*/"*/"direct-fixed-procs|#("c#riscv-sub-instr" 4 "_t-cpu-backend-riscv")
+ #|*/"*/"direct-fixed-procs|#("c#riscv-mul-instr" 4 "_t-cpu-backend-riscv")
+ #|*/"*/"direct-fixed-procs|#("c#riscv-div-instr" 4 "_t-cpu-backend-riscv")
+ #|*/"*/"direct-fixed-procs|#("c#riscv-jmp-instr" 2 "_t-cpu-backend-riscv")
+ #|*/"*/"direct-fixed-procs|#("c#riscv-branch-instrs" 1 "_t-cpu-backend-riscv")
+ #|*/"*/"direct-fixed-procs|#("c#riscv-routines" 0 "_t-cpu-backend-riscv")
+ #|*/"*/"direct-fixed-procs|#("c#riscv-prim-**boolean-or?" 1 "_t-cpu-backend-riscv")
+ #|*/"*/"direct-fixed-procs|#("c#riscv-prim-**subtype?" 1 "_t-cpu-backend-riscv")
+ #|*/"*/"direct-fixed-procs|#("c#riscv-compare-prim" 1 "_t-cpu-backend-riscv")
+ #|*/"*/"direct-fixed-procs|#("c#riscv-prim-**fxparity?" 1 "_t-cpu-backend-riscv")
+ #|*/"*/"direct-fixed-procs|#("c#riscv-prim-**fxsign?" 1 "_t-cpu-backend-riscv")
+ #|*/"*/"direct-fixed-procs|#("c#riscv-prim-**cons" 3 "_t-cpu-backend-riscv")
+ #|*/"*/"direct-fixed-procs|#("_t-cpu#" 0 "_t-cpu")
+ #|*/"*/"direct-fixed-procs|#("c#cpu-prim-info" 1 "_t-cpu")
+ #|*/"*/"direct-fixed-procs|#("c#cpu-set-nb-regs" 2 "_t-cpu")
+ #|*/"*/"direct-fixed-procs|#("c#cpu-make-target" 3 "_t-cpu")
+ #|*/"*/"direct-fixed-procs|#("c#cpu-dump" 9 "_t-cpu")
+ #|*/"*/"direct-fixed-procs|#("c#cpu-compile" 4 "_t-cpu")
+ #|*/"*/"direct-fixed-procs|#("_t-c-1#" 0 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-nb-gvm-regs" 0 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-nb-arg-regs" 0 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-compactness" 0 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-set-nb-regs" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-round-up-to-multiple-of" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-max-words" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-obj-words" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-vector-of-byte-elements-space" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-vector-of-64-bit-elements-space" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-closure-space" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-string-space" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-s8vector-space" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-vector-space" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-max-small-allocation" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-make-target" 0 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-count-hot-entry-labels" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-split-entries?" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-label-info" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-jump-info" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-prim-info" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-get-prim-info" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-switch-testable?" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-eq-testable?" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-object-type" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-dump" 5 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-heap-begin!" 0 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-heap-end!" 0 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-use-glo" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-glo-rsrc" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-glo-not-supplied?" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-glo-supplied?" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-make-rsrc" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-rsrc-name" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-rsrc-demanders" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-rsrc-demanders-set!" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-rsrc-suppliers" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-rsrc-suppliers-set!" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-rsrc-not-demanded?" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-rsrc-demanded?" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-rsrc-not-supplied?" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-rsrc-supplied?" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-rsrc-supplied-and-demanded?" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-rsrc-supplied-and-not-demanded?" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-union-list-of-rsrc" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-union-rsrc" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-difference-rsrc" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-validate-rsrc" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-validate-modules" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-use-sym" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-use-key" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-use-sym-key" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-sym-rsrc" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-key-rsrc" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-direct-mir-override?-set!" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-direct-mir-dyn-output-set!" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-direct-mir-dyn-emitted?-set!" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-ws" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-lws" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-label-bytes" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-tb" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-tb-fixnum" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-tmask" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-fmask" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-htb" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-sb" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-lf" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-htmask" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-smask" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-lcs" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-ps-stack-trip" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-ps-fp" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-ps-heap-limit" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-ps-hp" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-ps-r0" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-ps-pc" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-ps-na" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-ps-h-stack-limit" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-ps-h-heap-limit" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-ps-h-not-proc" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-ps-h-not-proc-glo" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-ps-h-wrong-nargs" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-ps-h-get-rest" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-ps-h-get-key" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-ps-h-get-key-rest" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-ps-temp1" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-ps-temp2" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-ps-temp3" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-ps-temp4" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-glo-prm" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-glo-val" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-ref-to-body" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-pair-body" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-pair-size" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-pair-cdr" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-pair-car" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-subtyped-body" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-vector-body" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-flonum-size" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-box-size" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-clo-freevars" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-lbl-entry" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-t-fixnum" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-t-subtyped" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-t-pair" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-t-vector" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-t-special" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-t-flonum" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-t-boxvalues" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-t-structure" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-s-vector" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-s-pair" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-s-ratnum" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-s-cpxnum" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-s-structure" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-s-boxvalues" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-s-symbol" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-s-keyword" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-s-frame" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-s-continuation" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-s-promise" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-s-procedure" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-s-return" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-s-foreign" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-s-string" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-s-s8vector" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-s-u8vector" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-s-s16vector" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-s-u16vector" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-s-s32vector" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-s-u32vector" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-s-f32vector" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-s-s64vector" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-s-u64vector" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-s-f64vector" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-s-flonum" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-s-bignum" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-hd-movable0" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-hd-perm" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-imm-fal" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-imm-tru" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-imm-nul" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-imm-eof" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-imm-void" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-imm-absent" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-imm-unb1" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-imm-unb2" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-imm-optional" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-imm-keyobj" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-imm-rest" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-imm-missing" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-imm-unused" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-imm-deleted" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-fix-width" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-type-id-idx" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-struct-type-idx" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-rat-size" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-rat-num" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-rat-den" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-cpx-size" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-cpx-real" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-cpx-imag" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-max-chr" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-type-name-idx" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-type-flags-idx" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-type-super-idx" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-type-fields-idx" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-symkey-name-idx" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-symkey-hash-idx" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-ps-cur-thread-off" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-big-abase-width" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-big-mbase-width" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-big-fbase-width" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-big-endian" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-t-string" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-padding-size" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-version" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-label-size" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-flags" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-t-mem1" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-t-mem2" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-symbol-size" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-keyword-size" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-ps-h-force" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-promise-state" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-foreign-tags" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-ps-char-in-port-tc" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-ps-char-out-port-tc" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-symbol-global-idx" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-promise-size" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-abi-promise-state-size" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-direct-mir-dyn-enabled?" 0 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-direct-mir-layout" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-direct-mir-dyn-layout" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-name->c-id-tail" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-mir-local-host-c-id" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-mir-host-id" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-mir-anchor-id" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-mir-module-id" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-mir-sub-id" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-mir-cluster-id" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-partition-mir-clusters" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-mir-glo-c-id" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-mir-wvar-name" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-mir-f64var-name" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-mir-cadr-chain?" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-mir-glbl?" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-mir-glbl-label" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-mir-unwrap-int" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-mir-f64-const-str" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-mir-f64-lib1-callee" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-mir-f64-lib2-callee" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-mir-subtype-pred-info" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-mir-bignum-abi-ok?" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-mir-bytevec-length-shift" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-mir-type-field-idx" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-hv-sub" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-hv-tag" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-hv-shift" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-hv-ty" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-hv-vkind" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-mir-homovec-spec" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-mir-homovec-ref-spec" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-mir-homovec-floref-spec" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-mir-homovec-set-spec" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-mir-homovec-floset-spec" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-mir-homovec-inbounds-spec" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-mir-homovec-shrink-spec" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-mir-homovec-small-alloc-spec" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-mir-homovec-alloc-begin-spec" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-mir-homovec-alloc-add-spec" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-mir-homovec-alloc-end-spec" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-mir-homovec-alloc-get-spec" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-mir-biga-binop-kind" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-mir-loc-ok?" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-proc-mir-eligible?" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#make-mir-ctx" 13 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-ctx-layout" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-ctx-lpfx" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-ctx-lpfx-set!" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-ctx-ph-lbl0" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-ctx-ph-lbl0-set!" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-ctx-l-fixed" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-ctx-l-fixed-set!" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-ctx-l-exit" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-ctx-self-reg" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-ctx-i64-locals-tbl" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-ctx-i64-locals-rev" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-ctx-i64-locals-rev-set!" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-ctx-f64-locals-tbl" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-ctx-f64-locals-rev" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-ctx-f64-locals-rev-set!" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-ctx-f32-locals-tbl" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-ctx-f32-locals-rev" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-ctx-f32-locals-rev-set!" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-ctx-insns-rev" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-ctx-insns-rev-set!" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-ctx-tmp-counter" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-ctx-tmp-counter-set!" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-ctx-ftmp-counter" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-ctx-ftmp-counter-set!" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-ctx-f32tmp-counter" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-ctx-f32tmp-counter-set!" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-ctx-lbl-counter" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-ctx-lbl-counter-set!" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-ctx-need-lp?" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-ctx-need-lp?-set!" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-ctx-need-cns?" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-ctx-need-cns?-set!" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-ctx-need-sub?" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-ctx-need-sub?-set!" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-ctx-need-sym?" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-ctx-need-sym?-set!" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-ctx-need-key?" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-ctx-need-key?-set!" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-ctx-dirty-hp?" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-ctx-dirty-hp?-set!" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-ctx-dirty-fp?" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-ctx-dirty-fp?-set!" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-ctx-glo-addr-tbl" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-ctx-list-alloc-off" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-ctx-list-alloc-off-set!" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-ctx-l-cdisp" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-ctx-cluster-fixed-tbl" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-ctx-cluster-lbl-tbl" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-ctx-cluster-can-cdisp?" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-ctx-dirty-regs-vec" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-ctx-glo-idx-tbl" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-ctx-need-glo?" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-ctx-need-glo?-set!" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-mark-reg-dirty!" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-flush-list-alloc!" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-touch-hp-rw!" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-touch-fp-rw!" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-reset-temps!" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-glo-addr-reg" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-reg-i64!" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-reg-f64!" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-reg-f32!" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-fresh-t!" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-fresh-ft!" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-fresh-f32t!" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-fresh-lbl!" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-emit-lbl-def!" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-write-insn!" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-mem-typed" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-mem-idx-typed" 5 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-mem-i64" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-mem-d" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-mem-f" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-mir-const-fixnum-int" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-gvm-reg-var" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-make-hd-bytes-str" 4 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-make-hd-words-str" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-lbl-addr-into!" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-prc-addr-into!" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-imm-const-str" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-store-loc!" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-emit-nargs-arg!" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-emit-jump-pc!" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-emit-cluster-jump-pc!" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-emit-fx-elem-mem" 6 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-emit-fx-elem-mem-expr" 6 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-emit-fx-elem-ptr!" 4 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-emit-unbox-int!" 4 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-emit-big-flip-idx!" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-eval-f64" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-eval-f64-reg" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-emit-mem-isa-branch!" 6 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-emit-cond-branch!" 4 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-eval-expr" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-eval-expr-opnd" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-eval-expr-reg" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-write-hex-u32!" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-write-u64-hi-lo!" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-perm-header-hi-lo" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-sub-mir-data-eligible?" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-emit-packed-u8!" 4 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-emit-packed-u16!" 4 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-emit-packed-u32!" 4 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-dump-one-sub-data-named!" 4 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-dump-one-sub-data!" 4 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-dump-sub-data-exports!" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-dump-sub-data-items!" 4 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-emit-stmt!" 5 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-analyze-cluster" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-branch-op?" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-compute-multi-in-bbs" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-scan-clusters-imports" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-emit-extra-protos!" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-emit-one-cluster!" 7 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-emit-clusters!" 5 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-emit-cluster-modules!" 4 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-dump-mir-module" 5 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-int64->hi-lo" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-sub-mir-dyn-eligible?" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-module-mir-dyn-eligible?" 8 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-dyn-heap-ref-hi-lo" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-dyn-emit-utf8-cstr!" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#mir-dyn-emit-compound-sub!" 5 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-dump-mir-dyn-o1" 16 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nbuf-bytes" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nbuf-len" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nbuf-labels" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nbuf-fixups" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nbuf-relocs" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nbuf-ensure!" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nbuf-u8!" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nbuf-u16!" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nbuf-u32!" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nbuf-u64!" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nbuf-put-u32!" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nbuf-get-u32" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nbuf-zeros!" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nbuf-bytes!" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nbuf-str->utf8" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nbuf-cstring!" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nbuf-fixed-string!" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-align-nop!" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nbuf-label!" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nbuf-fixup!" 4 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nbuf->u8vector" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nobj-align-up" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#make-nobj" 0 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nobj-text" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nobj-cstring" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nobj-const" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nobj-data" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nobj-bss-len" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nobj-defs" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nobj-def-sym!" 5 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nobj-add-cstring!" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#a64-emit" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#a64-mask" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#a64-bits" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#a64-movk" 4 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#a64-mov" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#a64-mov-sp" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#a64-mov-imm64" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#a64-add-offset" 5 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#a64-add-sp-reg" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#a64-cmp-imm" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#a64-cmp-imm-scratch" 4 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#a64-add-reg" 4 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#a64-adds-reg" 4 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#a64-sub-reg" 4 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#a64-subs-reg" 4 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#a64-cmp-reg" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#a64-neg" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#a64-mul" 4 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#a64-smulh" 4 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#a64-cmp-asr63" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#a64-sdiv" 4 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#a64-msub" 5 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#a64-and-reg" 4 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#a64-ands-reg" 4 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#a64-tst-reg" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#a64-orr-reg" 4 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#a64-eor-reg" 4 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#a64-mvn" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#a64-and-lowbits" 4 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#a64-tst-lowbits" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#a64-lsl-imm" 4 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#a64-lsr-imm" 4 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#a64-asr-imm" 4 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#a64-lslv" 4 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#a64-lsrv" 4 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#a64-asrv" 4 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#a64-csel" 5 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#a64-b" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#a64-bl" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#a64-b-sym" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#a64-bl-sym" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#a64-b-cond" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#a64-cbz" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#a64-cbnz" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#a64-tbz" 4 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#a64-tbnz" 4 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#a64-br" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#a64-blr" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#a64-ret" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#a64-resolve-fixups!" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#a64-ldr-w-imm" 4 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#a64-ldr-w-off" 5 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#a64-stlr-w" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#a64-ldr-imm" 4 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#a64-str-imm" 4 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#a64-ldur" 4 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#a64-stur" 4 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#a64-ldr-off" 5 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#a64-str-off" 5 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#a64-sub-sp-imm" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#a64-add-sp-imm" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#a64-ldr-sp-off" 4 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#a64-str-sp-off" 4 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#a64-ldr-reg" 4 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#a64-str-reg" 4 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#a64-ldrb-reg" 4 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#a64-strb-reg" 4 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#a64-ldrh-reg" 4 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#a64-strh-reg" 4 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#a64-ldr-w-reg" 4 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#a64-str-w-reg" 4 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#a64-strb-imm" 4 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#a64-strh-imm" 4 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#a64-str-w-imm" 4 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#a64-stp-pre" 5 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#a64-ldp-post" 5 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#a64-ldar" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#a64-stlr" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#a64-isb" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#a64-yield" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#a64-adrp-add" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#a64-adrp-ldr" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#a64-got-load" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#a64-ldr-d-imm" 4 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#a64-str-d-imm" 4 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#a64-ldur-d" 4 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#a64-stur-d" 4 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#a64-fadd-d" 4 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#a64-fsub-d" 4 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#a64-fmul-d" 4 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#a64-fdiv-d" 4 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#a64-fneg-d" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#a64-fabs-d" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#a64-fsqrt-d" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#a64-fcmp-d" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#a64-scvtf-d" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#a64-fcvtzs-d" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#a64-fmov-d-x" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#a64-fmov-x-d" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#a64-fmov-d" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#a64-frintm-d" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#a64-frintp-d" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#a64-frintz-d" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#a64-fcmp-zero-d" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#a64-fcsel-d" 5 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#a64-ldr-d-sp-off" 4 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#a64-str-d-sp-off" 4 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-imm8?" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-imm32?" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-u32?" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-modrm-reg" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-check-scr!" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-modrm-mem" 4 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-modrm-sib" 6 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-mov" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-mov-imm64" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-alu-rr" 4 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-alu-ri" 4 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-add-rr" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-or-rr" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-and-rr" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-sub-rr" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-xor-rr" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-cmp-rr" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-add-imm" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-or-imm" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-and-imm" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-sub-imm" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-xor-imm" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-cmp-imm" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-add-offset" 4 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-test-rr" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-test-imm" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-neg" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-not" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-imul-rr" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-cqo" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-idiv" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-idiv-mem" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-shift-imm" 4 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-shl-imm" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-shr-imm" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-sar-imm" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-shift-cl" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-shl-cl" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-shr-cl" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-sar-cl" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-cmov" 4 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-pause" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-mem-op" 8 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-lea-mem" 4 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-load64" 4 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-store64" 4 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-load32z" 4 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-store32" 4 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-load8z-sib" 6 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-load16z-sib" 6 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-load32z-sib" 6 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-store8-sib" 6 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-store16-sib" 6 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-store32-sib" 6 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-store64-sib" 6 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-store8-mem" 4 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-store16-mem" 4 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-lea-sym" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-load-sym" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-got-load" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-jmp" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-jcc" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-jmp-sym" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-call-sym" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-jmp-reg" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-call-reg" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-ret" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-resolve-fixups!" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-sd-rr" 4 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-movsd-rr" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-load-sd" 4 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-store-sd" 4 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-load-sd-sib" 6 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-store-sd-sib" 6 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-addsd" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-mulsd" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-subsd" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-divsd" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-sqrtsd" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-ucomisd" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-xorpd" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-cvtsi2sd" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-cvttsd2si" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-movq-x-g" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-movq-g-x" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#macho-emit-reloc!" 6 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#macho-reloc-spec" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#elf64-reloc-spec" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#elf64-emit-shdr!" 11 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#elf64-emit-sym!" 7 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nobj->elf64-u8vector" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nobj-write-elf64!" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-version" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-module-kind" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-sizeof-module" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-sizeof-gs" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-sizeof-vms" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-sizeof-ps" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-sizeof-lbl" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-ws" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-lws" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-mod-name" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-mod-flags" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-mod-glotbl" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-mod-glocount" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-mod-supcount" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-mod-glo-names" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-mod-symtbl" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-mod-symcount" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-mod-sym-names" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-mod-keytbl" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-mod-keycount" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-mod-key-names" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-mod-lp" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-mod-lbltbl" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-mod-lblcount" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-mod-ofdtbl" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-mod-ofd-length" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-mod-cnstbl" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-mod-cnscount" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-mod-cns-packed" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-mod-subtbl" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-mod-subcount" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-mod-sub-packed" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-mod-sub-pool" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-mod-sub-unpacked" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-mod-setup-mod" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-mod-init-mod" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-mod-script-line" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-mod-next" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-mod-moddescr" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-lbl-host-label" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-lbl-host" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-lbl-header" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-lbl-entry" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-glo-prm" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-glo-val" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-ps-stack-trip" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-ps-fp" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-ps-heap-limit" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-ps-hp" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-ps-r0" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-ps-pc" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-ps-na" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-ps-h-stack" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-ps-h-heap" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-ps-h-not-proc" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-ps-h-not-proc-glo" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-ps-h-wrong-nargs" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-ps-h-get-rest" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-ps-h-get-key" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-ps-h-get-key-rest" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-ps-temp1" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-ps-temp2" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-ps-temp3" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-ps-temp4" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-gen-gc?" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-ps-wb-fast-base" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-ps-wb-fast-mask" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-ps-wb-hot-cards" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-ps-wb-hot-still" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-gc-card-shift" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-ps-satb-active" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-ps-young-escaped" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-ps-glo-overflow" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-tb" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-tb-fixnum" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-t-fixnum" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-t-subtyped" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-t-vector" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-t-special" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-t-pair" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-t-flonum" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-t-char" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-fal" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-tru" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-nul" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-eof" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-void" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-absent" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-unb1" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-unb2" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-optional" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-keyobj" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-rest" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-missing" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-unused" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-deleted" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-htb" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-lf" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-lcs" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-perm" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-movable0" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-movable1" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-still" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-s-vector" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-s-pair" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-s-ratnum" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-s-cpxnum" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-s-structure" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-s-boxvalues" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-s-symbol" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-s-keyword" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-s-procedure" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-s-return" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-s-string" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-s-bignum" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-s-flonum" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-s-s8vector" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-s-u8vector" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-s-s16vector" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-s-u16vector" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-s-s32vector" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-s-u32vector" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-s-s64vector" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-s-u64vector" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-s-f32vector" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-s-f64vector" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-clo-freevars" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-arch" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-obj-fmt" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-preserve-none?" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-macos-minos" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-fix-width" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-mod-version" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-mod-kind" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-mod-sizeof-mod" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-mod-sizeof-gs" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-mod-sizeof-vms" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-mod-sizeof-ps" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-pair-size" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-pair-body" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-pair-cdr" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-pair-car" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-subtyped-body" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-flonum-size" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-box-size" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-symbol-size" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-keyword-size" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-ratnum-size" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-cpxnum-size" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-sb" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-nbparms-width" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-kind-width" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-ifd-fs-width" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-ofd-fs-width" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-retn" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-reti" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-rett" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-nb-gvm-regs" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-s-continuation" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-s-promise" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-ps-h-force" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-ps-current-thread" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-type-id" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-type-flags" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-type-super" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-symkey-name" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-symkey-hash" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-symbol-global" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-promise-state" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-promise-state-size" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-clo-tramp-size" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-type-name" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-type-fields" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-gs-store-barrier-trap" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-gs-satb-imm-trap" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-gs-satb-barrier-val" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-gs-round" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-ps-type-cache-char-in" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-ps-type-cache-char-out" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-mem-alloc-bit-ok?" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-make-hd" 4 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-make-prd" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-make-ifd" 5 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-make-ofd" 4 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-ret-kind" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-fix" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-chr" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-tag-clear-mask" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-ref-mem" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-ref-sub" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-ref-prc" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-ref-sym" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-ref-key" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-ref-cns" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-pair-words" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-pair-bytes" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-cns-stride" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-box-bytes" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-flo-bytes" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-subtyped-hdr-bytes" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-lbl-off-field" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-lbl-off-host-label" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-lbl-off-host" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-lbl-off-header" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-lbl-off-entry" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-pair-off-header" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-pair-off-cdr" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-pair-off-car" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-vec-off-header" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-vec-off-body" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-flo-off-header" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-flo-off-f64" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-sub-off-header" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nabi-sub-off-word" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nmeta-emit-static-module!" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#native-mangle-c-id" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#native-sym-c-id" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#native-key-c-id" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#native-glo-c-id" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#native-lnk-c-id" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#native-gfixed-c-id" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#native-ref-obj" 5 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#native-pack-elem-words" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#native-encode-sub-words" 5 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#native-encode-cns-words" 5 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#native-encode-ofd-words" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#native-expr-eligible?" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#native-stmt-eligible?" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#native-nargs-terminal?" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#native-proc-scratch-budget-ok?" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#native-proc-eligible?" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#native-module-eligible?" 5 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nlow-save-w-regs!" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nlow-restore-w-regs!" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nlow-call-gc-helper!" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nlow-emit-gc-store-slot!" 4 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nlow-emit-set-glo!" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nlow-emit-set-glo-preserving!" 4 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nlow-emit-fixmulp-core!" 7 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nlow-branch-fix-ovf!" 6 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nlow-fixnum-val!" 5 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nlow-fixnum-branch!" 6 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nlow-emit-load-char-reg!" 5 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nlow-emit-store-char-reg!" 5 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nlow-emit-store-char-off!" 6 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nlow-emit-store-u8-off!" 5 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nlow-round-bytes-to-words" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nlow-emit-alloc-pair!" 5 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nlow-emit-make-small-vec!" 4 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nlow-alloc-stmt!" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nctx-obj" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nctx-text" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nctx-abi" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nctx-sym-tbl" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nctx-key-tbl" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nctx-fixed-tbl" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nctx-entry-tbl" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nctx-lbl0" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nctx-glbl-tbl" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nctx-frame-bytes" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nctx-w-spill-bytes" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nctx-dynamic?" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nctx-glo-tbl" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nlow-load-glo-struct!" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nlow-gvm-reg" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nlow-w-index" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nlow-w-hw-reg" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nlow-load-w!" 4 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nlow-store-w!" 4 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nlow-unwrap" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nlow-int-val" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nlow-get-glbl" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nlow-load-mlbl!" 4 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nlow-store-loc!" 4 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nlow-direct-reg" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nlow-eval-reg!" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nlow-small-fix-imm" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nlow-fix-to-word-off!" 4 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nlow-emit-hd-len-fix!" 6 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nlow-val!" 4 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nctx-dtmp-lo" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nctx-dtmp-lo-set!" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nlow-with-dtmp-lo!" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nlow-f64-index" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nlow-load-f64v!" 4 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nlow-store-f64v!" 4 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nlow-f64-const-bits" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nlow-emit-libm-call!" 7 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nlow-f64!" 5 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nlow-f64-val!" 5 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nlow-collect-pred-args" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nlow-subtyped-pred-tag" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nlow-branch-inbounds!" 7 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nlow-branch-eq2!" 7 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nlow-emit-f64-not-finite-jump!" 4 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nlow-branch!" 5 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nlow-stmt!" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nlow-emit-set-nargs!" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nlow-emit-epilogue!" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nlow-emit-jump-pc!" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nlow-emit-proc-check-jump!" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nlow-nothing-stmt?" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nlow-close-nargs-chain!" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nlow-vararg-stmt!" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nlow-switch-stmt!" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nlow-scan-proc-spills" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#nlow-emit-proc!" 4 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-save-c-regs!" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-restore-c-regs!" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-call-gc-helper!" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-emit-gc-store-slot!" 4 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-emit-set-glo!" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-emit-set-glo-preserving!" 4 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-emit-sdiv!" 6 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-emit-cl-shift!" 7 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-emit-cl-shl-checked!" 6 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-branch-fix-ovf!" 6 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-fixnum-val!" 5 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-fixnum-branch!" 6 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-emit-load-char-sib!" 7 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-emit-store-char-sib!" 7 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-emit-store-char-off!" 5 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-emit-alloc-pair!" 4 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-emit-make-small-vec!" 4 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-alloc-stmt!" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-frame-layout" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-check-slot!" 6 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-temp-off" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-w-off" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-f64v-off" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-spill-off" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-gvm-reg" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-depth-reg" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-load-w!" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-store-w!" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-load-temp!" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-store-temp!" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-load-mlbl!" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-load-glo-struct!" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-direct-reg" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-eval-reg!" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-with-pair!" 5 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-emit-binop!" 5 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-emit-comm-binop!" 5 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-small-fix-imm" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-fix-to-word-off!" 4 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-emit-hd-len-fix!" 6 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-store-loc!" 4 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-val!" 4 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-load-f64v!" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-store-f64v!" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-emit-libm-call!" 7 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-emit-floor-to!" 4 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-f64!" 5 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-f64-val!" 5 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-branch-inbounds!" 7 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-branch-eq2!" 7 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-emit-f64-not-finite-jump!" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-emit-ucomisd-eq-branch!" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-emit-load-subtype!" 5 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-branch!" 5 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-stmt!" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-emit-set-nargs!" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-emit-epilogue!" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-emit-jump-pc!" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-emit-proc-check-jump!" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-vararg-stmt!" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-switch-stmt!" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-scan-proc-frame" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#x64-emit-proc!" 4 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-native-obj-output-set!" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-native-obj-emitted?-set!" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-native-obj-keep-temp?-set!" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-native-obj-dynamic?-set!" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-native-obj-enabled?" 0 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#native-write-linker-info-stub!" 7 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-try-emit-native-obj!" 18 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-use-obj" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-use-prc" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-heap-ref-obj" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-link-info" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-set-of" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-link" 5 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-make-mod" 8 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-mod-name" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-mod-supply-modules" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-mod-demand-modules" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-mod-mods-and-flags" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-mod-sym-rsrc" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-mod-key-rsrc" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-mod-glo-rsrc" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-mod-meta-info" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-get-mod" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-proc-direct-fixed-export?" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-runtime-direct-fixed-table" 0 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-demand-direct-fixed-prim" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-heap-dump" 6 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-link-aux" 16 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-dump-linkfile" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-start-dump" 9 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-end-dump" 0 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-sort" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-write-rsrc-names" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-write-escaped" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-dump-module-info" 5 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-begin-shard-guard" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-end-shard-guard" 0 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-meta-info-forces-single-host?" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-sub-obj-weight" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-sub-list-weight" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-partition-host-shards" 5 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-dump-sym-key-glo-comp" 4 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-dump-sym-key-glo-link" 4 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-define-count" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-define-prefix" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-dump-section" 5 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-sub-packable?" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-sub-pack-stats" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-with-packed-u32" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-dump-cns-packed" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-dump-cns" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-dump-sub-entry" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-dump-sub-packed" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-dump-sub" 4 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-vector-like-object" 6 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-vector-like-object-body" 4 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-dump-symbol" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-dump-keyword" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-dump-string" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-dump-nstring" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-dump-bignum" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-dump-bigfixnum" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-dump-ratnum" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-dump-flonum" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-dump-cpxnum" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-dump-vector" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-dump-prc" 7 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-unique-name" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-last-unique-name" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-get-ofd-count" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-cell-val" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-fixed-glbl-item?" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-unconditional-terminator?" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-item-has-jump?" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-extract-goto-targets" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-extract-lbl-refs" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-proc-segments" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-dump-cod" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-begin-cod" 10 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-end-cod" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-dump-mod" 4 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-extract-primitives" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-code*" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-code" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-code-args" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-code-seq" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-code-append" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-code-list" 5 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-track-source" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-display-no-line-info" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-display" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-macro-definition" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-line" 0 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-make-cell" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-cell-set!" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-c-long" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-c-long-long" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-c-unsigned-long" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-c-hex-u32" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-c-hex" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-c-char" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-c-string" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-linker-id" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-c-id-linker" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-c-id-host" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-c-id-gfixed" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-c-id-glo" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-c-id-glo2" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-c-id-prm2" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-c-id-sym" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-c-id-sym2" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-c-id-key" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-c-id-key2" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-sub-name" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-display-prefixed" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-display-c-long" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-display-c-long-long" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-display-c-unsigned-long" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-display-c-hex-u32" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-display-c-hex" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-display-c-char" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-display-c-string" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-display-no-line-info-c-string" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-display-no-line-info-c-string-tail" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-display-no-line-info-UTF-8" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-display-prefixed-c-id" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-display-c-id" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-c99-reset!" 0 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-c99-fresh-tmp" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-c99-mv-ret?" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-c99-mv-types" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-c99-struct-val?" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-c99-struct-ref?" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-c99-struct-slice?" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-c99-const-vec?" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-c99-base-vec-type" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-c99-slice-readonly?" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-c99-const-lookup" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-c99-const-lookup-by-obj" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-c99-homovec-info" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-c99-intern-rodata-vec!" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-c99-register-const-decl!" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-c99-register-disjoint!" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-c99-disjoint-params-of" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-c99-array-field?" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-c99-array-elem-type" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-c99-array-len" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-c99-struct-name" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-c99-struct-c-name" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-c99-struct-lookup" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-c99-register-struct!" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-c99-register-bare-import!" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-c99-struct-field-decl" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-c99-struct-def-str" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-c99-ordered-structs" 0 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-c99-mv-struct-name" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-c99-zero-return-stmt" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-c99-mv-struct-def-str" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-c99-collect-mv-ret-types" 0 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-c99-callee-uses-arena?" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-sig-type-code" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-sig-mangle" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-c99-fn-name" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-c99-witness-name" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-c99-vec-type?" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-c99-vec-elem-type" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-c99-c-type" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-c99-int-type?" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-c99-unsigned-c-type" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-c99-sig-equal?" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-c99-record-extern-sig!" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-c99-slice-restrict-safe?" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-c99-format-params-ex" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-c99-format-params" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-c99-format-proto-params-ex" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-c99-format-proto-params" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-c99-format-call-args" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-c99-number->c" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-c99-coerce" 5 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-c99-oper-name" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-c99-vec-elem-bytes" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-c99-align8" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-c99-type-size-bytes" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-c99-slice-arg-assignable?" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-c99-sroa-lens-reset!" 0 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-c99-sroa-len-register!" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-c99-sroa-len-lookup" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-c99-const-int-val" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-c99-var-mutated?" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-c99-monotonic-step-set?" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-c99-loop-var-invariant?" 4 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-c99-loop-var-nonneg-invariant?" 5 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-c99-vec-len-target" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-c99-extend-loop-bctx" 8 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-c99-extract-bound-proofs" 4 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-c99-index-proven-safe?" 4 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-c99-emit-checked-index-expr" 8 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-c99-emit-checked-store!" 10 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-c99-extract-eqv-cases" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-c99-match-switch-chain" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-c99-emit-switch" 10 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-c99-cst-sym" 4 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-c99-try-emit-ipc-or-struct" 9 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-c99-wire-spec" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-c99-emit-wire-op" 7 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-c99-dsp-mmio-spec" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-c99-emit-dsp-mmio-op" 6 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-c99-try-emit-sroa-or-slice" 15 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-c99-emit-expr" 9 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-c99-scratch-witness-name" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-c99-extract-const-vec" 4 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-c99-compile-const!" 6 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-c99-compile-def!" 5 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-c99-compute-arena-map!" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-c99-compile-program!" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-dump-zero-gc-c99-decls" 0 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-dump-zero-gc-c99-inits" 0 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-bare-reset!" 0 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-bare-record-extern-call!" 3 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-bare-extern-calls-of" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-bare-record-call!" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-bare-record-local-scratch!" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-bare-local-scratch-of" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-bare-add-local-stack!" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-bare-local-stack-of" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-bare-callees-of" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-bare-verify-dag-and-wc-scratch!" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-bare-wc-scratch-of" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-bare-wc-stack-of" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-c99-stack-witness-name" 2 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-bare-emit-arena-runtime" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#zero-gc-bare-header-filename" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-dump-zero-gc-bare-header" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("c#targ-dump-zero-gc-bare-unit" 1 "_t-c-1")
+ #|*/"*/"direct-fixed-procs|#("_t-c-2#" 0 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-scan-procedure" 2 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-scan-scheme-procedure" 2 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-scan-c-procedure" 2 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-fresh-young-clear!" 0 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-fresh-young-loc?" 1 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-fresh-young-kill!" 1 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-fresh-young-add!" 1 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-fresh-young-ctor-prim?" 1 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-fresh-young-mutator-macro?" 1 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-fresh-young-mutator-prim?" 1 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-scan-bb-stk-uses" 2 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-emit" 1 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-emit-label-simp" 1 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-emit-label-entry" 3 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-emit-label-subproc" 4 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-emit-label-return" 5 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-emit-label-return-task" 5 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-emit-label-return-internal" 5 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-emit-label" 3 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-add-label" 3 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-get-lbl" 1 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-lbl-num" 1 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-ref-lbl-val" 1 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-lbl-val?" 1 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-ref-lbl-goto" 1 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-lbl-goto?" 1 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-make-glbl" 2 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-new-lbl" 0 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-heap-reserve" 2 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-heap-reserve-and-check" 3 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-update-fr-and-check-heap" 2 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-ssb-reserve" 1 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-ssb-reserve-and-check" 2 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-check-conditions" 5 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-start-bb" 1 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-begin-fr" 0 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-begin-fr-simple" 1 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-update-fr" 1 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-res-op" 2 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-unboxed-loc->index" 1 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-unboxed-index->code" 1 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-unboxed-loc->code" 2 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-rd-res" 1 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-wr-res" 1 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-need-heap" 0 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-need-ssb" 0 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-rd-fp" 0 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-wr-fp" 0 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-rd-reg" 1 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-wr-reg" 1 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-need-unboxed" 1 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-use-all-res" 0 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-pop-pcontext" 1 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-push-pcontext" 1 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-gen-gvm-instr" 4 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-apply-ifjump-optimization?" 2 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-gen-label-simple" 2 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-gen-label-entry" 7 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-gen-label-return" 2 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-gen-label-return*" 2 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-gen-label-task-entry" 2 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-gen-label-task-return" 2 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-gen-apply" 4 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-gen-copy" 3 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-gen-close" 2 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-gen-ifjump" 8 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-end-of-block-checks-needed?" 1 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-end-of-block-checks" 2 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-gen-switch" 5 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-gen-jump" 6 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-fixed-arity" 1 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-arg-check-avoidable?" 2 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-opnd" 1 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-loc-opnd" 1 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-loc" 2 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-loc-no-invalidate" 2 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-opnd*" 2 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-loc-flo" 3 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-adjust-stack" 1 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-sn-opnd" 2 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-sn-opnds" 2 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-sn-loc" 2 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-stk-cache-disable!" 0 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-stk-cache-init!" 0 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-stk-cache-consume-read!" 1 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-stk-cache-eligible?" 1 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-stk-cache-var" 1 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-stk-cache-probe" 1 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-stk-cache-enter" 1 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-stk-cache-invalidate" 1 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-fp-cache-init" 0 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-fp-cache-size" 0 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-fp-cache-write" 2 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-fp-cache-write-if-dirty" 1 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-fp-cache-enter" 2 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-fp-cache-probe" 1 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-fp-cache-invalidate" 1 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-op" 2 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-apply-alloc" 5 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-apply-cons" 0 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-apply-xcons" 0 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-apply-list" 0 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-apply-box" 0 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-apply-make-will" 0 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-apply-make-delay-promise" 0 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-apply-make-continuation" 0 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-apply-ratnum-make" 0 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-apply-cpxnum-make" 0 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-apply-make-symbol" 0 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-apply-make-keyword" 0 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-apply-vector-s" 1 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-apply-vector-u" 1 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-apply-vector" 2 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-apply-small-alloc-u" 2 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-apply-small-alloc" 3 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-apply-force" 0 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-apply-first-argument" 0 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-apply-check-heap-limit" 0 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-apply-cpu-cycle-count" 1 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-apply-flscalbn" 1 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-apply-flilogb" 1 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-ifjump-simp-s" 2 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-ifjump-simp-u" 2 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-ifjump-simp-se-u" 2 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-ifjump-simp" 3 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-ifjump-fold-s" 2 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-ifjump-fold-u" 2 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-ifjump-fold" 3 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-ifjump-apply-s" 1 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-ifjump-apply-u" 1 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-ifjump-apply" 2 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-apply-simp-s" 4 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-apply-simp-u" 4 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-apply-simp" 5 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-apply-fold" 8 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-apply-simpflo-s" 2 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-apply-simpflo-u" 2 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-apply-simpflo" 3 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-apply-simpflo2-s" 3 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-apply-simpflo2-u" 3 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-apply-simpflo2" 4 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-apply-simpflo3-s" 1 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-apply-simpflo3-u" 1 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-apply-simpflo3" 2 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-apply-simpbig-s" 1 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-apply-simpbig-u" 1 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-apply-simpbig" 2 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-ifjump-fixflonums?" 1 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-setup-test-proc*" 4 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-setup-test-proc-with-se" 5 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-primitive-safety-check" 2 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-setup-test-proc" 4 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-ifjump-simp-generator" 2 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-ifjump-simp-gen" 4 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-ifjump-fold-generator" 2 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-ifjump-fold-gen" 4 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-setup-inlinable-proc*" 2 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-setup-inlinable-proc" 4 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-setup-inlinable-proc-io-fast-path" 2 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-apply-simp-generator" 3 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-apply-simp-gen" 3 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-apply-fold-generator" 7 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-apply-fold-gen" 8 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-jump-inline" 2 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-emit-jump-inline" 3 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-setup-inlinable" 0 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("c#targ-setup-jump-inlinable" 0 "_t-c-2")
+ #|*/"*/"direct-fixed-procs|#("_t-c-3#" 0 "_t-c-3")
+ #|*/"*/"direct-fixed-procs|#("c#targ-ceiling-log2" 1 "_t-c-3")
+ #|*/"*/"direct-fixed-procs|#("c#targ-fixnum32?" 1 "_t-c-3")
+ #|*/"*/"direct-fixed-procs|#("c#targ-nonzero-fixnum32?" 1 "_t-c-3")
+ #|*/"*/"direct-fixed-procs|#("c#targ-fixnum64?" 1 "_t-c-3")
+ #|*/"*/"direct-fixed-procs|#("c#targ-cast-to-fixnum32" 1 "_t-c-3")
+ #|*/"*/"direct-fixed-procs|#("c#targ-u32-to-s32" 1 "_t-c-3")
+ #|*/"*/"direct-fixed-procs|#("c#targ-s32-to-u32" 1 "_t-c-3")
+ #|*/"*/"direct-fixed-procs|#("c#targ-u64-to-s64" 1 "_t-c-3")
+ #|*/"*/"direct-fixed-procs|#("c#targ-s64-to-u64" 1 "_t-c-3")
+ #|*/"*/"direct-fixed-procs|#("c#targ-s32->hex-string" 1 "_t-c-3")
+ #|*/"*/"direct-fixed-procs|#("c#targ-s64->hi-lo-bits" 1 "_t-c-3")
+ #|*/"*/"direct-fixed-procs|#("c#targ-u64->hi-lo-bits" 1 "_t-c-3")
+ #|*/"*/"direct-fixed-procs|#("c#targ-bignum-digits" 1 "_t-c-3")
+ #|*/"*/"direct-fixed-procs|#("c#targ-float->inexact-exponential-format" 2 "_t-c-3")
+ #|*/"*/"direct-fixed-procs|#("c#targ-float->exact-exponential-format" 2 "_t-c-3")
+ #|*/"*/"direct-fixed-procs|#("c#targ-float->bits" 2 "_t-c-3")
+ #|*/"*/"direct-fixed-procs|#("c#targ-f32->bits" 1 "_t-c-3")
+ #|*/"*/"direct-fixed-procs|#("c#targ-f64->hi-lo-bits" 1 "_t-c-3")
+ #|*/"*/"direct-fixed-procs|#("c#targ-unusual-float?" 1 "_t-c-3")
+ #|*/"*/"direct-fixed-procs|#("c#targ-flonum?" 1 "_t-c-3")
+ #|*/"*/"direct-fixed-procs|#("c#targ-nonzero-flonum?" 1 "_t-c-3")
+ #|*/"*/"direct-fixed-procs|#("c#targ-iflonum?" 1 "_t-c-3")
+ #|*/"*/"direct-fixed-procs|#("c#targ-numerator" 1 "_t-c-3")
+ #|*/"*/"direct-fixed-procs|#("c#targ-denominator" 1 "_t-c-3")
+ #|*/"*/"direct-fixed-procs|#("c#targ-real-part" 1 "_t-c-3")
+ #|*/"*/"direct-fixed-procs|#("c#targ-imag-part" 1 "_t-c-3")
+ #|*/"*/"direct-fixed-procs|#("c#targ-integer?" 1 "_t-c-3")
+ #|*/"*/"direct-fixed-procs|#("c#targ-nonzero-integer?" 1 "_t-c-3")
+ #|*/"*/"direct-fixed-procs|#("c#targ-number?" 1 "_t-c-3")
+ #|*/"*/"direct-fixed-procs|#("c#targ-nonzero-number?" 1 "_t-c-3")
+ #|*/"*/"direct-fixed-procs|#("c#targ-finite?" 1 "_t-c-3")
+ #|*/"*/"direct-fixed-procs|#("c#targ-obj-type" 1 "_t-c-3")
+ #|*/"*/"direct-fixed-procs|#("c#targ-obj-subtype" 1 "_t-c-3")
+ #|*/"*/"direct-fixed-procs|#("c#targ-obj-subtype-integer" 1 "_t-c-3")
+ #|*/"*/"direct-fixed-procs|#("c#targ-hash" 1 "_t-c-3")
+ #|*/"*/"direct-fixed-procs|#("c#targ-build-gc-map" 2 "_t-c-3")
+ #|*/"*/"direct-fixed-procs|#("c#targ-build-gc-map-all-live" 1 "_t-c-3")
+ #|*/"*/"direct-fixed-procs|#("c#targ-gc-map-chunks" 3 "_t-c-3")
+ #|*/"*/"direct-fixed-procs|#("c#targ-out-of-line-frame?" 2 "_t-c-3")
+ #|*/"*/"direct-fixed-procs|#("c#targ-actual-fs" 2 "_t-c-3")
+ #|*/"*/"direct-fixed-procs|#("c#targ-internal-fs" 1 "_t-c-3")
+ #|*/"*/"direct-fixed-procs|#("c#targ-align-frame" 1 "_t-c-3")
+ #|*/"*/"direct-fixed-procs|#("c#targ-align-frame-without-reserve" 1 "_t-c-3")
+ #|*/"*/"direct-fixed-procs|#("c#targ-mir-fixnum-literal" 2 "_t-c-3")
+ #|*/"*/"direct-fixed-procs|#("_gsclib#" 0 "_gsclib")
+ #|*/"*/"direct-fixed-procs|#("##compile-options-normalize" 1 "_gsclib")
+ #|*/"*/"direct-fixed-procs|#("##add-default-compile-options" 1 "_gsclib")
+ #|*/"*/"direct-fixed-procs|#("##default-compile-options" 0 "_gsclib")
+ #|*/"*/"direct-fixed-procs|#("##compile-file-to-target" 3 "_gsclib")
+ #|*/"*/"direct-fixed-procs|#("##string-or-string-list?" 1 "_gsclib")
+ #|*/"*/"direct-fixed-procs|#("##string-or-string-list-join" 2 "_gsclib")
+ #|*/"*/"direct-fixed-procs|#("##multiple-args-join" 1 "_gsclib")
+ #|*/"*/"direct-fixed-procs|#("##compile-file" 10 "_gsclib")
+ #|*/"*/"direct-fixed-procs|#("##build-module" 3 "_gsclib")
+ #|*/"*/"direct-fixed-procs|#("##build-executable" 11 "_gsclib")
+ #|*/"*/"direct-fixed-procs|#("##path-relative-to-dir" 2 "_gsclib")
+ #|*/"*/"direct-fixed-procs|#("##gambuild-params" 10 "_gsclib")
+ #|*/"*/"direct-fixed-procs|#("##gambuild-str-prefix?" 2 "_gsclib")
+ #|*/"*/"direct-fixed-procs|#("##gambuild-str-suffix?" 2 "_gsclib")
+ #|*/"*/"direct-fixed-procs|#("##gambuild-str-contains-char?" 2 "_gsclib")
+ #|*/"*/"direct-fixed-procs|#("##gambuild-str-replace-all" 3 "_gsclib")
+ #|*/"*/"direct-fixed-procs|#("##gambuild-split-safe-tokens" 1 "_gsclib")
+ #|*/"*/"direct-fixed-procs|#("##gambuild-parse-sh-dquoted" 2 "_gsclib")
+ #|*/"*/"direct-fixed-procs|#("##gambuild-load-direct-c-spec" 1 "_gsclib")
+ #|*/"*/"direct-fixed-procs|#("##gambuild-c-file-simple?" 1 "_gsclib")
+ #|*/"*/"direct-fixed-procs|#("##gambuild-resolve-warm-pch" 4 "_gsclib")
+ #|*/"*/"direct-fixed-procs|#("##gambuild-param-ref" 2 "_gsclib")
+ #|*/"*/"direct-fixed-procs|#("##gambuild-try-direct-c-exec" 4 "_gsclib")
+ #|*/"*/"direct-fixed-procs|#("##gambuild" 5 "_gsclib")
+ #|*/"*/"direct-fixed-procs|#("##extract-target" 1 "_gsclib")
+ #|*/"*/"direct-fixed-procs|#("##link-incremental" 5 "_gsclib")
+ #|*/"*/"direct-fixed-procs|#("##default-base-linkfile" 0 "_gsclib")
+ #|*/"*/"direct-fixed-procs|#("##base-library-from-base" 1 "_gsclib")
+ #|*/"*/"direct-fixed-procs|#("##link-flat" 4 "_gsclib")
+ #|*/"*/"direct-fixed-procs|#("_gsc#" 0 "_gsc")
+ #|*/"*/"direct-fixed-procs|#("##main-gsi/gsc" 0 "_gsc")
+ #|*/"*/"direct-fixed-procs|#("##gsi-option-handlers-set!" 1 "_gsc")
+)
 ) #|*/"*/"meta-info|#
 )
 #else
@@ -22130,6 +32296,7 @@ ___DEF_OLD_SYM_GLO(___S__23__23_in_2d_new_2d_compilation_2d_ctx,___G__23__23_in_
 ___DEF_OLD_SYM_GLO(___S__23__23_include,___G__23__23_include)
 ___DEF_OLD_SYM_GLO(___S__23__23_include_2d_ci,___G__23__23_include_2d_ci)
 ___DEF_OLD_SYM_GLO(___S__23__23_include_2d_file_2d_as_2d_a_2d_begin_2d_expr,___G__23__23_include_2d_file_2d_as_2d_a_2d_begin_2d_expr)
+___DEF_OLD_SYM_GLO(___S__23__23_include_2d_source_2d_cache,___G__23__23_include_2d_source_2d_cache)
 ___DEF_OLD_SYM_GLO(___S__23__23_inexact,___G__23__23_inexact)
 ___DEF_OLD_SYM_GLO(___S__23__23_inexact_2d__3e_exact,___G__23__23_inexact_2d__3e_exact)
 ___DEF_OLD_SYM_GLO(___S__23__23_inexact_3f_,___G__23__23_inexact_3f_)
@@ -24372,6 +34539,7 @@ ___DEF_OLD_SYM_GLO(___S_JavaScript,___G_JavaScript)
 ___DEF_OLD_SYM_GLO(___S_Jumpable,___G_Jumpable)
 ___DEF_OLD_SYM_GLO(___S_K,___G_K)
 ___DEF_OLD_SYM_GLO(___S_Key,___G_Key)
+___DEF_OLD_SYM_GLO(___S_L,___G_L)
 ___DEF_OLD_SYM_GLO(___S_Map,___G_Map)
 ___DEF_OLD_SYM_GLO(___S_Math,___G_Math)
 ___DEF_OLD_SYM_GLO(___S_MissingArgument,___G_MissingArgument)
@@ -24703,6 +34871,7 @@ ___DEF_OLD_SYM_GLO(___S___gvm,___G___gvm)
 ___DEF_OLD_SYM_GLO(___S___gvm_23_,___G___gvm_23_)
 ___DEF_OLD_SYM_GLO(___S___host,___G___host)
 ___DEF_OLD_SYM_GLO(___S___host_23_,___G___host_23_)
+___DEF_OLD_SYM_GLO(___S___host_23_0,___G___host_23_0)
 ___DEF_OLD_SYM_GLO(___S___io,___G___io)
 ___DEF_OLD_SYM_GLO(___S___io_23_,___G___io_23_)
 ___DEF_OLD_SYM_GLO(___S___io_23_0,___G___io_23_0)
@@ -25247,14 +35416,18 @@ ___DEF_OLD_SYM_GLO(___S_abandoned_2d_mutex_2d_exception,___G_abandoned_2d_mutex_
 ___DEF_OLD_SYM_GLO(___S_abandoned_2d_mutex_2d_exception_3f_,___G_abandoned_2d_mutex_2d_exception_3f_)
 ___DEF_OLD_SYM_GLO(___S_abort,___G_abort)
 ___DEF_OLD_SYM_GLO(___S_abs,___G_abs)
+___DEF_OLD_SYM_GLO(___S_abs64,___G_abs64)
 ___DEF_OLD_SYM_GLO(___S_absent,___G_absent)
 ___DEF_OLD_SYM_GLO(___S_absent__obj,___G_absent__obj)
+___DEF_OLD_SYM_GLO(___S_absp__nn,___G_absp__nn)
+___DEF_OLD_SYM_GLO(___S_absp__skip,___G_absp__skip)
 ___DEF_OLD_SYM_GLO(___S_absrel_2d_time,___G_absrel_2d_time)
 ___DEF_OLD_SYM_GLO(___S_absrel_2d_time_2d_or_2d_false,___G_absrel_2d_time_2d_or_2d_false)
 ___DEF_OLD_SYM_GLO(___S_abstract,___G_abstract)
 ___DEF_OLD_SYM_GLO(___S_acos,___G_acos)
 ___DEF_OLD_SYM_GLO(___S_acosh,___G_acosh)
 ___DEF_OLD_SYM_GLO(___S_action,___G_action)
+___DEF_OLD_SYM_GLO(___S_add,___G_add)
 ___DEF_OLD_SYM_GLO(___S_address,___G_address)
 ___DEF_OLD_SYM_GLO(___S_address_2d_info,___G_address_2d_info)
 ___DEF_OLD_SYM_GLO(___S_address_2d_info_2d_family,___G_address_2d_info_2d_family)
@@ -25274,6 +35447,9 @@ ___DEF_OLD_SYM_GLO(___S_all_2d_bits_2d_set_3f_,___G_all_2d_bits_2d_set_3f_)
 ___DEF_OLD_SYM_GLO(___S_all__modules__registered,___G_all__modules__registered)
 ___DEF_OLD_SYM_GLO(___S_always_2d_return_2d_jump,___G_always_2d_return_2d_jump)
 ___DEF_OLD_SYM_GLO(___S_and,___G_and)
+___DEF_OLD_SYM_GLO(___S_and__skip,___G_and__skip)
+___DEF_OLD_SYM_GLO(___S_andc1,___G_andc1)
+___DEF_OLD_SYM_GLO(___S_andc2,___G_andc2)
 ___DEF_OLD_SYM_GLO(___S_angle,___G_angle)
 ___DEF_OLD_SYM_GLO(___S_angle_2d_handler,___G_angle_2d_handler)
 ___DEF_OLD_SYM_GLO(___S_any,___G_any)
@@ -25300,6 +35476,7 @@ ___DEF_OLD_SYM_GLO(___S_arguments,___G_arguments)
 ___DEF_OLD_SYM_GLO(___S_arith,___G_arith)
 ___DEF_OLD_SYM_GLO(___S_arithmetic_2d_shift,___G_arithmetic_2d_shift)
 ___DEF_OLD_SYM_GLO(___S_arm,___G_arm)
+___DEF_OLD_SYM_GLO(___S_arm64,___G_arm64)
 ___DEF_OLD_SYM_GLO(___S_arr,___G_arr)
 ___DEF_OLD_SYM_GLO(___S_array,___G_array)
 ___DEF_OLD_SYM_GLO(___S_array__keys,___G_array__keys)
@@ -25307,6 +35484,13 @@ ___DEF_OLD_SYM_GLO(___S_array__slice,___G_array__slice)
 ___DEF_OLD_SYM_GLO(___S_array__splice,___G_array__splice)
 ___DEF_OLD_SYM_GLO(___S_arraycopy,___G_arraycopy)
 ___DEF_OLD_SYM_GLO(___S_as,___G_as)
+___DEF_OLD_SYM_GLO(___S_ash__done,___G_ash__done)
+___DEF_OLD_SYM_GLO(___S_ash__fail,___G_ash__fail)
+___DEF_OLD_SYM_GLO(___S_ash__r,___G_ash__r)
+___DEF_OLD_SYM_GLO(___S_ashl__done,___G_ashl__done)
+___DEF_OLD_SYM_GLO(___S_ashl__fail,___G_ashl__fail)
+___DEF_OLD_SYM_GLO(___S_ashr__done,___G_ashr__done)
+___DEF_OLD_SYM_GLO(___S_ashr__fail,___G_ashr__fail)
 ___DEF_OLD_SYM_GLO(___S_asin,___G_asin)
 ___DEF_OLD_SYM_GLO(___S_asinh,___G_asinh)
 ___DEF_OLD_SYM_GLO(___S_ask,___G_ask)
@@ -25322,7 +35506,10 @@ ___DEF_OLD_SYM_GLO(___S_attributes,___G_attributes)
 ___DEF_OLD_SYM_GLO(___S_await,___G_await)
 ___DEF_OLD_SYM_GLO(___S_ax,___G_ax)
 ___DEF_OLD_SYM_GLO(___S_b,___G_b)
+___DEF_OLD_SYM_GLO(___S_b14,___G_b14)
+___DEF_OLD_SYM_GLO(___S_b19,___G_b19)
 ___DEF_OLD_SYM_GLO(___S_b2,___G_b2)
+___DEF_OLD_SYM_GLO(___S_b26,___G_b26)
 ___DEF_OLD_SYM_GLO(___S_b3,___G_b3)
 ___DEF_OLD_SYM_GLO(___S_b4,___G_b4)
 ___DEF_OLD_SYM_GLO(___S_b5,___G_b5)
@@ -25396,6 +35583,8 @@ ___DEF_OLD_SYM_GLO(___S_bitwise_2d_xor,___G_bitwise_2d_xor)
 ___DEF_OLD_SYM_GLO(___S_bl,___G_bl)
 ___DEF_OLD_SYM_GLO(___S_block_2d_special,___G_block_2d_special)
 ___DEF_OLD_SYM_GLO(___S_bool,___G_bool)
+___DEF_OLD_SYM_GLO(___S_bool__e,___G_bool__e)
+___DEF_OLD_SYM_GLO(___S_bool__t,___G_bool__t)
 ___DEF_OLD_SYM_GLO(___S_boolean,___G_boolean)
 ___DEF_OLD_SYM_GLO(___S_boolean_2d_list,___G_boolean_2d_list)
 ___DEF_OLD_SYM_GLO(___S_boolean_2d_vector,___G_boolean_2d_vector)
@@ -25409,13 +35598,16 @@ ___DEF_OLD_SYM_GLO(___S_box_2d_object,___G_box_2d_object)
 ___DEF_OLD_SYM_GLO(___S_box_2d_object_3f_,___G_box_2d_object_3f_)
 ___DEF_OLD_SYM_GLO(___S_box_3f_,___G_box_3f_)
 ___DEF_OLD_SYM_GLO(___S_boxp,___G_boxp)
+___DEF_OLD_SYM_GLO(___S_boxp__skip,___G_boxp__skip)
 ___DEF_OLD_SYM_GLO(___S_boxvalues,___G_boxvalues)
 ___DEF_OLD_SYM_GLO(___S_bp,___G_bp)
 ___DEF_OLD_SYM_GLO(___S_bpl,___G_bpl)
 ___DEF_OLD_SYM_GLO(___S_brace_2d_handler,___G_brace_2d_handler)
 ___DEF_OLD_SYM_GLO(___S_bracket_2d_handler,___G_bracket_2d_handler)
+___DEF_OLD_SYM_GLO(___S_branch26,___G_branch26)
 ___DEF_OLD_SYM_GLO(___S_break,___G_break)
 ___DEF_OLD_SYM_GLO(___S_broadcast,___G_broadcast)
+___DEF_OLD_SYM_GLO(___S_bss,___G_bss)
 ___DEF_OLD_SYM_GLO(___S_btq_2d_color,___G_btq_2d_color)
 ___DEF_OLD_SYM_GLO(___S_btq_2d_container,___G_btq_2d_container)
 ___DEF_OLD_SYM_GLO(___S_btq_2d_deq_2d_next,___G_btq_2d_deq_2d_next)
@@ -25468,6 +35660,8 @@ ___DEF_OLD_SYM_GLO(___S_c_23__2a__2a_c_2d_initialize_2d_expr_3f_,___G_c_23__2a__
 ___DEF_OLD_SYM_GLO(___S_c_23__2a__2a_c_2d_initialize_2d_sym,___G_c_23__2a__2a_c_2d_initialize_2d_sym)
 ___DEF_OLD_SYM_GLO(___S_c_23__2a__2a_c_2d_lambda_2d_expr_3f_,___G_c_23__2a__2a_c_2d_lambda_2d_expr_3f_)
 ___DEF_OLD_SYM_GLO(___S_c_23__2a__2a_c_2d_lambda_2d_sym,___G_c_23__2a__2a_c_2d_lambda_2d_sym)
+___DEF_OLD_SYM_GLO(___S_c_23__2a__2a_cached_2d_host_2d_mir_2d_abi_2d_layout,___G_c_23__2a__2a_cached_2d_host_2d_mir_2d_abi_2d_layout)
+___DEF_OLD_SYM_GLO(___S_c_23__2a__2a_cached_2d_host_2d_native_2d_abi_2d_layout,___G_c_23__2a__2a_cached_2d_host_2d_native_2d_abi_2d_layout)
 ___DEF_OLD_SYM_GLO(___S_c_23__2a__2a_case_2d_expr_3f_,___G_c_23__2a__2a_case_2d_expr_3f_)
 ___DEF_OLD_SYM_GLO(___S_c_23__2a__2a_case_2d_memv_2d_proc_2d_obj,___G_c_23__2a__2a_case_2d_memv_2d_proc_2d_obj)
 ___DEF_OLD_SYM_GLO(___S_c_23__2a__2a_case_2d_memv_2d_sym,___G_c_23__2a__2a_case_2d_memv_2d_sym)
@@ -25500,6 +35694,8 @@ ___DEF_OLD_SYM_GLO(___S_c_23__2a__2a_define_2d_values_2d_expr_3f_,___G_c_23__2a_
 ___DEF_OLD_SYM_GLO(___S_c_23__2a__2a_define_2d_values_2d_sym,___G_c_23__2a__2a_define_2d_values_2d_sym)
 ___DEF_OLD_SYM_GLO(___S_c_23__2a__2a_delay_2d_expr_3f_,___G_c_23__2a__2a_delay_2d_expr_3f_)
 ___DEF_OLD_SYM_GLO(___S_c_23__2a__2a_delay_2d_sym,___G_c_23__2a__2a_delay_2d_sym)
+___DEF_OLD_SYM_GLO(___S_c_23__2a__2a_direct_2d_mir_2d_dyn_2d_enabled_3f_,___G_c_23__2a__2a_direct_2d_mir_2d_dyn_2d_enabled_3f_)
+___DEF_OLD_SYM_GLO(___S_c_23__2a__2a_direct_2d_mir_2d_enabled_3f_,___G_c_23__2a__2a_direct_2d_mir_2d_enabled_3f_)
 ___DEF_OLD_SYM_GLO(___S_c_23__2a__2a_display_2d_message_2d_with_2d_locat,___G_c_23__2a__2a_display_2d_message_2d_with_2d_locat)
 ___DEF_OLD_SYM_GLO(___S_c_23__2a__2a_do_2d_expr_3f_,___G_c_23__2a__2a_do_2d_expr_3f_)
 ___DEF_OLD_SYM_GLO(___S_c_23__2a__2a_do_2d_sym,___G_c_23__2a__2a_do_2d_sym)
@@ -25528,6 +35724,8 @@ ___DEF_OLD_SYM_GLO(___S_c_23__2a__2a_fx_3e__3d__2d_sym,___G_c_23__2a__2a_fx_3e__
 ___DEF_OLD_SYM_GLO(___S_c_23__2a__2a_fxzero_3f__2d_primitive,___G_c_23__2a__2a_fxzero_3f__2d_primitive)
 ___DEF_OLD_SYM_GLO(___S_c_23__2a__2a_guard_2d_expr_3f_,___G_c_23__2a__2a_guard_2d_expr_3f_)
 ___DEF_OLD_SYM_GLO(___S_c_23__2a__2a_guard_2d_sym,___G_c_23__2a__2a_guard_2d_sym)
+___DEF_OLD_SYM_GLO(___S_c_23__2a__2a_host_2d_mir_2d_abi_2d_layout,___G_c_23__2a__2a_host_2d_mir_2d_abi_2d_layout)
+___DEF_OLD_SYM_GLO(___S_c_23__2a__2a_host_2d_native_2d_abi_2d_layout,___G_c_23__2a__2a_host_2d_native_2d_abi_2d_layout)
 ___DEF_OLD_SYM_GLO(___S_c_23__2a__2a_identity_2d_primitive,___G_c_23__2a__2a_identity_2d_primitive)
 ___DEF_OLD_SYM_GLO(___S_c_23__2a__2a_identity_2d_proc_2d_obj,___G_c_23__2a__2a_identity_2d_proc_2d_obj)
 ___DEF_OLD_SYM_GLO(___S_c_23__2a__2a_identity_2d_sym,___G_c_23__2a__2a_identity_2d_sym)
@@ -25588,10 +35786,13 @@ ___DEF_OLD_SYM_GLO(___S_c_23__2a__2a_make_2d_readenv,___G_c_23__2a__2a_make_2d_r
 ___DEF_OLD_SYM_GLO(___S_c_23__2a__2a_make_2d_readtable,___G_c_23__2a__2a_make_2d_readtable)
 ___DEF_OLD_SYM_GLO(___S_c_23__2a__2a_make_2d_standard_2d_readtable,___G_c_23__2a__2a_make_2d_standard_2d_readtable)
 ___DEF_OLD_SYM_GLO(___S_c_23__2a__2a_meta_2d_info_2d__3e_alist,___G_c_23__2a__2a_meta_2d_info_2d__3e_alist)
+___DEF_OLD_SYM_GLO(___S_c_23__2a__2a_mir_2d_loader_2d_available_3f_,___G_c_23__2a__2a_mir_2d_loader_2d_available_3f_)
+___DEF_OLD_SYM_GLO(___S_c_23__2a__2a_mir_2d_pack_2d_o1_2d_file,___G_c_23__2a__2a_mir_2d_pack_2d_o1_2d_file)
 ___DEF_OLD_SYM_GLO(___S_c_23__2a__2a_namespace_2d_expr_3f_,___G_c_23__2a__2a_namespace_2d_expr_3f_)
 ___DEF_OLD_SYM_GLO(___S_c_23__2a__2a_namespace_2d_scope_2d_expr_3f_,___G_c_23__2a__2a_namespace_2d_scope_2d_expr_3f_)
 ___DEF_OLD_SYM_GLO(___S_c_23__2a__2a_namespace_2d_scope_2d_sym,___G_c_23__2a__2a_namespace_2d_scope_2d_sym)
 ___DEF_OLD_SYM_GLO(___S_c_23__2a__2a_namespace_2d_sym,___G_c_23__2a__2a_namespace_2d_sym)
+___DEF_OLD_SYM_GLO(___S_c_23__2a__2a_native_2d_obj_2d_enabled_3f_,___G_c_23__2a__2a_native_2d_obj_2d_enabled_3f_)
 ___DEF_OLD_SYM_GLO(___S_c_23__2a__2a_none_2d_marker,___G_c_23__2a__2a_none_2d_marker)
 ___DEF_OLD_SYM_GLO(___S_c_23__2a__2a_not_2d_primitive,___G_c_23__2a__2a_not_2d_primitive)
 ___DEF_OLD_SYM_GLO(___S_c_23__2a__2a_not_2d_proc_2d_obj,___G_c_23__2a__2a_not_2d_proc_2d_obj)
@@ -25721,6 +35922,9 @@ ___DEF_OLD_SYM_GLO(___S_c_23__2a__2a_with_2d_exception_2d_catcher_2d_sym,___G_c_
 ___DEF_OLD_SYM_GLO(___S_c_23__2a_bb_2a_,___G_c_23__2a_bb_2a_)
 ___DEF_OLD_SYM_GLO(___S_c_23__2a_bbs_2a_,___G_c_23__2a_bbs_2a_)
 ___DEF_OLD_SYM_GLO(___S_c_23__2a_global_2d_env_2a_,___G_c_23__2a_global_2d_env_2a_)
+___DEF_OLD_SYM_GLO(___S_c_23__2a_opnd_2d_clo_2d_table_2a_,___G_c_23__2a_opnd_2d_clo_2d_table_2a_)
+___DEF_OLD_SYM_GLO(___S_c_23__2a_opnd_2d_glo_2d_table_2a_,___G_c_23__2a_opnd_2d_glo_2d_table_2a_)
+___DEF_OLD_SYM_GLO(___S_c_23__2a_opnd_2d_obj_2d_table_2a_,___G_c_23__2a_opnd_2d_obj_2d_table_2a_)
 ___DEF_OLD_SYM_GLO(___S_c_23__2a_opnd_2d_table_2a_,___G_c_23__2a_opnd_2d_table_2a_)
 ___DEF_OLD_SYM_GLO(___S_c_23__2a_opnd_2d_table_2d_alloc_2a_,___G_c_23__2a_opnd_2d_table_2d_alloc_2a_)
 ___DEF_OLD_SYM_GLO(___S_c_23__2a_proc_2a_,___G_c_23__2a_proc_2a_)
@@ -25752,8 +35956,117 @@ ___DEF_OLD_SYM_GLO(___S_c_23__2a_zero_2d_gc_2d_c99_2d_wc_2d_stack_2a_,___G_c_23_
 ___DEF_OLD_SYM_GLO(___S_c_23__2a_zero_2d_gc_2d_required_2d_externs_2a_,___G_c_23__2a_zero_2d_gc_2d_required_2d_externs_2a_)
 ___DEF_OLD_SYM_GLO(___S_c_23__2a_zero_2d_gc_2d_verified_2d_exports_2a_,___G_c_23__2a_zero_2d_gc_2d_verified_2d_exports_2a_)
 ___DEF_OLD_SYM_GLO(___S_c_23__3d__3e__2d_sym,___G_c_23__3d__3e__2d_sym)
+___DEF_OLD_SYM_GLO(___S_c_23_A64_2d_CC,___G_c_23_A64_2d_CC)
+___DEF_OLD_SYM_GLO(___S_c_23_A64_2d_CS,___G_c_23_A64_2d_CS)
+___DEF_OLD_SYM_GLO(___S_c_23_A64_2d_EQ,___G_c_23_A64_2d_EQ)
+___DEF_OLD_SYM_GLO(___S_c_23_A64_2d_FP,___G_c_23_A64_2d_FP)
+___DEF_OLD_SYM_GLO(___S_c_23_A64_2d_GE,___G_c_23_A64_2d_GE)
+___DEF_OLD_SYM_GLO(___S_c_23_A64_2d_GT,___G_c_23_A64_2d_GT)
+___DEF_OLD_SYM_GLO(___S_c_23_A64_2d_HI,___G_c_23_A64_2d_HI)
+___DEF_OLD_SYM_GLO(___S_c_23_A64_2d_HP,___G_c_23_A64_2d_HP)
+___DEF_OLD_SYM_GLO(___S_c_23_A64_2d_LE,___G_c_23_A64_2d_LE)
+___DEF_OLD_SYM_GLO(___S_c_23_A64_2d_LR,___G_c_23_A64_2d_LR)
+___DEF_OLD_SYM_GLO(___S_c_23_A64_2d_LS,___G_c_23_A64_2d_LS)
+___DEF_OLD_SYM_GLO(___S_c_23_A64_2d_LT,___G_c_23_A64_2d_LT)
+___DEF_OLD_SYM_GLO(___S_c_23_A64_2d_MI,___G_c_23_A64_2d_MI)
+___DEF_OLD_SYM_GLO(___S_c_23_A64_2d_NE,___G_c_23_A64_2d_NE)
+___DEF_OLD_SYM_GLO(___S_c_23_A64_2d_PC,___G_c_23_A64_2d_PC)
+___DEF_OLD_SYM_GLO(___S_c_23_A64_2d_PL,___G_c_23_A64_2d_PL)
+___DEF_OLD_SYM_GLO(___S_c_23_A64_2d_PS,___G_c_23_A64_2d_PS)
+___DEF_OLD_SYM_GLO(___S_c_23_A64_2d_R0,___G_c_23_A64_2d_R0)
+___DEF_OLD_SYM_GLO(___S_c_23_A64_2d_R1,___G_c_23_A64_2d_R1)
+___DEF_OLD_SYM_GLO(___S_c_23_A64_2d_R2,___G_c_23_A64_2d_R2)
+___DEF_OLD_SYM_GLO(___S_c_23_A64_2d_R3,___G_c_23_A64_2d_R3)
+___DEF_OLD_SYM_GLO(___S_c_23_A64_2d_R4,___G_c_23_A64_2d_R4)
+___DEF_OLD_SYM_GLO(___S_c_23_A64_2d_SP,___G_c_23_A64_2d_SP)
+___DEF_OLD_SYM_GLO(___S_c_23_A64_2d_VC,___G_c_23_A64_2d_VC)
+___DEF_OLD_SYM_GLO(___S_c_23_A64_2d_VS,___G_c_23_A64_2d_VS)
+___DEF_OLD_SYM_GLO(___S_c_23_A64_2d_X0,___G_c_23_A64_2d_X0)
+___DEF_OLD_SYM_GLO(___S_c_23_A64_2d_X1,___G_c_23_A64_2d_X1)
+___DEF_OLD_SYM_GLO(___S_c_23_A64_2d_X10,___G_c_23_A64_2d_X10)
+___DEF_OLD_SYM_GLO(___S_c_23_A64_2d_X11,___G_c_23_A64_2d_X11)
+___DEF_OLD_SYM_GLO(___S_c_23_A64_2d_X12,___G_c_23_A64_2d_X12)
+___DEF_OLD_SYM_GLO(___S_c_23_A64_2d_X13,___G_c_23_A64_2d_X13)
+___DEF_OLD_SYM_GLO(___S_c_23_A64_2d_X14,___G_c_23_A64_2d_X14)
+___DEF_OLD_SYM_GLO(___S_c_23_A64_2d_X15,___G_c_23_A64_2d_X15)
+___DEF_OLD_SYM_GLO(___S_c_23_A64_2d_X16,___G_c_23_A64_2d_X16)
+___DEF_OLD_SYM_GLO(___S_c_23_A64_2d_X17,___G_c_23_A64_2d_X17)
+___DEF_OLD_SYM_GLO(___S_c_23_A64_2d_X19,___G_c_23_A64_2d_X19)
+___DEF_OLD_SYM_GLO(___S_c_23_A64_2d_X2,___G_c_23_A64_2d_X2)
+___DEF_OLD_SYM_GLO(___S_c_23_A64_2d_X29,___G_c_23_A64_2d_X29)
+___DEF_OLD_SYM_GLO(___S_c_23_A64_2d_X3,___G_c_23_A64_2d_X3)
+___DEF_OLD_SYM_GLO(___S_c_23_A64_2d_X4,___G_c_23_A64_2d_X4)
+___DEF_OLD_SYM_GLO(___S_c_23_A64_2d_X5,___G_c_23_A64_2d_X5)
+___DEF_OLD_SYM_GLO(___S_c_23_A64_2d_X6,___G_c_23_A64_2d_X6)
+___DEF_OLD_SYM_GLO(___S_c_23_A64_2d_X7,___G_c_23_A64_2d_X7)
+___DEF_OLD_SYM_GLO(___S_c_23_A64_2d_X8,___G_c_23_A64_2d_X8)
+___DEF_OLD_SYM_GLO(___S_c_23_A64_2d_X9,___G_c_23_A64_2d_X9)
+___DEF_OLD_SYM_GLO(___S_c_23_A64_2d_XZR,___G_c_23_A64_2d_XZR)
+___DEF_OLD_SYM_GLO(___S_c_23_ARM64_2d_RELOC_2d_BRANCH26,___G_c_23_ARM64_2d_RELOC_2d_BRANCH26)
+___DEF_OLD_SYM_GLO(___S_c_23_ARM64_2d_RELOC_2d_GOT_2d_LOAD_2d_PAGE21,___G_c_23_ARM64_2d_RELOC_2d_GOT_2d_LOAD_2d_PAGE21)
+___DEF_OLD_SYM_GLO(___S_c_23_ARM64_2d_RELOC_2d_GOT_2d_LOAD_2d_PAGEOFF12,___G_c_23_ARM64_2d_RELOC_2d_GOT_2d_LOAD_2d_PAGEOFF12)
+___DEF_OLD_SYM_GLO(___S_c_23_ARM64_2d_RELOC_2d_PAGE21,___G_c_23_ARM64_2d_RELOC_2d_PAGE21)
+___DEF_OLD_SYM_GLO(___S_c_23_ARM64_2d_RELOC_2d_PAGEOFF12,___G_c_23_ARM64_2d_RELOC_2d_PAGEOFF12)
+___DEF_OLD_SYM_GLO(___S_c_23_ARM64_2d_RELOC_2d_UNSIGNED,___G_c_23_ARM64_2d_RELOC_2d_UNSIGNED)
+___DEF_OLD_SYM_GLO(___S_c_23_CPU_2d_SUBTYPE_2d_ARM64,___G_c_23_CPU_2d_SUBTYPE_2d_ARM64)
+___DEF_OLD_SYM_GLO(___S_c_23_CPU_2d_SUBTYPE_2d_X86_2d_64,___G_c_23_CPU_2d_SUBTYPE_2d_X86_2d_64)
+___DEF_OLD_SYM_GLO(___S_c_23_CPU_2d_TYPE_2d_ARM64,___G_c_23_CPU_2d_TYPE_2d_ARM64)
+___DEF_OLD_SYM_GLO(___S_c_23_CPU_2d_TYPE_2d_X86_2d_64,___G_c_23_CPU_2d_TYPE_2d_X86_2d_64)
+___DEF_OLD_SYM_GLO(___S_c_23_ELF_2d_CLASS_2d_64,___G_c_23_ELF_2d_CLASS_2d_64)
+___DEF_OLD_SYM_GLO(___S_c_23_ELF_2d_DATA_2d_2LSB,___G_c_23_ELF_2d_DATA_2d_2LSB)
+___DEF_OLD_SYM_GLO(___S_c_23_ELF_2d_EM_2d_AARCH64,___G_c_23_ELF_2d_EM_2d_AARCH64)
+___DEF_OLD_SYM_GLO(___S_c_23_ELF_2d_EM_2d_X86_2d_64,___G_c_23_ELF_2d_EM_2d_X86_2d_64)
+___DEF_OLD_SYM_GLO(___S_c_23_ELF_2d_ET_2d_REL,___G_c_23_ELF_2d_ET_2d_REL)
+___DEF_OLD_SYM_GLO(___S_c_23_ELF_2d_EV_2d_CURRENT,___G_c_23_ELF_2d_EV_2d_CURRENT)
+___DEF_OLD_SYM_GLO(___S_c_23_ELF_2d_OSABI_2d_NONE,___G_c_23_ELF_2d_OSABI_2d_NONE)
 ___DEF_OLD_SYM_GLO(___S_c_23_ISO_2d_8859_2d_1_2d_string_2d_sym,___G_c_23_ISO_2d_8859_2d_1_2d_string_2d_sym)
 ___DEF_OLD_SYM_GLO(___S_c_23_ISO_2d_8859_2d_1_2d_sym,___G_c_23_ISO_2d_8859_2d_1_2d_sym)
+___DEF_OLD_SYM_GLO(___S_c_23_LC_2d_BUILD_2d_VERSION,___G_c_23_LC_2d_BUILD_2d_VERSION)
+___DEF_OLD_SYM_GLO(___S_c_23_LC_2d_DYSYMTAB,___G_c_23_LC_2d_DYSYMTAB)
+___DEF_OLD_SYM_GLO(___S_c_23_LC_2d_SEGMENT_2d_64,___G_c_23_LC_2d_SEGMENT_2d_64)
+___DEF_OLD_SYM_GLO(___S_c_23_LC_2d_SYMTAB,___G_c_23_LC_2d_SYMTAB)
+___DEF_OLD_SYM_GLO(___S_c_23_MACOS_2d_MINOS_2d_DEFAULT,___G_c_23_MACOS_2d_MINOS_2d_DEFAULT)
+___DEF_OLD_SYM_GLO(___S_c_23_MH_2d_MAGIC_2d_64,___G_c_23_MH_2d_MAGIC_2d_64)
+___DEF_OLD_SYM_GLO(___S_c_23_MH_2d_OBJECT,___G_c_23_MH_2d_OBJECT)
+___DEF_OLD_SYM_GLO(___S_c_23_N_2d_EXT,___G_c_23_N_2d_EXT)
+___DEF_OLD_SYM_GLO(___S_c_23_N_2d_SECT,___G_c_23_N_2d_SECT)
+___DEF_OLD_SYM_GLO(___S_c_23_N_2d_UNDF,___G_c_23_N_2d_UNDF)
+___DEF_OLD_SYM_GLO(___S_c_23_PLATFORM_2d_MACOS,___G_c_23_PLATFORM_2d_MACOS)
+___DEF_OLD_SYM_GLO(___S_c_23_R_2d_AARCH64_2d_ABS64,___G_c_23_R_2d_AARCH64_2d_ABS64)
+___DEF_OLD_SYM_GLO(___S_c_23_R_2d_AARCH64_2d_ADD_2d_ABS_2d_LO12_2d_NC,___G_c_23_R_2d_AARCH64_2d_ADD_2d_ABS_2d_LO12_2d_NC)
+___DEF_OLD_SYM_GLO(___S_c_23_R_2d_AARCH64_2d_ADR_2d_GOT_2d_PAGE,___G_c_23_R_2d_AARCH64_2d_ADR_2d_GOT_2d_PAGE)
+___DEF_OLD_SYM_GLO(___S_c_23_R_2d_AARCH64_2d_ADR_2d_PREL_2d_PG_2d_HI21,___G_c_23_R_2d_AARCH64_2d_ADR_2d_PREL_2d_PG_2d_HI21)
+___DEF_OLD_SYM_GLO(___S_c_23_R_2d_AARCH64_2d_CALL26,___G_c_23_R_2d_AARCH64_2d_CALL26)
+___DEF_OLD_SYM_GLO(___S_c_23_R_2d_AARCH64_2d_JUMP26,___G_c_23_R_2d_AARCH64_2d_JUMP26)
+___DEF_OLD_SYM_GLO(___S_c_23_R_2d_AARCH64_2d_LD64_2d_GOT_2d_LO12_2d_NC,___G_c_23_R_2d_AARCH64_2d_LD64_2d_GOT_2d_LO12_2d_NC)
+___DEF_OLD_SYM_GLO(___S_c_23_R_2d_AARCH64_2d_LDST64_2d_ABS_2d_LO12_2d_NC,___G_c_23_R_2d_AARCH64_2d_LDST64_2d_ABS_2d_LO12_2d_NC)
+___DEF_OLD_SYM_GLO(___S_c_23_R_2d_X86_2d_64_2d_64,___G_c_23_R_2d_X86_2d_64_2d_64)
+___DEF_OLD_SYM_GLO(___S_c_23_R_2d_X86_2d_64_2d_PC32,___G_c_23_R_2d_X86_2d_64_2d_PC32)
+___DEF_OLD_SYM_GLO(___S_c_23_R_2d_X86_2d_64_2d_PLT32,___G_c_23_R_2d_X86_2d_64_2d_PLT32)
+___DEF_OLD_SYM_GLO(___S_c_23_R_2d_X86_2d_64_2d_REX_2d_GOTPCRELX,___G_c_23_R_2d_X86_2d_64_2d_REX_2d_GOTPCRELX)
+___DEF_OLD_SYM_GLO(___S_c_23_S_2d_ATTR_2d_PURE_2d_INSTRUCTIONS,___G_c_23_S_2d_ATTR_2d_PURE_2d_INSTRUCTIONS)
+___DEF_OLD_SYM_GLO(___S_c_23_S_2d_ATTR_2d_SOME_2d_INSTRUCTIONS,___G_c_23_S_2d_ATTR_2d_SOME_2d_INSTRUCTIONS)
+___DEF_OLD_SYM_GLO(___S_c_23_S_2d_CSTRING_2d_LITERALS,___G_c_23_S_2d_CSTRING_2d_LITERALS)
+___DEF_OLD_SYM_GLO(___S_c_23_S_2d_REGULAR,___G_c_23_S_2d_REGULAR)
+___DEF_OLD_SYM_GLO(___S_c_23_S_2d_ZEROFILL,___G_c_23_S_2d_ZEROFILL)
+___DEF_OLD_SYM_GLO(___S_c_23_SHF_2d_ALLOC,___G_c_23_SHF_2d_ALLOC)
+___DEF_OLD_SYM_GLO(___S_c_23_SHF_2d_EXECINSTR,___G_c_23_SHF_2d_EXECINSTR)
+___DEF_OLD_SYM_GLO(___S_c_23_SHF_2d_INFO_2d_LINK,___G_c_23_SHF_2d_INFO_2d_LINK)
+___DEF_OLD_SYM_GLO(___S_c_23_SHF_2d_MERGE,___G_c_23_SHF_2d_MERGE)
+___DEF_OLD_SYM_GLO(___S_c_23_SHF_2d_STRINGS,___G_c_23_SHF_2d_STRINGS)
+___DEF_OLD_SYM_GLO(___S_c_23_SHF_2d_WRITE,___G_c_23_SHF_2d_WRITE)
+___DEF_OLD_SYM_GLO(___S_c_23_SHT_2d_NOBITS,___G_c_23_SHT_2d_NOBITS)
+___DEF_OLD_SYM_GLO(___S_c_23_SHT_2d_NULL,___G_c_23_SHT_2d_NULL)
+___DEF_OLD_SYM_GLO(___S_c_23_SHT_2d_PROGBITS,___G_c_23_SHT_2d_PROGBITS)
+___DEF_OLD_SYM_GLO(___S_c_23_SHT_2d_RELA,___G_c_23_SHT_2d_RELA)
+___DEF_OLD_SYM_GLO(___S_c_23_SHT_2d_STRTAB,___G_c_23_SHT_2d_STRTAB)
+___DEF_OLD_SYM_GLO(___S_c_23_SHT_2d_SYMTAB,___G_c_23_SHT_2d_SYMTAB)
+___DEF_OLD_SYM_GLO(___S_c_23_STB_2d_GLOBAL,___G_c_23_STB_2d_GLOBAL)
+___DEF_OLD_SYM_GLO(___S_c_23_STB_2d_LOCAL,___G_c_23_STB_2d_LOCAL)
+___DEF_OLD_SYM_GLO(___S_c_23_STT_2d_FUNC,___G_c_23_STT_2d_FUNC)
+___DEF_OLD_SYM_GLO(___S_c_23_STT_2d_NOTYPE,___G_c_23_STT_2d_NOTYPE)
+___DEF_OLD_SYM_GLO(___S_c_23_STT_2d_OBJECT,___G_c_23_STT_2d_OBJECT)
+___DEF_OLD_SYM_GLO(___S_c_23_STV_2d_DEFAULT,___G_c_23_STV_2d_DEFAULT)
 ___DEF_OLD_SYM_GLO(___S_c_23_UCS_2d_2_2d_string_2d_sym,___G_c_23_UCS_2d_2_2d_string_2d_sym)
 ___DEF_OLD_SYM_GLO(___S_c_23_UCS_2d_2_2d_sym,___G_c_23_UCS_2d_2_2d_sym)
 ___DEF_OLD_SYM_GLO(___S_c_23_UCS_2d_4_2d_string_2d_sym,___G_c_23_UCS_2d_4_2d_string_2d_sym)
@@ -25762,6 +36075,166 @@ ___DEF_OLD_SYM_GLO(___S_c_23_USE__BRIDGE,___G_c_23_USE__BRIDGE)
 ___DEF_OLD_SYM_GLO(___S_c_23_UTF_2d_16_2d_string_2d_sym,___G_c_23_UTF_2d_16_2d_string_2d_sym)
 ___DEF_OLD_SYM_GLO(___S_c_23_UTF_2d_8_2d_string_2d_sym,___G_c_23_UTF_2d_8_2d_string_2d_sym)
 ___DEF_OLD_SYM_GLO(___S_c_23_VARIANT_2d_sym,___G_c_23_VARIANT_2d_sym)
+___DEF_OLD_SYM_GLO(___S_c_23_X64_2d_A,___G_c_23_X64_2d_A)
+___DEF_OLD_SYM_GLO(___S_c_23_X64_2d_AE,___G_c_23_X64_2d_AE)
+___DEF_OLD_SYM_GLO(___S_c_23_X64_2d_B,___G_c_23_X64_2d_B)
+___DEF_OLD_SYM_GLO(___S_c_23_X64_2d_BE,___G_c_23_X64_2d_BE)
+___DEF_OLD_SYM_GLO(___S_c_23_X64_2d_CSAVE_2d_BYTES,___G_c_23_X64_2d_CSAVE_2d_BYTES)
+___DEF_OLD_SYM_GLO(___S_c_23_X64_2d_E,___G_c_23_X64_2d_E)
+___DEF_OLD_SYM_GLO(___S_c_23_X64_2d_FP,___G_c_23_X64_2d_FP)
+___DEF_OLD_SYM_GLO(___S_c_23_X64_2d_G,___G_c_23_X64_2d_G)
+___DEF_OLD_SYM_GLO(___S_c_23_X64_2d_GE,___G_c_23_X64_2d_GE)
+___DEF_OLD_SYM_GLO(___S_c_23_X64_2d_HP,___G_c_23_X64_2d_HP)
+___DEF_OLD_SYM_GLO(___S_c_23_X64_2d_L,___G_c_23_X64_2d_L)
+___DEF_OLD_SYM_GLO(___S_c_23_X64_2d_LE,___G_c_23_X64_2d_LE)
+___DEF_OLD_SYM_GLO(___S_c_23_X64_2d_NE,___G_c_23_X64_2d_NE)
+___DEF_OLD_SYM_GLO(___S_c_23_X64_2d_NO,___G_c_23_X64_2d_NO)
+___DEF_OLD_SYM_GLO(___S_c_23_X64_2d_NP,___G_c_23_X64_2d_NP)
+___DEF_OLD_SYM_GLO(___S_c_23_X64_2d_NS,___G_c_23_X64_2d_NS)
+___DEF_OLD_SYM_GLO(___S_c_23_X64_2d_O,___G_c_23_X64_2d_O)
+___DEF_OLD_SYM_GLO(___S_c_23_X64_2d_P,___G_c_23_X64_2d_P)
+___DEF_OLD_SYM_GLO(___S_c_23_X64_2d_PC,___G_c_23_X64_2d_PC)
+___DEF_OLD_SYM_GLO(___S_c_23_X64_2d_PS,___G_c_23_X64_2d_PS)
+___DEF_OLD_SYM_GLO(___S_c_23_X64_2d_R0,___G_c_23_X64_2d_R0)
+___DEF_OLD_SYM_GLO(___S_c_23_X64_2d_R1,___G_c_23_X64_2d_R1)
+___DEF_OLD_SYM_GLO(___S_c_23_X64_2d_R10,___G_c_23_X64_2d_R10)
+___DEF_OLD_SYM_GLO(___S_c_23_X64_2d_R11,___G_c_23_X64_2d_R11)
+___DEF_OLD_SYM_GLO(___S_c_23_X64_2d_R12,___G_c_23_X64_2d_R12)
+___DEF_OLD_SYM_GLO(___S_c_23_X64_2d_R13,___G_c_23_X64_2d_R13)
+___DEF_OLD_SYM_GLO(___S_c_23_X64_2d_R14,___G_c_23_X64_2d_R14)
+___DEF_OLD_SYM_GLO(___S_c_23_X64_2d_R15,___G_c_23_X64_2d_R15)
+___DEF_OLD_SYM_GLO(___S_c_23_X64_2d_R2,___G_c_23_X64_2d_R2)
+___DEF_OLD_SYM_GLO(___S_c_23_X64_2d_R3,___G_c_23_X64_2d_R3)
+___DEF_OLD_SYM_GLO(___S_c_23_X64_2d_R4,___G_c_23_X64_2d_R4)
+___DEF_OLD_SYM_GLO(___S_c_23_X64_2d_R8,___G_c_23_X64_2d_R8)
+___DEF_OLD_SYM_GLO(___S_c_23_X64_2d_R9,___G_c_23_X64_2d_R9)
+___DEF_OLD_SYM_GLO(___S_c_23_X64_2d_RAX,___G_c_23_X64_2d_RAX)
+___DEF_OLD_SYM_GLO(___S_c_23_X64_2d_RBP,___G_c_23_X64_2d_RBP)
+___DEF_OLD_SYM_GLO(___S_c_23_X64_2d_RBX,___G_c_23_X64_2d_RBX)
+___DEF_OLD_SYM_GLO(___S_c_23_X64_2d_RCX,___G_c_23_X64_2d_RCX)
+___DEF_OLD_SYM_GLO(___S_c_23_X64_2d_RDI,___G_c_23_X64_2d_RDI)
+___DEF_OLD_SYM_GLO(___S_c_23_X64_2d_RDX,___G_c_23_X64_2d_RDX)
+___DEF_OLD_SYM_GLO(___S_c_23_X64_2d_RSI,___G_c_23_X64_2d_RSI)
+___DEF_OLD_SYM_GLO(___S_c_23_X64_2d_RSP,___G_c_23_X64_2d_RSP)
+___DEF_OLD_SYM_GLO(___S_c_23_X64_2d_S,___G_c_23_X64_2d_S)
+___DEF_OLD_SYM_GLO(___S_c_23_X64_2d_SCR,___G_c_23_X64_2d_SCR)
+___DEF_OLD_SYM_GLO(___S_c_23_X86_2d_64_2d_RELOC_2d_BRANCH,___G_c_23_X86_2d_64_2d_RELOC_2d_BRANCH)
+___DEF_OLD_SYM_GLO(___S_c_23_X86_2d_64_2d_RELOC_2d_GOT_2d_LOAD,___G_c_23_X86_2d_64_2d_RELOC_2d_GOT_2d_LOAD)
+___DEF_OLD_SYM_GLO(___S_c_23_X86_2d_64_2d_RELOC_2d_SIGNED,___G_c_23_X86_2d_64_2d_RELOC_2d_SIGNED)
+___DEF_OLD_SYM_GLO(___S_c_23_X86_2d_64_2d_RELOC_2d_UNSIGNED,___G_c_23_X86_2d_64_2d_RELOC_2d_UNSIGNED)
+___DEF_OLD_SYM_GLO(___S_c_23_a64_2d_add_2d_imm,___G_c_23_a64_2d_add_2d_imm)
+___DEF_OLD_SYM_GLO(___S_c_23_a64_2d_add_2d_offset,___G_c_23_a64_2d_add_2d_offset)
+___DEF_OLD_SYM_GLO(___S_c_23_a64_2d_add_2d_reg,___G_c_23_a64_2d_add_2d_reg)
+___DEF_OLD_SYM_GLO(___S_c_23_a64_2d_add_2d_sp_2d_imm,___G_c_23_a64_2d_add_2d_sp_2d_imm)
+___DEF_OLD_SYM_GLO(___S_c_23_a64_2d_add_2d_sp_2d_reg,___G_c_23_a64_2d_add_2d_sp_2d_reg)
+___DEF_OLD_SYM_GLO(___S_c_23_a64_2d_adds_2d_imm,___G_c_23_a64_2d_adds_2d_imm)
+___DEF_OLD_SYM_GLO(___S_c_23_a64_2d_adds_2d_reg,___G_c_23_a64_2d_adds_2d_reg)
+___DEF_OLD_SYM_GLO(___S_c_23_a64_2d_adrp_2d_add,___G_c_23_a64_2d_adrp_2d_add)
+___DEF_OLD_SYM_GLO(___S_c_23_a64_2d_adrp_2d_ldr,___G_c_23_a64_2d_adrp_2d_ldr)
+___DEF_OLD_SYM_GLO(___S_c_23_a64_2d_and_2d_lowbits,___G_c_23_a64_2d_and_2d_lowbits)
+___DEF_OLD_SYM_GLO(___S_c_23_a64_2d_and_2d_reg,___G_c_23_a64_2d_and_2d_reg)
+___DEF_OLD_SYM_GLO(___S_c_23_a64_2d_ands_2d_reg,___G_c_23_a64_2d_ands_2d_reg)
+___DEF_OLD_SYM_GLO(___S_c_23_a64_2d_asr_2d_imm,___G_c_23_a64_2d_asr_2d_imm)
+___DEF_OLD_SYM_GLO(___S_c_23_a64_2d_asrv,___G_c_23_a64_2d_asrv)
+___DEF_OLD_SYM_GLO(___S_c_23_a64_2d_b,___G_c_23_a64_2d_b)
+___DEF_OLD_SYM_GLO(___S_c_23_a64_2d_b_2d_cond,___G_c_23_a64_2d_b_2d_cond)
+___DEF_OLD_SYM_GLO(___S_c_23_a64_2d_b_2d_sym,___G_c_23_a64_2d_b_2d_sym)
+___DEF_OLD_SYM_GLO(___S_c_23_a64_2d_bits,___G_c_23_a64_2d_bits)
+___DEF_OLD_SYM_GLO(___S_c_23_a64_2d_bl,___G_c_23_a64_2d_bl)
+___DEF_OLD_SYM_GLO(___S_c_23_a64_2d_bl_2d_sym,___G_c_23_a64_2d_bl_2d_sym)
+___DEF_OLD_SYM_GLO(___S_c_23_a64_2d_blr,___G_c_23_a64_2d_blr)
+___DEF_OLD_SYM_GLO(___S_c_23_a64_2d_br,___G_c_23_a64_2d_br)
+___DEF_OLD_SYM_GLO(___S_c_23_a64_2d_cbnz,___G_c_23_a64_2d_cbnz)
+___DEF_OLD_SYM_GLO(___S_c_23_a64_2d_cbz,___G_c_23_a64_2d_cbz)
+___DEF_OLD_SYM_GLO(___S_c_23_a64_2d_cmp_2d_asr63,___G_c_23_a64_2d_cmp_2d_asr63)
+___DEF_OLD_SYM_GLO(___S_c_23_a64_2d_cmp_2d_imm,___G_c_23_a64_2d_cmp_2d_imm)
+___DEF_OLD_SYM_GLO(___S_c_23_a64_2d_cmp_2d_imm_2d_scratch,___G_c_23_a64_2d_cmp_2d_imm_2d_scratch)
+___DEF_OLD_SYM_GLO(___S_c_23_a64_2d_cmp_2d_reg,___G_c_23_a64_2d_cmp_2d_reg)
+___DEF_OLD_SYM_GLO(___S_c_23_a64_2d_csel,___G_c_23_a64_2d_csel)
+___DEF_OLD_SYM_GLO(___S_c_23_a64_2d_emit,___G_c_23_a64_2d_emit)
+___DEF_OLD_SYM_GLO(___S_c_23_a64_2d_eor_2d_reg,___G_c_23_a64_2d_eor_2d_reg)
+___DEF_OLD_SYM_GLO(___S_c_23_a64_2d_fabs_2d_d,___G_c_23_a64_2d_fabs_2d_d)
+___DEF_OLD_SYM_GLO(___S_c_23_a64_2d_fadd_2d_d,___G_c_23_a64_2d_fadd_2d_d)
+___DEF_OLD_SYM_GLO(___S_c_23_a64_2d_fcmp_2d_d,___G_c_23_a64_2d_fcmp_2d_d)
+___DEF_OLD_SYM_GLO(___S_c_23_a64_2d_fcmp_2d_zero_2d_d,___G_c_23_a64_2d_fcmp_2d_zero_2d_d)
+___DEF_OLD_SYM_GLO(___S_c_23_a64_2d_fcsel_2d_d,___G_c_23_a64_2d_fcsel_2d_d)
+___DEF_OLD_SYM_GLO(___S_c_23_a64_2d_fcvtzs_2d_d,___G_c_23_a64_2d_fcvtzs_2d_d)
+___DEF_OLD_SYM_GLO(___S_c_23_a64_2d_fdiv_2d_d,___G_c_23_a64_2d_fdiv_2d_d)
+___DEF_OLD_SYM_GLO(___S_c_23_a64_2d_fmov_2d_d,___G_c_23_a64_2d_fmov_2d_d)
+___DEF_OLD_SYM_GLO(___S_c_23_a64_2d_fmov_2d_d_2d_x,___G_c_23_a64_2d_fmov_2d_d_2d_x)
+___DEF_OLD_SYM_GLO(___S_c_23_a64_2d_fmov_2d_x_2d_d,___G_c_23_a64_2d_fmov_2d_x_2d_d)
+___DEF_OLD_SYM_GLO(___S_c_23_a64_2d_fmul_2d_d,___G_c_23_a64_2d_fmul_2d_d)
+___DEF_OLD_SYM_GLO(___S_c_23_a64_2d_fneg_2d_d,___G_c_23_a64_2d_fneg_2d_d)
+___DEF_OLD_SYM_GLO(___S_c_23_a64_2d_frintm_2d_d,___G_c_23_a64_2d_frintm_2d_d)
+___DEF_OLD_SYM_GLO(___S_c_23_a64_2d_frintp_2d_d,___G_c_23_a64_2d_frintp_2d_d)
+___DEF_OLD_SYM_GLO(___S_c_23_a64_2d_frintz_2d_d,___G_c_23_a64_2d_frintz_2d_d)
+___DEF_OLD_SYM_GLO(___S_c_23_a64_2d_fsqrt_2d_d,___G_c_23_a64_2d_fsqrt_2d_d)
+___DEF_OLD_SYM_GLO(___S_c_23_a64_2d_fsub_2d_d,___G_c_23_a64_2d_fsub_2d_d)
+___DEF_OLD_SYM_GLO(___S_c_23_a64_2d_got_2d_load,___G_c_23_a64_2d_got_2d_load)
+___DEF_OLD_SYM_GLO(___S_c_23_a64_2d_isb,___G_c_23_a64_2d_isb)
+___DEF_OLD_SYM_GLO(___S_c_23_a64_2d_ldar,___G_c_23_a64_2d_ldar)
+___DEF_OLD_SYM_GLO(___S_c_23_a64_2d_ldp_2d_post,___G_c_23_a64_2d_ldp_2d_post)
+___DEF_OLD_SYM_GLO(___S_c_23_a64_2d_ldr_2d_d_2d_imm,___G_c_23_a64_2d_ldr_2d_d_2d_imm)
+___DEF_OLD_SYM_GLO(___S_c_23_a64_2d_ldr_2d_d_2d_sp_2d_off,___G_c_23_a64_2d_ldr_2d_d_2d_sp_2d_off)
+___DEF_OLD_SYM_GLO(___S_c_23_a64_2d_ldr_2d_imm,___G_c_23_a64_2d_ldr_2d_imm)
+___DEF_OLD_SYM_GLO(___S_c_23_a64_2d_ldr_2d_off,___G_c_23_a64_2d_ldr_2d_off)
+___DEF_OLD_SYM_GLO(___S_c_23_a64_2d_ldr_2d_reg,___G_c_23_a64_2d_ldr_2d_reg)
+___DEF_OLD_SYM_GLO(___S_c_23_a64_2d_ldr_2d_sp_2d_off,___G_c_23_a64_2d_ldr_2d_sp_2d_off)
+___DEF_OLD_SYM_GLO(___S_c_23_a64_2d_ldr_2d_w_2d_imm,___G_c_23_a64_2d_ldr_2d_w_2d_imm)
+___DEF_OLD_SYM_GLO(___S_c_23_a64_2d_ldr_2d_w_2d_off,___G_c_23_a64_2d_ldr_2d_w_2d_off)
+___DEF_OLD_SYM_GLO(___S_c_23_a64_2d_ldr_2d_w_2d_reg,___G_c_23_a64_2d_ldr_2d_w_2d_reg)
+___DEF_OLD_SYM_GLO(___S_c_23_a64_2d_ldrb_2d_reg,___G_c_23_a64_2d_ldrb_2d_reg)
+___DEF_OLD_SYM_GLO(___S_c_23_a64_2d_ldrh_2d_reg,___G_c_23_a64_2d_ldrh_2d_reg)
+___DEF_OLD_SYM_GLO(___S_c_23_a64_2d_ldur,___G_c_23_a64_2d_ldur)
+___DEF_OLD_SYM_GLO(___S_c_23_a64_2d_ldur_2d_d,___G_c_23_a64_2d_ldur_2d_d)
+___DEF_OLD_SYM_GLO(___S_c_23_a64_2d_lsl_2d_imm,___G_c_23_a64_2d_lsl_2d_imm)
+___DEF_OLD_SYM_GLO(___S_c_23_a64_2d_lslv,___G_c_23_a64_2d_lslv)
+___DEF_OLD_SYM_GLO(___S_c_23_a64_2d_lsr_2d_imm,___G_c_23_a64_2d_lsr_2d_imm)
+___DEF_OLD_SYM_GLO(___S_c_23_a64_2d_lsrv,___G_c_23_a64_2d_lsrv)
+___DEF_OLD_SYM_GLO(___S_c_23_a64_2d_mask,___G_c_23_a64_2d_mask)
+___DEF_OLD_SYM_GLO(___S_c_23_a64_2d_mov,___G_c_23_a64_2d_mov)
+___DEF_OLD_SYM_GLO(___S_c_23_a64_2d_mov_2d_imm64,___G_c_23_a64_2d_mov_2d_imm64)
+___DEF_OLD_SYM_GLO(___S_c_23_a64_2d_mov_2d_sp,___G_c_23_a64_2d_mov_2d_sp)
+___DEF_OLD_SYM_GLO(___S_c_23_a64_2d_movk,___G_c_23_a64_2d_movk)
+___DEF_OLD_SYM_GLO(___S_c_23_a64_2d_movn,___G_c_23_a64_2d_movn)
+___DEF_OLD_SYM_GLO(___S_c_23_a64_2d_movz,___G_c_23_a64_2d_movz)
+___DEF_OLD_SYM_GLO(___S_c_23_a64_2d_msub,___G_c_23_a64_2d_msub)
+___DEF_OLD_SYM_GLO(___S_c_23_a64_2d_mul,___G_c_23_a64_2d_mul)
+___DEF_OLD_SYM_GLO(___S_c_23_a64_2d_mvn,___G_c_23_a64_2d_mvn)
+___DEF_OLD_SYM_GLO(___S_c_23_a64_2d_neg,___G_c_23_a64_2d_neg)
+___DEF_OLD_SYM_GLO(___S_c_23_a64_2d_orr_2d_reg,___G_c_23_a64_2d_orr_2d_reg)
+___DEF_OLD_SYM_GLO(___S_c_23_a64_2d_resolve_2d_fixups_21_,___G_c_23_a64_2d_resolve_2d_fixups_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_a64_2d_ret,___G_c_23_a64_2d_ret)
+___DEF_OLD_SYM_GLO(___S_c_23_a64_2d_scvtf_2d_d,___G_c_23_a64_2d_scvtf_2d_d)
+___DEF_OLD_SYM_GLO(___S_c_23_a64_2d_sdiv,___G_c_23_a64_2d_sdiv)
+___DEF_OLD_SYM_GLO(___S_c_23_a64_2d_smulh,___G_c_23_a64_2d_smulh)
+___DEF_OLD_SYM_GLO(___S_c_23_a64_2d_stlr,___G_c_23_a64_2d_stlr)
+___DEF_OLD_SYM_GLO(___S_c_23_a64_2d_stlr_2d_w,___G_c_23_a64_2d_stlr_2d_w)
+___DEF_OLD_SYM_GLO(___S_c_23_a64_2d_stp_2d_pre,___G_c_23_a64_2d_stp_2d_pre)
+___DEF_OLD_SYM_GLO(___S_c_23_a64_2d_str_2d_d_2d_imm,___G_c_23_a64_2d_str_2d_d_2d_imm)
+___DEF_OLD_SYM_GLO(___S_c_23_a64_2d_str_2d_d_2d_sp_2d_off,___G_c_23_a64_2d_str_2d_d_2d_sp_2d_off)
+___DEF_OLD_SYM_GLO(___S_c_23_a64_2d_str_2d_imm,___G_c_23_a64_2d_str_2d_imm)
+___DEF_OLD_SYM_GLO(___S_c_23_a64_2d_str_2d_off,___G_c_23_a64_2d_str_2d_off)
+___DEF_OLD_SYM_GLO(___S_c_23_a64_2d_str_2d_reg,___G_c_23_a64_2d_str_2d_reg)
+___DEF_OLD_SYM_GLO(___S_c_23_a64_2d_str_2d_sp_2d_off,___G_c_23_a64_2d_str_2d_sp_2d_off)
+___DEF_OLD_SYM_GLO(___S_c_23_a64_2d_str_2d_w_2d_imm,___G_c_23_a64_2d_str_2d_w_2d_imm)
+___DEF_OLD_SYM_GLO(___S_c_23_a64_2d_str_2d_w_2d_reg,___G_c_23_a64_2d_str_2d_w_2d_reg)
+___DEF_OLD_SYM_GLO(___S_c_23_a64_2d_strb_2d_imm,___G_c_23_a64_2d_strb_2d_imm)
+___DEF_OLD_SYM_GLO(___S_c_23_a64_2d_strb_2d_reg,___G_c_23_a64_2d_strb_2d_reg)
+___DEF_OLD_SYM_GLO(___S_c_23_a64_2d_strh_2d_imm,___G_c_23_a64_2d_strh_2d_imm)
+___DEF_OLD_SYM_GLO(___S_c_23_a64_2d_strh_2d_reg,___G_c_23_a64_2d_strh_2d_reg)
+___DEF_OLD_SYM_GLO(___S_c_23_a64_2d_stur,___G_c_23_a64_2d_stur)
+___DEF_OLD_SYM_GLO(___S_c_23_a64_2d_stur_2d_d,___G_c_23_a64_2d_stur_2d_d)
+___DEF_OLD_SYM_GLO(___S_c_23_a64_2d_sub_2d_imm,___G_c_23_a64_2d_sub_2d_imm)
+___DEF_OLD_SYM_GLO(___S_c_23_a64_2d_sub_2d_reg,___G_c_23_a64_2d_sub_2d_reg)
+___DEF_OLD_SYM_GLO(___S_c_23_a64_2d_sub_2d_sp_2d_imm,___G_c_23_a64_2d_sub_2d_sp_2d_imm)
+___DEF_OLD_SYM_GLO(___S_c_23_a64_2d_subs_2d_imm,___G_c_23_a64_2d_subs_2d_imm)
+___DEF_OLD_SYM_GLO(___S_c_23_a64_2d_subs_2d_reg,___G_c_23_a64_2d_subs_2d_reg)
+___DEF_OLD_SYM_GLO(___S_c_23_a64_2d_tbnz,___G_c_23_a64_2d_tbnz)
+___DEF_OLD_SYM_GLO(___S_c_23_a64_2d_tbz,___G_c_23_a64_2d_tbz)
+___DEF_OLD_SYM_GLO(___S_c_23_a64_2d_tst_2d_lowbits,___G_c_23_a64_2d_tst_2d_lowbits)
+___DEF_OLD_SYM_GLO(___S_c_23_a64_2d_tst_2d_reg,___G_c_23_a64_2d_tst_2d_reg)
+___DEF_OLD_SYM_GLO(___S_c_23_a64_2d_yield,___G_c_23_a64_2d_yield)
 ___DEF_OLD_SYM_GLO(___S_c_23_absent_2d_desc,___G_c_23_absent_2d_desc)
 ___DEF_OLD_SYM_GLO(___S_c_23_absent_2d_object,___G_c_23_absent_2d_object)
 ___DEF_OLD_SYM_GLO(___S_c_23_absent_2d_object_3f_,___G_c_23_absent_2d_object_3f_)
@@ -25793,6 +36266,7 @@ ___DEF_OLD_SYM_GLO(___S_c_23_all_2d_args_2d_trivial_3f_,___G_c_23_all_2d_args_2d
 ___DEF_OLD_SYM_GLO(___S_c_23_all_2d_procs,___G_c_23_all_2d_procs)
 ___DEF_OLD_SYM_GLO(___S_c_23_all_2d_warnings,___G_c_23_all_2d_warnings)
 ___DEF_OLD_SYM_GLO(___S_c_23_alloc_2d_frame,___G_c_23_alloc_2d_frame)
+___DEF_OLD_SYM_GLO(___S_c_23_alloc_2d_opnd_21_,___G_c_23_alloc_2d_opnd_21_)
 ___DEF_OLD_SYM_GLO(___S_c_23_allocation_2d_limit,___G_c_23_allocation_2d_limit)
 ___DEF_OLD_SYM_GLO(___S_c_23_allocation_2d_limit_2d_sym,___G_c_23_allocation_2d_limit_2d_sym)
 ___DEF_OLD_SYM_GLO(___S_c_23_am_2d_add,___G_c_23_am_2d_add)
@@ -26288,6 +36762,9 @@ ___DEF_OLD_SYM_GLO(___S_c_23_dot_2d_digraph_2d_nodes_2d_set_21_,___G_c_23_dot_2d
 ___DEF_OLD_SYM_GLO(___S_c_23_dot_2d_digraph_2d_write,___G_c_23_dot_2d_digraph_2d_write)
 ___DEF_OLD_SYM_GLO(___S_c_23_double_2d_sym,___G_c_23_double_2d_sym)
 ___DEF_OLD_SYM_GLO(___S_c_23_dump_2d_c_2d_intf,___G_c_23_dump_2d_c_2d_intf)
+___DEF_OLD_SYM_GLO(___S_c_23_elf64_2d_emit_2d_shdr_21_,___G_c_23_elf64_2d_emit_2d_shdr_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_elf64_2d_emit_2d_sym_21_,___G_c_23_elf64_2d_emit_2d_sym_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_elf64_2d_reloc_2d_spec,___G_c_23_elf64_2d_reloc_2d_spec)
 ___DEF_OLD_SYM_GLO(___S_c_23_else_2d_sym,___G_c_23_else_2d_sym)
 ___DEF_OLD_SYM_GLO(___S_c_23_emit_2d_instr_21_,___G_c_23_emit_2d_instr_21_)
 ___DEF_OLD_SYM_GLO(___S_c_23_emit_2d_label_21_,___G_c_23_emit_2d_label_21_)
@@ -26310,6 +36787,7 @@ ___DEF_OLD_SYM_GLO(___S_c_23_enter_2d_opnd,___G_c_23_enter_2d_opnd)
 ___DEF_OLD_SYM_GLO(___S_c_23_entry_2d_bb,___G_c_23_entry_2d_bb)
 ___DEF_OLD_SYM_GLO(___S_c_23_entry_2d_context,___G_c_23_entry_2d_context)
 ___DEF_OLD_SYM_GLO(___S_c_23_entry_2d_poll,___G_c_23_entry_2d_poll)
+___DEF_OLD_SYM_GLO(___S_c_23_env_2d_build_2d_vars_2d_table,___G_c_23_env_2d_build_2d_vars_2d_table)
 ___DEF_OLD_SYM_GLO(___S_c_23_env_2d_decl_2d_ref,___G_c_23_env_2d_decl_2d_ref)
 ___DEF_OLD_SYM_GLO(___S_c_23_env_2d_decl_2d_set,___G_c_23_env_2d_decl_2d_set)
 ___DEF_OLD_SYM_GLO(___S_c_23_env_2d_declare,___G_c_23_env_2d_declare)
@@ -26690,6 +37168,8 @@ ___DEF_OLD_SYM_GLO(___S_c_23_lowest,___G_c_23_lowest)
 ___DEF_OLD_SYM_GLO(___S_c_23_lowest_2d_dead_2d_reg,___G_c_23_lowest_2d_dead_2d_reg)
 ___DEF_OLD_SYM_GLO(___S_c_23_lowest_2d_dead_2d_slot,___G_c_23_lowest_2d_dead_2d_slot)
 ___DEF_OLD_SYM_GLO(___S_c_23_lset_2d_difference,___G_c_23_lset_2d_difference)
+___DEF_OLD_SYM_GLO(___S_c_23_macho_2d_emit_2d_reloc_21_,___G_c_23_macho_2d_emit_2d_reloc_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_macho_2d_reloc_2d_spec,___G_c_23_macho_2d_reloc_2d_spec)
 ___DEF_OLD_SYM_GLO(___S_c_23_macro_2d_expand,___G_c_23_macro_2d_expand)
 ___DEF_OLD_SYM_GLO(___S_c_23_macro_2d_expr_3f_,___G_c_23_macro_2d_expr_3f_)
 ___DEF_OLD_SYM_GLO(___S_c_23_macro_2d_scope_2d_body,___G_c_23_macro_2d_scope_2d_body)
@@ -26745,6 +37225,9 @@ ___DEF_OLD_SYM_GLO(___S_c_23_make_2d_label_2d_simple,___G_c_23_make_2d_label_2d_
 ___DEF_OLD_SYM_GLO(___S_c_23_make_2d_label_2d_task_2d_entry,___G_c_23_make_2d_label_2d_task_2d_entry)
 ___DEF_OLD_SYM_GLO(___S_c_23_make_2d_label_2d_task_2d_return,___G_c_23_make_2d_label_2d_task_2d_return)
 ___DEF_OLD_SYM_GLO(___S_c_23_make_2d_lbl,___G_c_23_make_2d_lbl)
+___DEF_OLD_SYM_GLO(___S_c_23_make_2d_mir_2d_ctx,___G_c_23_make_2d_mir_2d_ctx)
+___DEF_OLD_SYM_GLO(___S_c_23_make_2d_nbuf,___G_c_23_make_2d_nbuf)
+___DEF_OLD_SYM_GLO(___S_c_23_make_2d_nobj,___G_c_23_make_2d_nobj)
 ___DEF_OLD_SYM_GLO(___S_c_23_make_2d_obj,___G_c_23_make_2d_obj)
 ___DEF_OLD_SYM_GLO(___S_c_23_make_2d_obj_2d_opnd,___G_c_23_make_2d_obj_2d_opnd)
 ___DEF_OLD_SYM_GLO(___S_c_23_make_2d_objs_2d_used,___G_c_23_make_2d_objs_2d_used)
@@ -26801,6 +37284,269 @@ ___DEF_OLD_SYM_GLO(___S_c_23_mem_2d_opnd_3f_,___G_c_23_mem_2d_opnd_3f_)
 ___DEF_OLD_SYM_GLO(___S_c_23_merge_2d_contexts_2d_and_2d_seal_2d_bb,___G_c_23_merge_2d_contexts_2d_and_2d_seal_2d_bb)
 ___DEF_OLD_SYM_GLO(___S_c_23_meroon_2d_desc,___G_c_23_meroon_2d_desc)
 ___DEF_OLD_SYM_GLO(___S_c_23_min_2d_cases_2d_for_2d_switch,___G_c_23_min_2d_cases_2d_for_2d_switch)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_big_2d_abase_2d_width,___G_c_23_mir_2d_abi_2d_big_2d_abase_2d_width)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_big_2d_endian,___G_c_23_mir_2d_abi_2d_big_2d_endian)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_big_2d_fbase_2d_width,___G_c_23_mir_2d_abi_2d_big_2d_fbase_2d_width)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_big_2d_mbase_2d_width,___G_c_23_mir_2d_abi_2d_big_2d_mbase_2d_width)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_box_2d_size,___G_c_23_mir_2d_abi_2d_box_2d_size)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_clo_2d_freevars,___G_c_23_mir_2d_abi_2d_clo_2d_freevars)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_cpx_2d_imag,___G_c_23_mir_2d_abi_2d_cpx_2d_imag)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_cpx_2d_real,___G_c_23_mir_2d_abi_2d_cpx_2d_real)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_cpx_2d_size,___G_c_23_mir_2d_abi_2d_cpx_2d_size)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_fix_2d_width,___G_c_23_mir_2d_abi_2d_fix_2d_width)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_flags,___G_c_23_mir_2d_abi_2d_flags)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_flonum_2d_size,___G_c_23_mir_2d_abi_2d_flonum_2d_size)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_fmask,___G_c_23_mir_2d_abi_2d_fmask)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_foreign_2d_tags,___G_c_23_mir_2d_abi_2d_foreign_2d_tags)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_glo_2d_prm,___G_c_23_mir_2d_abi_2d_glo_2d_prm)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_glo_2d_val,___G_c_23_mir_2d_abi_2d_glo_2d_val)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_hd_2d_movable0,___G_c_23_mir_2d_abi_2d_hd_2d_movable0)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_hd_2d_perm,___G_c_23_mir_2d_abi_2d_hd_2d_perm)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_htb,___G_c_23_mir_2d_abi_2d_htb)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_htmask,___G_c_23_mir_2d_abi_2d_htmask)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_imm_2d_absent,___G_c_23_mir_2d_abi_2d_imm_2d_absent)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_imm_2d_deleted,___G_c_23_mir_2d_abi_2d_imm_2d_deleted)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_imm_2d_eof,___G_c_23_mir_2d_abi_2d_imm_2d_eof)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_imm_2d_fal,___G_c_23_mir_2d_abi_2d_imm_2d_fal)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_imm_2d_keyobj,___G_c_23_mir_2d_abi_2d_imm_2d_keyobj)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_imm_2d_missing,___G_c_23_mir_2d_abi_2d_imm_2d_missing)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_imm_2d_nul,___G_c_23_mir_2d_abi_2d_imm_2d_nul)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_imm_2d_optional,___G_c_23_mir_2d_abi_2d_imm_2d_optional)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_imm_2d_rest,___G_c_23_mir_2d_abi_2d_imm_2d_rest)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_imm_2d_tru,___G_c_23_mir_2d_abi_2d_imm_2d_tru)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_imm_2d_unb1,___G_c_23_mir_2d_abi_2d_imm_2d_unb1)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_imm_2d_unb2,___G_c_23_mir_2d_abi_2d_imm_2d_unb2)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_imm_2d_unused,___G_c_23_mir_2d_abi_2d_imm_2d_unused)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_imm_2d_void,___G_c_23_mir_2d_abi_2d_imm_2d_void)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_keyword_2d_size,___G_c_23_mir_2d_abi_2d_keyword_2d_size)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_label_2d_bytes,___G_c_23_mir_2d_abi_2d_label_2d_bytes)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_label_2d_size,___G_c_23_mir_2d_abi_2d_label_2d_size)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_lbl_2d_entry,___G_c_23_mir_2d_abi_2d_lbl_2d_entry)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_lcs,___G_c_23_mir_2d_abi_2d_lcs)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_lf,___G_c_23_mir_2d_abi_2d_lf)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_lws,___G_c_23_mir_2d_abi_2d_lws)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_max_2d_chr,___G_c_23_mir_2d_abi_2d_max_2d_chr)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_padding_2d_size,___G_c_23_mir_2d_abi_2d_padding_2d_size)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_pair_2d_body,___G_c_23_mir_2d_abi_2d_pair_2d_body)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_pair_2d_car,___G_c_23_mir_2d_abi_2d_pair_2d_car)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_pair_2d_cdr,___G_c_23_mir_2d_abi_2d_pair_2d_cdr)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_pair_2d_size,___G_c_23_mir_2d_abi_2d_pair_2d_size)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_promise_2d_size,___G_c_23_mir_2d_abi_2d_promise_2d_size)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_promise_2d_state,___G_c_23_mir_2d_abi_2d_promise_2d_state)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_promise_2d_state_2d_size,___G_c_23_mir_2d_abi_2d_promise_2d_state_2d_size)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_ps_2d_char_2d_in_2d_port_2d_tc,___G_c_23_mir_2d_abi_2d_ps_2d_char_2d_in_2d_port_2d_tc)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_ps_2d_char_2d_out_2d_port_2d_tc,___G_c_23_mir_2d_abi_2d_ps_2d_char_2d_out_2d_port_2d_tc)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_ps_2d_cur_2d_thread_2d_off,___G_c_23_mir_2d_abi_2d_ps_2d_cur_2d_thread_2d_off)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_ps_2d_fp,___G_c_23_mir_2d_abi_2d_ps_2d_fp)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_ps_2d_h_2d_force,___G_c_23_mir_2d_abi_2d_ps_2d_h_2d_force)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_ps_2d_h_2d_get_2d_key,___G_c_23_mir_2d_abi_2d_ps_2d_h_2d_get_2d_key)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_ps_2d_h_2d_get_2d_key_2d_rest,___G_c_23_mir_2d_abi_2d_ps_2d_h_2d_get_2d_key_2d_rest)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_ps_2d_h_2d_get_2d_rest,___G_c_23_mir_2d_abi_2d_ps_2d_h_2d_get_2d_rest)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_ps_2d_h_2d_heap_2d_limit,___G_c_23_mir_2d_abi_2d_ps_2d_h_2d_heap_2d_limit)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_ps_2d_h_2d_not_2d_proc,___G_c_23_mir_2d_abi_2d_ps_2d_h_2d_not_2d_proc)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_ps_2d_h_2d_not_2d_proc_2d_glo,___G_c_23_mir_2d_abi_2d_ps_2d_h_2d_not_2d_proc_2d_glo)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_ps_2d_h_2d_stack_2d_limit,___G_c_23_mir_2d_abi_2d_ps_2d_h_2d_stack_2d_limit)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_ps_2d_h_2d_wrong_2d_nargs,___G_c_23_mir_2d_abi_2d_ps_2d_h_2d_wrong_2d_nargs)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_ps_2d_heap_2d_limit,___G_c_23_mir_2d_abi_2d_ps_2d_heap_2d_limit)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_ps_2d_hp,___G_c_23_mir_2d_abi_2d_ps_2d_hp)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_ps_2d_na,___G_c_23_mir_2d_abi_2d_ps_2d_na)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_ps_2d_pc,___G_c_23_mir_2d_abi_2d_ps_2d_pc)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_ps_2d_r0,___G_c_23_mir_2d_abi_2d_ps_2d_r0)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_ps_2d_stack_2d_trip,___G_c_23_mir_2d_abi_2d_ps_2d_stack_2d_trip)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_ps_2d_temp1,___G_c_23_mir_2d_abi_2d_ps_2d_temp1)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_ps_2d_temp2,___G_c_23_mir_2d_abi_2d_ps_2d_temp2)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_ps_2d_temp3,___G_c_23_mir_2d_abi_2d_ps_2d_temp3)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_ps_2d_temp4,___G_c_23_mir_2d_abi_2d_ps_2d_temp4)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_rat_2d_den,___G_c_23_mir_2d_abi_2d_rat_2d_den)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_rat_2d_num,___G_c_23_mir_2d_abi_2d_rat_2d_num)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_rat_2d_size,___G_c_23_mir_2d_abi_2d_rat_2d_size)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_ref_2d_to_2d_body,___G_c_23_mir_2d_abi_2d_ref_2d_to_2d_body)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_s_2d_bignum,___G_c_23_mir_2d_abi_2d_s_2d_bignum)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_s_2d_boxvalues,___G_c_23_mir_2d_abi_2d_s_2d_boxvalues)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_s_2d_continuation,___G_c_23_mir_2d_abi_2d_s_2d_continuation)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_s_2d_cpxnum,___G_c_23_mir_2d_abi_2d_s_2d_cpxnum)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_s_2d_f32vector,___G_c_23_mir_2d_abi_2d_s_2d_f32vector)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_s_2d_f64vector,___G_c_23_mir_2d_abi_2d_s_2d_f64vector)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_s_2d_flonum,___G_c_23_mir_2d_abi_2d_s_2d_flonum)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_s_2d_foreign,___G_c_23_mir_2d_abi_2d_s_2d_foreign)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_s_2d_frame,___G_c_23_mir_2d_abi_2d_s_2d_frame)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_s_2d_keyword,___G_c_23_mir_2d_abi_2d_s_2d_keyword)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_s_2d_pair,___G_c_23_mir_2d_abi_2d_s_2d_pair)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_s_2d_procedure,___G_c_23_mir_2d_abi_2d_s_2d_procedure)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_s_2d_promise,___G_c_23_mir_2d_abi_2d_s_2d_promise)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_s_2d_ratnum,___G_c_23_mir_2d_abi_2d_s_2d_ratnum)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_s_2d_return,___G_c_23_mir_2d_abi_2d_s_2d_return)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_s_2d_s16vector,___G_c_23_mir_2d_abi_2d_s_2d_s16vector)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_s_2d_s32vector,___G_c_23_mir_2d_abi_2d_s_2d_s32vector)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_s_2d_s64vector,___G_c_23_mir_2d_abi_2d_s_2d_s64vector)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_s_2d_s8vector,___G_c_23_mir_2d_abi_2d_s_2d_s8vector)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_s_2d_string,___G_c_23_mir_2d_abi_2d_s_2d_string)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_s_2d_structure,___G_c_23_mir_2d_abi_2d_s_2d_structure)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_s_2d_symbol,___G_c_23_mir_2d_abi_2d_s_2d_symbol)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_s_2d_u16vector,___G_c_23_mir_2d_abi_2d_s_2d_u16vector)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_s_2d_u32vector,___G_c_23_mir_2d_abi_2d_s_2d_u32vector)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_s_2d_u64vector,___G_c_23_mir_2d_abi_2d_s_2d_u64vector)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_s_2d_u8vector,___G_c_23_mir_2d_abi_2d_s_2d_u8vector)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_s_2d_vector,___G_c_23_mir_2d_abi_2d_s_2d_vector)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_sb,___G_c_23_mir_2d_abi_2d_sb)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_smask,___G_c_23_mir_2d_abi_2d_smask)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_struct_2d_type_2d_idx,___G_c_23_mir_2d_abi_2d_struct_2d_type_2d_idx)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_subtyped_2d_body,___G_c_23_mir_2d_abi_2d_subtyped_2d_body)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_symbol_2d_global_2d_idx,___G_c_23_mir_2d_abi_2d_symbol_2d_global_2d_idx)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_symbol_2d_size,___G_c_23_mir_2d_abi_2d_symbol_2d_size)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_symkey_2d_hash_2d_idx,___G_c_23_mir_2d_abi_2d_symkey_2d_hash_2d_idx)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_symkey_2d_name_2d_idx,___G_c_23_mir_2d_abi_2d_symkey_2d_name_2d_idx)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_t_2d_boxvalues,___G_c_23_mir_2d_abi_2d_t_2d_boxvalues)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_t_2d_fixnum,___G_c_23_mir_2d_abi_2d_t_2d_fixnum)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_t_2d_flonum,___G_c_23_mir_2d_abi_2d_t_2d_flonum)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_t_2d_mem1,___G_c_23_mir_2d_abi_2d_t_2d_mem1)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_t_2d_mem2,___G_c_23_mir_2d_abi_2d_t_2d_mem2)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_t_2d_pair,___G_c_23_mir_2d_abi_2d_t_2d_pair)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_t_2d_special,___G_c_23_mir_2d_abi_2d_t_2d_special)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_t_2d_string,___G_c_23_mir_2d_abi_2d_t_2d_string)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_t_2d_structure,___G_c_23_mir_2d_abi_2d_t_2d_structure)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_t_2d_subtyped,___G_c_23_mir_2d_abi_2d_t_2d_subtyped)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_t_2d_vector,___G_c_23_mir_2d_abi_2d_t_2d_vector)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_tb,___G_c_23_mir_2d_abi_2d_tb)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_tb_2d_fixnum,___G_c_23_mir_2d_abi_2d_tb_2d_fixnum)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_tmask,___G_c_23_mir_2d_abi_2d_tmask)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_type_2d_fields_2d_idx,___G_c_23_mir_2d_abi_2d_type_2d_fields_2d_idx)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_type_2d_flags_2d_idx,___G_c_23_mir_2d_abi_2d_type_2d_flags_2d_idx)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_type_2d_id_2d_idx,___G_c_23_mir_2d_abi_2d_type_2d_id_2d_idx)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_type_2d_name_2d_idx,___G_c_23_mir_2d_abi_2d_type_2d_name_2d_idx)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_type_2d_super_2d_idx,___G_c_23_mir_2d_abi_2d_type_2d_super_2d_idx)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_vector_2d_body,___G_c_23_mir_2d_abi_2d_vector_2d_body)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_version,___G_c_23_mir_2d_abi_2d_version)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_abi_2d_ws,___G_c_23_mir_2d_abi_2d_ws)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_analyze_2d_cluster,___G_c_23_mir_2d_analyze_2d_cluster)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_branch_2d_op_3f_,___G_c_23_mir_2d_branch_2d_op_3f_)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_cluster_2d_max_2d_lbls,___G_c_23_mir_2d_cluster_2d_max_2d_lbls)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_cluster_2d_max_2d_procs,___G_c_23_mir_2d_cluster_2d_max_2d_procs)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_cluster_2d_max_2d_stmts,___G_c_23_mir_2d_cluster_2d_max_2d_stmts)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_compute_2d_multi_2d_in_2d_bbs,___G_c_23_mir_2d_compute_2d_multi_2d_in_2d_bbs)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_ctx_2d_cluster_2d_can_2d_cdisp_3f_,___G_c_23_mir_2d_ctx_2d_cluster_2d_can_2d_cdisp_3f_)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_ctx_2d_cluster_2d_fixed_2d_tbl,___G_c_23_mir_2d_ctx_2d_cluster_2d_fixed_2d_tbl)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_ctx_2d_cluster_2d_lbl_2d_tbl,___G_c_23_mir_2d_ctx_2d_cluster_2d_lbl_2d_tbl)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_ctx_2d_dirty_2d_fp_3f_,___G_c_23_mir_2d_ctx_2d_dirty_2d_fp_3f_)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_ctx_2d_dirty_2d_fp_3f__2d_set_21_,___G_c_23_mir_2d_ctx_2d_dirty_2d_fp_3f__2d_set_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_ctx_2d_dirty_2d_hp_3f_,___G_c_23_mir_2d_ctx_2d_dirty_2d_hp_3f_)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_ctx_2d_dirty_2d_hp_3f__2d_set_21_,___G_c_23_mir_2d_ctx_2d_dirty_2d_hp_3f__2d_set_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_ctx_2d_dirty_2d_regs_2d_vec,___G_c_23_mir_2d_ctx_2d_dirty_2d_regs_2d_vec)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_ctx_2d_f32_2d_locals_2d_rev,___G_c_23_mir_2d_ctx_2d_f32_2d_locals_2d_rev)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_ctx_2d_f32_2d_locals_2d_rev_2d_set_21_,___G_c_23_mir_2d_ctx_2d_f32_2d_locals_2d_rev_2d_set_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_ctx_2d_f32_2d_locals_2d_tbl,___G_c_23_mir_2d_ctx_2d_f32_2d_locals_2d_tbl)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_ctx_2d_f32tmp_2d_counter,___G_c_23_mir_2d_ctx_2d_f32tmp_2d_counter)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_ctx_2d_f32tmp_2d_counter_2d_set_21_,___G_c_23_mir_2d_ctx_2d_f32tmp_2d_counter_2d_set_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_ctx_2d_f64_2d_locals_2d_rev,___G_c_23_mir_2d_ctx_2d_f64_2d_locals_2d_rev)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_ctx_2d_f64_2d_locals_2d_rev_2d_set_21_,___G_c_23_mir_2d_ctx_2d_f64_2d_locals_2d_rev_2d_set_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_ctx_2d_f64_2d_locals_2d_tbl,___G_c_23_mir_2d_ctx_2d_f64_2d_locals_2d_tbl)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_ctx_2d_ftmp_2d_counter,___G_c_23_mir_2d_ctx_2d_ftmp_2d_counter)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_ctx_2d_ftmp_2d_counter_2d_set_21_,___G_c_23_mir_2d_ctx_2d_ftmp_2d_counter_2d_set_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_ctx_2d_glo_2d_addr_2d_tbl,___G_c_23_mir_2d_ctx_2d_glo_2d_addr_2d_tbl)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_ctx_2d_glo_2d_idx_2d_tbl,___G_c_23_mir_2d_ctx_2d_glo_2d_idx_2d_tbl)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_ctx_2d_i64_2d_locals_2d_rev,___G_c_23_mir_2d_ctx_2d_i64_2d_locals_2d_rev)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_ctx_2d_i64_2d_locals_2d_rev_2d_set_21_,___G_c_23_mir_2d_ctx_2d_i64_2d_locals_2d_rev_2d_set_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_ctx_2d_i64_2d_locals_2d_tbl,___G_c_23_mir_2d_ctx_2d_i64_2d_locals_2d_tbl)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_ctx_2d_insns_2d_rev,___G_c_23_mir_2d_ctx_2d_insns_2d_rev)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_ctx_2d_insns_2d_rev_2d_set_21_,___G_c_23_mir_2d_ctx_2d_insns_2d_rev_2d_set_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_ctx_2d_l_2d_cdisp,___G_c_23_mir_2d_ctx_2d_l_2d_cdisp)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_ctx_2d_l_2d_exit,___G_c_23_mir_2d_ctx_2d_l_2d_exit)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_ctx_2d_l_2d_fixed,___G_c_23_mir_2d_ctx_2d_l_2d_fixed)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_ctx_2d_l_2d_fixed_2d_set_21_,___G_c_23_mir_2d_ctx_2d_l_2d_fixed_2d_set_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_ctx_2d_layout,___G_c_23_mir_2d_ctx_2d_layout)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_ctx_2d_lbl_2d_counter,___G_c_23_mir_2d_ctx_2d_lbl_2d_counter)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_ctx_2d_lbl_2d_counter_2d_set_21_,___G_c_23_mir_2d_ctx_2d_lbl_2d_counter_2d_set_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_ctx_2d_list_2d_alloc_2d_off,___G_c_23_mir_2d_ctx_2d_list_2d_alloc_2d_off)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_ctx_2d_list_2d_alloc_2d_off_2d_set_21_,___G_c_23_mir_2d_ctx_2d_list_2d_alloc_2d_off_2d_set_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_ctx_2d_lpfx,___G_c_23_mir_2d_ctx_2d_lpfx)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_ctx_2d_lpfx_2d_set_21_,___G_c_23_mir_2d_ctx_2d_lpfx_2d_set_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_ctx_2d_need_2d_cns_3f_,___G_c_23_mir_2d_ctx_2d_need_2d_cns_3f_)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_ctx_2d_need_2d_cns_3f__2d_set_21_,___G_c_23_mir_2d_ctx_2d_need_2d_cns_3f__2d_set_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_ctx_2d_need_2d_glo_3f_,___G_c_23_mir_2d_ctx_2d_need_2d_glo_3f_)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_ctx_2d_need_2d_glo_3f__2d_set_21_,___G_c_23_mir_2d_ctx_2d_need_2d_glo_3f__2d_set_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_ctx_2d_need_2d_key_3f_,___G_c_23_mir_2d_ctx_2d_need_2d_key_3f_)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_ctx_2d_need_2d_key_3f__2d_set_21_,___G_c_23_mir_2d_ctx_2d_need_2d_key_3f__2d_set_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_ctx_2d_need_2d_lp_3f_,___G_c_23_mir_2d_ctx_2d_need_2d_lp_3f_)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_ctx_2d_need_2d_lp_3f__2d_set_21_,___G_c_23_mir_2d_ctx_2d_need_2d_lp_3f__2d_set_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_ctx_2d_need_2d_sub_3f_,___G_c_23_mir_2d_ctx_2d_need_2d_sub_3f_)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_ctx_2d_need_2d_sub_3f__2d_set_21_,___G_c_23_mir_2d_ctx_2d_need_2d_sub_3f__2d_set_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_ctx_2d_need_2d_sym_3f_,___G_c_23_mir_2d_ctx_2d_need_2d_sym_3f_)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_ctx_2d_need_2d_sym_3f__2d_set_21_,___G_c_23_mir_2d_ctx_2d_need_2d_sym_3f__2d_set_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_ctx_2d_ph_2d_lbl0,___G_c_23_mir_2d_ctx_2d_ph_2d_lbl0)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_ctx_2d_ph_2d_lbl0_2d_set_21_,___G_c_23_mir_2d_ctx_2d_ph_2d_lbl0_2d_set_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_ctx_2d_self_2d_reg,___G_c_23_mir_2d_ctx_2d_self_2d_reg)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_ctx_2d_tmp_2d_counter,___G_c_23_mir_2d_ctx_2d_tmp_2d_counter)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_ctx_2d_tmp_2d_counter_2d_set_21_,___G_c_23_mir_2d_ctx_2d_tmp_2d_counter_2d_set_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_dump_2d_one_2d_sub_2d_data_21_,___G_c_23_mir_2d_dump_2d_one_2d_sub_2d_data_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_dump_2d_one_2d_sub_2d_data_2d_named_21_,___G_c_23_mir_2d_dump_2d_one_2d_sub_2d_data_2d_named_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_dump_2d_sub_2d_data_2d_exports_21_,___G_c_23_mir_2d_dump_2d_sub_2d_data_2d_exports_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_dump_2d_sub_2d_data_2d_items_21_,___G_c_23_mir_2d_dump_2d_sub_2d_data_2d_items_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_dyn_2d_emit_2d_compound_2d_sub_21_,___G_c_23_mir_2d_dyn_2d_emit_2d_compound_2d_sub_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_dyn_2d_emit_2d_utf8_2d_cstr_21_,___G_c_23_mir_2d_dyn_2d_emit_2d_utf8_2d_cstr_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_dyn_2d_heap_2d_ref_2d_hi_2d_lo,___G_c_23_mir_2d_dyn_2d_heap_2d_ref_2d_hi_2d_lo)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_emit_2d_big_2d_flip_2d_idx_21_,___G_c_23_mir_2d_emit_2d_big_2d_flip_2d_idx_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_emit_2d_cluster_2d_jump_2d_pc_21_,___G_c_23_mir_2d_emit_2d_cluster_2d_jump_2d_pc_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_emit_2d_cluster_2d_modules_21_,___G_c_23_mir_2d_emit_2d_cluster_2d_modules_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_emit_2d_clusters_21_,___G_c_23_mir_2d_emit_2d_clusters_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_emit_2d_cond_2d_branch_21_,___G_c_23_mir_2d_emit_2d_cond_2d_branch_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_emit_2d_extra_2d_protos_21_,___G_c_23_mir_2d_emit_2d_extra_2d_protos_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_emit_2d_fx_2d_elem_2d_mem,___G_c_23_mir_2d_emit_2d_fx_2d_elem_2d_mem)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_emit_2d_fx_2d_elem_2d_mem_2d_expr,___G_c_23_mir_2d_emit_2d_fx_2d_elem_2d_mem_2d_expr)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_emit_2d_fx_2d_elem_2d_ptr_21_,___G_c_23_mir_2d_emit_2d_fx_2d_elem_2d_ptr_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_emit_2d_jump_2d_pc_21_,___G_c_23_mir_2d_emit_2d_jump_2d_pc_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_emit_2d_lbl_2d_def_21_,___G_c_23_mir_2d_emit_2d_lbl_2d_def_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_emit_2d_mem_2d_isa_2d_branch_21_,___G_c_23_mir_2d_emit_2d_mem_2d_isa_2d_branch_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_emit_2d_nargs_2d_arg_21_,___G_c_23_mir_2d_emit_2d_nargs_2d_arg_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_emit_2d_one_2d_cluster_21_,___G_c_23_mir_2d_emit_2d_one_2d_cluster_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_emit_2d_op_21_,___G_c_23_mir_2d_emit_2d_op_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_emit_2d_packed_2d_u16_21_,___G_c_23_mir_2d_emit_2d_packed_2d_u16_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_emit_2d_packed_2d_u32_21_,___G_c_23_mir_2d_emit_2d_packed_2d_u32_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_emit_2d_packed_2d_u8_21_,___G_c_23_mir_2d_emit_2d_packed_2d_u8_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_emit_2d_stmt_21_,___G_c_23_mir_2d_emit_2d_stmt_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_emit_2d_unbox_2d_int_21_,___G_c_23_mir_2d_emit_2d_unbox_2d_int_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_eval_2d_expr,___G_c_23_mir_2d_eval_2d_expr)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_eval_2d_expr_2d_opnd,___G_c_23_mir_2d_eval_2d_expr_2d_opnd)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_eval_2d_expr_2d_reg,___G_c_23_mir_2d_eval_2d_expr_2d_reg)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_eval_2d_f64,___G_c_23_mir_2d_eval_2d_f64)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_eval_2d_f64_2d_reg,___G_c_23_mir_2d_eval_2d_f64_2d_reg)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_flush_2d_list_2d_alloc_21_,___G_c_23_mir_2d_flush_2d_list_2d_alloc_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_fresh_2d_f32t_21_,___G_c_23_mir_2d_fresh_2d_f32t_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_fresh_2d_ft_21_,___G_c_23_mir_2d_fresh_2d_ft_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_fresh_2d_lbl_21_,___G_c_23_mir_2d_fresh_2d_lbl_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_fresh_2d_t_21_,___G_c_23_mir_2d_fresh_2d_t_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_glo_2d_addr_2d_reg,___G_c_23_mir_2d_glo_2d_addr_2d_reg)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_gvm_2d_reg_2d_var,___G_c_23_mir_2d_gvm_2d_reg_2d_var)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_hex_2d_digits,___G_c_23_mir_2d_hex_2d_digits)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_hv_2d_shift,___G_c_23_mir_2d_hv_2d_shift)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_hv_2d_sub,___G_c_23_mir_2d_hv_2d_sub)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_hv_2d_tag,___G_c_23_mir_2d_hv_2d_tag)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_hv_2d_ty,___G_c_23_mir_2d_hv_2d_ty)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_hv_2d_vkind,___G_c_23_mir_2d_hv_2d_vkind)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_imm_2d_const_2d_str,___G_c_23_mir_2d_imm_2d_const_2d_str)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_int64_2d__3e_hi_2d_lo,___G_c_23_mir_2d_int64_2d__3e_hi_2d_lo)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_lbl_2d_addr_2d_into_21_,___G_c_23_mir_2d_lbl_2d_addr_2d_into_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_make_2d_hd_2d_bytes_2d_str,___G_c_23_mir_2d_make_2d_hd_2d_bytes_2d_str)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_make_2d_hd_2d_words_2d_str,___G_c_23_mir_2d_make_2d_hd_2d_words_2d_str)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_mark_2d_reg_2d_dirty_21_,___G_c_23_mir_2d_mark_2d_reg_2d_dirty_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_mem_2d_d,___G_c_23_mir_2d_mem_2d_d)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_mem_2d_f,___G_c_23_mir_2d_mem_2d_f)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_mem_2d_i64,___G_c_23_mir_2d_mem_2d_i64)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_mem_2d_idx_2d_typed,___G_c_23_mir_2d_mem_2d_idx_2d_typed)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_mem_2d_typed,___G_c_23_mir_2d_mem_2d_typed)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_perm_2d_header_2d_hi_2d_lo,___G_c_23_mir_2d_perm_2d_header_2d_hi_2d_lo)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_prc_2d_addr_2d_into_21_,___G_c_23_mir_2d_prc_2d_addr_2d_into_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_reg_2d_f32_21_,___G_c_23_mir_2d_reg_2d_f32_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_reg_2d_f64_21_,___G_c_23_mir_2d_reg_2d_f64_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_reg_2d_i64_21_,___G_c_23_mir_2d_reg_2d_i64_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_reset_2d_temps_21_,___G_c_23_mir_2d_reset_2d_temps_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_scan_2d_clusters_2d_imports,___G_c_23_mir_2d_scan_2d_clusters_2d_imports)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_store_2d_loc_21_,___G_c_23_mir_2d_store_2d_loc_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_touch_2d_fp_2d_rw_21_,___G_c_23_mir_2d_touch_2d_fp_2d_rw_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_touch_2d_hp_2d_rw_21_,___G_c_23_mir_2d_touch_2d_hp_2d_rw_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_two32,___G_c_23_mir_2d_two32)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_write_2d_hex_2d_u32_21_,___G_c_23_mir_2d_write_2d_hex_2d_u32_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_write_2d_insn_21_,___G_c_23_mir_2d_write_2d_insn_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_mir_2d_write_2d_u64_2d_hi_2d_lo_21_,___G_c_23_mir_2d_write_2d_u64_2d_hi_2d_lo_21_)
 ___DEF_OLD_SYM_GLO(___S_c_23_missing_2d_argument_2d_object,___G_c_23_missing_2d_argument_2d_object)
 ___DEF_OLD_SYM_GLO(___S_c_23_missing_2d_argument_2d_object_3f_,___G_c_23_missing_2d_argument_2d_object_3f_)
 ___DEF_OLD_SYM_GLO(___S_c_23_missing_2d_desc,___G_c_23_missing_2d_desc)
@@ -26818,14 +37564,286 @@ ___DEF_OLD_SYM_GLO(___S_c_23_mov_2d_into,___G_c_23_mov_2d_into)
 ___DEF_OLD_SYM_GLO(___S_c_23_multilisp_2d_sym,___G_c_23_multilisp_2d_sym)
 ___DEF_OLD_SYM_GLO(___S_c_23_mutable_3f_,___G_c_23_mutable_3f_)
 ___DEF_OLD_SYM_GLO(___S_c_23_n_2d_ary,___G_c_23_n_2d_ary)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_absent,___G_c_23_nabi_2d_absent)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_arch,___G_c_23_nabi_2d_arch)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_box_2d_bytes,___G_c_23_nabi_2d_box_2d_bytes)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_box_2d_size,___G_c_23_nabi_2d_box_2d_size)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_chr,___G_c_23_nabi_2d_chr)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_clo_2d_freevars,___G_c_23_nabi_2d_clo_2d_freevars)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_clo_2d_tramp_2d_size,___G_c_23_nabi_2d_clo_2d_tramp_2d_size)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_cns_2d_stride,___G_c_23_nabi_2d_cns_2d_stride)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_cpxnum_2d_size,___G_c_23_nabi_2d_cpxnum_2d_size)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_deleted,___G_c_23_nabi_2d_deleted)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_eof,___G_c_23_nabi_2d_eof)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_fal,___G_c_23_nabi_2d_fal)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_fix,___G_c_23_nabi_2d_fix)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_fix_2d_width,___G_c_23_nabi_2d_fix_2d_width)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_flo_2d_bytes,___G_c_23_nabi_2d_flo_2d_bytes)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_flo_2d_off_2d_f64,___G_c_23_nabi_2d_flo_2d_off_2d_f64)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_flo_2d_off_2d_header,___G_c_23_nabi_2d_flo_2d_off_2d_header)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_flonum_2d_size,___G_c_23_nabi_2d_flonum_2d_size)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_gc_2d_card_2d_shift,___G_c_23_nabi_2d_gc_2d_card_2d_shift)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_gen_2d_gc_3f_,___G_c_23_nabi_2d_gen_2d_gc_3f_)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_glo_2d_prm,___G_c_23_nabi_2d_glo_2d_prm)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_glo_2d_val,___G_c_23_nabi_2d_glo_2d_val)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_gs_2d_round,___G_c_23_nabi_2d_gs_2d_round)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_gs_2d_satb_2d_barrier_2d_val,___G_c_23_nabi_2d_gs_2d_satb_2d_barrier_2d_val)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_gs_2d_satb_2d_imm_2d_trap,___G_c_23_nabi_2d_gs_2d_satb_2d_imm_2d_trap)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_gs_2d_store_2d_barrier_2d_trap,___G_c_23_nabi_2d_gs_2d_store_2d_barrier_2d_trap)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_htb,___G_c_23_nabi_2d_htb)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_ifd_2d_fs_2d_width,___G_c_23_nabi_2d_ifd_2d_fs_2d_width)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_keyobj,___G_c_23_nabi_2d_keyobj)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_keyword_2d_size,___G_c_23_nabi_2d_keyword_2d_size)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_kind_2d_width,___G_c_23_nabi_2d_kind_2d_width)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_lbl_2d_entry,___G_c_23_nabi_2d_lbl_2d_entry)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_lbl_2d_header,___G_c_23_nabi_2d_lbl_2d_header)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_lbl_2d_host,___G_c_23_nabi_2d_lbl_2d_host)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_lbl_2d_host_2d_label,___G_c_23_nabi_2d_lbl_2d_host_2d_label)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_lbl_2d_off_2d_entry,___G_c_23_nabi_2d_lbl_2d_off_2d_entry)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_lbl_2d_off_2d_field,___G_c_23_nabi_2d_lbl_2d_off_2d_field)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_lbl_2d_off_2d_header,___G_c_23_nabi_2d_lbl_2d_off_2d_header)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_lbl_2d_off_2d_host,___G_c_23_nabi_2d_lbl_2d_off_2d_host)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_lbl_2d_off_2d_host_2d_label,___G_c_23_nabi_2d_lbl_2d_off_2d_host_2d_label)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_lcs,___G_c_23_nabi_2d_lcs)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_lf,___G_c_23_nabi_2d_lf)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_lws,___G_c_23_nabi_2d_lws)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_macos_2d_minos,___G_c_23_nabi_2d_macos_2d_minos)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_make_2d_hd,___G_c_23_nabi_2d_make_2d_hd)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_make_2d_ifd,___G_c_23_nabi_2d_make_2d_ifd)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_make_2d_ofd,___G_c_23_nabi_2d_make_2d_ofd)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_make_2d_prd,___G_c_23_nabi_2d_make_2d_prd)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_mem_2d_alloc_2d_bit_2d_ok_3f_,___G_c_23_nabi_2d_mem_2d_alloc_2d_bit_2d_ok_3f_)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_missing,___G_c_23_nabi_2d_missing)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_mod_2d_cns_2d_packed,___G_c_23_nabi_2d_mod_2d_cns_2d_packed)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_mod_2d_cnscount,___G_c_23_nabi_2d_mod_2d_cnscount)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_mod_2d_cnstbl,___G_c_23_nabi_2d_mod_2d_cnstbl)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_mod_2d_flags,___G_c_23_nabi_2d_mod_2d_flags)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_mod_2d_glo_2d_names,___G_c_23_nabi_2d_mod_2d_glo_2d_names)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_mod_2d_glocount,___G_c_23_nabi_2d_mod_2d_glocount)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_mod_2d_glotbl,___G_c_23_nabi_2d_mod_2d_glotbl)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_mod_2d_init_2d_mod,___G_c_23_nabi_2d_mod_2d_init_2d_mod)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_mod_2d_key_2d_names,___G_c_23_nabi_2d_mod_2d_key_2d_names)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_mod_2d_keycount,___G_c_23_nabi_2d_mod_2d_keycount)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_mod_2d_keytbl,___G_c_23_nabi_2d_mod_2d_keytbl)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_mod_2d_kind,___G_c_23_nabi_2d_mod_2d_kind)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_mod_2d_lblcount,___G_c_23_nabi_2d_mod_2d_lblcount)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_mod_2d_lbltbl,___G_c_23_nabi_2d_mod_2d_lbltbl)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_mod_2d_lp,___G_c_23_nabi_2d_mod_2d_lp)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_mod_2d_moddescr,___G_c_23_nabi_2d_mod_2d_moddescr)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_mod_2d_name,___G_c_23_nabi_2d_mod_2d_name)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_mod_2d_next,___G_c_23_nabi_2d_mod_2d_next)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_mod_2d_ofd_2d_length,___G_c_23_nabi_2d_mod_2d_ofd_2d_length)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_mod_2d_ofdtbl,___G_c_23_nabi_2d_mod_2d_ofdtbl)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_mod_2d_script_2d_line,___G_c_23_nabi_2d_mod_2d_script_2d_line)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_mod_2d_setup_2d_mod,___G_c_23_nabi_2d_mod_2d_setup_2d_mod)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_mod_2d_sizeof_2d_gs,___G_c_23_nabi_2d_mod_2d_sizeof_2d_gs)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_mod_2d_sizeof_2d_mod,___G_c_23_nabi_2d_mod_2d_sizeof_2d_mod)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_mod_2d_sizeof_2d_ps,___G_c_23_nabi_2d_mod_2d_sizeof_2d_ps)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_mod_2d_sizeof_2d_vms,___G_c_23_nabi_2d_mod_2d_sizeof_2d_vms)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_mod_2d_sub_2d_packed,___G_c_23_nabi_2d_mod_2d_sub_2d_packed)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_mod_2d_sub_2d_pool,___G_c_23_nabi_2d_mod_2d_sub_2d_pool)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_mod_2d_sub_2d_unpacked,___G_c_23_nabi_2d_mod_2d_sub_2d_unpacked)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_mod_2d_subcount,___G_c_23_nabi_2d_mod_2d_subcount)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_mod_2d_subtbl,___G_c_23_nabi_2d_mod_2d_subtbl)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_mod_2d_supcount,___G_c_23_nabi_2d_mod_2d_supcount)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_mod_2d_sym_2d_names,___G_c_23_nabi_2d_mod_2d_sym_2d_names)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_mod_2d_symcount,___G_c_23_nabi_2d_mod_2d_symcount)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_mod_2d_symtbl,___G_c_23_nabi_2d_mod_2d_symtbl)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_mod_2d_version,___G_c_23_nabi_2d_mod_2d_version)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_module_2d_kind,___G_c_23_nabi_2d_module_2d_kind)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_movable0,___G_c_23_nabi_2d_movable0)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_movable1,___G_c_23_nabi_2d_movable1)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_nb_2d_gvm_2d_regs,___G_c_23_nabi_2d_nb_2d_gvm_2d_regs)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_nbparms_2d_width,___G_c_23_nabi_2d_nbparms_2d_width)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_nul,___G_c_23_nabi_2d_nul)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_obj_2d_fmt,___G_c_23_nabi_2d_obj_2d_fmt)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_ofd_2d_fs_2d_width,___G_c_23_nabi_2d_ofd_2d_fs_2d_width)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_optional,___G_c_23_nabi_2d_optional)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_pair_2d_body,___G_c_23_nabi_2d_pair_2d_body)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_pair_2d_bytes,___G_c_23_nabi_2d_pair_2d_bytes)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_pair_2d_car,___G_c_23_nabi_2d_pair_2d_car)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_pair_2d_cdr,___G_c_23_nabi_2d_pair_2d_cdr)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_pair_2d_off_2d_car,___G_c_23_nabi_2d_pair_2d_off_2d_car)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_pair_2d_off_2d_cdr,___G_c_23_nabi_2d_pair_2d_off_2d_cdr)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_pair_2d_off_2d_header,___G_c_23_nabi_2d_pair_2d_off_2d_header)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_pair_2d_size,___G_c_23_nabi_2d_pair_2d_size)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_pair_2d_words,___G_c_23_nabi_2d_pair_2d_words)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_perm,___G_c_23_nabi_2d_perm)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_preserve_2d_none_3f_,___G_c_23_nabi_2d_preserve_2d_none_3f_)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_promise_2d_state,___G_c_23_nabi_2d_promise_2d_state)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_promise_2d_state_2d_size,___G_c_23_nabi_2d_promise_2d_state_2d_size)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_ps_2d_current_2d_thread,___G_c_23_nabi_2d_ps_2d_current_2d_thread)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_ps_2d_fp,___G_c_23_nabi_2d_ps_2d_fp)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_ps_2d_glo_2d_overflow,___G_c_23_nabi_2d_ps_2d_glo_2d_overflow)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_ps_2d_h_2d_force,___G_c_23_nabi_2d_ps_2d_h_2d_force)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_ps_2d_h_2d_get_2d_key,___G_c_23_nabi_2d_ps_2d_h_2d_get_2d_key)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_ps_2d_h_2d_get_2d_key_2d_rest,___G_c_23_nabi_2d_ps_2d_h_2d_get_2d_key_2d_rest)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_ps_2d_h_2d_get_2d_rest,___G_c_23_nabi_2d_ps_2d_h_2d_get_2d_rest)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_ps_2d_h_2d_heap,___G_c_23_nabi_2d_ps_2d_h_2d_heap)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_ps_2d_h_2d_not_2d_proc,___G_c_23_nabi_2d_ps_2d_h_2d_not_2d_proc)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_ps_2d_h_2d_not_2d_proc_2d_glo,___G_c_23_nabi_2d_ps_2d_h_2d_not_2d_proc_2d_glo)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_ps_2d_h_2d_stack,___G_c_23_nabi_2d_ps_2d_h_2d_stack)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_ps_2d_h_2d_wrong_2d_nargs,___G_c_23_nabi_2d_ps_2d_h_2d_wrong_2d_nargs)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_ps_2d_heap_2d_limit,___G_c_23_nabi_2d_ps_2d_heap_2d_limit)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_ps_2d_hp,___G_c_23_nabi_2d_ps_2d_hp)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_ps_2d_na,___G_c_23_nabi_2d_ps_2d_na)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_ps_2d_pc,___G_c_23_nabi_2d_ps_2d_pc)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_ps_2d_r0,___G_c_23_nabi_2d_ps_2d_r0)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_ps_2d_satb_2d_active,___G_c_23_nabi_2d_ps_2d_satb_2d_active)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_ps_2d_stack_2d_trip,___G_c_23_nabi_2d_ps_2d_stack_2d_trip)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_ps_2d_temp1,___G_c_23_nabi_2d_ps_2d_temp1)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_ps_2d_temp2,___G_c_23_nabi_2d_ps_2d_temp2)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_ps_2d_temp3,___G_c_23_nabi_2d_ps_2d_temp3)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_ps_2d_temp4,___G_c_23_nabi_2d_ps_2d_temp4)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_ps_2d_type_2d_cache_2d_char_2d_in,___G_c_23_nabi_2d_ps_2d_type_2d_cache_2d_char_2d_in)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_ps_2d_type_2d_cache_2d_char_2d_out,___G_c_23_nabi_2d_ps_2d_type_2d_cache_2d_char_2d_out)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_ps_2d_wb_2d_fast_2d_base,___G_c_23_nabi_2d_ps_2d_wb_2d_fast_2d_base)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_ps_2d_wb_2d_fast_2d_mask,___G_c_23_nabi_2d_ps_2d_wb_2d_fast_2d_mask)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_ps_2d_wb_2d_hot_2d_cards,___G_c_23_nabi_2d_ps_2d_wb_2d_hot_2d_cards)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_ps_2d_wb_2d_hot_2d_still,___G_c_23_nabi_2d_ps_2d_wb_2d_hot_2d_still)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_ps_2d_young_2d_escaped,___G_c_23_nabi_2d_ps_2d_young_2d_escaped)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_ratnum_2d_size,___G_c_23_nabi_2d_ratnum_2d_size)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_ref_2d_cns,___G_c_23_nabi_2d_ref_2d_cns)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_ref_2d_key,___G_c_23_nabi_2d_ref_2d_key)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_ref_2d_mem,___G_c_23_nabi_2d_ref_2d_mem)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_ref_2d_prc,___G_c_23_nabi_2d_ref_2d_prc)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_ref_2d_sub,___G_c_23_nabi_2d_ref_2d_sub)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_ref_2d_sym,___G_c_23_nabi_2d_ref_2d_sym)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_rest,___G_c_23_nabi_2d_rest)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_ret_2d_kind,___G_c_23_nabi_2d_ret_2d_kind)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_reti,___G_c_23_nabi_2d_reti)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_retn,___G_c_23_nabi_2d_retn)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_rett,___G_c_23_nabi_2d_rett)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_s_2d_bignum,___G_c_23_nabi_2d_s_2d_bignum)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_s_2d_boxvalues,___G_c_23_nabi_2d_s_2d_boxvalues)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_s_2d_continuation,___G_c_23_nabi_2d_s_2d_continuation)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_s_2d_cpxnum,___G_c_23_nabi_2d_s_2d_cpxnum)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_s_2d_f32vector,___G_c_23_nabi_2d_s_2d_f32vector)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_s_2d_f64vector,___G_c_23_nabi_2d_s_2d_f64vector)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_s_2d_flonum,___G_c_23_nabi_2d_s_2d_flonum)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_s_2d_keyword,___G_c_23_nabi_2d_s_2d_keyword)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_s_2d_pair,___G_c_23_nabi_2d_s_2d_pair)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_s_2d_procedure,___G_c_23_nabi_2d_s_2d_procedure)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_s_2d_promise,___G_c_23_nabi_2d_s_2d_promise)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_s_2d_ratnum,___G_c_23_nabi_2d_s_2d_ratnum)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_s_2d_return,___G_c_23_nabi_2d_s_2d_return)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_s_2d_s16vector,___G_c_23_nabi_2d_s_2d_s16vector)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_s_2d_s32vector,___G_c_23_nabi_2d_s_2d_s32vector)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_s_2d_s64vector,___G_c_23_nabi_2d_s_2d_s64vector)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_s_2d_s8vector,___G_c_23_nabi_2d_s_2d_s8vector)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_s_2d_string,___G_c_23_nabi_2d_s_2d_string)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_s_2d_structure,___G_c_23_nabi_2d_s_2d_structure)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_s_2d_symbol,___G_c_23_nabi_2d_s_2d_symbol)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_s_2d_u16vector,___G_c_23_nabi_2d_s_2d_u16vector)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_s_2d_u32vector,___G_c_23_nabi_2d_s_2d_u32vector)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_s_2d_u64vector,___G_c_23_nabi_2d_s_2d_u64vector)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_s_2d_u8vector,___G_c_23_nabi_2d_s_2d_u8vector)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_s_2d_vector,___G_c_23_nabi_2d_s_2d_vector)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_sb,___G_c_23_nabi_2d_sb)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_sizeof_2d_gs,___G_c_23_nabi_2d_sizeof_2d_gs)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_sizeof_2d_lbl,___G_c_23_nabi_2d_sizeof_2d_lbl)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_sizeof_2d_module,___G_c_23_nabi_2d_sizeof_2d_module)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_sizeof_2d_ps,___G_c_23_nabi_2d_sizeof_2d_ps)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_sizeof_2d_vms,___G_c_23_nabi_2d_sizeof_2d_vms)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_still,___G_c_23_nabi_2d_still)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_sub_2d_off_2d_header,___G_c_23_nabi_2d_sub_2d_off_2d_header)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_sub_2d_off_2d_word,___G_c_23_nabi_2d_sub_2d_off_2d_word)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_subtyped_2d_body,___G_c_23_nabi_2d_subtyped_2d_body)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_subtyped_2d_hdr_2d_bytes,___G_c_23_nabi_2d_subtyped_2d_hdr_2d_bytes)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_symbol_2d_global,___G_c_23_nabi_2d_symbol_2d_global)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_symbol_2d_size,___G_c_23_nabi_2d_symbol_2d_size)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_symkey_2d_hash,___G_c_23_nabi_2d_symkey_2d_hash)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_symkey_2d_name,___G_c_23_nabi_2d_symkey_2d_name)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_t_2d_char,___G_c_23_nabi_2d_t_2d_char)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_t_2d_fixnum,___G_c_23_nabi_2d_t_2d_fixnum)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_t_2d_flonum,___G_c_23_nabi_2d_t_2d_flonum)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_t_2d_pair,___G_c_23_nabi_2d_t_2d_pair)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_t_2d_special,___G_c_23_nabi_2d_t_2d_special)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_t_2d_subtyped,___G_c_23_nabi_2d_t_2d_subtyped)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_t_2d_vector,___G_c_23_nabi_2d_t_2d_vector)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_tag_2d_clear_2d_mask,___G_c_23_nabi_2d_tag_2d_clear_2d_mask)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_tb,___G_c_23_nabi_2d_tb)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_tb_2d_fixnum,___G_c_23_nabi_2d_tb_2d_fixnum)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_tru,___G_c_23_nabi_2d_tru)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_type_2d_fields,___G_c_23_nabi_2d_type_2d_fields)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_type_2d_flags,___G_c_23_nabi_2d_type_2d_flags)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_type_2d_id,___G_c_23_nabi_2d_type_2d_id)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_type_2d_name,___G_c_23_nabi_2d_type_2d_name)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_type_2d_super,___G_c_23_nabi_2d_type_2d_super)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_unb1,___G_c_23_nabi_2d_unb1)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_unb2,___G_c_23_nabi_2d_unb2)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_unused,___G_c_23_nabi_2d_unused)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_vec_2d_off_2d_body,___G_c_23_nabi_2d_vec_2d_off_2d_body)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_vec_2d_off_2d_header,___G_c_23_nabi_2d_vec_2d_off_2d_header)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_version,___G_c_23_nabi_2d_version)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_void,___G_c_23_nabi_2d_void)
+___DEF_OLD_SYM_GLO(___S_c_23_nabi_2d_ws,___G_c_23_nabi_2d_ws)
 ___DEF_OLD_SYM_GLO(___S_c_23_namable_2d_boolean_2d_decl,___G_c_23_namable_2d_boolean_2d_decl)
 ___DEF_OLD_SYM_GLO(___S_c_23_namable_2d_boolean_2d_declarations,___G_c_23_namable_2d_boolean_2d_declarations)
 ___DEF_OLD_SYM_GLO(___S_c_23_namable_2d_decl,___G_c_23_namable_2d_decl)
 ___DEF_OLD_SYM_GLO(___S_c_23_namable_2d_declarations,___G_c_23_namable_2d_declarations)
 ___DEF_OLD_SYM_GLO(___S_c_23_namespace_2d_scope_2d_body,___G_c_23_namespace_2d_scope_2d_body)
 ___DEF_OLD_SYM_GLO(___S_c_23_namespace_2d_valid_3f_,___G_c_23_namespace_2d_valid_3f_)
+___DEF_OLD_SYM_GLO(___S_c_23_native_2d_encode_2d_cns_2d_words,___G_c_23_native_2d_encode_2d_cns_2d_words)
+___DEF_OLD_SYM_GLO(___S_c_23_native_2d_encode_2d_ofd_2d_words,___G_c_23_native_2d_encode_2d_ofd_2d_words)
+___DEF_OLD_SYM_GLO(___S_c_23_native_2d_encode_2d_sub_2d_words,___G_c_23_native_2d_encode_2d_sub_2d_words)
+___DEF_OLD_SYM_GLO(___S_c_23_native_2d_expr_2d_eligible_3f_,___G_c_23_native_2d_expr_2d_eligible_3f_)
+___DEF_OLD_SYM_GLO(___S_c_23_native_2d_gfixed_2d_c_2d_id,___G_c_23_native_2d_gfixed_2d_c_2d_id)
+___DEF_OLD_SYM_GLO(___S_c_23_native_2d_glo_2d_c_2d_id,___G_c_23_native_2d_glo_2d_c_2d_id)
+___DEF_OLD_SYM_GLO(___S_c_23_native_2d_key_2d_c_2d_id,___G_c_23_native_2d_key_2d_c_2d_id)
+___DEF_OLD_SYM_GLO(___S_c_23_native_2d_lnk_2d_c_2d_id,___G_c_23_native_2d_lnk_2d_c_2d_id)
+___DEF_OLD_SYM_GLO(___S_c_23_native_2d_mangle_2d_c_2d_id,___G_c_23_native_2d_mangle_2d_c_2d_id)
+___DEF_OLD_SYM_GLO(___S_c_23_native_2d_module_2d_eligible_3f_,___G_c_23_native_2d_module_2d_eligible_3f_)
+___DEF_OLD_SYM_GLO(___S_c_23_native_2d_nargs_2d_terminal_3f_,___G_c_23_native_2d_nargs_2d_terminal_3f_)
+___DEF_OLD_SYM_GLO(___S_c_23_native_2d_pack_2d_elem_2d_words,___G_c_23_native_2d_pack_2d_elem_2d_words)
+___DEF_OLD_SYM_GLO(___S_c_23_native_2d_proc_2d_eligible_3f_,___G_c_23_native_2d_proc_2d_eligible_3f_)
+___DEF_OLD_SYM_GLO(___S_c_23_native_2d_proc_2d_scratch_2d_budget_2d_ok_3f_,___G_c_23_native_2d_proc_2d_scratch_2d_budget_2d_ok_3f_)
+___DEF_OLD_SYM_GLO(___S_c_23_native_2d_ref_2d_obj,___G_c_23_native_2d_ref_2d_obj)
+___DEF_OLD_SYM_GLO(___S_c_23_native_2d_stmt_2d_eligible_3f_,___G_c_23_native_2d_stmt_2d_eligible_3f_)
+___DEF_OLD_SYM_GLO(___S_c_23_native_2d_supported_2d_exprs,___G_c_23_native_2d_supported_2d_exprs)
+___DEF_OLD_SYM_GLO(___S_c_23_native_2d_supported_2d_stmts,___G_c_23_native_2d_supported_2d_stmts)
+___DEF_OLD_SYM_GLO(___S_c_23_native_2d_sym_2d_c_2d_id,___G_c_23_native_2d_sym_2d_c_2d_id)
+___DEF_OLD_SYM_GLO(___S_c_23_native_2d_write_2d_linker_2d_info_2d_stub_21_,___G_c_23_native_2d_write_2d_linker_2d_info_2d_stub_21_)
 ___DEF_OLD_SYM_GLO(___S_c_23_nb_2d_args_2d_conforms_3f_,___G_c_23_nb_2d_args_2d_conforms_3f_)
 ___DEF_OLD_SYM_GLO(___S_c_23_nb_2d_slots,___G_c_23_nb_2d_slots)
+___DEF_OLD_SYM_GLO(___S_c_23_nbuf_2d__3e_u8vector,___G_c_23_nbuf_2d__3e_u8vector)
+___DEF_OLD_SYM_GLO(___S_c_23_nbuf_2d_align_21_,___G_c_23_nbuf_2d_align_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_nbuf_2d_bytes,___G_c_23_nbuf_2d_bytes)
+___DEF_OLD_SYM_GLO(___S_c_23_nbuf_2d_bytes_21_,___G_c_23_nbuf_2d_bytes_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_nbuf_2d_cstring_21_,___G_c_23_nbuf_2d_cstring_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_nbuf_2d_ensure_21_,___G_c_23_nbuf_2d_ensure_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_nbuf_2d_fixed_2d_string_21_,___G_c_23_nbuf_2d_fixed_2d_string_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_nbuf_2d_fixup_21_,___G_c_23_nbuf_2d_fixup_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_nbuf_2d_fixups,___G_c_23_nbuf_2d_fixups)
+___DEF_OLD_SYM_GLO(___S_c_23_nbuf_2d_get_2d_u32,___G_c_23_nbuf_2d_get_2d_u32)
+___DEF_OLD_SYM_GLO(___S_c_23_nbuf_2d_label_21_,___G_c_23_nbuf_2d_label_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_nbuf_2d_labels,___G_c_23_nbuf_2d_labels)
+___DEF_OLD_SYM_GLO(___S_c_23_nbuf_2d_len,___G_c_23_nbuf_2d_len)
+___DEF_OLD_SYM_GLO(___S_c_23_nbuf_2d_ptr64_21_,___G_c_23_nbuf_2d_ptr64_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_nbuf_2d_put_2d_u32_21_,___G_c_23_nbuf_2d_put_2d_u32_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_nbuf_2d_reloc_21_,___G_c_23_nbuf_2d_reloc_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_nbuf_2d_relocs,___G_c_23_nbuf_2d_relocs)
+___DEF_OLD_SYM_GLO(___S_c_23_nbuf_2d_str_2d__3e_utf8,___G_c_23_nbuf_2d_str_2d__3e_utf8)
+___DEF_OLD_SYM_GLO(___S_c_23_nbuf_2d_u16_21_,___G_c_23_nbuf_2d_u16_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_nbuf_2d_u32_21_,___G_c_23_nbuf_2d_u32_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_nbuf_2d_u64_21_,___G_c_23_nbuf_2d_u64_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_nbuf_2d_u8_21_,___G_c_23_nbuf_2d_u8_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_nbuf_2d_zeros_21_,___G_c_23_nbuf_2d_zeros_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_nctx_2d_abi,___G_c_23_nctx_2d_abi)
+___DEF_OLD_SYM_GLO(___S_c_23_nctx_2d_dtmp_2d_lo,___G_c_23_nctx_2d_dtmp_2d_lo)
+___DEF_OLD_SYM_GLO(___S_c_23_nctx_2d_dtmp_2d_lo_2d_set_21_,___G_c_23_nctx_2d_dtmp_2d_lo_2d_set_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_nctx_2d_dynamic_3f_,___G_c_23_nctx_2d_dynamic_3f_)
+___DEF_OLD_SYM_GLO(___S_c_23_nctx_2d_entry_2d_tbl,___G_c_23_nctx_2d_entry_2d_tbl)
+___DEF_OLD_SYM_GLO(___S_c_23_nctx_2d_fixed_2d_tbl,___G_c_23_nctx_2d_fixed_2d_tbl)
+___DEF_OLD_SYM_GLO(___S_c_23_nctx_2d_frame_2d_bytes,___G_c_23_nctx_2d_frame_2d_bytes)
+___DEF_OLD_SYM_GLO(___S_c_23_nctx_2d_glbl_2d_tbl,___G_c_23_nctx_2d_glbl_2d_tbl)
+___DEF_OLD_SYM_GLO(___S_c_23_nctx_2d_glo_2d_tbl,___G_c_23_nctx_2d_glo_2d_tbl)
+___DEF_OLD_SYM_GLO(___S_c_23_nctx_2d_key_2d_tbl,___G_c_23_nctx_2d_key_2d_tbl)
+___DEF_OLD_SYM_GLO(___S_c_23_nctx_2d_lbl0,___G_c_23_nctx_2d_lbl0)
+___DEF_OLD_SYM_GLO(___S_c_23_nctx_2d_obj,___G_c_23_nctx_2d_obj)
+___DEF_OLD_SYM_GLO(___S_c_23_nctx_2d_sym_2d_tbl,___G_c_23_nctx_2d_sym_2d_tbl)
+___DEF_OLD_SYM_GLO(___S_c_23_nctx_2d_text,___G_c_23_nctx_2d_text)
+___DEF_OLD_SYM_GLO(___S_c_23_nctx_2d_w_2d_spill_2d_bytes,___G_c_23_nctx_2d_w_2d_spill_2d_bytes)
 ___DEF_OLD_SYM_GLO(___S_c_23_need_2d_gvm_2d_instr,___G_c_23_need_2d_gvm_2d_instr)
 ___DEF_OLD_SYM_GLO(___S_c_23_need_2d_gvm_2d_instrs,___G_c_23_need_2d_gvm_2d_instrs)
 ___DEF_OLD_SYM_GLO(___S_c_23_need_2d_gvm_2d_loc,___G_c_23_need_2d_gvm_2d_loc)
@@ -26854,6 +37872,82 @@ ___DEF_OLD_SYM_GLO(___S_c_23_new_2d_variables,___G_c_23_new_2d_variables)
 ___DEF_OLD_SYM_GLO(___S_c_23_next_2d_node_2d_stamp,___G_c_23_next_2d_node_2d_stamp)
 ___DEF_OLD_SYM_GLO(___S_c_23_next_2d_var_2d_stamp,___G_c_23_next_2d_var_2d_stamp)
 ___DEF_OLD_SYM_GLO(___S_c_23_nl_2d_str,___G_c_23_nl_2d_str)
+___DEF_OLD_SYM_GLO(___S_c_23_nlow_2d_alloc_2d_stmt_21_,___G_c_23_nlow_2d_alloc_2d_stmt_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_nlow_2d_branch_21_,___G_c_23_nlow_2d_branch_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_nlow_2d_branch_2d_eq2_21_,___G_c_23_nlow_2d_branch_2d_eq2_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_nlow_2d_branch_2d_fix_2d_ovf_21_,___G_c_23_nlow_2d_branch_2d_fix_2d_ovf_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_nlow_2d_branch_2d_inbounds_21_,___G_c_23_nlow_2d_branch_2d_inbounds_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_nlow_2d_call_2d_gc_2d_helper_21_,___G_c_23_nlow_2d_call_2d_gc_2d_helper_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_nlow_2d_close_2d_nargs_2d_chain_21_,___G_c_23_nlow_2d_close_2d_nargs_2d_chain_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_nlow_2d_collect_2d_pred_2d_args,___G_c_23_nlow_2d_collect_2d_pred_2d_args)
+___DEF_OLD_SYM_GLO(___S_c_23_nlow_2d_direct_2d_reg,___G_c_23_nlow_2d_direct_2d_reg)
+___DEF_OLD_SYM_GLO(___S_c_23_nlow_2d_emit_2d_alloc_2d_pair_21_,___G_c_23_nlow_2d_emit_2d_alloc_2d_pair_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_nlow_2d_emit_2d_epilogue_21_,___G_c_23_nlow_2d_emit_2d_epilogue_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_nlow_2d_emit_2d_f64_2d_not_2d_finite_2d_jump_21_,___G_c_23_nlow_2d_emit_2d_f64_2d_not_2d_finite_2d_jump_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_nlow_2d_emit_2d_fixmulp_2d_core_21_,___G_c_23_nlow_2d_emit_2d_fixmulp_2d_core_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_nlow_2d_emit_2d_gc_2d_store_2d_slot_21_,___G_c_23_nlow_2d_emit_2d_gc_2d_store_2d_slot_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_nlow_2d_emit_2d_hd_2d_len_2d_fix_21_,___G_c_23_nlow_2d_emit_2d_hd_2d_len_2d_fix_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_nlow_2d_emit_2d_jump_2d_pc_21_,___G_c_23_nlow_2d_emit_2d_jump_2d_pc_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_nlow_2d_emit_2d_libm_2d_call_21_,___G_c_23_nlow_2d_emit_2d_libm_2d_call_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_nlow_2d_emit_2d_load_2d_char_2d_reg_21_,___G_c_23_nlow_2d_emit_2d_load_2d_char_2d_reg_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_nlow_2d_emit_2d_make_2d_small_2d_vec_21_,___G_c_23_nlow_2d_emit_2d_make_2d_small_2d_vec_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_nlow_2d_emit_2d_proc_21_,___G_c_23_nlow_2d_emit_2d_proc_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_nlow_2d_emit_2d_proc_2d_check_2d_jump_21_,___G_c_23_nlow_2d_emit_2d_proc_2d_check_2d_jump_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_nlow_2d_emit_2d_set_2d_glo_21_,___G_c_23_nlow_2d_emit_2d_set_2d_glo_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_nlow_2d_emit_2d_set_2d_glo_2d_preserving_21_,___G_c_23_nlow_2d_emit_2d_set_2d_glo_2d_preserving_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_nlow_2d_emit_2d_set_2d_nargs_21_,___G_c_23_nlow_2d_emit_2d_set_2d_nargs_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_nlow_2d_emit_2d_store_2d_char_2d_off_21_,___G_c_23_nlow_2d_emit_2d_store_2d_char_2d_off_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_nlow_2d_emit_2d_store_2d_char_2d_reg_21_,___G_c_23_nlow_2d_emit_2d_store_2d_char_2d_reg_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_nlow_2d_emit_2d_store_2d_u8_2d_off_21_,___G_c_23_nlow_2d_emit_2d_store_2d_u8_2d_off_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_nlow_2d_eval_2d_reg_21_,___G_c_23_nlow_2d_eval_2d_reg_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_nlow_2d_f64_21_,___G_c_23_nlow_2d_f64_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_nlow_2d_f64_2d_const_2d_bits,___G_c_23_nlow_2d_f64_2d_const_2d_bits)
+___DEF_OLD_SYM_GLO(___S_c_23_nlow_2d_f64_2d_index,___G_c_23_nlow_2d_f64_2d_index)
+___DEF_OLD_SYM_GLO(___S_c_23_nlow_2d_f64_2d_val_21_,___G_c_23_nlow_2d_f64_2d_val_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_nlow_2d_fix_2d_to_2d_word_2d_off_21_,___G_c_23_nlow_2d_fix_2d_to_2d_word_2d_off_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_nlow_2d_fixnum_2d_branch_21_,___G_c_23_nlow_2d_fixnum_2d_branch_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_nlow_2d_fixnum_2d_val_21_,___G_c_23_nlow_2d_fixnum_2d_val_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_nlow_2d_get_2d_glbl,___G_c_23_nlow_2d_get_2d_glbl)
+___DEF_OLD_SYM_GLO(___S_c_23_nlow_2d_gvm_2d_reg,___G_c_23_nlow_2d_gvm_2d_reg)
+___DEF_OLD_SYM_GLO(___S_c_23_nlow_2d_int_2d_val,___G_c_23_nlow_2d_int_2d_val)
+___DEF_OLD_SYM_GLO(___S_c_23_nlow_2d_load_2d_f64v_21_,___G_c_23_nlow_2d_load_2d_f64v_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_nlow_2d_load_2d_glo_2d_struct_21_,___G_c_23_nlow_2d_load_2d_glo_2d_struct_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_nlow_2d_load_2d_mlbl_21_,___G_c_23_nlow_2d_load_2d_mlbl_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_nlow_2d_load_2d_w_21_,___G_c_23_nlow_2d_load_2d_w_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_nlow_2d_nothing_2d_stmt_3f_,___G_c_23_nlow_2d_nothing_2d_stmt_3f_)
+___DEF_OLD_SYM_GLO(___S_c_23_nlow_2d_restore_2d_w_2d_regs_21_,___G_c_23_nlow_2d_restore_2d_w_2d_regs_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_nlow_2d_round_2d_bytes_2d_to_2d_words,___G_c_23_nlow_2d_round_2d_bytes_2d_to_2d_words)
+___DEF_OLD_SYM_GLO(___S_c_23_nlow_2d_save_2d_w_2d_regs_21_,___G_c_23_nlow_2d_save_2d_w_2d_regs_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_nlow_2d_scan_2d_proc_2d_spills,___G_c_23_nlow_2d_scan_2d_proc_2d_spills)
+___DEF_OLD_SYM_GLO(___S_c_23_nlow_2d_small_2d_fix_2d_imm,___G_c_23_nlow_2d_small_2d_fix_2d_imm)
+___DEF_OLD_SYM_GLO(___S_c_23_nlow_2d_stmt_21_,___G_c_23_nlow_2d_stmt_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_nlow_2d_store_2d_f64v_21_,___G_c_23_nlow_2d_store_2d_f64v_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_nlow_2d_store_2d_loc_21_,___G_c_23_nlow_2d_store_2d_loc_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_nlow_2d_store_2d_w_21_,___G_c_23_nlow_2d_store_2d_w_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_nlow_2d_subtyped_2d_pred_2d_tag,___G_c_23_nlow_2d_subtyped_2d_pred_2d_tag)
+___DEF_OLD_SYM_GLO(___S_c_23_nlow_2d_switch_2d_stmt_21_,___G_c_23_nlow_2d_switch_2d_stmt_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_nlow_2d_unwrap,___G_c_23_nlow_2d_unwrap)
+___DEF_OLD_SYM_GLO(___S_c_23_nlow_2d_val_21_,___G_c_23_nlow_2d_val_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_nlow_2d_vararg_2d_stmt_21_,___G_c_23_nlow_2d_vararg_2d_stmt_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_nlow_2d_w_2d_hw_2d_reg,___G_c_23_nlow_2d_w_2d_hw_2d_reg)
+___DEF_OLD_SYM_GLO(___S_c_23_nlow_2d_w_2d_index,___G_c_23_nlow_2d_w_2d_index)
+___DEF_OLD_SYM_GLO(___S_c_23_nlow_2d_with_2d_dtmp_2d_lo_21_,___G_c_23_nlow_2d_with_2d_dtmp_2d_lo_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_nmeta_2d_emit_2d_static_2d_module_21_,___G_c_23_nmeta_2d_emit_2d_static_2d_module_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_nmeta_2d_emit_2d_x64_2d_entry_2d_procs_21_,___G_c_23_nmeta_2d_emit_2d_x64_2d_entry_2d_procs_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_nobj_2d__3e_elf64_2d_u8vector,___G_c_23_nobj_2d__3e_elf64_2d_u8vector)
+___DEF_OLD_SYM_GLO(___S_c_23_nobj_2d__3e_macho64_2d_u8vector,___G_c_23_nobj_2d__3e_macho64_2d_u8vector)
+___DEF_OLD_SYM_GLO(___S_c_23_nobj_2d_add_2d_cstring_21_,___G_c_23_nobj_2d_add_2d_cstring_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_nobj_2d_align_2d_up,___G_c_23_nobj_2d_align_2d_up)
+___DEF_OLD_SYM_GLO(___S_c_23_nobj_2d_alloc_2d_bss_21_,___G_c_23_nobj_2d_alloc_2d_bss_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_nobj_2d_bss_2d_len,___G_c_23_nobj_2d_bss_2d_len)
+___DEF_OLD_SYM_GLO(___S_c_23_nobj_2d_const,___G_c_23_nobj_2d_const)
+___DEF_OLD_SYM_GLO(___S_c_23_nobj_2d_cstring,___G_c_23_nobj_2d_cstring)
+___DEF_OLD_SYM_GLO(___S_c_23_nobj_2d_data,___G_c_23_nobj_2d_data)
+___DEF_OLD_SYM_GLO(___S_c_23_nobj_2d_def_2d_sym_21_,___G_c_23_nobj_2d_def_2d_sym_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_nobj_2d_defs,___G_c_23_nobj_2d_defs)
+___DEF_OLD_SYM_GLO(___S_c_23_nobj_2d_text,___G_c_23_nobj_2d_text)
+___DEF_OLD_SYM_GLO(___S_c_23_nobj_2d_write_2d_elf64_21_,___G_c_23_nobj_2d_write_2d_elf64_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_nobj_2d_write_2d_macho64_21_,___G_c_23_nobj_2d_write_2d_macho64_21_)
 ___DEF_OLD_SYM_GLO(___S_c_23_node_2d__3e_comment,___G_c_23_node_2d__3e_comment)
 ___DEF_OLD_SYM_GLO(___S_c_23_node_2d_bfv,___G_c_23_node_2d_bfv)
 ___DEF_OLD_SYM_GLO(___S_c_23_node_2d_bfv_2d_set_21_,___G_c_23_node_2d_bfv_2d_set_21_)
@@ -27450,6 +38544,7 @@ ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_c_2d_entries_3f_,___G_c_23_targ_2d_c_2d_ent
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_c_2d_entry_2d_limit,___G_c_23_targ_2d_c_2d_entry_2d_limit)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_c_2d_hex,___G_c_23_targ_2d_c_2d_hex)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_c_2d_hex_2d_u32,___G_c_23_targ_2d_c_2d_hex_2d_u32)
+___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_c_2d_id_2d_gfixed,___G_c_23_targ_2d_c_2d_id_2d_gfixed)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_c_2d_id_2d_glo,___G_c_23_targ_2d_c_2d_id_2d_glo)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_c_2d_id_2d_glo2,___G_c_23_targ_2d_c_2d_id_2d_glo2)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_c_2d_id_2d_host,___G_c_23_targ_2d_c_2d_id_2d_host)
@@ -27463,12 +38558,15 @@ ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_c_2d_long,___G_c_23_targ_2d_c_2d_long)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_c_2d_long_2d_long,___G_c_23_targ_2d_c_2d_long_2d_long)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_c_2d_string,___G_c_23_targ_2d_c_2d_string)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_c_2d_unsigned_2d_long,___G_c_23_targ_2d_c_2d_unsigned_2d_long)
+___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_cached_2d_rt_2d_direct_2d_fixed_2d_key,___G_c_23_targ_2d_cached_2d_rt_2d_direct_2d_fixed_2d_key)
+___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_cached_2d_rt_2d_direct_2d_fixed_2d_tbl,___G_c_23_targ_2d_cached_2d_rt_2d_direct_2d_fixed_2d_tbl)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_cast_2d_to_2d_fixnum32,___G_c_23_targ_2d_cast_2d_to_2d_fixnum32)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_ceiling_2d_log2,___G_c_23_targ_2d_ceiling_2d_log2)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_cell_2d_set_21_,___G_c_23_targ_2d_cell_2d_set_21_)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_cell_2d_val,___G_c_23_targ_2d_cell_2d_val)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_check_2d_conditions,___G_c_23_targ_2d_check_2d_conditions)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_closure_2d_space,___G_c_23_targ_2d_closure_2d_space)
+___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_cns_2d_hex_2d_digits,___G_c_23_targ_2d_cns_2d_hex_2d_digits)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_cns_2d_objs,___G_c_23_targ_2d_cns_2d_objs)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_code,___G_c_23_targ_2d_code)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_code_2a_,___G_c_23_targ_2d_code_2a_)
@@ -27483,6 +38581,7 @@ ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_count_2d_hot_2d_entry_2d_labels,___G_c_23_t
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_cpxnum_2d_space,___G_c_23_targ_2d_cpxnum_2d_space)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_current_2d_filename,___G_c_23_targ_2d_current_2d_filename)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_current_2d_line_2d_number,___G_c_23_targ_2d_current_2d_line_2d_number)
+___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_current_2d_module_2d_name,___G_c_23_targ_2d_current_2d_module_2d_name)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_debug_2d_info_2d_state,___G_c_23_targ_2d_debug_2d_info_2d_state)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_default_2d_compactness,___G_c_23_targ_2d_default_2d_compactness)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_default_2d_host_2d_shard_2d_weight,___G_c_23_targ_2d_default_2d_host_2d_shard_2d_weight)
@@ -27491,8 +38590,20 @@ ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_default_2d_nb_2d_gvm_2d_regs,___G_c_23_targ
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_define_2d_count,___G_c_23_targ_2d_define_2d_count)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_define_2d_prefix,___G_c_23_targ_2d_define_2d_prefix)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_delay_2d_promise_2d_space,___G_c_23_targ_2d_delay_2d_promise_2d_space)
+___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_demand_2d_direct_2d_fixed_2d_prim,___G_c_23_targ_2d_demand_2d_direct_2d_fixed_2d_prim)
+___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_demanded_2d_gfixed,___G_c_23_targ_2d_demanded_2d_gfixed)
+___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_demanded_2d_gfixed_2d_list,___G_c_23_targ_2d_demanded_2d_gfixed_2d_list)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_denominator,___G_c_23_targ_2d_denominator)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_difference_2d_rsrc,___G_c_23_targ_2d_difference_2d_rsrc)
+___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_direct_2d_mir_2d_dyn_2d_emitted_3f_,___G_c_23_targ_2d_direct_2d_mir_2d_dyn_2d_emitted_3f_)
+___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_direct_2d_mir_2d_dyn_2d_emitted_3f__2d_set_21_,___G_c_23_targ_2d_direct_2d_mir_2d_dyn_2d_emitted_3f__2d_set_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_direct_2d_mir_2d_dyn_2d_enabled_3f_,___G_c_23_targ_2d_direct_2d_mir_2d_dyn_2d_enabled_3f_)
+___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_direct_2d_mir_2d_dyn_2d_layout,___G_c_23_targ_2d_direct_2d_mir_2d_dyn_2d_layout)
+___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_direct_2d_mir_2d_dyn_2d_output,___G_c_23_targ_2d_direct_2d_mir_2d_dyn_2d_output)
+___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_direct_2d_mir_2d_dyn_2d_output_2d_set_21_,___G_c_23_targ_2d_direct_2d_mir_2d_dyn_2d_output_2d_set_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_direct_2d_mir_2d_layout,___G_c_23_targ_2d_direct_2d_mir_2d_layout)
+___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_direct_2d_mir_2d_override_3f_,___G_c_23_targ_2d_direct_2d_mir_2d_override_3f_)
+___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_direct_2d_mir_2d_override_3f__2d_set_21_,___G_c_23_targ_2d_direct_2d_mir_2d_override_3f__2d_set_21_)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_display,___G_c_23_targ_2d_display)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_display_2d_c_2d_char,___G_c_23_targ_2d_display_2d_c_2d_char)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_display_2d_c_2d_hex,___G_c_23_targ_2d_display_2d_c_2d_hex)
@@ -27512,11 +38623,14 @@ ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_dump,___G_c_23_targ_2d_dump)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_dump_2d_bigfixnum,___G_c_23_targ_2d_dump_2d_bigfixnum)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_dump_2d_bignum,___G_c_23_targ_2d_dump_2d_bignum)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_dump_2d_cns,___G_c_23_targ_2d_dump_2d_cns)
+___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_dump_2d_cns_2d_packed,___G_c_23_targ_2d_dump_2d_cns_2d_packed)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_dump_2d_cod,___G_c_23_targ_2d_dump_2d_cod)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_dump_2d_cpxnum,___G_c_23_targ_2d_dump_2d_cpxnum)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_dump_2d_flonum,___G_c_23_targ_2d_dump_2d_flonum)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_dump_2d_keyword,___G_c_23_targ_2d_dump_2d_keyword)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_dump_2d_linkfile,___G_c_23_targ_2d_dump_2d_linkfile)
+___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_dump_2d_mir_2d_dyn_2d_o1,___G_c_23_targ_2d_dump_2d_mir_2d_dyn_2d_o1)
+___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_dump_2d_mir_2d_module,___G_c_23_targ_2d_dump_2d_mir_2d_module)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_dump_2d_mod,___G_c_23_targ_2d_dump_2d_mod)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_dump_2d_module_2d_info,___G_c_23_targ_2d_dump_2d_module_2d_info)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_dump_2d_nstring,___G_c_23_targ_2d_dump_2d_nstring)
@@ -27525,6 +38639,8 @@ ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_dump_2d_ratnum,___G_c_23_targ_2d_dump_2d_ra
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_dump_2d_section,___G_c_23_targ_2d_dump_2d_section)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_dump_2d_string,___G_c_23_targ_2d_dump_2d_string)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_dump_2d_sub,___G_c_23_targ_2d_dump_2d_sub)
+___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_dump_2d_sub_2d_entry,___G_c_23_targ_2d_dump_2d_sub_2d_entry)
+___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_dump_2d_sub_2d_packed,___G_c_23_targ_2d_dump_2d_sub_2d_packed)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_dump_2d_sym_2d_key_2d_glo_2d_comp,___G_c_23_targ_2d_dump_2d_sym_2d_key_2d_glo_2d_comp)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_dump_2d_sym_2d_key_2d_glo_2d_link,___G_c_23_targ_2d_dump_2d_sym_2d_key_2d_glo_2d_link)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_dump_2d_symbol,___G_c_23_targ_2d_dump_2d_symbol)
@@ -27603,6 +38719,7 @@ ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_get_2d_lbl,___G_c_23_targ_2d_get_2d_lbl)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_get_2d_mod,___G_c_23_targ_2d_get_2d_mod)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_get_2d_ofd_2d_count,___G_c_23_targ_2d_get_2d_ofd_2d_count)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_get_2d_prim_2d_info,___G_c_23_targ_2d_get_2d_prim_2d_info)
+___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_gfixed_2d_tag,___G_c_23_targ_2d_gfixed_2d_tag)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_glo_2d_not_2d_supplied_3f_,___G_c_23_targ_2d_glo_2d_not_2d_supplied_3f_)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_glo_2d_rsrc,___G_c_23_targ_2d_glo_2d_rsrc)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_glo_2d_supplied_3f_,___G_c_23_targ_2d_glo_2d_supplied_3f_)
@@ -27634,6 +38751,7 @@ ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_ifjump_2d_simp,___G_c_23_targ_2d_ifjump_2d_
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_ifjump_2d_simp_2d_gen,___G_c_23_targ_2d_ifjump_2d_simp_2d_gen)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_ifjump_2d_simp_2d_generator,___G_c_23_targ_2d_ifjump_2d_simp_2d_generator)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_ifjump_2d_simp_2d_s,___G_c_23_targ_2d_ifjump_2d_simp_2d_s)
+___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_ifjump_2d_simp_2d_se_2d_u,___G_c_23_targ_2d_ifjump_2d_simp_2d_se_2d_u)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_ifjump_2d_simp_2d_u,___G_c_23_targ_2d_ifjump_2d_simp_2d_u)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_iflonum_3f_,___G_c_23_targ_2d_iflonum_3f_)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_imag_2d_part,___G_c_23_targ_2d_imag_2d_part)
@@ -27699,6 +38817,42 @@ ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_min_2d_fixnum64,___G_c_23_targ_2d_min_2d_fi
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_min_2d_tag_2d_bits,___G_c_23_targ_2d_min_2d_tag_2d_bits)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_min_2d_word_2d_size,___G_c_23_targ_2d_min_2d_word_2d_size)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_min_2d_word_2d_size_2d_in_2d_bits,___G_c_23_targ_2d_min_2d_word_2d_size_2d_in_2d_bits)
+___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_mir_2d_anchor_2d_id,___G_c_23_targ_2d_mir_2d_anchor_2d_id)
+___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_mir_2d_biga_2d_binop_2d_kind,___G_c_23_targ_2d_mir_2d_biga_2d_binop_2d_kind)
+___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_mir_2d_bignum_2d_abi_2d_ok_3f_,___G_c_23_targ_2d_mir_2d_bignum_2d_abi_2d_ok_3f_)
+___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_mir_2d_bytevec_2d_length_2d_shift,___G_c_23_targ_2d_mir_2d_bytevec_2d_length_2d_shift)
+___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_mir_2d_cadr_2d_chain_3f_,___G_c_23_targ_2d_mir_2d_cadr_2d_chain_3f_)
+___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_mir_2d_cluster_2d_id,___G_c_23_targ_2d_mir_2d_cluster_2d_id)
+___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_mir_2d_const_2d_fixnum_2d_int,___G_c_23_targ_2d_mir_2d_const_2d_fixnum_2d_int)
+___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_mir_2d_f64_2d_const_2d_str,___G_c_23_targ_2d_mir_2d_f64_2d_const_2d_str)
+___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_mir_2d_f64_2d_lib1_2d_callee,___G_c_23_targ_2d_mir_2d_f64_2d_lib1_2d_callee)
+___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_mir_2d_f64_2d_lib2_2d_callee,___G_c_23_targ_2d_mir_2d_f64_2d_lib2_2d_callee)
+___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_mir_2d_f64var_2d_name,___G_c_23_targ_2d_mir_2d_f64var_2d_name)
+___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_mir_2d_fixnum_2d_literal,___G_c_23_targ_2d_mir_2d_fixnum_2d_literal)
+___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_mir_2d_glbl_2d_label,___G_c_23_targ_2d_mir_2d_glbl_2d_label)
+___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_mir_2d_glbl_3f_,___G_c_23_targ_2d_mir_2d_glbl_3f_)
+___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_mir_2d_glo_2d_c_2d_id,___G_c_23_targ_2d_mir_2d_glo_2d_c_2d_id)
+___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_mir_2d_homovec_2d_alloc_2d_add_2d_spec,___G_c_23_targ_2d_mir_2d_homovec_2d_alloc_2d_add_2d_spec)
+___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_mir_2d_homovec_2d_alloc_2d_begin_2d_spec,___G_c_23_targ_2d_mir_2d_homovec_2d_alloc_2d_begin_2d_spec)
+___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_mir_2d_homovec_2d_alloc_2d_end_2d_spec,___G_c_23_targ_2d_mir_2d_homovec_2d_alloc_2d_end_2d_spec)
+___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_mir_2d_homovec_2d_alloc_2d_get_2d_spec,___G_c_23_targ_2d_mir_2d_homovec_2d_alloc_2d_get_2d_spec)
+___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_mir_2d_homovec_2d_floref_2d_spec,___G_c_23_targ_2d_mir_2d_homovec_2d_floref_2d_spec)
+___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_mir_2d_homovec_2d_floset_2d_spec,___G_c_23_targ_2d_mir_2d_homovec_2d_floset_2d_spec)
+___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_mir_2d_homovec_2d_inbounds_2d_spec,___G_c_23_targ_2d_mir_2d_homovec_2d_inbounds_2d_spec)
+___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_mir_2d_homovec_2d_ref_2d_spec,___G_c_23_targ_2d_mir_2d_homovec_2d_ref_2d_spec)
+___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_mir_2d_homovec_2d_set_2d_spec,___G_c_23_targ_2d_mir_2d_homovec_2d_set_2d_spec)
+___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_mir_2d_homovec_2d_shrink_2d_spec,___G_c_23_targ_2d_mir_2d_homovec_2d_shrink_2d_spec)
+___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_mir_2d_homovec_2d_small_2d_alloc_2d_spec,___G_c_23_targ_2d_mir_2d_homovec_2d_small_2d_alloc_2d_spec)
+___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_mir_2d_homovec_2d_spec,___G_c_23_targ_2d_mir_2d_homovec_2d_spec)
+___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_mir_2d_host_2d_id,___G_c_23_targ_2d_mir_2d_host_2d_id)
+___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_mir_2d_loc_2d_ok_3f_,___G_c_23_targ_2d_mir_2d_loc_2d_ok_3f_)
+___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_mir_2d_local_2d_host_2d_c_2d_id,___G_c_23_targ_2d_mir_2d_local_2d_host_2d_c_2d_id)
+___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_mir_2d_module_2d_id,___G_c_23_targ_2d_mir_2d_module_2d_id)
+___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_mir_2d_sub_2d_id,___G_c_23_targ_2d_mir_2d_sub_2d_id)
+___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_mir_2d_subtype_2d_pred_2d_info,___G_c_23_targ_2d_mir_2d_subtype_2d_pred_2d_info)
+___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_mir_2d_type_2d_field_2d_idx,___G_c_23_targ_2d_mir_2d_type_2d_field_2d_idx)
+___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_mir_2d_unwrap_2d_int,___G_c_23_targ_2d_mir_2d_unwrap_2d_int)
+___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_mir_2d_wvar_2d_name,___G_c_23_targ_2d_mir_2d_wvar_2d_name)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_mod_2d_demand_2d_modules,___G_c_23_targ_2d_mod_2d_demand_2d_modules)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_mod_2d_glo_2d_rsrc,___G_c_23_targ_2d_mod_2d_glo_2d_rsrc)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_mod_2d_key_2d_rsrc,___G_c_23_targ_2d_mod_2d_key_2d_rsrc)
@@ -27708,10 +38862,21 @@ ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_mod_2d_name,___G_c_23_targ_2d_mod_2d_name)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_mod_2d_supply_2d_modules,___G_c_23_targ_2d_mod_2d_supply_2d_modules)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_mod_2d_sym_2d_rsrc,___G_c_23_targ_2d_mod_2d_sym_2d_rsrc)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_module_2d_max_2d_stk_2d_cache_2d_vars,___G_c_23_targ_2d_module_2d_max_2d_stk_2d_cache_2d_vars)
+___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_module_2d_mir_2d_dyn_2d_eligible_3f_,___G_c_23_targ_2d_module_2d_mir_2d_dyn_2d_eligible_3f_)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_module_2d_rd_2d_res,___G_c_23_targ_2d_module_2d_rd_2d_res)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_module_2d_wr_2d_res,___G_c_23_targ_2d_module_2d_wr_2d_res)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_msection_2d_biggest,___G_c_23_targ_2d_msection_2d_biggest)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_msection_2d_fudge,___G_c_23_targ_2d_msection_2d_fudge)
+___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_name_2d__3e_c_2d_id_2d_tail,___G_c_23_targ_2d_name_2d__3e_c_2d_id_2d_tail)
+___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_native_2d_obj_2d_dynamic_3f_,___G_c_23_targ_2d_native_2d_obj_2d_dynamic_3f_)
+___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_native_2d_obj_2d_dynamic_3f__2d_set_21_,___G_c_23_targ_2d_native_2d_obj_2d_dynamic_3f__2d_set_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_native_2d_obj_2d_emitted_3f_,___G_c_23_targ_2d_native_2d_obj_2d_emitted_3f_)
+___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_native_2d_obj_2d_emitted_3f__2d_set_21_,___G_c_23_targ_2d_native_2d_obj_2d_emitted_3f__2d_set_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_native_2d_obj_2d_enabled_3f_,___G_c_23_targ_2d_native_2d_obj_2d_enabled_3f_)
+___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_native_2d_obj_2d_keep_2d_temp_3f_,___G_c_23_targ_2d_native_2d_obj_2d_keep_2d_temp_3f_)
+___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_native_2d_obj_2d_keep_2d_temp_3f__2d_set_21_,___G_c_23_targ_2d_native_2d_obj_2d_keep_2d_temp_3f__2d_set_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_native_2d_obj_2d_output,___G_c_23_targ_2d_native_2d_obj_2d_output)
+___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_native_2d_obj_2d_output_2d_set_21_,___G_c_23_targ_2d_native_2d_obj_2d_output_2d_set_21_)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_nb_2d_arg_2d_regs,___G_c_23_targ_2d_nb_2d_arg_2d_regs)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_nb_2d_gvm_2d_regs,___G_c_23_targ_2d_nb_2d_gvm_2d_regs)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_nb_2d_non_2d_reg_2d_res,___G_c_23_targ_2d_nb_2d_non_2d_reg_2d_res)
@@ -27735,8 +38900,11 @@ ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_op,___G_c_23_targ_2d_op)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_opnd,___G_c_23_targ_2d_opnd)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_opnd_2a_,___G_c_23_targ_2d_opnd_2a_)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_out_2d_of_2d_line_2d_frame_3f_,___G_c_23_targ_2d_out_2d_of_2d_line_2d_frame_3f_)
+___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_packed_2d_cns_2d_threshold,___G_c_23_targ_2d_packed_2d_cns_2d_threshold)
+___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_packed_2d_sub_2d_threshold,___G_c_23_targ_2d_packed_2d_sub_2d_threshold)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_pair_2d_space,___G_c_23_targ_2d_pair_2d_space)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_partition_2d_host_2d_shards,___G_c_23_targ_2d_partition_2d_host_2d_shards)
+___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_partition_2d_mir_2d_clusters,___G_c_23_targ_2d_partition_2d_mir_2d_clusters)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_pop_2d_pcontext,___G_c_23_targ_2d_pop_2d_pcontext)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_port,___G_c_23_targ_2d_port)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_prc_2d_objs,___G_c_23_targ_2d_prc_2d_objs)
@@ -27750,6 +38918,7 @@ ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_proc_2d_code,___G_c_23_targ_2d_proc_2d_code
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_proc_2d_code_2d_length,___G_c_23_targ_2d_proc_2d_code_2d_length)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_proc_2d_cur_2d_bb_2d_lbl,___G_c_23_targ_2d_proc_2d_cur_2d_bb_2d_lbl)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_proc_2d_cur_2d_bb_2d_zero_2d_gc_3f_,___G_c_23_targ_2d_proc_2d_cur_2d_bb_2d_zero_2d_gc_3f_)
+___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_proc_2d_direct_2d_fixed_2d_export_3f_,___G_c_23_targ_2d_proc_2d_direct_2d_fixed_2d_export_3f_)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_proc_2d_entry_2d_frame,___G_c_23_targ_2d_proc_2d_entry_2d_frame)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_proc_2d_entry_2d_lbl,___G_c_23_targ_2d_proc_2d_entry_2d_lbl)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_proc_2d_exit_2d_frame,___G_c_23_targ_2d_proc_2d_exit_2d_frame)
@@ -27761,6 +38930,7 @@ ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_proc_2d_lbl_2d_counter,___G_c_23_targ_2d_pr
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_proc_2d_lbl_2d_tbl,___G_c_23_targ_2d_proc_2d_lbl_2d_tbl)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_proc_2d_lbl_2d_tbl_2d_ord,___G_c_23_targ_2d_proc_2d_lbl_2d_tbl_2d_ord)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_proc_2d_max_2d_stk_2d_cache_2d_vars,___G_c_23_targ_2d_proc_2d_max_2d_stk_2d_cache_2d_vars)
+___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_proc_2d_mir_2d_eligible_3f_,___G_c_23_targ_2d_proc_2d_mir_2d_eligible_3f_)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_proc_2d_rd_2d_res,___G_c_23_targ_2d_proc_2d_rd_2d_res)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_proc_2d_segments,___G_c_23_targ_2d_proc_2d_segments)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_proc_2d_ssb_2d_reserved,___G_c_23_targ_2d_proc_2d_ssb_2d_reserved)
@@ -27791,6 +38961,7 @@ ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_rsrc_2d_supplied_2d_and_2d_not_2d_demanded_
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_rsrc_2d_supplied_3f_,___G_c_23_targ_2d_rsrc_2d_supplied_3f_)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_rsrc_2d_suppliers,___G_c_23_targ_2d_rsrc_2d_suppliers)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_rsrc_2d_suppliers_2d_set_21_,___G_c_23_targ_2d_rsrc_2d_suppliers_2d_set_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_runtime_2d_direct_2d_fixed_2d_table,___G_c_23_targ_2d_runtime_2d_direct_2d_fixed_2d_table)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_s32_2d__3e_hex_2d_string,___G_c_23_targ_2d_s32_2d__3e_hex_2d_string)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_s32_2d_to_2d_u32,___G_c_23_targ_2d_s32_2d_to_2d_u32)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_s64_2d__3e_hi_2d_lo_2d_bits,___G_c_23_targ_2d_s64_2d__3e_hi_2d_lo_2d_bits)
@@ -27809,6 +38980,7 @@ ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_setup_2d_inlinable_2d_proc_2d_io_2d_fast_2d
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_setup_2d_jump_2d_inlinable,___G_c_23_targ_2d_setup_2d_jump_2d_inlinable)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_setup_2d_test_2d_proc,___G_c_23_targ_2d_setup_2d_test_2d_proc)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_setup_2d_test_2d_proc_2a_,___G_c_23_targ_2d_setup_2d_test_2d_proc_2a_)
+___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_setup_2d_test_2d_proc_2d_with_2d_se,___G_c_23_targ_2d_setup_2d_test_2d_proc_2d_with_2d_se)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_sharing_2d_table,___G_c_23_targ_2d_sharing_2d_table)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_sn_2d_loc,___G_c_23_targ_2d_sn_2d_loc)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_sn_2d_opnd,___G_c_23_targ_2d_sn_2d_opnd)
@@ -27834,8 +39006,14 @@ ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_stk_2d_cache_2d_invalidate,___G_c_23_targ_2
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_stk_2d_cache_2d_probe,___G_c_23_targ_2d_stk_2d_cache_2d_probe)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_stk_2d_cache_2d_var,___G_c_23_targ_2d_stk_2d_cache_2d_var)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_string_2d_space,___G_c_23_targ_2d_string_2d_space)
+___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_sub_2d_list_2d_weight,___G_c_23_targ_2d_sub_2d_list_2d_weight)
+___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_sub_2d_mir_2d_data_2d_eligible_3f_,___G_c_23_targ_2d_sub_2d_mir_2d_data_2d_eligible_3f_)
+___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_sub_2d_mir_2d_dyn_2d_eligible_3f_,___G_c_23_targ_2d_sub_2d_mir_2d_dyn_2d_eligible_3f_)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_sub_2d_name,___G_c_23_targ_2d_sub_2d_name)
+___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_sub_2d_obj_2d_weight,___G_c_23_targ_2d_sub_2d_obj_2d_weight)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_sub_2d_objs,___G_c_23_targ_2d_sub_2d_objs)
+___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_sub_2d_pack_2d_stats,___G_c_23_targ_2d_sub_2d_pack_2d_stats)
+___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_sub_2d_packable_3f_,___G_c_23_targ_2d_sub_2d_packable_3f_)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_switch_2d_testable_3f_,___G_c_23_targ_2d_switch_2d_testable_3f_)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_sym_2d_objs,___G_c_23_targ_2d_sym_2d_objs)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_sym_2d_rsrc,___G_c_23_targ_2d_sym_2d_rsrc)
@@ -27846,6 +39024,7 @@ ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_target,___G_c_23_targ_2d_target)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_track_2d_scheme_2d_option_3f_,___G_c_23_targ_2d_track_2d_scheme_2d_option_3f_)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_track_2d_source,___G_c_23_targ_2d_track_2d_source)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_tree_2d_shake_3f_,___G_c_23_targ_2d_tree_2d_shake_3f_)
+___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_try_2d_emit_2d_native_2d_obj_21_,___G_c_23_targ_2d_try_2d_emit_2d_native_2d_obj_21_)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_u32_2d_to_2d_s32,___G_c_23_targ_2d_u32_2d_to_2d_s32)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_u64_2d__3e_hi_2d_lo_2d_bits,___G_c_23_targ_2d_u64_2d__3e_hi_2d_lo_2d_bits)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_u64_2d_to_2d_s64,___G_c_23_targ_2d_u64_2d_to_2d_s64)
@@ -27878,6 +39057,7 @@ ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_vector_2d_of_2d_64_2d_bit_2d_elements_2d_sp
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_vector_2d_of_2d_byte_2d_elements_2d_space,___G_c_23_targ_2d_vector_2d_of_2d_byte_2d_elements_2d_space)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_vector_2d_space,___G_c_23_targ_2d_vector_2d_space)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_will_2d_space,___G_c_23_targ_2d_will_2d_space)
+___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_with_2d_packed_2d_u32,___G_c_23_targ_2d_with_2d_packed_2d_u32)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_wr_2d_fp,___G_c_23_targ_2d_wr_2d_fp)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_wr_2d_reg,___G_c_23_targ_2d_wr_2d_reg)
 ___DEF_OLD_SYM_GLO(___S_c_23_targ_2d_wr_2d_res,___G_c_23_targ_2d_wr_2d_res)
@@ -28806,6 +39986,156 @@ ___DEF_OLD_SYM_GLO(___S_c_23_write_2d_gvm_2d_opnd,___G_c_23_write_2d_gvm_2d_opnd
 ___DEF_OLD_SYM_GLO(___S_c_23_write_2d_returning_2d_len,___G_c_23_write_2d_returning_2d_len)
 ___DEF_OLD_SYM_GLO(___S_c_23_write_2d_returning_2d_len_2d_without_2d_read_2d_macros,___G_c_23_write_2d_returning_2d_len_2d_without_2d_read_2d_macros)
 ___DEF_OLD_SYM_GLO(___S_c_23_write_2d_word,___G_c_23_write_2d_word)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_add_2d_imm,___G_c_23_x64_2d_add_2d_imm)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_add_2d_offset,___G_c_23_x64_2d_add_2d_offset)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_add_2d_rr,___G_c_23_x64_2d_add_2d_rr)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_addsd,___G_c_23_x64_2d_addsd)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_align_2d_nop_21_,___G_c_23_x64_2d_align_2d_nop_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_alloc_2d_stmt_21_,___G_c_23_x64_2d_alloc_2d_stmt_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_alu_2d_ri,___G_c_23_x64_2d_alu_2d_ri)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_alu_2d_rr,___G_c_23_x64_2d_alu_2d_rr)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_and_2d_imm,___G_c_23_x64_2d_and_2d_imm)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_and_2d_rr,___G_c_23_x64_2d_and_2d_rr)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_branch_21_,___G_c_23_x64_2d_branch_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_branch_2d_eq2_21_,___G_c_23_x64_2d_branch_2d_eq2_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_branch_2d_fix_2d_ovf_21_,___G_c_23_x64_2d_branch_2d_fix_2d_ovf_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_branch_2d_inbounds_21_,___G_c_23_x64_2d_branch_2d_inbounds_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_call_2d_gc_2d_helper_21_,___G_c_23_x64_2d_call_2d_gc_2d_helper_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_call_2d_reg,___G_c_23_x64_2d_call_2d_reg)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_call_2d_sym,___G_c_23_x64_2d_call_2d_sym)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_check_2d_scr_21_,___G_c_23_x64_2d_check_2d_scr_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_check_2d_slot_21_,___G_c_23_x64_2d_check_2d_slot_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_cmov,___G_c_23_x64_2d_cmov)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_cmp_2d_imm,___G_c_23_x64_2d_cmp_2d_imm)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_cmp_2d_rr,___G_c_23_x64_2d_cmp_2d_rr)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_cqo,___G_c_23_x64_2d_cqo)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_cvtsi2sd,___G_c_23_x64_2d_cvtsi2sd)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_cvttsd2si,___G_c_23_x64_2d_cvttsd2si)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_depth_2d_reg,___G_c_23_x64_2d_depth_2d_reg)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_direct_2d_reg,___G_c_23_x64_2d_direct_2d_reg)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_divsd,___G_c_23_x64_2d_divsd)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_emit_2d_alloc_2d_pair_21_,___G_c_23_x64_2d_emit_2d_alloc_2d_pair_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_emit_2d_binop_21_,___G_c_23_x64_2d_emit_2d_binop_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_emit_2d_cl_2d_shift_21_,___G_c_23_x64_2d_emit_2d_cl_2d_shift_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_emit_2d_cl_2d_shl_2d_checked_21_,___G_c_23_x64_2d_emit_2d_cl_2d_shl_2d_checked_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_emit_2d_comm_2d_binop_21_,___G_c_23_x64_2d_emit_2d_comm_2d_binop_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_emit_2d_epilogue_21_,___G_c_23_x64_2d_emit_2d_epilogue_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_emit_2d_f64_2d_not_2d_finite_2d_jump_21_,___G_c_23_x64_2d_emit_2d_f64_2d_not_2d_finite_2d_jump_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_emit_2d_floor_2d_to_21_,___G_c_23_x64_2d_emit_2d_floor_2d_to_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_emit_2d_gc_2d_store_2d_slot_21_,___G_c_23_x64_2d_emit_2d_gc_2d_store_2d_slot_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_emit_2d_hd_2d_len_2d_fix_21_,___G_c_23_x64_2d_emit_2d_hd_2d_len_2d_fix_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_emit_2d_jump_2d_pc_21_,___G_c_23_x64_2d_emit_2d_jump_2d_pc_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_emit_2d_libm_2d_call_21_,___G_c_23_x64_2d_emit_2d_libm_2d_call_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_emit_2d_load_2d_char_2d_sib_21_,___G_c_23_x64_2d_emit_2d_load_2d_char_2d_sib_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_emit_2d_load_2d_subtype_21_,___G_c_23_x64_2d_emit_2d_load_2d_subtype_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_emit_2d_make_2d_small_2d_vec_21_,___G_c_23_x64_2d_emit_2d_make_2d_small_2d_vec_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_emit_2d_proc_21_,___G_c_23_x64_2d_emit_2d_proc_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_emit_2d_proc_2d_check_2d_jump_21_,___G_c_23_x64_2d_emit_2d_proc_2d_check_2d_jump_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_emit_2d_sdiv_21_,___G_c_23_x64_2d_emit_2d_sdiv_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_emit_2d_set_2d_glo_21_,___G_c_23_x64_2d_emit_2d_set_2d_glo_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_emit_2d_set_2d_glo_2d_preserving_21_,___G_c_23_x64_2d_emit_2d_set_2d_glo_2d_preserving_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_emit_2d_set_2d_nargs_21_,___G_c_23_x64_2d_emit_2d_set_2d_nargs_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_emit_2d_store_2d_char_2d_off_21_,___G_c_23_x64_2d_emit_2d_store_2d_char_2d_off_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_emit_2d_store_2d_char_2d_sib_21_,___G_c_23_x64_2d_emit_2d_store_2d_char_2d_sib_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_emit_2d_ucomisd_2d_eq_2d_branch_21_,___G_c_23_x64_2d_emit_2d_ucomisd_2d_eq_2d_branch_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_eval_2d_reg_21_,___G_c_23_x64_2d_eval_2d_reg_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_f64_21_,___G_c_23_x64_2d_f64_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_f64_2d_val_21_,___G_c_23_x64_2d_f64_2d_val_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_f64v_2d_off,___G_c_23_x64_2d_f64v_2d_off)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_fix_2d_to_2d_word_2d_off_21_,___G_c_23_x64_2d_fix_2d_to_2d_word_2d_off_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_fixnum_2d_branch_21_,___G_c_23_x64_2d_fixnum_2d_branch_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_fixnum_2d_val_21_,___G_c_23_x64_2d_fixnum_2d_val_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_frame_2d_layout,___G_c_23_x64_2d_frame_2d_layout)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_got_2d_load,___G_c_23_x64_2d_got_2d_load)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_gvm_2d_reg,___G_c_23_x64_2d_gvm_2d_reg)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_idiv,___G_c_23_x64_2d_idiv)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_idiv_2d_mem,___G_c_23_x64_2d_idiv_2d_mem)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_imm32_3f_,___G_c_23_x64_2d_imm32_3f_)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_imm8_3f_,___G_c_23_x64_2d_imm8_3f_)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_imul_2d_rr,___G_c_23_x64_2d_imul_2d_rr)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_jcc,___G_c_23_x64_2d_jcc)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_jmp,___G_c_23_x64_2d_jmp)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_jmp_2d_reg,___G_c_23_x64_2d_jmp_2d_reg)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_jmp_2d_sym,___G_c_23_x64_2d_jmp_2d_sym)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_lea_2d_mem,___G_c_23_x64_2d_lea_2d_mem)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_lea_2d_sym,___G_c_23_x64_2d_lea_2d_sym)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_load_2d_f64v_21_,___G_c_23_x64_2d_load_2d_f64v_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_load_2d_glo_2d_struct_21_,___G_c_23_x64_2d_load_2d_glo_2d_struct_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_load_2d_mlbl_21_,___G_c_23_x64_2d_load_2d_mlbl_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_load_2d_sd,___G_c_23_x64_2d_load_2d_sd)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_load_2d_sd_2d_sib,___G_c_23_x64_2d_load_2d_sd_2d_sib)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_load_2d_sym,___G_c_23_x64_2d_load_2d_sym)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_load_2d_temp_21_,___G_c_23_x64_2d_load_2d_temp_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_load_2d_w_21_,___G_c_23_x64_2d_load_2d_w_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_load16z_2d_sib,___G_c_23_x64_2d_load16z_2d_sib)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_load32z,___G_c_23_x64_2d_load32z)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_load32z_2d_sib,___G_c_23_x64_2d_load32z_2d_sib)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_load64,___G_c_23_x64_2d_load64)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_load8z_2d_sib,___G_c_23_x64_2d_load8z_2d_sib)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_mem_2d_op,___G_c_23_x64_2d_mem_2d_op)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_modrm_2d_mem,___G_c_23_x64_2d_modrm_2d_mem)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_modrm_2d_reg,___G_c_23_x64_2d_modrm_2d_reg)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_modrm_2d_sib,___G_c_23_x64_2d_modrm_2d_sib)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_mov,___G_c_23_x64_2d_mov)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_mov_2d_imm64,___G_c_23_x64_2d_mov_2d_imm64)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_movq_2d_g_2d_x,___G_c_23_x64_2d_movq_2d_g_2d_x)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_movq_2d_x_2d_g,___G_c_23_x64_2d_movq_2d_x_2d_g)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_movsd_2d_rr,___G_c_23_x64_2d_movsd_2d_rr)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_mulsd,___G_c_23_x64_2d_mulsd)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_neg,___G_c_23_x64_2d_neg)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_not,___G_c_23_x64_2d_not)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_or_2d_imm,___G_c_23_x64_2d_or_2d_imm)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_or_2d_rr,___G_c_23_x64_2d_or_2d_rr)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_pause,___G_c_23_x64_2d_pause)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_resolve_2d_fixups_21_,___G_c_23_x64_2d_resolve_2d_fixups_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_restore_2d_c_2d_regs_21_,___G_c_23_x64_2d_restore_2d_c_2d_regs_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_ret,___G_c_23_x64_2d_ret)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_rex,___G_c_23_x64_2d_rex)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_sar_2d_cl,___G_c_23_x64_2d_sar_2d_cl)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_sar_2d_imm,___G_c_23_x64_2d_sar_2d_imm)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_save_2d_c_2d_regs_21_,___G_c_23_x64_2d_save_2d_c_2d_regs_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_scan_2d_proc_2d_frame,___G_c_23_x64_2d_scan_2d_proc_2d_frame)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_sd_2d_rr,___G_c_23_x64_2d_sd_2d_rr)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_shift_2d_cl,___G_c_23_x64_2d_shift_2d_cl)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_shift_2d_imm,___G_c_23_x64_2d_shift_2d_imm)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_shl_2d_cl,___G_c_23_x64_2d_shl_2d_cl)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_shl_2d_imm,___G_c_23_x64_2d_shl_2d_imm)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_shr_2d_cl,___G_c_23_x64_2d_shr_2d_cl)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_shr_2d_imm,___G_c_23_x64_2d_shr_2d_imm)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_small_2d_fix_2d_imm,___G_c_23_x64_2d_small_2d_fix_2d_imm)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_spill_2d_off,___G_c_23_x64_2d_spill_2d_off)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_sqrtsd,___G_c_23_x64_2d_sqrtsd)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_stmt_21_,___G_c_23_x64_2d_stmt_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_store_2d_f64v_21_,___G_c_23_x64_2d_store_2d_f64v_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_store_2d_loc_21_,___G_c_23_x64_2d_store_2d_loc_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_store_2d_sd,___G_c_23_x64_2d_store_2d_sd)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_store_2d_sd_2d_sib,___G_c_23_x64_2d_store_2d_sd_2d_sib)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_store_2d_temp_21_,___G_c_23_x64_2d_store_2d_temp_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_store_2d_w_21_,___G_c_23_x64_2d_store_2d_w_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_store16_2d_mem,___G_c_23_x64_2d_store16_2d_mem)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_store16_2d_sib,___G_c_23_x64_2d_store16_2d_sib)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_store32,___G_c_23_x64_2d_store32)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_store32_2d_sib,___G_c_23_x64_2d_store32_2d_sib)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_store64,___G_c_23_x64_2d_store64)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_store64_2d_sib,___G_c_23_x64_2d_store64_2d_sib)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_store8_2d_mem,___G_c_23_x64_2d_store8_2d_mem)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_store8_2d_sib,___G_c_23_x64_2d_store8_2d_sib)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_sub_2d_imm,___G_c_23_x64_2d_sub_2d_imm)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_sub_2d_rr,___G_c_23_x64_2d_sub_2d_rr)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_subsd,___G_c_23_x64_2d_subsd)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_switch_2d_stmt_21_,___G_c_23_x64_2d_switch_2d_stmt_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_temp_2d_off,___G_c_23_x64_2d_temp_2d_off)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_test_2d_imm,___G_c_23_x64_2d_test_2d_imm)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_test_2d_rr,___G_c_23_x64_2d_test_2d_rr)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_u32_3f_,___G_c_23_x64_2d_u32_3f_)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_ucomisd,___G_c_23_x64_2d_ucomisd)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_val_21_,___G_c_23_x64_2d_val_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_vararg_2d_stmt_21_,___G_c_23_x64_2d_vararg_2d_stmt_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_w_2d_off,___G_c_23_x64_2d_w_2d_off)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_with_2d_pair_21_,___G_c_23_x64_2d_with_2d_pair_21_)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_xor_2d_imm,___G_c_23_x64_2d_xor_2d_imm)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_xor_2d_rr,___G_c_23_x64_2d_xor_2d_rr)
+___DEF_OLD_SYM_GLO(___S_c_23_x64_2d_xorpd,___G_c_23_x64_2d_xorpd)
 ___DEF_OLD_SYM_GLO(___S_c_23_x86_2d_32_2d_info,___G_c_23_x86_2d_32_2d_info)
 ___DEF_OLD_SYM_GLO(___S_c_23_x86_2d_32_2d_registers,___G_c_23_x86_2d_32_2d_registers)
 ___DEF_OLD_SYM_GLO(___S_c_23_x86_2d_32_2d_target,___G_c_23_x86_2d_32_2d_target)
@@ -29075,6 +40405,7 @@ ___DEF_OLD_SYM_GLO(___S_c_2d_entries,___G_c_2d_entries)
 ___DEF_OLD_SYM_GLO(___S_c_2d_entry_2d_limit,___G_c_2d_entry_2d_limit)
 ___DEF_OLD_SYM_GLO(___S_c_2d_hex,___G_c_2d_hex)
 ___DEF_OLD_SYM_GLO(___S_c_2d_hex_2d_u32,___G_c_2d_hex_2d_u32)
+___DEF_OLD_SYM_GLO(___S_c_2d_id_2d_gfixed,___G_c_2d_id_2d_gfixed)
 ___DEF_OLD_SYM_GLO(___S_c_2d_id_2d_glo,___G_c_2d_id_2d_glo)
 ___DEF_OLD_SYM_GLO(___S_c_2d_id_2d_glo2,___G_c_2d_id_2d_glo2)
 ___DEF_OLD_SYM_GLO(___S_c_2d_id_2d_host,___G_c_2d_id_2d_host)
@@ -29125,6 +40456,7 @@ ___DEF_OLD_SYM_GLO(___S_call_2d_with_2d_output_2d_vector,___G_call_2d_with_2d_ou
 ___DEF_OLD_SYM_GLO(___S_call_2d_with_2d_port,___G_call_2d_with_2d_port)
 ___DEF_OLD_SYM_GLO(___S_call_2d_with_2d_values,___G_call_2d_with_2d_values)
 ___DEF_OLD_SYM_GLO(___S_call_2f_cc,___G_call_2f_cc)
+___DEF_OLD_SYM_GLO(___S_call26,___G_call26)
 ___DEF_OLD_SYM_GLO(___S_call__start,___G_call__start)
 ___DEF_OLD_SYM_GLO(___S_cancel,___G_cancel)
 ___DEF_OLD_SYM_GLO(___S_cannot_2d_open_2d_file,___G_cannot_2d_open_2d_file)
@@ -29265,6 +40597,7 @@ ___DEF_OLD_SYM_GLO(___S_character_2d_output_2d_port,___G_character_2d_output_2d_
 ___DEF_OLD_SYM_GLO(___S_character_2d_port,___G_character_2d_port)
 ___DEF_OLD_SYM_GLO(___S_character_2d_special,___G_character_2d_special)
 ___DEF_OLD_SYM_GLO(___S_charp,___G_charp)
+___DEF_OLD_SYM_GLO(___S_charp__skip,___G_charp__skip)
 ___DEF_OLD_SYM_GLO(___S_check,___G_check)
 ___DEF_OLD_SYM_GLO(___S_check__heap__limit0,___G_check__heap__limit0)
 ___DEF_OLD_SYM_GLO(___S_check__procedure,___G_check__procedure)
@@ -29365,6 +40698,7 @@ ___DEF_OLD_SYM_GLO(___S_cos,___G_cos)
 ___DEF_OLD_SYM_GLO(___S_cosh,___G_cosh)
 ___DEF_OLD_SYM_GLO(___S_count,___G_count)
 ___DEF_OLD_SYM_GLO(___S_cp,___G_cp)
+___DEF_OLD_SYM_GLO(___S_cport__skip,___G_cport__skip)
 ___DEF_OLD_SYM_GLO(___S_cpu_2d_cycles,___G_cpu_2d_cycles)
 ___DEF_OLD_SYM_GLO(___S_cpu_2d_time,___G_cpu_2d_time)
 ___DEF_OLD_SYM_GLO(___S_cpxnum,___G_cpxnum)
@@ -29380,6 +40714,7 @@ ___DEF_OLD_SYM_GLO(___S_create_2d_temporary_2d_directory,___G_create_2d_temporar
 ___DEF_OLD_SYM_GLO(___S_creation_2d_time,___G_creation_2d_time)
 ___DEF_OLD_SYM_GLO(___S_cs1,___G_cs1)
 ___DEF_OLD_SYM_GLO(___S_cst_2d_tag,___G_cst_2d_tag)
+___DEF_OLD_SYM_GLO(___S_cstring,___G_cstring)
 ___DEF_OLD_SYM_GLO(___S_ctrlpt,___G_ctrlpt)
 ___DEF_OLD_SYM_GLO(___S_ctrlpt__init,___G_ctrlpt__init)
 ___DEF_OLD_SYM_GLO(___S_ctrlpts,___G_ctrlpts)
@@ -29404,6 +40739,7 @@ ___DEF_OLD_SYM_GLO(___S_cx,___G_cx)
 ___DEF_OLD_SYM_GLO(___S_cycle,___G_cycle)
 ___DEF_OLD_SYM_GLO(___S_d,___G_d)
 ___DEF_OLD_SYM_GLO(___S_d_2d_,___G_d_2d_)
+___DEF_OLD_SYM_GLO(___S_data,___G_data)
 ___DEF_OLD_SYM_GLO(___S_datum_2d__3e_syntax,___G_datum_2d__3e_syntax)
 ___DEF_OLD_SYM_GLO(___S_datum_2d_expected,___G_datum_2d_expected)
 ___DEF_OLD_SYM_GLO(___S_datum_2d_or_2d_eof_2d_expected,___G_datum_2d_or_2d_eof_2d_expected)
@@ -29472,6 +40808,8 @@ ___DEF_OLD_SYM_GLO(___S_digit_2d_value,___G_digit_2d_value)
 ___DEF_OLD_SYM_GLO(___S_digits,___G_digits)
 ___DEF_OLD_SYM_GLO(___S_dil,___G_dil)
 ___DEF_OLD_SYM_GLO(___S_dir,___G_dir)
+___DEF_OLD_SYM_GLO(___S_direct_2d_fixed_2d_procs,___G_direct_2d_fixed_2d_procs)
+___DEF_OLD_SYM_GLO(___S_direct_2d_mir,___G_direct_2d_mir)
 ___DEF_OLD_SYM_GLO(___S_direction,___G_direction)
 ___DEF_OLD_SYM_GLO(___S_directory,___G_directory)
 ___DEF_OLD_SYM_GLO(___S_directory_2d_files,___G_directory_2d_files)
@@ -29530,7 +40868,10 @@ ___DEF_OLD_SYM_GLO(___S_ed,___G_ed)
 ___DEF_OLD_SYM_GLO(___S_edi,___G_edi)
 ___DEF_OLD_SYM_GLO(___S_edx,___G_edx)
 ___DEF_OLD_SYM_GLO(___S_eighth,___G_eighth)
+___DEF_OLD_SYM_GLO(___S_eint__hit,___G_eint__hit)
+___DEF_OLD_SYM_GLO(___S_eint__skip,___G_eint__skip)
 ___DEF_OLD_SYM_GLO(___S_elems,___G_elems)
+___DEF_OLD_SYM_GLO(___S_elf64,___G_elf64)
 ___DEF_OLD_SYM_GLO(___S_else,___G_else)
 ___DEF_OLD_SYM_GLO(___S_else_2d_clause_2d_not_2d_last,___G_else_2d_clause_2d_not_2d_last)
 ___DEF_OLD_SYM_GLO(___S_elt_3d_,___G_elt_3d_)
@@ -29568,11 +40909,13 @@ ___DEF_OLD_SYM_GLO(___S_eof_2d_object,___G_eof_2d_object)
 ___DEF_OLD_SYM_GLO(___S_eof_2d_object_3f_,___G_eof_2d_object_3f_)
 ___DEF_OLD_SYM_GLO(___S_eof__obj,___G_eof__obj)
 ___DEF_OLD_SYM_GLO(___S_eol_2d_encoding,___G_eol_2d_encoding)
+___DEF_OLD_SYM_GLO(___S_eq2__hit,___G_eq2__hit)
 ___DEF_OLD_SYM_GLO(___S_eq_3f_,___G_eq_3f_)
 ___DEF_OLD_SYM_GLO(___S_eq_3f__2d_hash,___G_eq_3f__2d_hash)
 ___DEF_OLD_SYM_GLO(___S_equal,___G_equal)
 ___DEF_OLD_SYM_GLO(___S_equal_3f_,___G_equal_3f_)
 ___DEF_OLD_SYM_GLO(___S_equal_3f__2d_hash,___G_equal_3f__2d_hash)
+___DEF_OLD_SYM_GLO(___S_eqv,___G_eqv)
 ___DEF_OLD_SYM_GLO(___S_eqv_3f_,___G_eqv_3f_)
 ___DEF_OLD_SYM_GLO(___S_eqv_3f__2d_hash,___G_eqv_3f__2d_hash)
 ___DEF_OLD_SYM_GLO(___S_err_2d_code_2d__3e_string,___G_err_2d_code_2d__3e_string)
@@ -29698,6 +41041,7 @@ ___DEF_OLD_SYM_GLO(___S_f64vector_2d_swap_21_,___G_f64vector_2d_swap_21_)
 ___DEF_OLD_SYM_GLO(___S_f64vector_3f_,___G_f64vector_3f_)
 ___DEF_OLD_SYM_GLO(___S_f64vectorp,___G_f64vectorp)
 ___DEF_OLD_SYM_GLO(___S_fabs,___G_fabs)
+___DEF_OLD_SYM_GLO(___S_fabs__ok,___G_fabs__ok)
 ___DEF_OLD_SYM_GLO(___S_false,___G_false)
 ___DEF_OLD_SYM_GLO(___S_false__obj,___G_false__obj)
 ___DEF_OLD_SYM_GLO(___S_family,___G_family)
@@ -29756,8 +41100,10 @@ ___DEF_OLD_SYM_GLO(___S_final_2d_filename,___G_final_2d_filename)
 ___DEF_OLD_SYM_GLO(___S_find_2d_source_2d_file,___G_find_2d_source_2d_file)
 ___DEF_OLD_SYM_GLO(___S_finite_2d_real,___G_finite_2d_real)
 ___DEF_OLD_SYM_GLO(___S_finite_3f_,___G_finite_3f_)
+___DEF_OLD_SYM_GLO(___S_fint__skip,___G_fint__skip)
 ___DEF_OLD_SYM_GLO(___S_first,___G_first)
 ___DEF_OLD_SYM_GLO(___S_first_2d_set_2d_bit,___G_first_2d_set_2d_bit)
+___DEF_OLD_SYM_GLO(___S_fix,___G_fix)
 ___DEF_OLD_SYM_GLO(___S_fixed,___G_fixed)
 ___DEF_OLD_SYM_GLO(___S_fixed_2d_body,___G_fixed_2d_body)
 ___DEF_OLD_SYM_GLO(___S_fixed_2d_check,___G_fixed_2d_check)
@@ -29838,6 +41184,8 @@ ___DEF_OLD_SYM_GLO(___S_fltanh,___G_fltanh)
 ___DEF_OLD_SYM_GLO(___S_fltruncate,___G_fltruncate)
 ___DEF_OLD_SYM_GLO(___S_flush_2d_output_2d_port,___G_flush_2d_output_2d_port)
 ___DEF_OLD_SYM_GLO(___S_flzero_3f_,___G_flzero_3f_)
+___DEF_OLD_SYM_GLO(___S_fmm__done,___G_fmm__done)
+___DEF_OLD_SYM_GLO(___S_fmod__done,___G_fmod__done)
 ___DEF_OLD_SYM_GLO(___S_fmt,___G_fmt)
 ___DEF_OLD_SYM_GLO(___S_fn,___G_fn)
 ___DEF_OLD_SYM_GLO(___S_fnk,___G_fnk)
@@ -29861,9 +41209,12 @@ ___DEF_OLD_SYM_GLO(___S_foreignp,___G_foreignp)
 ___DEF_OLD_SYM_GLO(___S_format_2d_filepos,___G_format_2d_filepos)
 ___DEF_OLD_SYM_GLO(___S_forw,___G_forw)
 ___DEF_OLD_SYM_GLO(___S_fourth,___G_fourth)
+___DEF_OLD_SYM_GLO(___S_fpar__skip,___G_fpar__skip)
 ___DEF_OLD_SYM_GLO(___S_frame,___G_frame)
 ___DEF_OLD_SYM_GLO(___S_frame_2d_pointer,___G_frame_2d_pointer)
 ___DEF_OLD_SYM_GLO(___S_framep,___G_framep)
+___DEF_OLD_SYM_GLO(___S_frc__done,___G_frc__done)
+___DEF_OLD_SYM_GLO(___S_frc__forced,___G_frc__forced)
 ___DEF_OLD_SYM_GLO(___S_frm,___G_frm)
 ___DEF_OLD_SYM_GLO(___S_from,___G_from)
 ___DEF_OLD_SYM_GLO(___S_fromCodePoint,___G_fromCodePoint)
@@ -29950,12 +41301,20 @@ ___DEF_OLD_SYM_GLO(___S_get__host__global__var,___G_get__host__global__var)
 ___DEF_OLD_SYM_GLO(___S_get__serial__number,___G_get__serial__number)
 ___DEF_OLD_SYM_GLO(___S_getenv,___G_getenv)
 ___DEF_OLD_SYM_GLO(___S_gid,___G_gid)
+___DEF_OLD_SYM_GLO(___S_gk__skip,___G_gk__skip)
 ___DEF_OLD_SYM_GLO(___S_glbl,___G_glbl)
 ___DEF_OLD_SYM_GLO(___S_glo,___G_glo)
 ___DEF_OLD_SYM_GLO(___S_glo_2d__23__23_exit_2d_process,___G_glo_2d__23__23_exit_2d_process)
 ___DEF_OLD_SYM_GLO(___S_glo_2d_opnd,___G_glo_2d_opnd)
 ___DEF_OLD_SYM_GLO(___S_glo_2d_println,___G_glo_2d_println)
 ___DEF_OLD_SYM_GLO(___S_glo_2d_real_2d_time_2d_milliseconds,___G_glo_2d_real_2d_time_2d_milliseconds)
+___DEF_OLD_SYM_GLO(___S_glo__done,___G_glo__done)
+___DEF_OLD_SYM_GLO(___S_glo__esc__done,___G_glo__esc__done)
+___DEF_OLD_SYM_GLO(___S_glo__esc__mark,___G_glo__esc__mark)
+___DEF_OLD_SYM_GLO(___S_glo__imm,___G_glo__imm)
+___DEF_OLD_SYM_GLO(___S_glo__rel,___G_glo__rel)
+___DEF_OLD_SYM_GLO(___S_glo__satb__done,___G_glo__satb__done)
+___DEF_OLD_SYM_GLO(___S_glo__satb__pop,___G_glo__satb__pop)
 ___DEF_OLD_SYM_GLO(___S_global,___G_global)
 ___DEF_OLD_SYM_GLO(___S_global_2d_never,___G_global_2d_never)
 ___DEF_OLD_SYM_GLO(___S_globals,___G_globals)
@@ -29964,8 +41323,11 @@ ___DEF_OLD_SYM_GLO(___S_globals_2d_s_2d_d,___G_globals_2d_s_2d_d)
 ___DEF_OLD_SYM_GLO(___S_globals_2d_s_2d_nd,___G_globals_2d_s_2d_nd)
 ___DEF_OLD_SYM_GLO(___S_gnu,___G_gnu)
 ___DEF_OLD_SYM_GLO(___S_go,___G_go)
+___DEF_OLD_SYM_GLO(___S_got_2d_page21,___G_got_2d_page21)
+___DEF_OLD_SYM_GLO(___S_got_2d_pageoff12,___G_got_2d_pageoff12)
 ___DEF_OLD_SYM_GLO(___S_goto,___G_goto)
 ___DEF_OLD_SYM_GLO(___S_goto_2d_lbl,___G_goto_2d_lbl)
+___DEF_OLD_SYM_GLO(___S_gr__skip,___G_gr__skip)
 ___DEF_OLD_SYM_GLO(___S_greater,___G_greater)
 ___DEF_OLD_SYM_GLO(___S_group,___G_group)
 ___DEF_OLD_SYM_GLO(___S_group_2d_info,___G_group_2d_info)
@@ -30011,6 +41373,7 @@ ___DEF_OLD_SYM_GLO(___S_heap_2d_limit_2d_check,___G_heap_2d_limit_2d_check)
 ___DEF_OLD_SYM_GLO(___S_heap_2d_overflow_2d_exception,___G_heap_2d_overflow_2d_exception)
 ___DEF_OLD_SYM_GLO(___S_heap_2d_overflow_2d_exception_3f_,___G_heap_2d_overflow_2d_exception_3f_)
 ___DEF_OLD_SYM_GLO(___S_heap_2d_pointer,___G_heap_2d_pointer)
+___DEF_OLD_SYM_GLO(___S_heap__ok,___G_heap__ok)
 ___DEF_OLD_SYM_GLO(___S_heapify__cont,___G_heapify__cont)
 ___DEF_OLD_SYM_GLO(___S_help,___G_help)
 ___DEF_OLD_SYM_GLO(___S_help_2d_browser,___G_help_2d_browser)
@@ -30043,6 +41406,7 @@ ___DEF_OLD_SYM_GLO(___S_ieee,___G_ieee)
 ___DEF_OLD_SYM_GLO(___S_ieee_2d_float,___G_ieee_2d_float)
 ___DEF_OLD_SYM_GLO(___S_if,___G_if)
 ___DEF_OLD_SYM_GLO(___S_if_2d_true,___G_if_2d_true)
+___DEF_OLD_SYM_GLO(___S_if__end,___G_if__end)
 ___DEF_OLD_SYM_GLO(___S_ifjump,___G_ifjump)
 ___DEF_OLD_SYM_GLO(___S_iflonum,___G_iflonum)
 ___DEF_OLD_SYM_GLO(___S_ignore_2d_hidden,___G_ignore_2d_hidden)
@@ -30155,6 +41519,7 @@ ___DEF_OLD_SYM_GLO(___S_interrupts_2d_head,___G_interrupts_2d_head)
 ___DEF_OLD_SYM_GLO(___S_interrupts_2d_tail,___G_interrupts_2d_tail)
 ___DEF_OLD_SYM_GLO(___S_intlength,___G_intlength)
 ___DEF_OLD_SYM_GLO(___S_intr_2d_defer,___G_intr_2d_defer)
+___DEF_OLD_SYM_GLO(___S_intro,___G_intro)
 ___DEF_OLD_SYM_GLO(___S_inttemp1,___G_inttemp1)
 ___DEF_OLD_SYM_GLO(___S_inttemp2,___G_inttemp2)
 ___DEF_OLD_SYM_GLO(___S_invalid_2d_character_2d_name,___G_invalid_2d_character_2d_name)
@@ -30175,6 +41540,7 @@ ___DEF_OLD_SYM_GLO(___S_invalid_2d_utf8_2d_encoding_2d_exception_2d_arguments,__
 ___DEF_OLD_SYM_GLO(___S_invalid_2d_utf8_2d_encoding_2d_exception_2d_procedure,___G_invalid_2d_utf8_2d_encoding_2d_exception_2d_procedure)
 ___DEF_OLD_SYM_GLO(___S_invalid_2d_utf8_2d_encoding_2d_exception_3f_,___G_invalid_2d_utf8_2d_encoding_2d_exception_3f_)
 ___DEF_OLD_SYM_GLO(___S_io_2d_exception_2d_handler,___G_io_2d_exception_2d_handler)
+___DEF_OLD_SYM_GLO(___S_ior,___G_ior)
 ___DEF_OLD_SYM_GLO(___S_iota,___G_iota)
 ___DEF_OLD_SYM_GLO(___S_is,___G_is)
 ___DEF_OLD_SYM_GLO(___S_is__object,___G_is__object)
@@ -30192,6 +41558,7 @@ ___DEF_OLD_SYM_GLO(___S_join_2d_timeout_2d_exception_3f_,___G_join_2d_timeout_2d
 ___DEF_OLD_SYM_GLO(___S_js,___G_js)
 ___DEF_OLD_SYM_GLO(___S_jsnumberp,___G_jsnumberp)
 ___DEF_OLD_SYM_GLO(___S_jump,___G_jump)
+___DEF_OLD_SYM_GLO(___S_jump26,___G_jump26)
 ___DEF_OLD_SYM_GLO(___S_jumpable,___G_jumpable)
 ___DEF_OLD_SYM_GLO(___S_k,___G_k)
 ___DEF_OLD_SYM_GLO(___S_keep_2d_alive,___G_keep_2d_alive)
@@ -30336,6 +41703,7 @@ ___DEF_OLD_SYM_GLO(___S_lower,___G_lower)
 ___DEF_OLD_SYM_GLO(___S_lst,___G_lst)
 ___DEF_OLD_SYM_GLO(___S_lst1,___G_lst1)
 ___DEF_OLD_SYM_GLO(___S_m,___G_m)
+___DEF_OLD_SYM_GLO(___S_macho64,___G_macho64)
 ___DEF_OLD_SYM_GLO(___S_macro,___G_macro)
 ___DEF_OLD_SYM_GLO(___S_macro_2d_used_2d_as_2d_variable,___G_macro_2d_used_2d_as_2d_variable)
 ___DEF_OLD_SYM_GLO(___S_magnitude,___G_magnitude)
@@ -30450,6 +41818,7 @@ ___DEF_OLD_SYM_GLO(___S_mm6,___G_mm6)
 ___DEF_OLD_SYM_GLO(___S_mm7,___G_mm7)
 ___DEF_OLD_SYM_GLO(___S_mmio_2d_r,___G_mmio_2d_r)
 ___DEF_OLD_SYM_GLO(___S_mmio_2d_w,___G_mmio_2d_w)
+___DEF_OLD_SYM_GLO(___S_mod,___G_mod)
 ___DEF_OLD_SYM_GLO(___S_mode,___G_mode)
 ___DEF_OLD_SYM_GLO(___S_modlinkinfo,___G_modlinkinfo)
 ___DEF_OLD_SYM_GLO(___S_modref,___G_modref)
@@ -30480,6 +41849,9 @@ ___DEF_OLD_SYM_GLO(___S_movable2,___G_movable2)
 ___DEF_OLD_SYM_GLO(___S_mr_2d_,___G_mr_2d_)
 ___DEF_OLD_SYM_GLO(___S_ms_2d_,___G_ms_2d_)
 ___DEF_OLD_SYM_GLO(___S_msg,___G_msg)
+___DEF_OLD_SYM_GLO(___S_msv__done,___G_msv__done)
+___DEF_OLD_SYM_GLO(___S_msv__lp,___G_msv__lp)
+___DEF_OLD_SYM_GLO(___S_mul,___G_mul)
 ___DEF_OLD_SYM_GLO(___S_multi,___G_multi)
 ___DEF_OLD_SYM_GLO(___S_multiline,___G_multiline)
 ___DEF_OLD_SYM_GLO(___S_multilisp,___G_multilisp)
@@ -30503,8 +41875,11 @@ ___DEF_OLD_SYM_GLO(___S_named_2d_char_2d_table,___G_named_2d_char_2d_table)
 ___DEF_OLD_SYM_GLO(___S_namespace,___G_namespace)
 ___DEF_OLD_SYM_GLO(___S_namespace_2d_prefix_2d_must_2d_be_2d_string,___G_namespace_2d_prefix_2d_must_2d_be_2d_string)
 ___DEF_OLD_SYM_GLO(___S_nan_3f_,___G_nan_3f_)
+___DEF_OLD_SYM_GLO(___S_nand,___G_nand)
 ___DEF_OLD_SYM_GLO(___S_nanosecond,___G_nanosecond)
 ___DEF_OLD_SYM_GLO(___S_nargs,___G_nargs)
+___DEF_OLD_SYM_GLO(___S_nargs__done,___G_nargs__done)
+___DEF_OLD_SYM_GLO(___S_nargs__next,___G_nargs__next)
 ___DEF_OLD_SYM_GLO(___S_nb_2d_arg_2d_regs,___G_nb_2d_arg_2d_regs)
 ___DEF_OLD_SYM_GLO(___S_nb_2d_gcs,___G_nb_2d_gcs)
 ___DEF_OLD_SYM_GLO(___S_nb_2d_gvm_2d_regs,___G_nb_2d_gvm_2d_regs)
@@ -30515,6 +41890,7 @@ ___DEF_OLD_SYM_GLO(___S_nb__parms,___G_nb__parms)
 ___DEF_OLD_SYM_GLO(___S_nb__req__opt,___G_nb__req__opt)
 ___DEF_OLD_SYM_GLO(___S_nbdig,___G_nbdig)
 ___DEF_OLD_SYM_GLO(___S_need,___G_need)
+___DEF_OLD_SYM_GLO(___S_neg,___G_neg)
 ___DEF_OLD_SYM_GLO(___S_negative,___G_negative)
 ___DEF_OLD_SYM_GLO(___S_negative_3f_,___G_negative_3f_)
 ___DEF_OLD_SYM_GLO(___S_network_2d_family,___G_network_2d_family)
@@ -30565,6 +41941,7 @@ ___DEF_OLD_SYM_GLO(___S_nonprocedure_2d_operator_2d_exception_3f_,___G_nonproced
 ___DEF_OLD_SYM_GLO(___S_nonptr,___G_nonptr)
 ___DEF_OLD_SYM_GLO(___S_nop,___G_nop)
 ___DEF_OLD_SYM_GLO(___S_nopreload,___G_nopreload)
+___DEF_OLD_SYM_GLO(___S_nor,___G_nor)
 ___DEF_OLD_SYM_GLO(___S_noresult,___G_noresult)
 ___DEF_OLD_SYM_GLO(___S_normal,___G_normal)
 ___DEF_OLD_SYM_GLO(___S_not,___G_not)
@@ -30578,6 +41955,7 @@ ___DEF_OLD_SYM_GLO(___S_not_2d_in_2d_compilation_2d_context_2d_exception_3f_,___
 ___DEF_OLD_SYM_GLO(___S_not_2d_owned,___G_not_2d_owned)
 ___DEF_OLD_SYM_GLO(___S_not_2d_pair_3f_,___G_not_2d_pair_3f_)
 ___DEF_OLD_SYM_GLO(___S_not_2d_started,___G_not_2d_started)
+___DEF_OLD_SYM_GLO(___S_not__proc,___G_not__proc)
 ___DEF_OLD_SYM_GLO(___S_nrp,___G_nrp)
 ___DEF_OLD_SYM_GLO(___S_ns,___G_ns)
 ___DEF_OLD_SYM_GLO(___S_nstr,___G_nstr)
@@ -30587,6 +41965,8 @@ ___DEF_OLD_SYM_GLO(___S_null_2d_list_3f_,___G_null_2d_list_3f_)
 ___DEF_OLD_SYM_GLO(___S_null_3f_,___G_null_3f_)
 ___DEF_OLD_SYM_GLO(___S_null__obj,___G_null__obj)
 ___DEF_OLD_SYM_GLO(___S_num,___G_num)
+___DEF_OLD_SYM_GLO(___S_num__hit,___G_num__hit)
+___DEF_OLD_SYM_GLO(___S_num__skip,___G_num__skip)
 ___DEF_OLD_SYM_GLO(___S_number,___G_number)
 ___DEF_OLD_SYM_GLO(___S_number_2d__3e_string,___G_number_2d__3e_string)
 ___DEF_OLD_SYM_GLO(___S_number_2d_of_2d_arguments_2d_limit_2d_exception,___G_number_2d_of_2d_arguments_2d_limit_2d_exception)
@@ -30646,6 +42026,8 @@ ___DEF_OLD_SYM_GLO(___S_operator,___G_operator)
 ___DEF_OLD_SYM_GLO(___S_optional,___G_optional)
 ___DEF_OLD_SYM_GLO(___S_optional__obj,___G_optional__obj)
 ___DEF_OLD_SYM_GLO(___S_or,___G_or)
+___DEF_OLD_SYM_GLO(___S_orc1,___G_orc1)
+___DEF_OLD_SYM_GLO(___S_orc2,___G_orc2)
 ___DEF_OLD_SYM_GLO(___S_os_2d_exception,___G_os_2d_exception)
 ___DEF_OLD_SYM_GLO(___S_os_2d_exception_2d_arguments,___G_os_2d_exception_2d_arguments)
 ___DEF_OLD_SYM_GLO(___S_os_2d_exception_2d_code,___G_os_2d_exception_2d_code)
@@ -30669,6 +42051,7 @@ ___DEF_OLD_SYM_GLO(___S_output_2d_port_3f_,___G_output_2d_port_3f_)
 ___DEF_OLD_SYM_GLO(___S_output_2d_readtable,___G_output_2d_readtable)
 ___DEF_OLD_SYM_GLO(___S_output_2d_width,___G_output_2d_width)
 ___DEF_OLD_SYM_GLO(___S_over,___G_over)
+___DEF_OLD_SYM_GLO(___S_ovf__skip,___G_ovf__skip)
 ___DEF_OLD_SYM_GLO(___S_owner,___G_owner)
 ___DEF_OLD_SYM_GLO(___S_owner_2d_mutex,___G_owner_2d_mutex)
 ___DEF_OLD_SYM_GLO(___S_p,___G_p)
@@ -30684,6 +42067,10 @@ ___DEF_OLD_SYM_GLO(___S_pad5,___G_pad5)
 ___DEF_OLD_SYM_GLO(___S_pad6,___G_pad6)
 ___DEF_OLD_SYM_GLO(___S_pad7,___G_pad7)
 ___DEF_OLD_SYM_GLO(___S_pad8,___G_pad8)
+___DEF_OLD_SYM_GLO(___S_page21,___G_page21)
+___DEF_OLD_SYM_GLO(___S_pageoff12,___G_pageoff12)
+___DEF_OLD_SYM_GLO(___S_pageoff12_2d_add,___G_pageoff12_2d_add)
+___DEF_OLD_SYM_GLO(___S_pageoff12_2d_ldr64,___G_pageoff12_2d_ldr64)
 ___DEF_OLD_SYM_GLO(___S_pair,___G_pair)
 ___DEF_OLD_SYM_GLO(___S_pair_2d_list,___G_pair_2d_list)
 ___DEF_OLD_SYM_GLO(___S_pair_3f_,___G_pair_3f_)
@@ -30725,6 +42112,7 @@ ___DEF_OLD_SYM_GLO(___S_peek_2d_eof_3f_,___G_peek_2d_eof_3f_)
 ___DEF_OLD_SYM_GLO(___S_peek_2d_u8,___G_peek_2d_u8)
 ___DEF_OLD_SYM_GLO(___S_peer,___G_peer)
 ___DEF_OLD_SYM_GLO(___S_peps,___G_peps)
+___DEF_OLD_SYM_GLO(___S_peq__skip,___G_peq__skip)
 ___DEF_OLD_SYM_GLO(___S_perm,___G_perm)
 ___DEF_OLD_SYM_GLO(___S_permanent_2d_close,___G_permanent_2d_close)
 ___DEF_OLD_SYM_GLO(___S_permission_2d_denied_2d_exception,___G_permission_2d_denied_2d_exception)
@@ -30743,6 +42131,7 @@ ___DEF_OLD_SYM_GLO(___S_plain,___G_plain)
 ___DEF_OLD_SYM_GLO(___S_point,___G_point)
 ___DEF_OLD_SYM_GLO(___S_poll,___G_poll)
 ___DEF_OLD_SYM_GLO(___S_poll_2d_point,___G_poll_2d_point)
+___DEF_OLD_SYM_GLO(___S_poll__ok,___G_poll__ok)
 ___DEF_OLD_SYM_GLO(___S_pollcount,___G_pollcount)
 ___DEF_OLD_SYM_GLO(___S_port,___G_port)
 ___DEF_OLD_SYM_GLO(___S_port_2d_io_2d_exception_2d_handler_2d_set_21_,___G_port_2d_io_2d_exception_2d_handler_2d_set_21_)
@@ -30837,6 +42226,7 @@ ___DEF_OLD_SYM_GLO(___S_quasiquote,___G_quasiquote)
 ___DEF_OLD_SYM_GLO(___S_quasiquote_2d_keyword,___G_quasiquote_2d_keyword)
 ___DEF_OLD_SYM_GLO(___S_quasiquote_2d_sym,___G_quasiquote_2d_sym)
 ___DEF_OLD_SYM_GLO(___S_quasisyntax,___G_quasisyntax)
+___DEF_OLD_SYM_GLO(___S_quo,___G_quo)
 ___DEF_OLD_SYM_GLO(___S_quote,___G_quote)
 ___DEF_OLD_SYM_GLO(___S_quote_2d_keyword,___G_quote_2d_keyword)
 ___DEF_OLD_SYM_GLO(___S_quote_2d_sym,___G_quote_2d_sym)
@@ -30997,6 +42387,8 @@ ___DEF_OLD_SYM_GLO(___S_ref,___G_ref)
 ___DEF_OLD_SYM_GLO(___S_ref_2d_tag,___G_ref_2d_tag)
 ___DEF_OLD_SYM_GLO(___S_reg,___G_reg)
 ___DEF_OLD_SYM_GLO(___S_regular,___G_regular)
+___DEF_OLD_SYM_GLO(___S_rel32,___G_rel32)
+___DEF_OLD_SYM_GLO(___S_rem,___G_rem)
 ___DEF_OLD_SYM_GLO(___S_remainder,___G_remainder)
 ___DEF_OLD_SYM_GLO(___S_remove,___G_remove)
 ___DEF_OLD_SYM_GLO(___S_remove_21_,___G_remove_21_)
@@ -31114,6 +42506,7 @@ ___DEF_OLD_SYM_GLO(___S_s16vector_2d_swap_21_,___G_s16vector_2d_swap_21_)
 ___DEF_OLD_SYM_GLO(___S_s16vector_3f_,___G_s16vector_3f_)
 ___DEF_OLD_SYM_GLO(___S_s16vectorp,___G_s16vectorp)
 ___DEF_OLD_SYM_GLO(___S_s2,___G_s2)
+___DEF_OLD_SYM_GLO(___S_s2s__skip,___G_s2s__skip)
 ___DEF_OLD_SYM_GLO(___S_s32,___G_s32)
 ___DEF_OLD_SYM_GLO(___S_s32_2d_expected,___G_s32_2d_expected)
 ___DEF_OLD_SYM_GLO(___S_s32__box,___G_s32__box)
@@ -31199,6 +42592,7 @@ ___DEF_OLD_SYM_GLO(___S_script,___G_script)
 ___DEF_OLD_SYM_GLO(___S_script_2d_directory,___G_script_2d_directory)
 ___DEF_OLD_SYM_GLO(___S_script_2d_file,___G_script_2d_file)
 ___DEF_OLD_SYM_GLO(___S_script_2d_line,___G_script_2d_line)
+___DEF_OLD_SYM_GLO(___S_sdiop__skip,___G_sdiop__skip)
 ___DEF_OLD_SYM_GLO(___S_second,___G_second)
 ___DEF_OLD_SYM_GLO(___S_seconds_2d__3e_time,___G_seconds_2d__3e_time)
 ___DEF_OLD_SYM_GLO(___S_selector,___G_selector)
@@ -31378,6 +42772,8 @@ ___DEF_OLD_SYM_GLO(___S_six_2e_yieldx,___G_six_2e_yieldx)
 ___DEF_OLD_SYM_GLO(___S_six_2e__7e_x,___G_six_2e__7e_x)
 ___DEF_OLD_SYM_GLO(___S_sixth,___G_sixth)
 ___DEF_OLD_SYM_GLO(___S_size,___G_size)
+___DEF_OLD_SYM_GLO(___S_skp__hit,___G_skp__hit)
+___DEF_OLD_SYM_GLO(___S_skp__skip,___G_skp__skip)
 ___DEF_OLD_SYM_GLO(___S_slice,___G_slice)
 ___DEF_OLD_SYM_GLO(___S_slice_21_,___G_slice_21_)
 ___DEF_OLD_SYM_GLO(___S_slots,___G_slots)
@@ -31542,6 +42938,7 @@ ___DEF_OLD_SYM_GLO(___S_structure__instance__of,___G_structure__instance__of)
 ___DEF_OLD_SYM_GLO(___S_structurep,___G_structurep)
 ___DEF_OLD_SYM_GLO(___S_strval,___G_strval)
 ___DEF_OLD_SYM_GLO(___S_style,___G_style)
+___DEF_OLD_SYM_GLO(___S_sub,___G_sub)
 ___DEF_OLD_SYM_GLO(___S_sub_2d_name,___G_sub_2d_name)
 ___DEF_OLD_SYM_GLO(___S_subarray,___G_subarray)
 ___DEF_OLD_SYM_GLO(___S_subf32vector,___G_subf32vector)
@@ -31550,6 +42947,7 @@ ___DEF_OLD_SYM_GLO(___S_subf32vector_2d_move_21_,___G_subf32vector_2d_move_21_)
 ___DEF_OLD_SYM_GLO(___S_subf64vector,___G_subf64vector)
 ___DEF_OLD_SYM_GLO(___S_subf64vector_2d_fill_21_,___G_subf64vector_2d_fill_21_)
 ___DEF_OLD_SYM_GLO(___S_subf64vector_2d_move_21_,___G_subf64vector_2d_move_21_)
+___DEF_OLD_SYM_GLO(___S_subp__skip,___G_subp__skip)
 ___DEF_OLD_SYM_GLO(___S_subproc,___G_subproc)
 ___DEF_OLD_SYM_GLO(___S_subs16vector,___G_subs16vector)
 ___DEF_OLD_SYM_GLO(___S_subs16vector_2d_fill_21_,___G_subs16vector_2d_fill_21_)
@@ -31586,6 +42984,8 @@ ___DEF_OLD_SYM_GLO(___S_subvector_2d_move_21_,___G_subvector_2d_move_21_)
 ___DEF_OLD_SYM_GLO(___S_successor,___G_successor)
 ___DEF_OLD_SYM_GLO(___S_super,___G_super)
 ___DEF_OLD_SYM_GLO(___S_switch,___G_switch)
+___DEF_OLD_SYM_GLO(___S_swsk__bkt,___G_swsk__bkt)
+___DEF_OLD_SYM_GLO(___S_swsk__end,___G_swsk__end)
 ___DEF_OLD_SYM_GLO(___S_sym,___G_sym)
 ___DEF_OLD_SYM_GLO(___S_symbol,___G_symbol)
 ___DEF_OLD_SYM_GLO(___S_symbol_2d__3e_string,___G_symbol_2d__3e_string)
@@ -31960,6 +43360,7 @@ ___DEF_OLD_SYM_GLO(___S_uncaught_2d_exception_3f_,___G_uncaught_2d_exception_3f_
 ___DEF_OLD_SYM_GLO(___S_underflow,___G_underflow)
 ___DEF_OLD_SYM_GLO(___S_unfulfilled_2d_cond_2d_expand,___G_unfulfilled_2d_cond_2d_expand)
 ___DEF_OLD_SYM_GLO(___S_unicode,___G_unicode)
+___DEF_OLD_SYM_GLO(___S_uninitialized,___G_uninitialized)
 ___DEF_OLD_SYM_GLO(___S_uninitialized_2d_thread_2d_exception,___G_uninitialized_2d_thread_2d_exception)
 ___DEF_OLD_SYM_GLO(___S_uninitialized_2d_thread_2d_exception_2d_arguments,___G_uninitialized_2d_thread_2d_exception_2d_arguments)
 ___DEF_OLD_SYM_GLO(___S_uninitialized_2d_thread_2d_exception_2d_procedure,___G_uninitialized_2d_thread_2d_exception_2d_procedure)
@@ -32036,6 +43437,7 @@ ___DEF_OLD_SYM_GLO(___S_v_2d_,___G_v_2d_)
 ___DEF_OLD_SYM_GLO(___S_val,___G_val)
 ___DEF_OLD_SYM_GLO(___S_val1,___G_val1)
 ___DEF_OLD_SYM_GLO(___S_valid__key,___G_valid__key)
+___DEF_OLD_SYM_GLO(___S_valp__skip,___G_valp__skip)
 ___DEF_OLD_SYM_GLO(___S_vals,___G_vals)
 ___DEF_OLD_SYM_GLO(___S_value,___G_value)
 ___DEF_OLD_SYM_GLO(___S_valueOf,___G_valueOf)
@@ -32099,6 +43501,11 @@ ___DEF_OLD_SYM_GLO(___S_w_2d_,___G_w_2d_)
 ___DEF_OLD_SYM_GLO(___S_wait,___G_wait)
 ___DEF_OLD_SYM_GLO(___S_warn,___G_warn)
 ___DEF_OLD_SYM_GLO(___S_warnings,___G_warnings)
+___DEF_OLD_SYM_GLO(___S_wb__done,___G_wb__done)
+___DEF_OLD_SYM_GLO(___S_wb__imm,___G_wb__imm)
+___DEF_OLD_SYM_GLO(___S_wb__rel,___G_wb__rel)
+___DEF_OLD_SYM_GLO(___S_wb__slow__imm,___G_wb__slow__imm)
+___DEF_OLD_SYM_GLO(___S_wb__slow__ptr,___G_wb__slow__ptr)
 ___DEF_OLD_SYM_GLO(___S_wbuf,___G_wbuf)
 ___DEF_OLD_SYM_GLO(___S_wbuf_2d_drain,___G_wbuf_2d_drain)
 ___DEF_OLD_SYM_GLO(___S_wchars,___G_wchars)
@@ -32168,10 +43575,63 @@ ___DEF_OLD_SYM_GLO(___S_wrong__nargs,___G_wrong__nargs)
 ___DEF_OLD_SYM_GLO(___S_wtimeout,___G_wtimeout)
 ___DEF_OLD_SYM_GLO(___S_wtimeout_2d_thunk,___G_wtimeout_2d_thunk)
 ___DEF_OLD_SYM_GLO(___S_x,___G_x)
+___DEF_OLD_SYM_GLO(___S_x64_2d_add_2d_offset,___G_x64_2d_add_2d_offset)
+___DEF_OLD_SYM_GLO(___S_x64_2d_alu_2d_ri,___G_x64_2d_alu_2d_ri)
+___DEF_OLD_SYM_GLO(___S_x64_2d_branch32,___G_x64_2d_branch32)
+___DEF_OLD_SYM_GLO(___S_x64_2d_gotpcrel,___G_x64_2d_gotpcrel)
+___DEF_OLD_SYM_GLO(___S_x64_2d_lea_2d_mem,___G_x64_2d_lea_2d_mem)
+___DEF_OLD_SYM_GLO(___S_x64_2d_load_2d_sd,___G_x64_2d_load_2d_sd)
+___DEF_OLD_SYM_GLO(___S_x64_2d_load32z,___G_x64_2d_load32z)
+___DEF_OLD_SYM_GLO(___S_x64_2d_load64,___G_x64_2d_load64)
+___DEF_OLD_SYM_GLO(___S_x64_2d_pc32,___G_x64_2d_pc32)
+___DEF_OLD_SYM_GLO(___S_x64_2d_store_2d_sd,___G_x64_2d_store_2d_sd)
+___DEF_OLD_SYM_GLO(___S_x64_2d_store32,___G_x64_2d_store32)
+___DEF_OLD_SYM_GLO(___S_x64_2d_store64,___G_x64_2d_store64)
+___DEF_OLD_SYM_GLO(___S_x64_2d_test_2d_imm,___G_x64_2d_test_2d_imm)
 ___DEF_OLD_SYM_GLO(___S_x86,___G_x86)
 ___DEF_OLD_SYM_GLO(___S_x86_2d_32,___G_x86_2d_32)
 ___DEF_OLD_SYM_GLO(___S_x86_2d_64,___G_x86_2d_64)
+___DEF_OLD_SYM_GLO(___S_xabsp__nn,___G_xabsp__nn)
+___DEF_OLD_SYM_GLO(___S_xabsp__skip,___G_xabsp__skip)
+___DEF_OLD_SYM_GLO(___S_xand__skip,___G_xand__skip)
+___DEF_OLD_SYM_GLO(___S_xash__done,___G_xash__done)
+___DEF_OLD_SYM_GLO(___S_xash__fail,___G_xash__fail)
+___DEF_OLD_SYM_GLO(___S_xash__okl,___G_xash__okl)
+___DEF_OLD_SYM_GLO(___S_xash__okr,___G_xash__okr)
+___DEF_OLD_SYM_GLO(___S_xash__r,___G_xash__r)
+___DEF_OLD_SYM_GLO(___S_xashl__done,___G_xashl__done)
+___DEF_OLD_SYM_GLO(___S_xashl__fail,___G_xashl__fail)
+___DEF_OLD_SYM_GLO(___S_xashr__done,___G_xashr__done)
+___DEF_OLD_SYM_GLO(___S_xashr__fail,___G_xashr__fail)
+___DEF_OLD_SYM_GLO(___S_xashr__okc,___G_xashr__okc)
+___DEF_OLD_SYM_GLO(___S_xbool__e,___G_xbool__e)
+___DEF_OLD_SYM_GLO(___S_xbool__t,___G_xbool__t)
+___DEF_OLD_SYM_GLO(___S_xboxp__skip,___G_xboxp__skip)
+___DEF_OLD_SYM_GLO(___S_xcharp__skip,___G_xcharp__skip)
 ___DEF_OLD_SYM_GLO(___S_xcons,___G_xcons)
+___DEF_OLD_SYM_GLO(___S_xcport__skip,___G_xcport__skip)
+___DEF_OLD_SYM_GLO(___S_xeint__hit,___G_xeint__hit)
+___DEF_OLD_SYM_GLO(___S_xeint__skip,___G_xeint__skip)
+___DEF_OLD_SYM_GLO(___S_xeq2__hit,___G_xeq2__hit)
+___DEF_OLD_SYM_GLO(___S_xfabs__ok,___G_xfabs__ok)
+___DEF_OLD_SYM_GLO(___S_xfeq__nan,___G_xfeq__nan)
+___DEF_OLD_SYM_GLO(___S_xfint__skip,___G_xfint__skip)
+___DEF_OLD_SYM_GLO(___S_xfmm__done,___G_xfmm__done)
+___DEF_OLD_SYM_GLO(___S_xfmm__y,___G_xfmm__y)
+___DEF_OLD_SYM_GLO(___S_xfmod__done,___G_xfmod__done)
+___DEF_OLD_SYM_GLO(___S_xfpar__skip,___G_xfpar__skip)
+___DEF_OLD_SYM_GLO(___S_xfrc__done,___G_xfrc__done)
+___DEF_OLD_SYM_GLO(___S_xfrc__forced,___G_xfrc__forced)
+___DEF_OLD_SYM_GLO(___S_xgk__skip,___G_xgk__skip)
+___DEF_OLD_SYM_GLO(___S_xglo__done,___G_xglo__done)
+___DEF_OLD_SYM_GLO(___S_xglo__esc__done,___G_xglo__esc__done)
+___DEF_OLD_SYM_GLO(___S_xglo__esc__mark,___G_xglo__esc__mark)
+___DEF_OLD_SYM_GLO(___S_xglo__imm,___G_xglo__imm)
+___DEF_OLD_SYM_GLO(___S_xglo__satb__done,___G_xglo__satb__done)
+___DEF_OLD_SYM_GLO(___S_xglo__satb__pop,___G_xglo__satb__pop)
+___DEF_OLD_SYM_GLO(___S_xgr__skip,___G_xgr__skip)
+___DEF_OLD_SYM_GLO(___S_xheap__ok,___G_xheap__ok)
+___DEF_OLD_SYM_GLO(___S_xif__end,___G_xif__end)
 ___DEF_OLD_SYM_GLO(___S_xmm0,___G_xmm0)
 ___DEF_OLD_SYM_GLO(___S_xmm1,___G_xmm1)
 ___DEF_OLD_SYM_GLO(___S_xmm10,___G_xmm10)
@@ -32188,6 +43648,29 @@ ___DEF_OLD_SYM_GLO(___S_xmm6,___G_xmm6)
 ___DEF_OLD_SYM_GLO(___S_xmm7,___G_xmm7)
 ___DEF_OLD_SYM_GLO(___S_xmm8,___G_xmm8)
 ___DEF_OLD_SYM_GLO(___S_xmm9,___G_xmm9)
+___DEF_OLD_SYM_GLO(___S_xmsv__done,___G_xmsv__done)
+___DEF_OLD_SYM_GLO(___S_xmsv__lp,___G_xmsv__lp)
+___DEF_OLD_SYM_GLO(___S_xnargs__done,___G_xnargs__done)
+___DEF_OLD_SYM_GLO(___S_xnargs__next,___G_xnargs__next)
+___DEF_OLD_SYM_GLO(___S_xnot__proc,___G_xnot__proc)
+___DEF_OLD_SYM_GLO(___S_xnum__hit,___G_xnum__hit)
+___DEF_OLD_SYM_GLO(___S_xnum__skip,___G_xnum__skip)
+___DEF_OLD_SYM_GLO(___S_xor,___G_xor)
+___DEF_OLD_SYM_GLO(___S_xovf__skip,___G_xovf__skip)
+___DEF_OLD_SYM_GLO(___S_xpeq__skip,___G_xpeq__skip)
+___DEF_OLD_SYM_GLO(___S_xpoll__ok,___G_xpoll__ok)
+___DEF_OLD_SYM_GLO(___S_xs2s__skip,___G_xs2s__skip)
+___DEF_OLD_SYM_GLO(___S_xsdiop__skip,___G_xsdiop__skip)
+___DEF_OLD_SYM_GLO(___S_xskp__hit,___G_xskp__hit)
+___DEF_OLD_SYM_GLO(___S_xskp__skip,___G_xskp__skip)
+___DEF_OLD_SYM_GLO(___S_xsubp__skip,___G_xsubp__skip)
+___DEF_OLD_SYM_GLO(___S_xswsk__bkt,___G_xswsk__bkt)
+___DEF_OLD_SYM_GLO(___S_xswsk__end,___G_xswsk__end)
+___DEF_OLD_SYM_GLO(___S_xvalp__skip,___G_xvalp__skip)
+___DEF_OLD_SYM_GLO(___S_xwb__done,___G_xwb__done)
+___DEF_OLD_SYM_GLO(___S_xwb__imm,___G_xwb__imm)
+___DEF_OLD_SYM_GLO(___S_xwb__slow__imm,___G_xwb__slow__imm)
+___DEF_OLD_SYM_GLO(___S_xwb__slow__ptr,___G_xwb__slow__ptr)
 ___DEF_OLD_SYM_GLO(___S_y,___G_y)
 ___DEF_OLD_SYM_GLO(___S_yield,___G_yield)
 ___DEF_OLD_SYM_GLO(___S_z,___G_z)
