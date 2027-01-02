@@ -6,10 +6,12 @@
 (define targ-native-obj-output #f)
 (define targ-native-obj-emitted? #f)
 (define targ-native-obj-keep-temp? #f)
+(define targ-native-obj-dynamic? #f)
 
 (define (targ-native-obj-output-set! v)    (set! targ-native-obj-output v))
 (define (targ-native-obj-emitted?-set! v)  (set! targ-native-obj-emitted? v))
 (define (targ-native-obj-keep-temp?-set! v)(set! targ-native-obj-keep-temp? v))
+(define (targ-native-obj-dynamic?-set! v)  (set! targ-native-obj-dynamic? v))
 
 (define (targ-native-obj-enabled?)
   (**native-obj-enabled?))
@@ -43,8 +45,32 @@
           c-decls c-inits c-objs)
   (if (not targ-native-obj-output)
       #f
-      (let ((abi (**host-native-abi-layout)))
-        (if (not (native-module-eligible? abi prc-list c-decls c-inits c-objs))
+      (let* ((abi      (**host-native-abi-layout))
+             (dynamic? (not (not targ-native-obj-dynamic?)))
+             (glos-ord (if dynamic?
+                           (append (keep targ-glo-supplied? glo-list)
+                                   (keep targ-glo-not-supplied? glo-list))
+                           '()))
+             (glocount (length glo-list))
+             (supcount (length (keep targ-glo-supplied? glo-list)))
+             (glo-idx-tbl (make-table 'test: equal?))
+             (glos-meta   '()))
+        (if dynamic?
+            (begin
+              (let loop ((xs glos-ord) (i 0))
+                (if (pair? xs)
+                    (let ((gname (symbol->string (caar xs))))
+                      (table-set! glo-idx-tbl gname i)
+                      (set! glos-meta (cons (list i gname) glos-meta))
+                      (loop (cdr xs) (+ i 1)))))
+              (set! glos-meta (reverse glos-meta))))
+        (if (not (and (native-module-eligible? abi prc-list c-decls c-inits c-objs)
+                      (or (not dynamic?)
+                          (and (< (* glocount (nabi-ws abi)) #x1000000)
+                               (let loop ((ps prm-list))
+                                 (or (null? ps)
+                                     (and (table-ref glo-idx-tbl (proc-obj-name (caar ps)) #f)
+                                          (loop (cdr ps)))))))))
             #f
             (let* ((o           (make-nobj))
                    (sym-idx-tbl (make-table 'test: equal?))
@@ -60,7 +86,7 @@
                 (if (pair? xs)
                     (let ((sname (symbol->string (caar xs))))
                       (table-set! sym-idx-tbl sname i)
-                      (set! syms-meta (cons (list i (native-sym-c-id sname)) syms-meta))
+                      (set! syms-meta (cons (list i (native-sym-c-id sname) sname) syms-meta))
                       (loop (cdr xs) (+ i 1)))))
               (set! syms-meta (reverse syms-meta))
 
@@ -68,7 +94,7 @@
                 (if (pair? xs)
                     (let ((kname (keyword-object->string (caar xs))))
                       (table-set! key-idx-tbl kname i)
-                      (set! keys-meta (cons (list i (native-key-c-id kname)) keys-meta))
+                      (set! keys-meta (cons (list i (native-key-c-id kname) kname) keys-meta))
                       (loop (cdr xs) (+ i 1)))))
               (set! keys-meta (reverse keys-meta))
 
@@ -96,7 +122,8 @@
                          ((x86-64) x64-emit-proc!)
                          (else (error "targ-try-emit-native-obj!: unsupported arch" arch))))
                      (ctx (vector o abi sym-idx-tbl key-idx-tbl fixed-tbl entry-tbl
-                                  0 #f '() 0 "" #f #f #f #f #f #f 0 0 '() 0))
+                                  0 #f '() 0 "" #f #f #f #f #f #f 0 0 '() 0
+                                  dynamic? glo-idx-tbl))
                      (proc-lbl-info
                        (let loop ((xs prc-list) (i 0) (acc '()))
                          (if (null? xs)
@@ -170,17 +197,19 @@
                        (map (lambda (obj)
                               (let* ((proc (car obj))
                                      (lbl0 (targ-cell-val (cadddr obj))))
-                                (list (native-glo-c-id (proc-obj-name proc)) lbl0)))
+                                (list (if dynamic?
+                                          (table-ref glo-idx-tbl (proc-obj-name proc))
+                                          (native-glo-c-id (proc-obj-name proc)))
+                                      lbl0)))
                             prm-list))
-                     (glocount (length glo-list))
-                     (supcount (length (keep targ-glo-supplied? glo-list)))
                      (moddescr-w (native-ref-obj abi module-descr sym-idx-tbl key-idx-tbl subcount))
                      (mod-spec (vector module-name
                                        (native-lnk-c-id linker-name)
                                        syms-meta keys-meta lbls-meta
                                        sub-entries cns-words ofd-words
                                        mod-prms mod-prms
-                                       moddescr-w glocount supcount)))
+                                       moddescr-w glocount supcount
+                                       dynamic? glos-meta)))
                 (nmeta-emit-static-module! o abi mod-spec)
                 ;; Write the linker-info .c stub BEFORE the native .o so
                 ;; mtime(.o) >= mtime(.c) and downstream freshness checks

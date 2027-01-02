@@ -199,6 +199,9 @@
 (define (nabi-clo-tramp-size v)     (vector-ref v 170))
 (define (nabi-type-name v)          (vector-ref v 171))
 (define (nabi-type-fields v)        (vector-ref v 172))
+(define (nabi-gs-store-barrier-trap v) (vector-ref v 173))
+(define (nabi-gs-satb-imm-trap v)      (vector-ref v 174))
+(define (nabi-gs-satb-barrier-val v)   (vector-ref v 175))
 
 ;; Verify the 1-bit ___MEM_ALLOCATED invariant holds for this runtime build.
 (define (nabi-mem-alloc-bit-ok? abi)

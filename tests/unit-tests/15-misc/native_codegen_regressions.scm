@@ -135,3 +135,31 @@
                         (thread-sleep! 0.01)
                         (shrink (##fx+ t 1))))))))
         (test-equal 11 (test-discarded-force p2)))))
+
+;; Native u32vector ops (length / in-bounds? / ref / set!) and late-bound
+;; global + heap write barriers under dynamic .o1 native codegen.
+(define *dyn-glo-box* '())
+
+(define (test-u32vector-and-glo-barriers n)
+  (let ((v (make-u32vector n 0))
+        (h (make-vector 8 #f)))
+    (let lp ((i 0) (acc 0))
+      (if (##fx< i (##u32vector-length v))
+          (let ((val (##fx+ #x70000000 (##fx* i 3))))
+            (##u32vector-set! v i val)
+            (set! *dyn-glo-box* (cons (vector i val) *dyn-glo-box*))
+            (##vector-set! h (##fxand i 7) *dyn-glo-box*)
+            (if (##fx= (##fxand i 63) 0) (##gc))
+            (lp (##fx+ i 1) (+ acc (##u32vector-ref v i))))
+          (vector (##u32vector-length v)
+                  (u32vector-ref v (##fx- n 1))
+                  acc
+                  (length *dyn-glo-box*)
+                  (##pair? (##vector-ref h 0)))))))
+
+(let ((res (test-u32vector-and-glo-barriers 128)))
+  (test-equal 128 (##vector-ref res 0))
+  (test-equal (+ #x70000000 (* 127 3)) (##vector-ref res 1))
+  (test-equal (+ (* 128 #x70000000) (* 3 (quotient (* 127 128) 2))) (##vector-ref res 2))
+  (test-equal 128 (##vector-ref res 3))
+  (test-equal #t (##vector-ref res 4)))

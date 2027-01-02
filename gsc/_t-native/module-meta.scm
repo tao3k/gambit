@@ -42,6 +42,8 @@
          (moddescr-word (vector-ref mod-spec 10))
          (glocount      (vector-ref mod-spec 11))
          (supcount      (vector-ref mod-spec 12))
+         (dynamic?      (and (> (vector-length mod-spec) 13) (vector-ref mod-spec 13)))
+         (glos          (if (> (vector-length mod-spec) 14) (vector-ref mod-spec 14) '()))
          (ws            (nabi-ws abi))
          (lbl-size      (nabi-sizeof-lbl abi))
          (symcount      (length syms))
@@ -56,12 +58,53 @@
     ;; 1. Module name cstring in __TEXT,__cstring
     (nobj-add-cstring! o "___mod_name_str" mod-name)
 
-    ;; 2. BSS allocations: ___lp (8 bytes), ___symtbl, ___keytbl
+    ;; 2. BSS allocations: ___lp (8 bytes), ___local_gstate & ___glotbl (dynamic), ___symtbl, ___keytbl
     (nobj-alloc-bss! o "___lp" ws ws #f)
+    (if dynamic?
+        (nobj-alloc-bss! o "___local_gstate" ws ws #f))
+    (if (and dynamic? (> glocount 0))
+        (nobj-alloc-bss! o "___glotbl" (* glocount ws) ws #f))
     (if (> symcount 0)
         (nobj-alloc-bss! o "___symtbl" (* symcount ws) ws #f))
     (if (> keycount 0)
         (nobj-alloc-bss! o "___keytbl" (* keycount ws) ws #f))
+
+    ;; 2b. Dynamic (___BIND_LATE) UTF-8 name tables: ___glo_names, ___sym_names, ___key_names
+    (if dynamic?
+        (begin
+          (if (> glocount 0)
+              (let ((g-syms
+                      (map (lambda (g)
+                             (let ((csym (string-append "___gn_" (number->string (car g)))))
+                               (nobj-add-cstring! o csym (cadr g))
+                               csym))
+                           glos)))
+                (nbuf-align! data ws)
+                (nobj-def-sym! o "___glo_names" 'data (nbuf-len data) #f)
+                (for-each (lambda (csym) (nbuf-ptr64! data csym 0)) g-syms)
+                (nbuf-u64! data 0)))
+          (if (> symcount 0)
+              (let ((s-syms
+                      (map (lambda (s)
+                             (let ((csym (string-append "___sn_" (number->string (car s)))))
+                               (nobj-add-cstring! o csym (caddr s))
+                               csym))
+                           syms)))
+                (nbuf-align! data ws)
+                (nobj-def-sym! o "___sym_names" 'data (nbuf-len data) #f)
+                (for-each (lambda (csym) (nbuf-ptr64! data csym 0)) s-syms)
+                (nbuf-u64! data 0)))
+          (if (> keycount 0)
+              (let ((k-syms
+                      (map (lambda (k)
+                             (let ((csym (string-append "___kn_" (number->string (car k)))))
+                               (nobj-add-cstring! o csym (caddr k))
+                               csym))
+                           keys)))
+                (nbuf-align! data ws)
+                (nobj-def-sym! o "___key_names" 'data (nbuf-len data) #f)
+                (for-each (lambda (csym) (nbuf-ptr64! data csym 0)) k-syms)
+                (nbuf-u64! data 0)))))
 
     ;; 3. Emit ___subtbl objects (___X0, ___X1, ...) and ___subtbl pointer table
     (if (> subcount 0)
@@ -173,16 +216,16 @@
         (emit-u32-at (nabi-mod-sizeof-ps abi)    (nabi-sizeof-ps abi))
         (emit-ptr-at (nabi-mod-name abi)         "___mod_name_str")
         (emit-u32-at (nabi-mod-flags abi)        0) ;; flags=0 (no indirect goto!)
-        (emit-ptr-at (nabi-mod-glotbl abi)       #f)
+        (emit-ptr-at (nabi-mod-glotbl abi)       (if (and dynamic? (> glocount 0)) "___glotbl" #f))
         (emit-u32-at (nabi-mod-glocount abi)     glocount)
         (emit-u32-at (nabi-mod-supcount abi)     supcount)
-        (emit-ptr-at (nabi-mod-glo-names abi)    #f)
+        (emit-ptr-at (nabi-mod-glo-names abi)    (if (and dynamic? (> glocount 0)) "___glo_names" #f))
         (emit-ptr-at (nabi-mod-symtbl abi)       (if (> symcount 0) "___symtbl" #f))
         (emit-u32-at (nabi-mod-symcount abi)     symcount)
-        (emit-ptr-at (nabi-mod-sym-names abi)    #f)
+        (emit-ptr-at (nabi-mod-sym-names abi)    (if (and dynamic? (> symcount 0)) "___sym_names" #f))
         (emit-ptr-at (nabi-mod-keytbl abi)       (if (> keycount 0) "___keytbl" #f))
         (emit-u32-at (nabi-mod-keycount abi)     keycount)
-        (emit-ptr-at (nabi-mod-key-names abi)    #f)
+        (emit-ptr-at (nabi-mod-key-names abi)    (if (and dynamic? (> keycount 0)) "___key_names" #f))
         (emit-ptr-at (nabi-mod-lp abi)           "___lp")
         (emit-ptr-at (nabi-mod-lbltbl abi)       "___lbltbl")
         (emit-u32-at (nabi-mod-lblcount abi)     lblcount)
@@ -213,12 +256,15 @@
        (if (not (null? mod-prms))
            (begin
              (a64-adrp-ldr text A64-X8 "___lp")
+             (if dynamic? (a64-adrp-add text A64-X12 "___glotbl"))
              (for-each
                (lambda (mp)
-                 (let ((glo-sym (car mp))
+                 (let ((glo-ref (car mp))
                        (lbl-idx (cadr mp)))
                    (a64-add-offset text A64-X9 A64-X8 (* lbl-idx lbl-size) A64-X11)
-                   (a64-got-load text A64-X10 glo-sym)
+                   (if dynamic?
+                       (a64-ldr-off text A64-X10 A64-X12 (* glo-ref ws) A64-X11)
+                       (a64-got-load text A64-X10 glo-ref))
                    (a64-str-imm text A64-X9 A64-X10 (nabi-glo-prm abi))))
                mod-prms)))
        (a64-movz text A64-X0 0 0) ;; return ___FIX(___NO_ERR) == 0
@@ -229,12 +275,15 @@
        (if (not (null? mod-glos))
            (begin
              (a64-adrp-ldr text A64-X8 "___lp")
+             (if dynamic? (a64-adrp-add text A64-X12 "___glotbl"))
              (for-each
                (lambda (mg)
-                 (let ((glo-sym (car mg))
+                 (let ((glo-ref (car mg))
                        (lbl-idx (cadr mg)))
                    (a64-add-offset text A64-X9 A64-X8 (* lbl-idx lbl-size) A64-X11)
-                   (a64-got-load text A64-X10 glo-sym)
+                   (if dynamic?
+                       (a64-ldr-off text A64-X10 A64-X12 (* glo-ref ws) A64-X11)
+                       (a64-got-load text A64-X10 glo-ref))
                    (a64-str-imm text A64-X9 A64-X10 (nabi-glo-val abi))))
                mod-glos)))
        (a64-movz text A64-X0 0 0)
@@ -242,7 +291,11 @@
 
        (nbuf-align! text 4)
        (nobj-def-sym! o linker-sym 'text (nbuf-len text) #t)
-       (if (> symcount 0)
+       (if dynamic?
+           (begin
+             (a64-adrp-add text A64-X8 "___local_gstate")
+             (a64-str-imm text A64-X0 A64-X8 0)))
+       (if (and (not dynamic?) (> symcount 0))
            (begin
              (a64-adrp-add text A64-X8 "___symtbl")
              (for-each
@@ -252,7 +305,7 @@
                    (a64-got-load text A64-X9 csym)
                    (a64-str-off text A64-X9 A64-X8 (* idx ws) A64-X10)))
                syms)))
-       (if (> keycount 0)
+       (if (and (not dynamic?) (> keycount 0))
            (begin
              (a64-adrp-add text A64-X8 "___keytbl")
              (for-each
@@ -265,6 +318,6 @@
        (a64-adrp-add text A64-X0 "___module_descr")
        (a64-ret text))
       ((x86-64)
-       (nmeta-emit-x64-entry-procs! o abi linker-sym syms keys mod-prms mod-glos))
+       (nmeta-emit-x64-entry-procs! o abi linker-sym syms keys mod-prms mod-glos dynamic?))
       (else
        (error "nmeta-emit-static-module!: unsupported arch" (nabi-arch abi))))))
