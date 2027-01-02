@@ -1,0 +1,300 @@
+name: CI LLVM and GCC Host Codegen
+
+on:
+  push:
+    branches:
+      - gerbil-patches
+      - modular-base
+      - llvm-codegen
+      - build-pch-lpt
+      - gvm-stk-clean-copy
+      - gvm-host-sharding
+      - c-entries-zero-clone
+      - toolchain-pipe-lto
+      - gvm-cross-module-direct
+      - gvm-direct-mir
+  pull_request:
+    branches:
+      - gerbil-patches
+      - modular-base
+      - llvm-codegen
+      - build-pch-lpt
+      - gvm-stk-clean-copy
+      - gvm-host-sharding
+      - c-entries-zero-clone
+      - toolchain-pipe-lto
+      - gvm-cross-module-direct
+      - gvm-direct-mir
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  llvm-x86_64-trust-c-tco:
+    name: LLVM Clang x86-64 Production Track (--enable-trust-c-tco preserve_none + musttail)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Ensure LLVM Clang 19+ is available
+        run: |
+          if command -v clang-19 >/dev/null 2>&1; then
+            echo "CLANG_BIN=clang-19" >> "$GITHUB_ENV"
+          else
+            sudo apt-get update
+            sudo apt-get install -y clang-19
+            echo "CLANG_BIN=clang-19" >> "$GITHUB_ENV"
+          fi
+      - name: Configure and build with --enable-trust-c-tco
+        run: |
+          git config --global --add safe.directory "${GITHUB_WORKSPACE}"
+          touch configure
+          touch $(ls lib/_*.c gsi/_*.c gsc/_*.c | grep -vE '(_gambit|_gambitgsi|_gsi_|_gambitgsc|_gsc_)\.c$')
+          sleep 1
+          touch lib/_gambit.c gsi/_gambitgsi.c gsi/_gsi_.c gsc/_gambitgsc.c gsc/_gsc_.c
+          ./configure CC="$CLANG_BIN" --enable-trust-c-tco
+          make -j$(nproc) core
+          cp gsc/gsc gsc-boot
+          rm -f gsc/_*.c gsc/_*.o gsc/libgambitgsc.a gsc/gsc
+          make -j$(nproc) -C gsc core
+          cp gsc/gsc gsc-boot
+          rm -f lib/_*.c lib/_*.o lib/libgambit.a gsi/_*.c gsi/_*.o gsi/libgambitgsi.a gsi/gsi
+          make -j$(nproc) core
+          make dummy-gsc-boot
+          test -f include/gambit-build.h.pch
+          test -f include/gambit.h.pch
+          echo "void ___ci_pch_probe(void) {}" > /tmp/ci_pch_probe.c
+          ./gsc/gsc -:=. -verbose -obj /tmp/ci_pch_probe.c 2>&1 | tee /tmp/ci_pch_probe.log
+          grep -q -- '-include-pch' /tmp/ci_pch_probe.log
+          grep -q -- '-pipe' /tmp/ci_pch_probe.log
+          rm -f /tmp/ci_pch_probe.c /tmp/ci_pch_probe.o /tmp/ci_pch_probe.log
+          "$CLANG_BIN" -E -dM include/gambit.h > /tmp/gambit_macros.h
+          grep -q '^#define ___HOST_ABI __attribute__((preserve_none))' /tmp/gambit_macros.h
+          grep -q '^#define ___PASS_HOT_PS_IN_HOST_PROC_PARAMS' /tmp/gambit_macros.h
+          grep -q '^#define ___NOT_USE_LABEL_VALUES' /tmp/gambit_macros.h
+          rm -f /tmp/gambit_macros.h
+          grep -q 'host-shards' lib/_num.c
+          grep -q 'GAMBIT_SHARD == 1' lib/_num.c
+          if nm -g --defined-only lib/_num.o | grep -E '___(H_|lp|symtbl|keytbl|cnstbl|subtbl|glotbl)'; then
+            echo "ERROR: leaked module-internal symbol in relocatable-merged lib/_num.o"
+            exit 1
+          fi
+          sh gambit-patches/test-c-entries.sh
+      - name: Verify zero indirectbr and preserve_nonecc musttail in LLVM IR
+        run: |
+          "$CLANG_BIN" -S -emit-llvm -O1 -Iinclude -Ilib -D___PRIMAL -D___LIBRARY lib/_num.c -o /tmp/_num_tail.ll
+          if grep -E '\bindirectbr\b|\bblockaddress\b' /tmp/_num_tail.ll; then
+            echo "ERROR: unexpected indirectbr or blockaddress in production IR"
+            exit 1
+          fi
+          grep -q 'preserve_nonecc' /tmp/_num_tail.ll
+          grep -q 'musttail call preserve_nonecc' /tmp/_num_tail.ll
+          rm -f /tmp/_num_tail.ll
+      - name: Verify 1,000,001 tail hops across -D___SINGLE_HOST and -U___SINGLE_HOST modules
+        run: |
+          dir="$(mktemp -d)"
+          cat > "$dir/grouped.scm" <<'SCM'
+          (##meta-info cc-options "-D___SINGLE_HOST")
+          (declare (standard-bindings) (extended-bindings))
+          (define (grouped n a b c d)
+            (if (fx= n 0)
+                (list a b c d)
+                (separate (fx- n 1) b c d a)))
+          SCM
+          cat > "$dir/separate.scm" <<'SCM'
+          (##meta-info cc-options "-U___SINGLE_HOST")
+          (declare (standard-bindings) (extended-bindings))
+          (define (separate n a b c d)
+            (if (fx= n 0)
+                (list a b c d)
+                (grouped (fx- n 1) b c d a)))
+          (define (check f)
+            (if (not (equal? (f 1000001 1 2 3 4) '(2 3 4 1)))
+                (error "bad result across grouped and separate hosts")))
+          (check grouped)
+          (check separate)
+          SCM
+          ./gsc/gsc -:=. -f -exe -o "$dir/check" "$dir/grouped.scm" "$dir/separate.scm"
+          "$dir/check" -:dq
+          rm -rf "$dir"
+      - name: Build libmir.so for Direct-MIR dynamic .o1 loader verification
+        run: |
+          git clone --depth 1 https://github.com/vnmakarov/mir.git /tmp/mir
+          "$CLANG_BIN" -shared -fPIC -O2 -DMIR_PARALLEL_GEN=1 -I/tmp/mir /tmp/mir/mir.c /tmp/mir/mir-gen.c -o /tmp/mir/libmir.so -lpthread -lm
+      - name: Run regression, benchmark, and unit test gates under heap cap
+        env:
+          GAMBOPT: "h262144"
+          GAMBIT_LIBMIR: "/tmp/mir/libmir.so"
+        run: |
+          make -C tests core test2 test3 test5 test6 test7 test8 test9
+          rm -f tests/mix.c tests/mix_.c tests/mix.o tests/mix_.o tests/mix tests/test6.out
+          make -C bench bench-host-abi-quick
+          cd tests
+          ../gsi/gsi -:=.. run-unit-tests.scm unit-tests/00-test unit-tests/01-fixnum unit-tests/04-list unit-tests/05-char unit-tests/06-thread unit-tests/08-symkey unit-tests/10-tables unit-tests/15-misc
+          ../gsi/gsi -:=.. run-unit-tests.scm -gsc unit-tests/15-misc
+          rm -rf /tmp/mir
+
+  llvm-x86_64-triple-zero-c2mir:
+    name: LLVM Clang x86-64 Triple-Zero Track (--disable-trust-c-tco + c2mir JIT Gate)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure and build Triple-Zero runtime (--disable-trust-c-tco -O0)
+        run: |
+          touch configure
+          touch $(ls lib/_*.c gsi/_*.c gsc/_*.c | grep -vE '(_gambit|_gambitgsi|_gsi_|_gambitgsc|_gsc_)\.c$')
+          sleep 1
+          touch lib/_gambit.c gsi/_gambitgsi.c gsi/_gsi_.c gsc/_gambitgsc.c gsc/_gsc_.c
+          ./configure CC=clang --disable-trust-c-tco --enable-c-opt=-O0 --enable-c-opt-rts=-O0
+          make -j$(nproc) core
+          cp gsc/gsc gsc-boot
+          rm -f gsc/_*.c gsc/_*.o gsc/libgambitgsc.a gsc/gsc
+          make -j$(nproc) -C gsc core
+          make dummy-gsc-boot
+      - name: Verify Triple-Zero IR contract (0 indirectbr, 0 preserve_nonecc, 0 musttail)
+        run: |
+          clang -E -dM -DHAVE_CONFIG_H -Iinclude include/gambit.h > /tmp/gambit_macros.h
+          grep -q '^#define ___NOT_USE_LABEL_VALUES' /tmp/gambit_macros.h
+          ! grep -q '^#define ___PASS_HOT_PS_IN_HOST_PROC_PARAMS' /tmp/gambit_macros.h
+          ! grep -q '^#define ___USE_TAIL_CALL_TO_EXIT_HOST' /tmp/gambit_macros.h
+          rm -f /tmp/gambit_macros.h
+          clang -S -emit-llvm -O0 -DHAVE_CONFIG_H -Iinclude -Ilib -D___PRIMAL -D___LIBRARY lib/_num.c -o /tmp/_num_tramp.ll
+          if grep -E '\bindirectbr\b|\bblockaddress\b|preserve_nonecc|\bmusttail\b' /tmp/_num_tramp.ll; then
+            echo "ERROR: non-Triple-Zero construct found in lib/_num_tramp.ll"
+            exit 1
+          fi
+          ./gsc/gsc -:=. -c -o /tmp/tramp_probe.c tests/unit-tests/15-misc/llvm_host_abi_switch_tco.scm
+          clang -S -emit-llvm -O0 -D___DONT_TRUST_C_TCO -Iinclude /tmp/tramp_probe.c -o /tmp/tramp_probe.ll
+          if grep -E '\bindirectbr\b|\bblockaddress\b|preserve_nonecc|\bmusttail\b' /tmp/tramp_probe.ll; then
+            echo "ERROR: non-Triple-Zero construct found in gsc output IR"
+            exit 1
+          fi
+          rm -f /tmp/_num_tramp.ll /tmp/tramp_probe.c /tmp/tramp_probe.ll
+      - name: Build vnmakarov/mir (c2m) and verify single-pass compile + x86-64 JIT execution
+        run: |
+          git clone --depth 1 https://github.com/vnmakarov/mir.git /tmp/mir
+          sed -i 's/const char \*\*fun_argv = VARR_ADDR (char_ptr_t, exec_argv);/VARR_PUSH (char_ptr_t, exec_argv, NULL); const char **fun_argv = VARR_ADDR (char_ptr_t, exec_argv);/' /tmp/mir/c2mir/c2mir-driver.c
+          make -C /tmp/mir -j$(nproc) c2m
+          clang -shared -fPIC -O2 -DMIR_PARALLEL_GEN=1 -I/tmp/mir /tmp/mir/mir.c /tmp/mir/mir-gen.c -o /tmp/mir/libmir.so -lpthread -lm
+          /tmp/mir/c2m -w -Iinclude -Ilib -DHAVE_CONFIG_H \
+            -D___GAMBITDIR="\"/usr/local/Gambit\"" -D___GAMBITDIR_USERLIB="\"~/.gambit_userlib\"" \
+            -D___GAMBITDIR_INSTLIB="\"~~userlib\"" -D___SYS_TYPE_CPU="\"x86_64\"" \
+            -D___SYS_TYPE_VENDOR="\"pc\"" -D___SYS_TYPE_OS="\"linux-gnu\"" \
+            -D___CONFIGURE_COMMAND="\"ci\"" -D___OBJ_EXTENSION="\".o\"" \
+            -D___EXE_EXTENSION="\"\"" -D___BAT_EXTENSION="\"\"" \
+            -D___PRIMAL -D___LIBRARY -c lib/_num.c -o /tmp/_num.bmir
+          clang -shared lib/*.o -lm -ldl -lpthread -lutil -o lib/libgambit.so
+          ./gsc/gsc -:=. -c -o /tmp/c2m_wl.c bench/host-abi-workload.scm
+          ./gsc/gsc -:=. -link -o /tmp/c2m_wl_.c /tmp/c2m_wl.c
+          LD_LIBRARY_PATH="$PWD/lib" GAMBIT_BENCH_QUICK=1 /tmp/mir/c2m -w -O2 -Iinclude \
+            -DHAVE_CONFIG_H -D__GCC_HAVE_SYNC_COMPARE_AND_SWAP_8=1 \
+            /tmp/c2m_wl.c /tmp/c2m_wl_.c -L"$PWD/lib" -lgambit -eg /tmp/c2m_wl
+          GAMBIT_DIRECT_MIR=1 ./gsc/gsc -:=. -f -no-c-entries -no-host-shards -c -o /tmp/c2m_dmir_wl.c bench/host-abi-workload.scm
+          ./gsc/gsc -:=. -f -link -o /tmp/c2m_dmir_wl_.c /tmp/c2m_dmir_wl.c
+          /tmp/mir/c2m -c /tmp/c2m_dmir_wl.mir -o /tmp/c2m_dmir_wl.mir.bmir
+          LD_LIBRARY_PATH="$PWD/lib" GAMBIT_BENCH_QUICK=1 /tmp/mir/c2m -w -O2 -Iinclude \
+            -DHAVE_CONFIG_H -D___GAMBIT_DIRECT_MIR -D__GCC_HAVE_SYNC_COMPARE_AND_SWAP_8=1 \
+            /tmp/c2m_dmir_wl.c /tmp/c2m_dmir_wl.mir /tmp/c2m_dmir_wl_.c -L"$PWD/lib" -lgambit -eg /tmp/c2m_dmir_wl
+          rm -rf /tmp/_num.bmir /tmp/c2m_wl* /tmp/c2m_dmir_wl*
+      - name: Run regression, benchmark, and unit test gates under heap cap
+        env:
+          GAMBOPT: "h262144"
+          C2M_CC: "/tmp/mir/c2m"
+          GAMBIT_LIBMIR: "/tmp/mir/libmir.so"
+          LD_LIBRARY_PATH: "${{ github.workspace }}/lib"
+        run: |
+          make -C tests core test2 test3 test7 test8 test9
+          make -C bench bench-host-abi-quick
+          cd tests
+          ../gsi/gsi -:=.. run-unit-tests.scm unit-tests/00-test unit-tests/01-fixnum unit-tests/04-list unit-tests/05-char unit-tests/06-thread unit-tests/08-symkey unit-tests/10-tables unit-tests/15-misc
+          ../gsi/gsi -:=.. run-unit-tests.scm -gsc unit-tests/15-misc
+          rm -rf /tmp/mir ../lib/libgambit.so
+
+  llvm-x86_64-tpde-single-pass:
+    name: LLVM x86-64 TPDE-LLVM Single-Pass Backend Gate (--disable-trust-c-tco + tpde-llc)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install LLVM 22 and build TPDE-LLVM (tpde-llc)
+        run: |
+          curl -fsSL https://apt.llvm.org/llvm.sh -o /tmp/llvm.sh
+          chmod +x /tmp/llvm.sh
+          sudo /tmp/llvm.sh 22
+          sudo apt-get install -y ninja-build cmake clang-22 llvm-22-dev
+          git clone --depth 1 --recurse-submodules https://github.com/tpde2/tpde.git /tmp/tpde
+          cmake -S /tmp/tpde -B /tmp/tpde/build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DTPDE_INCLUDE_TESTS=OFF \
+            -DTPDE_ENABLE_LLVM_PLUGIN=OFF \
+            -DCMAKE_C_COMPILER=clang-22 \
+            -DCMAKE_CXX_COMPILER=clang++-22 \
+            -DLLVM_DIR=/usr/lib/llvm-22/lib/cmake/llvm
+          ninja -C /tmp/tpde/build tpde-llc
+      - name: Build Gambit Triple-Zero runtime and compile + execute via tpde-llc
+        run: |
+          touch configure
+          touch $(ls lib/_*.c gsi/_*.c gsc/_*.c | grep -vE '(_gambit|_gambitgsi|_gsi_|_gambitgsc|_gsc_)\.c$')
+          sleep 1
+          touch lib/_gambit.c gsi/_gambitgsi.c gsi/_gsi_.c gsc/_gambitgsc.c gsc/_gsc_.c
+          ./configure CC=clang-22 --disable-trust-c-tco --enable-c-opt=-O0 --enable-c-opt-rts=-O0
+          make -j$(nproc) core
+          cp gsc/gsc gsc-boot
+          rm -f gsc/_*.c gsc/_*.o gsc/libgambitgsc.a gsc/gsc
+          make -j$(nproc) -C gsc core
+          make dummy-gsc-boot
+          COMMON_DEFS=(
+            -Iinclude -Ilib -DHAVE_CONFIG_H -D___PRIMAL -D___LIBRARY
+            -D___DONT_USE___builtin_ia32_rdtscp -D___DONT_USE___builtin_readcyclecounter
+            -D___GAMBITDIR="\"/usr/local/Gambit\"" -D___GAMBITDIR_USERLIB="\"~/.gambit_userlib\""
+            -D___GAMBITDIR_INSTLIB="\"~~userlib\"" -D___SYS_TYPE_CPU="\"x86_64\""
+            -D___SYS_TYPE_VENDOR="\"pc\"" -D___SYS_TYPE_OS="\"linux-gnu\""
+            -D___CONFIGURE_COMMAND="\"ci\"" -D___OBJ_EXTENSION="\".o\""
+            -D___EXE_EXTENSION="\"\"" -D___BAT_EXTENSION="\"\""
+          )
+          clang-22 -O0 "${COMMON_DEFS[@]}" -emit-llvm -c lib/_kernel.c -o /tmp/_kernel.bc
+          /tmp/tpde/build/tpde-llvm/tpde-llc --regular-exit -o /tmp/_kernel_tpde.o /tmp/_kernel.bc
+          clang-22 -O0 "${COMMON_DEFS[@]}" -emit-llvm -c lib/_num.c -o /tmp/_num.bc
+          /tmp/tpde/build/tpde-llvm/tpde-llc --regular-exit -o /tmp/_num_tpde.o /tmp/_num.bc
+          ./gsc/gsc -:=. -c -o /tmp/tpde_workload.c bench/host-abi-workload.scm
+          ./gsc/gsc -:=. -link -o /tmp/tpde_workload_.c /tmp/tpde_workload.c
+          clang-22 -O0 -D___DONT_TRUST_C_TCO -Iinclude -emit-llvm -c /tmp/tpde_workload.c -o /tmp/tpde_workload.bc
+          clang-22 -O0 -D___DONT_TRUST_C_TCO -Iinclude -emit-llvm -c /tmp/tpde_workload_.c -o /tmp/tpde_workload_.bc
+          /tmp/tpde/build/tpde-llvm/tpde-llc --regular-exit -o /tmp/tpde_workload.o /tmp/tpde_workload.bc
+          /tmp/tpde/build/tpde-llvm/tpde-llc --regular-exit -o /tmp/tpde_workload_.o /tmp/tpde_workload_.bc
+          clang-22 /tmp/tpde_workload.o /tmp/tpde_workload_.o lib/libgambit.a -lm -ldl -lpthread -lutil -o /tmp/tpde_workload_exe
+          GAMBIT_BENCH_QUICK=1 /tmp/tpde_workload_exe -:m32768
+          rm -rf /tmp/llvm.sh /tmp/tpde /tmp/_kernel* /tmp/_num* /tmp/tpde_workload*
+
+  gcc-x86_64-single-host:
+    name: GCC x86-64 Single-Host (GNU Label-Values Baseline)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure and build single-host GCC baseline
+        run: |
+          touch configure
+          touch $(ls lib/_*.c gsi/_*.c gsc/_*.c | grep -vE '(_gambit|_gambitgsi|_gsi_|_gambitgsc|_gsc_)\.c$')
+          sleep 1
+          touch lib/_gambit.c gsi/_gambitgsi.c gsi/_gsi_.c gsc/_gambitgsc.c gsc/_gsc_.c
+          ./configure CC=gcc --enable-single-host --enable-c-opt=-O1 --enable-c-opt-rts=-O1
+          make -j$(nproc) core
+          cp gsc/gsc gsc-boot
+          rm -f gsc/_*.c gsc/_*.o gsc/libgambitgsc.a gsc/gsc
+          make -j$(nproc) -C gsc core
+          make dummy-gsc-boot
+          gcc -E -dM include/gambit.h > /tmp/gambit_macros.h
+          grep -q '^#define ___USE_LABEL_VALUES' /tmp/gambit_macros.h
+          rm -f /tmp/gambit_macros.h
+      - name: Run regression, benchmark, and unit test gates under heap cap
+        env:
+          GAMBOPT: "h262144"
+        run: |
+          make -C tests core test2 test3 test7 test8 test9
+          make -C bench bench-host-abi-quick
+          cd tests
+          ../gsi/gsi -:=.. run-unit-tests.scm unit-tests/00-test unit-tests/01-fixnum unit-tests/04-list unit-tests/05-char unit-tests/06-thread unit-tests/08-symkey unit-tests/10-tables unit-tests/15-misc
+          ../gsi/gsi -:=.. run-unit-tests.scm -gsc unit-tests/15-misc

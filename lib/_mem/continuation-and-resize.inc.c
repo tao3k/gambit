@@ -47,9 +47,13 @@ ___virtual_machine_state ___vms;)
     }
 
   occupied_words_movable = movable;
-  occupied_words_still = still;
+  gc_occupied_words_still_store (___vms, still);
 
   latest_gc_alloc = bytes_allocated;
+  ___gc_atomic_u64_store_release (
+    &___vms->mem.vm_gc_alloc_snapshot_bytes_,
+    (bytes_allocated > 0.0) ? ___CAST(___U64, bytes_allocated) : 0);
+  ___gc_atomic_u64_store_release (&___vms->mem.vm_local_alloc_since_gc_bytes_, 0);
 
 #undef ___VMSTATE_MEM
 #define ___VMSTATE_MEM(var) ___VMSTATE_FROM_PSTATE(___ps)->mem.var
@@ -205,7 +209,7 @@ ___BOOL force_contract;)
             smp_floor =
               retained_secs +
               compute_nb_msections_min(target_processor_count) +
-              compute_nb_msections_needed(demand_still + normal_overflow_reserve) +
+              compute_nb_msections_needed(requested_words_still + normal_overflow_reserve) +
               gc_policy_lazy_smp_nursery_headroom
                 (target_processor_count,
                  retained_secs,
@@ -218,6 +222,7 @@ ___BOOL force_contract;)
              nb_msections_stacks,
              occupied_words_movable,
              demand_still,
+             requested_words_still,
              normal_overflow_reserve,
              lower_bound_nb_sections,
              target_processor_count,
@@ -246,7 +251,7 @@ ___BOOL force_contract;)
                     sla_base = retained_secs;
                   sla_non_stack_secs =
                     sla_base + sla_nursery +
-                    compute_nb_msections_needed (demand_still + normal_overflow_reserve);
+                    compute_nb_msections_needed (requested_words_still + normal_overflow_reserve);
                   ___SIZE_TS sla_words =
                     ___CAST(___SIZE_TS, sla_non_stack_secs) *
                       (___MSECTION_SIZE - 2 * ___MSECTION_FUDGE) +
@@ -290,7 +295,7 @@ ___BOOL force_contract;)
 
           smp_min_sections =
             smp_base_sections +
-            compute_nb_msections_needed(demand_still + normal_overflow_reserve) +
+            compute_nb_msections_needed(requested_words_still + normal_overflow_reserve) +
             gc_policy_lazy_smp_nursery_headroom
               (target_processor_count,
                nb_msections_mature + nb_msections_survivor,
@@ -408,8 +413,10 @@ ___BOOL force_contract;)
             !___vms->mem.surv_demand_active_ &&
             !___vms->mem.high_survival_streak_)
           {
-            ___SIZE_TS live_words = ___vms->mem.major_confirmed_live_words_ +
-                                    ___vms->mem.major_confirmed_still_words_;
+            /* Only scale the movable msection nursery floor by confirmed live
+             * movable words — off-heap C-malloc stills live outside msections
+             * and must not inflate movable nursery by 4x RSS. */
+            ___SIZE_TS live_words = ___vms->mem.major_confirmed_live_words_;
             ___SIZE_TS sections = 4 * compute_nb_msections_needed (live_words);
             int cap = ___vms->mem.soft_cap_sections_;
             int target = sections < ___CAST(___SIZE_TS, cap)
@@ -444,7 +451,7 @@ ___BOOL force_contract;)
           SET_MAX(smp_base_sections, nb_msections_assigned);
           smp_min_sections =
             smp_base_sections +
-            compute_nb_msections_needed (demand_still + normal_overflow_reserve) +
+            compute_nb_msections_needed (requested_words_still + normal_overflow_reserve) +
             gc_policy_lazy_smp_nursery_headroom
               (target_processor_count,
                nb_msections_mature + nb_msections_survivor,
@@ -509,12 +516,11 @@ ___BOOL force_contract;)
         }
       if (the_msections != 0 && the_msections->nb_sections != prev_nb_sections)
         {
-          if (the_msections->nb_sections < prev_nb_sections)
-            {
-              ___WORD_STORE_RELEASE(&___vms->mem.dirty_sec_hint_overflow_, 1);
-              ___WORD_STORE_RELEASE(&___vms->mem.post_snap_sec_hint_overflow_, 1);
-              ___WORD_STORE_RELEASE(&___vms->mem.weak_sec_hint_overflow_, 1);
-            }
+          /* `gc_compact_all_mature_hint_tables_vmstate` already evicted dead
+           * mature sections above, and `adjust_msections` strictly trims unused
+           * young-tail sections (`gc_gen == 0`) above `retained_ms_now`, so
+           * mature hint tables remain intact without spurious overflow=1. */
+          gc_ensure_dirty_sec_hint_cap_vmstate (___vms, the_msections->nb_sections);
           gc_refresh_young_head (___vms);
           gc_radix_rebuild (___vms);
         }
@@ -589,10 +595,13 @@ ___BOOL force_contract;)
 }
 
 
-___HIDDEN void mark_registers
-   ___P((___PSDNC),
-        (___PSVNC)
-___PSDKR)
+___HIDDEN void mark_registers_from
+   ___P((___PSD
+         ___processor_state src_ps),
+        (___PSV
+         src_ps)
+___PSDKR
+___processor_state src_ps;)
 {
   ___PSGET
 
@@ -600,7 +609,35 @@ ___PSDKR)
   reference_location = IN_REGISTER;
 #endif
 
-  mark_array (___PSP ___ps->r, sizeof(___ps->r)/sizeof(*___ps->r));
+  mark_array (___PSP src_ps->r, sizeof(src_ps->r)/sizeof(*src_ps->r));
+}
+
+
+___HIDDEN void mark_registers
+   ___P((___PSDNC),
+        (___PSVNC)
+___PSDKR)
+{
+  ___PSGET
+  mark_registers_from (___PSP ___ps);
+}
+
+
+___HIDDEN void mark_saved_from
+   ___P((___PSD
+         ___processor_state src_ps),
+        (___PSV
+         src_ps)
+___PSDKR
+___processor_state src_ps;)
+{
+  ___PSGET
+
+#ifdef ENABLE_CONSISTENCY_CHECKS
+  reference_location = IN_SAVED;
+#endif
+
+  mark_array (___PSP src_ps->saved, sizeof(src_ps->saved)/sizeof(*src_ps->saved));
 }
 
 
@@ -610,12 +647,25 @@ ___HIDDEN void mark_saved
 ___PSDKR)
 {
   ___PSGET
+  mark_saved_from (___PSP ___ps);
+}
+
+
+___HIDDEN void mark_type_cache_from
+   ___P((___PSD
+         ___processor_state src_ps),
+        (___PSV
+         src_ps)
+___PSDKR
+___processor_state src_ps;)
+{
+  ___PSGET
 
 #ifdef ENABLE_CONSISTENCY_CHECKS
-  reference_location = IN_SAVED;
+  reference_location = IN_TYPE_CACHE;
 #endif
 
-  mark_array (___PSP ___ps->saved, sizeof(___ps->saved)/sizeof(*___ps->saved));
+  mark_array (___PSP src_ps->type_cache, sizeof(src_ps->type_cache)/sizeof(*src_ps->type_cache));
 }
 
 
@@ -625,12 +675,27 @@ ___HIDDEN void mark_type_cache
 ___PSDKR)
 {
   ___PSGET
+  mark_type_cache_from (___PSP ___ps);
+}
+
+
+___HIDDEN void mark_processor_scmobj_from
+   ___P((___PSD
+         ___processor_state src_ps),
+        (___PSV
+         src_ps)
+___PSDKR
+___processor_state src_ps;)
+{
+  ___PSGET
 
 #ifdef ENABLE_CONSISTENCY_CHECKS
-  reference_location = IN_TYPE_CACHE;
+  reference_location = IN_PROCESSOR_SCMOBJ;
 #endif
 
-  mark_array (___PSP ___ps->type_cache, sizeof(___ps->type_cache)/sizeof(*___ps->type_cache));
+  mark_array (___PSP
+              ___BODY0_AS(___PROCESSOR_SCMOBJ(src_ps),___tSTRUCTURE),
+              ___PROCESSOR_SIZE);
 }
 
 
@@ -640,14 +705,7 @@ ___HIDDEN void mark_processor_scmobj
 ___PSDKR)
 {
   ___PSGET
-
-#ifdef ENABLE_CONSISTENCY_CHECKS
-  reference_location = IN_PROCESSOR_SCMOBJ;
-#endif
-
-  mark_array (___PSP
-              ___BODY0_AS(___PROCESSOR_SCMOBJ(___ps),___tSTRUCTURE),
-              ___PROCESSOR_SIZE);
+  mark_processor_scmobj_from (___PSP ___ps);
 }
 
 

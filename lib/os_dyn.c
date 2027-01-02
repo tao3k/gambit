@@ -17,6 +17,20 @@
 #include "os_files.h"
 #include "os_dyn.h"
 
+#if defined(USE_dlopen) && ___WORD_WIDTH == 64
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <stdarg.h>
+#include <setjmp.h>
+#include <unistd.h>
+#include <sys/mman.h>
+#if defined(__APPLE__) && defined(__aarch64__)
+#include <libkern/OSCacheControl.h>
+#include <pthread.h>
+#endif
+#endif
+
 
 /*---------------------------------------------------------------------------*/
 
@@ -41,6 +55,10 @@ ___HIDDEN void setup_dynamic_load ___PVOID
 #ifdef ___DL_DESCR
 
   ___dyn_mod.dl_list = 0;
+
+#if defined(USE_dlopen) && ___WORD_WIDTH == 64 && !defined(___USE_NO_THREAD_SYSTEM)
+  ___MUTEX_INIT(___dyn_mod.mir_mut);
+#endif
 
 #endif
 }
@@ -97,6 +115,10 @@ ___HIDDEN ___dl_entry *dyn_dl_list_take_all ___PVOID
 
 #endif
 
+#include "_os_dyn/mir-api.inc"
+#include "_os_dyn/mir-bridge.inc"
+#include "_os_dyn/mir-loader.inc"
+
 
 ___HIDDEN ___SCMOBJ dynamic_load_module
    ___P((___STRING_TYPE(___DL_PATH_CE_SELECT) cpath,
@@ -125,6 +147,10 @@ void **linker;)
 
   if (p == 0)
     return ___FIX(___HEAP_OVERFLOW_ERR);
+
+#if defined(USE_dlopen) && ___WORD_WIDTH == 64
+  p->mir_ctx = 0;
+#endif
 
 #ifdef USE_shl_load
 
@@ -307,31 +333,36 @@ void **linker;)
 
 #ifdef USE_dlopen
 
+#if ___WORD_WIDTH == 64
+  if (!gmir_try_load_file (cpath, clinkername, p, linker, &result))
+#endif
+    {
 #ifdef RTLD_NOW
-  p->descr = dlopen (cpath, RTLD_NOW);
+      p->descr = dlopen (cpath, RTLD_NOW);
 #else
-  p->descr = dlopen (cpath, 1);
+      p->descr = dlopen (cpath, 1);
 #endif
 
-  if (p->descr != 0 &&
-      (*linker = dlsym (p->descr, clinkername)) != 0)
-    result = ___FIX(___NO_ERR);
-  else
-    {
-      char *err = ___CAST(char*,dlerror ());
+      if (p->descr != 0 &&
+          (*linker = dlsym (p->descr, clinkername)) != 0)
+        result = ___FIX(___NO_ERR);
+      else
+        {
+          char *err = ___CAST(char*,dlerror ());
 
-      if (err == NULL)
-        result = ___FIX(___DYNAMIC_LOADING_LOOKUP_ERR);
-      else if ((e = ___NONNULLCHARSTRING_to_SCMOBJ
-                      (___PSTATE,
-                       err,
-                       &result,
-                       ___RETURN_POS))
-               != ___FIX(___NO_ERR))
-        result = e;
+          if (err == NULL)
+            result = ___FIX(___DYNAMIC_LOADING_LOOKUP_ERR);
+          else if ((e = ___NONNULLCHARSTRING_to_SCMOBJ
+                          (___PSTATE,
+                           err,
+                           &result,
+                           ___RETURN_POS))
+                   != ___FIX(___NO_ERR))
+            result = e;
 
-      if (p->descr != 0)
-        dlclose (p->descr);
+          if (p->descr != 0)
+            dlclose (p->descr);
+        }
     }
 
 #endif
@@ -497,7 +528,31 @@ ___HIDDEN void cleanup_dynamic_load ___PVOID
 #endif
 
 #ifdef USE_dlopen
-      dlclose (p->descr);
+#if ___WORD_WIDTH == 64
+      if (p->mir_ctx != 0)
+        gmir_finish_ctx (p->mir_ctx);
+      else
+#endif
+      /*
+       * Calling dlclose() one-by-one on dynamically loaded .o1 modules during
+       * VM shutdown (___cleanup_os) is both slow and hazardous on modern POSIX
+       * loaders:
+       *  1. On Darwin dyld4, it triggers O(N^2) ExternallyViewableState /
+       *     generateAtlas() work plus synchronous Mach notifications (25-30s
+       *     on exit when hundreds of .o1 modules are loaded).
+       *  2. On Linux/POSIX, dynamically loaded FFI modules that register
+       *     callbacks with shared libraries (e.g. OpenSSL ex_data free hooks
+       *     or pthread_atfork handlers) get unmapped before process atexit()
+       *     library destructors run.
+       * Skip dlclose() during shutdown unless ___FORCE_DLCLOSE is explicitly
+       * defined; the OS reclaims all mapped images at process termination.
+       */
+#ifdef ___FORCE_DLCLOSE
+      if (p->descr != 0)
+        dlclose (p->descr);
+#else
+      (void)0;
+#endif
 #endif
 
 #ifdef USE_NSLinkModule
@@ -508,6 +563,9 @@ ___HIDDEN void cleanup_dynamic_load ___PVOID
       p = next;
     }
 
+#if defined(USE_dlopen) && ___WORD_WIDTH == 64
+  gmir_cleanup_all ();
+#endif
 #endif
 
 #endif

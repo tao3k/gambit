@@ -122,7 +122,7 @@
         ___UWORD ___gss_fb = ___gss_p->mem.wb_fast_base_; \
         if (___EXPECT_FALSE(((___gss_a ^ ___gss_fb) & ___gss_p->mem.wb_fast_mask_) != 0 && \
                             ((___gss_a ^ ___gss_p->mem.wb_hot_cards_[___GC_WB_HOT_CARD_IDX(___gss_a)]) >> (___GC_CARD_SHIFT_WORDS + ___LWS)) != 0 && \
-                            (obj) != ___gss_p->mem.wb_hot_still_obj_)) \
+                            (obj) != ___WORD_LOAD_RELAXED(___CAST(___VOLATILE ___WORD*, &___gss_p->mem.wb_hot_still_obj_)))) \
           { \
             int ___gss_vt = ___HD_TYP(___HEADER(___gss_v)); \
             if (___EXPECT_FALSE(___gss_fb <= 1u || \
@@ -164,7 +164,7 @@
             ___UWORD ___gs3_hc3 = ___gs3_p->mem.wb_hot_cards_[___GC_WB_HOT_CARD_IDX(___gs3_a3)]; \
             if (___EXPECT_FALSE((((___gs3_a1 ^ ___gs3_hc1) | \
                                  (___gs3_a3 ^ ___gs3_hc3)) >> (___GC_CARD_SHIFT_WORDS + ___LWS)) != 0 && \
-                                (obj) != ___gs3_p->mem.wb_hot_still_obj_)) \
+                                (obj) != ___WORD_LOAD_RELAXED(___CAST(___VOLATILE ___WORD*, &___gs3_p->mem.wb_hot_still_obj_)))) \
               { \
                 int ___gs3_vt = ___HD_TYP(___HEADER(___gs3_v)); \
                 if (___EXPECT_FALSE(___gs3_fb <= 1u || \
@@ -192,7 +192,7 @@
         if (___EXPECT_FALSE(((___gss_a ^ ___gss_fb) & ___gss_p->mem.wb_fast_mask_) != 0)) \
           { \
             if (___EXPECT_FALSE(((___gss_a ^ ___gss_p->mem.wb_hot_cards_[___GC_WB_HOT_CARD_IDX(___gss_a)]) >> (___GC_CARD_SHIFT_WORDS + ___LWS)) != 0 && \
-                                (obj) != ___gss_p->mem.wb_hot_still_obj_)) \
+                                (obj) != ___WORD_LOAD_RELAXED(___CAST(___VOLATILE ___WORD*, &___gss_p->mem.wb_hot_still_obj_)))) \
               { \
                 int ___gss_vt = ___HD_TYP(___HEADER(___gss_v)); \
                 if (___EXPECT_FALSE(___gss_fb <= 1u || \
@@ -265,7 +265,7 @@
             ___UWORD ___gs3_hc3 = ___gs3_p->mem.wb_hot_cards_[___GC_WB_HOT_CARD_IDX(___gs3_a3)]; \
             if (___EXPECT_FALSE((((___gs3_a1 ^ ___gs3_hc1) | \
                                  (___gs3_a3 ^ ___gs3_hc3)) >> (___GC_CARD_SHIFT_WORDS + ___LWS)) != 0 && \
-                                (obj) != ___gs3_p->mem.wb_hot_still_obj_)) \
+                                (obj) != ___WORD_LOAD_RELAXED(___CAST(___VOLATILE ___WORD*, &___gs3_p->mem.wb_hot_still_obj_)))) \
               { \
                 int ___gs3_vt = ___HD_TYP(___HEADER(___gs3_v)); \
                 if (___EXPECT_FALSE(___gs3_fb <= 1u || \
@@ -334,10 +334,13 @@
 #ifdef ___SINGLE_THREADED_VMS
 #define ___GC_MOVE_SLOTS(ps,obj,dst_ptr,src_ptr,words) \
   do { \
+    ___processor_state ___gms_p = (ps); \
     ___WORD *___gms_d = (dst_ptr); \
     ___WORD *___gms_s = (src_ptr); \
     ___SIZE_TS ___gms_n = (words); \
-    ___GC_WRITE_BARRIER_RANGE((ps), (obj), ___gms_d, ___gms_n); \
+    ___GC_WRITE_BARRIER_RANGE(___gms_p, (obj), ___gms_d, ___gms_n); \
+    if (___EXPECT_FALSE(___gms_p->mem.satb_active_ > 1) && ___gms_n > 0 && ___gms_d != ___gms_s) \
+      ___EXT(___gc_satb_barrier_range)(___gms_p, ___gms_s, ___gms_n); \
     if (___gms_n > 0 && ___gms_d != ___gms_s) \
       memmove (___gms_d, ___gms_s, ___gms_n * ___WS); \
   } while (0)
@@ -349,6 +352,8 @@
     ___WORD *___gms_s = (src_ptr); \
     ___SIZE_TS ___gms_n = (words); \
     ___GC_WRITE_BARRIER_RANGE(___gms_p, (obj), ___gms_d, ___gms_n); \
+    if (___EXPECT_FALSE(___gms_p->mem.satb_active_ > 1) && ___gms_n > 0 && ___gms_d != ___gms_s) \
+      ___EXT(___gc_satb_barrier_range)(___gms_p, ___gms_s, ___gms_n); \
     if (___gms_n > 0 && ___gms_d != ___gms_s) \
       { \
         ___BOOL ___gms_rel = ((___gms_p->mem.wb_fast_base_ & 1u) != 0); \
@@ -409,6 +414,8 @@
               ___MAKE_HD((___gsh_tw - 1) << ___LWS, ___sU8VECTOR, ___MOVABLE0)); \
           } \
       } \
+    else if (___EXPECT_FALSE(___gsh_p->mem.satb_active_ != 0)) \
+      ___EXT(___gc_shrink_object_slow)(___gsh_p, ___gsh_o, ___gsh_h, ___gsh_nh); \
     else \
       ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*, ___gsh_h), ___gsh_nh); \
   } while (0)

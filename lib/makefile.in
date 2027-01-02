@@ -92,6 +92,7 @@ OS_IO_SOURCES = _os_io/device-close-and-select.inc _os_io/device-groups.inc _os_
   _os_io/process-exec-helpers.inc _os_io/process-sigchld-and-pty.inc _os_io/process-spawn.inc _os_io/process-streams.inc \
   _os_io/select-reactor.inc _os_io/serial-streams.inc _os_io/tcp-server-and-udp.inc \
   _os_io/tcp-stream-connect.inc _os_io/tcp-streams.inc _os_io/timer-and-byte-streams.inc _os_io/tls-streams.inc
+OS_DYN_SOURCES = _os_dyn/mir-api.inc _os_dyn/mir-bridge.inc _os_dyn/mir-loader.inc
 MEMORY_LEGACY_SOURCES = _mem_legacy/configuration.inc.c _mem_legacy/heap-parameters.inc.c \
   _mem_legacy/aligned-and-rc-allocation.inc.c _mem_legacy/movable-sections.inc.c \
   _mem_legacy/permanent-allocation.inc.c _mem_legacy/still-and-object-allocation.inc.c \
@@ -129,7 +130,7 @@ ZERO_GC_SOURCES = _zero_gc/broadcast-wait.inc _zero_gc/broadcast.inc _zero_gc/mp
   _zero_gc/shm-attach.inc _zero_gc/shm-broadcast-slab.inc _zero_gc/shm-broadcast-typed.inc \
   _zero_gc/shm-slab-typed.inc _zero_gc/slab-fd-io.inc _zero_gc/slab-fd-iov.inc \
   _zero_gc/slab-io.inc _zero_gc/slab.inc _zero_gc/wait.inc
-NORMAL_INC = $(OS_IO_SOURCES) $(MEMORY_LEGACY_SOURCES) $(MEMORY_GEN_SOURCES) $(SETUP_SOURCES) $(OS_THREAD_SOURCES) $(ZERO_GC_SOURCES)
+NORMAL_INC = $(OS_IO_SOURCES) $(OS_DYN_SOURCES) $(MEMORY_LEGACY_SOURCES) $(MEMORY_GEN_SOURCES) $(SETUP_SOURCES) $(OS_THREAD_SOURCES) $(ZERO_GC_SOURCES)
 NORMAL_H = setup.h mem.h os.h os_setup.h os_base.h os_thread.h os_time.h os_shell.h os_files.h os_dyn.h os_tty.h os_io.h c_intf.h actlog.h dead.h conc_primitives.h _conc/prologue.h _conc/os_futex.h _conc/futex.h _conc/srfi230.h
 NORMAL_O = main@obj@ setup@obj@ mem@obj@ c_intf@obj@ actlog@obj@ os_setup@obj@ os_base@obj@ os_thread@obj@ os_time@obj@ os_shell@obj@ os_files@obj@ os_dyn@obj@ os_tty@obj@ os_io@obj@
 NORMAL_O_PLUS = +main@obj@ +setup@obj@ +mem@obj@ +c_intf@obj@ +actlog@obj@ +os_setup@obj@ +os_base@obj@ +os_thread@obj@ +os_time@obj@ +os_shell@obj@ +os_files@obj@ +os_dyn@obj@ +os_tty@obj@ +os_io@obj@
@@ -185,10 +186,10 @@ MODULES_O_COMMA = _kernel@obj@,_system@obj@,_num@obj@,_std@obj@,\
 NORMAL_O_IN_COMPILE_ORDER = main@obj@ os_tty@obj@ c_intf@obj@ actlog@obj@ \
 os_io@obj@ setup@obj@ mem@obj@ os_files@obj@ os_setup@obj@ os_base@obj@ \
 os_thread@obj@ os_time@obj@ os_shell@obj@ os_dyn@obj@
-MODULES_O_IN_COMPILE_ORDER = _io@obj@ _num@obj@ _std@obj@ \
+MODULES_O_IN_COMPILE_ORDER = _std@obj@ _io@obj@ _num@obj@ \
 _repl@obj@ _eval@obj@ _nonstd@obj@ _kernel@obj@ _thread@obj@ _system@obj@ \
 _module@obj@
-MODULES_C_IN_COMPILE_ORDER = _io.c _num.c _std.c \
+MODULES_C_IN_COMPILE_ORDER = _std.c _io.c _num.c \
 _repl.c _eval.c _nonstd.c _kernel.c _thread.c _system.c \
 _module.c
 
@@ -201,7 +202,7 @@ LIBRARY_OBJECTS = $(NORMAL_O) $(MODULES_O) $(GAMBIT_LIB_O)
 LIBRARY_OBJECTS_PLUS = $(NORMAL_O_PLUS) $(MODULES_O_PLUS) +$(GAMBIT_LIB_O)
 LIBRARY_OBJECTS_COMMA = $(NORMAL_O_COMMA),$(MODULES_O_COMMA),$(GAMBIT_LIB_O)
 LIBRARY_OBJECTS_IN_COMPILE_ORDER = \
-$(MODULES_O_IN_COMPILE_ORDER) $(NORMAL_O_IN_COMPILE_ORDER) $(GAMBIT_LIB_O)
+$(GAMBIT_LIB_O) $(MODULES_O_IN_COMPILE_ORDER) $(NORMAL_O_IN_COMPILE_ORDER)
 
 LIBRARIES = $(LIBRARY)$(LIB_VERSION_SUFFIX)
 
@@ -234,6 +235,7 @@ DISTFILES = $(RCFILES) $(GENDISTFILES)
 INSTFILES_LIB_DATA = $(LIBRARIES_SCM) $(GAMBIT_LIBS)
 
 GAMBITDIR_INCLUDE = $(rootfromhere)/include
+GAMBITDIR_BIN = $(rootfromhere)/bin
 GAMBITDIR_LIB = $(rootfromhere)/lib
 GAMBITDIR_LIB_GSI = $(rootfromhere)/gsi
 GAMBITDIR_LIB_GSC = $(rootfromhere)/gsc
@@ -258,7 +260,7 @@ core-post:
 
 phase1: $(MODULES_C_IN_COMPILE_ORDER) $(GAMBIT_LIB_C)
 
-phase2:
+phase2: $(NORMAL_O_IN_COMPILE_ORDER)
 
 phase3: core
 
@@ -356,49 +358,63 @@ $(srcdirpfx)$(rootfromhere)/lib/_syntax-xform.scm \
 $(srcdirpfx)$(rootfromhere)/lib/_syntax.scm \
 $(srcdirpfx)$(rootfromhere)/lib/_with-syntax-boot.scm
 
-$(MODULES_O) $(NORMAL_O): $(srcdirpfx)$(rootfromhere)/include/gambit.h
+GAMBIT_BUILD_PCH_DEP = $(patsubst @%,,@GAMBIT_BUILD_PCH_DEP@)
+GAMBIT_BUILD_OBJ_DEP = $(patsubst @%,,@GAMBIT_BUILD_OBJ_DEP@)
+
+$(NORMAL_O): $(srcdirpfx)$(rootfromhere)/include/gambit.h
+
+$(MODULES_O) $(GAMBIT_LIB_O): $(srcdirpfx)$(rootfromhere)/include/gambit.h $(GAMBIT_BUILD_PCH_DEP) $(GAMBIT_BUILD_OBJ_DEP)
+
+$(rootfromhere)/include/gambit-build.h.pch: $(srcdirpfx)$(rootfromhere)/include/gambit.h
+	@cd $(rootfromhere)/include && $(MAKE) gambit-build.h.pch
+
+$(rootfromhere)/include/gambit-build-pch.h.gch: $(srcdirpfx)$(rootfromhere)/include/gambit.h
+	@cd $(rootfromhere)/include && $(MAKE) gambit-build-pch.h.gch
+
+$(rootfromhere)/bin/gambuild-C: $(rootfromhere)/bin/gambuild-C.unix
+	@cd $(rootfromhere)/bin && $(MAKE) gambuild-C
 
 _kernel.c: $(KERNEL_SOURCES)
 _kernel@obj@: _kernel.c $(srcdirpfx)$(rootfromhere)/include/stamp.h os.h os_setup.h os_base.h os_time.h os_shell.h os_files.h os_dyn.h os_tty.h os_io.h setup.h mem.h c_intf.h
-	@BUILD_OBJ@ -D___LIBRARY
+	@BUILD_OBJ_MODULE@ -D___LIBRARY
 
 _system.c: gambit/char/char\#.scm gambit/char/CaseFolding.txt gambit/char/PropList.txt gambit/char/SpecialCasing.txt gambit/char/UnicodeData.txt
 
 _system@obj@: _system.c
-	@BUILD_OBJ@ -D___LIBRARY
+	@BUILD_OBJ_MODULE@ -D___LIBRARY
 
 _num.c: gambit/random/random.scm gambit/random/random\#.scm
 
 _num@obj@: _num.c mem.h
-	@BUILD_OBJ@ -D___LIBRARY
+	@BUILD_OBJ_MODULE@ -D___LIBRARY
 
 _std.c: gambit/boolean/boolean.scm gambit/boolean/boolean\#.scm gambit/symkey/symkey.scm gambit/symkey/symkey\#.scm gambit/list/list.scm gambit/list/list\#.scm gambit/vector/vector.scm gambit/vector/vector\#.scm gambit/string/string.scm gambit/string/string\#.scm gambit/procedure/procedure.scm gambit/procedure/procedure\#.scm gambit/promise/promise.scm gambit/promise/promise\#.scm gambit/parameter/parameter.scm gambit/parameter/parameter\#.scm gambit/char/char.scm gambit/char/char\#.scm gambit/char/CaseFolding.txt gambit/char/PropList.txt gambit/char/SpecialCasing.txt gambit/char/UnicodeData.txt
 _std@obj@: _std.c os.h
-	@BUILD_OBJ@ -D___LIBRARY
+	@BUILD_OBJ_MODULE@ -D___LIBRARY
 
 _eval.c: $(EVAL_SOURCES)
 _eval@obj@: _eval.c
-	@BUILD_OBJ@ -D___LIBRARY
+	@BUILD_OBJ_MODULE@ -D___LIBRARY
 
 _module@obj@: _module.c
-	@BUILD_OBJ@ -D___LIBRARY
+	@BUILD_OBJ_MODULE@ -D___LIBRARY
 
 _io@obj@: _io.c
-	@BUILD_OBJ@ -D___LIBRARY
+	@BUILD_OBJ_MODULE@ -D___LIBRARY
 
 _nonstd.c: gambit/env-vars/env-vars.scm gambit/env-vars/env-vars\#.scm gambit/process/process.scm gambit/process/process\#.scm
 _nonstd@obj@: _nonstd.c
-	@BUILD_OBJ@ -D___LIBRARY
+	@BUILD_OBJ_MODULE@ -D___LIBRARY
 
 _thread.c: $(THREAD_SOURCES)
 _thread@obj@: _thread.c
-	@BUILD_OBJ@ -D___LIBRARY
+	@BUILD_OBJ_MODULE@ -D___LIBRARY
 
 _repl@obj@: _repl.c
-	@BUILD_OBJ@ -D___LIBRARY
+	@BUILD_OBJ_MODULE@ -D___LIBRARY
 
 $(GAMBIT_LIB_O): $(GAMBIT_LIB_C)
-	@BUILD_OBJ@ -D___LIBRARY
+	@BUILD_OBJ_MODULE@ -D___LIBRARY
 
 main@obj@: main.c os.h os_setup.h os_base.h os_shell.h setup.h
 	@BUILD_OBJ_RTS@ -D___LIBRARY
@@ -433,7 +449,7 @@ os_shell@obj@: os_shell.c os.h os_setup.h os_base.h os_shell.h os_files.h
 os_files@obj@: os_files.c os.h os_base.h os_shell.h os_files.h setup.h
 	@BUILD_OBJ_RTS@ -D___LIBRARY
 
-os_dyn@obj@: os_dyn.c os.h os_base.h os_shell.h os_files.h os_dyn.h
+os_dyn@obj@: os_dyn.c $(OS_DYN_SOURCES) os.h os_base.h os_shell.h os_files.h os_dyn.h
 	@BUILD_OBJ_RTS@ -D___LIBRARY
 
 os_tty@obj@: os_tty.c os.h os_setup.h os_thread.h os_base.h os_tty.h os_shell.h os_io.h mem.h c_intf.h

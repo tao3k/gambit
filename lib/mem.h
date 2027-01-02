@@ -117,6 +117,12 @@ extern void ___cleanup_mem_vmstate
 extern void ___cleanup_mem ___PVOID;
 
 
+extern ___SCMOBJ ___alloc_scmobj_no_gc
+   ___P((___processor_state ___ps,
+         int subtype,
+         ___SIZE_TS bytes),
+        ());
+
 extern ___BOOL ___garbage_collect_pstate
    ___P((___processor_state ___ps,
          ___SIZE_TS requested_words_still),
@@ -245,7 +251,7 @@ extern ___SCMOBJ ___find_global_var_bound_to
 
 extern void ___glo_list_setup ___PVOID;
 
-extern void ___glo_list_add
+extern ___SCMOBJ ___glo_list_add
    ___P((___glo_struct *glo),
         ());
 

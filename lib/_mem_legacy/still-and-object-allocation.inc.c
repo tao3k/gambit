@@ -116,16 +116,19 @@ ___SIZE_TS bytes;)
 }
 
 
-___HIDDEN ___WORD alloc_scmobj_still
+___HIDDEN ___WORD alloc_scmobj_still_ex
    ___P((___processor_state ___ps,
          int subtype,
-         ___SIZE_TS bytes),
+         ___SIZE_TS bytes,
+         ___BOOL allow_gc),
         (___ps,
          subtype,
-         bytes)
+         bytes,
+         allow_gc)
 ___processor_state ___ps;
 int subtype;
-___SIZE_TS bytes;)
+___SIZE_TS bytes;
+___BOOL allow_gc;)
 {
   void *ptr;
   ___WORD *base;
@@ -134,7 +137,7 @@ ___SIZE_TS bytes;)
   ___SIZE_TS words_including_deferred = words + words_still_objs_deferred;
 
 #ifdef CALL_GC_FREQUENTLY
-  if (--___gc_calls_to_punt < 0) goto invoke_gc;
+  if (allow_gc && --___gc_calls_to_punt < 0) goto invoke_gc;
 #endif
 
   if (words_including_deferred <= ___MAX_STILL_DEFERRED)
@@ -178,7 +181,7 @@ ___SIZE_TS bytes;)
 
       ALLOC_MEM_LOCK();
 
-      if (words_including_deferred <= compute_free_heap_space_approximately())
+      if (!allow_gc || words_including_deferred <= compute_free_heap_space_approximately())
         {
           /*
            * There is sufficient free heap space, so no need to call GC.
@@ -288,7 +291,22 @@ ___SIZE_TS bytes;)
   if (___ps == NULL)
     return alloc_scmobj_perm (subtype, bytes);
   else
-    return alloc_scmobj_still (___ps, subtype, bytes);
+    return alloc_scmobj_still_ex (___ps, subtype, bytes, 1);
+}
+
+
+___SCMOBJ ___alloc_scmobj_no_gc
+   ___P((___processor_state ___ps,
+         int subtype,
+         ___SIZE_TS bytes),
+        (___ps,
+         subtype,
+         bytes)
+___processor_state ___ps;
+int subtype;
+___SIZE_TS bytes;)
+{
+  return alloc_scmobj_still_ex (___ps, subtype, bytes, 0);
 }
 
 

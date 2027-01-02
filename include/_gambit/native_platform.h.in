@@ -216,3 +216,14 @@ typedef struct ___glo_list_struct
     ___glo_sublist_struct sublist[___GLO_SUBLIST_COUNT];
   } ___glo_list_struct;
 
+#define ___GLO_SEGMENT_SHIFT 12
+#define ___GLO_SEGMENT_SIZE (((___SIZE_T)1) << ___GLO_SEGMENT_SHIFT)
+#define ___GLO_SEGMENT_MASK (___GLO_SEGMENT_SIZE-1)
+
+typedef struct ___glo_table_struct
+  {
+    struct ___glo_table_struct *previous;
+    ___SIZE_T capacity; /* number of segment pointers */
+    ___SCMOBJ *segments[1];
+  } ___glo_table;
+

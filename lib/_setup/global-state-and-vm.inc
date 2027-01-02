@@ -129,11 +129,9 @@ ___virtual_machine_state ___vms;)
         {
           ___processor_state ops =
             ___PSTATE_FROM_PROCESSOR_ID (___CAST(int, owner), ___vms);
-          ___WORD *ss;
           ___AW_SIGNAL_STORE_RELEASE (&___vms->solo_lease_revoke_req_, 1);
-          ss = ___SIGNAL_SAFE_PTR_LOAD_ACQUIRE (&ops->stack_start);
-          if (ss != 0)
-            ___SIGNAL_SAFE_PTR_STORE_RELEASE (&ops->stack_trip, ss);
+          if (___SIGNAL_SAFE_PTR_LOAD_ACQUIRE (&ops->stack_start) != 0)
+            ___SIGNAL_SAFE_PTR_STORE_RELEASE (&ops->stack_trip, ___STACK_TRIP_MAX);
         }
     }
 #else
@@ -160,17 +158,21 @@ ___processor_state ___ps;)
           ___SHARED_MEMORY_BARRIER ();
           if (___vms != NULL && ___AW_LOAD_ACQUIRE (&___vms->solo_lease_owner_) == id)
             {
-              ___AW_STORE_RELEASE (&___vms->solo_lease_revoke_req_, 0);
               ___AW_STORE_RELEASE (&___vms->solo_lease_owner_, -1);
+              ___SHARED_MEMORY_BARRIER ();
+              if (___EXPECT_FALSE(___AW_LOAD_ACQUIRE (&___vms->solo_lease_revoke_req_) != 0))
+                {
+                  ___AW_STORE_RELEASE (&___vms->solo_lease_revoke_req_, 0);
 #if defined(___CONC_HAVE_U32_ATOMICS) && defined(___CONC_HAVE_NATIVE_FUTEX) && \
     !defined(___USE_emulated_sync) && !defined(___USE_sequential_sync)
-              {
-                ___CONC_VOLATILE uint32_t *seq_p =
-                  ___CAST(___CONC_VOLATILE uint32_t*, ___AU32_PTR (&___vms->solo_lease_seq_));
-                (void)___CONC_U32_FETCH_ADD_SEQ_CST (seq_p, 1u);
-                ___CONC_FUTEX_WAKE_ALL_U32 (seq_p);
-              }
+                  {
+                    ___CONC_VOLATILE uint32_t *seq_p =
+                      ___CAST(___CONC_VOLATILE uint32_t*, ___AU32_PTR (&___vms->solo_lease_seq_));
+                    (void)___CONC_U32_FETCH_ADD_SEQ_CST (seq_p, 1u);
+                    ___CONC_FUTEX_WAKE_ALL_U32 (seq_p);
+                  }
 #endif
+                }
             }
         }
     }
@@ -214,12 +216,17 @@ ___processor_state ___ps;)
         ___GC_ATOMIC_LOAD_ACQUIRE (&___vms->mem.major_phase_) != ___GC_MAJOR_IDLE)
       {
         ___AW_STORE_RELEASE (&___vms->solo_lease_owner_, -1);
-        {
-          ___CONC_VOLATILE uint32_t *seq_p =
-            ___CAST(___CONC_VOLATILE uint32_t*, ___AU32_PTR (&___vms->solo_lease_seq_));
-          (void)___CONC_U32_FETCH_ADD_SEQ_CST (seq_p, 1u);
-          ___CONC_FUTEX_WAKE_ALL_U32 (seq_p);
-        }
+        ___SHARED_MEMORY_BARRIER ();
+        if (___EXPECT_FALSE(___AW_LOAD_ACQUIRE (&___vms->solo_lease_revoke_req_) != 0))
+          {
+            ___AW_STORE_RELEASE (&___vms->solo_lease_revoke_req_, 0);
+            {
+              ___CONC_VOLATILE uint32_t *seq_p =
+                ___CAST(___CONC_VOLATILE uint32_t*, ___AU32_PTR (&___vms->solo_lease_seq_));
+              (void)___CONC_U32_FETCH_ADD_SEQ_CST (seq_p, 1u);
+              ___CONC_FUTEX_WAKE_ALL_U32 (seq_p);
+            }
+          }
         return;
       }
     ___ps->mem.wb_solo_lease_ = 1;
@@ -408,9 +415,8 @@ ___WORD expected_epoch;)
                     if (kps != ___ps &&
                         ___AW_LOAD_RELAXED (&kps->idle_parked_) == 0)
                       {
-                        ___WORD *ss = ___PTR_LOAD_ACQUIRE (&kps->stack_start);
-                        if (ss != 0)
-                          ___PTR_STORE_RELEASE (&kps->stack_trip, ss);
+                        if (___PTR_LOAD_ACQUIRE (&kps->stack_start) != 0)
+                          ___PTR_STORE_RELEASE (&kps->stack_trip, ___STACK_TRIP_MAX);
                         break;
                       }
                   }

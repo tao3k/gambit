@@ -157,14 +157,14 @@ ___SIZE_TS min_words;)
   if (___gc_u16_load_relaxed (&sec->immix_hole_lines) < need_lines)
     return 0;
 
-    if (!gc_immix_find_avail_hole_run (sec, sec->immix_line_cursor, need_lines,
-                                       &l0, &l1, &first_avail))
-      {
-        if (sec->immix_line_cursor == 0u ||
-            !gc_immix_find_avail_hole_run (sec, 0u, need_lines,
-                                           &l0, &l1, &first_avail))
-          return 0;
-      }
+  if (!gc_immix_find_avail_hole_run (sec, sec->immix_line_cursor, need_lines,
+                                     &l0, &l1, &first_avail))
+    {
+      if (sec->immix_line_cursor == 0u ||
+          !gc_immix_find_avail_hole_run (sec, 0u, need_lines,
+                                         &l0, &l1, &first_avail))
+        return 0;
+    }
 
   gc_immix_seal_active_hole_span (sec, used_end, ___ps->mem.promo_chunk_words_);
   gc_immix_line_consume_range (sec, l0, l1);
@@ -315,8 +315,7 @@ ___SIZE_TS min_words;)
                   s->major_hole_end   = ___CAST(___SIZE_TS, l1) << ___GC_CARD_SHIFT_WORDS;
                   s->immix_promoted_acc = 0;
                   ___U8_STORE_RELEASE(&s->gc_role, 3);
-                  if ((s->gc_flags & ___GC_SEC_HAS_PTRS) == 0)
-                    s->gc_flags |= ___GC_SEC_HAS_PTRS;
+                  ___GC_SEC_FLAGS_SET(s, ___GC_SEC_HAS_PTRS);
                   ALLOC_MEM_UNLOCK();
 
                   if (l1 > l0 && cidx_base + l1 <= ___GC_MSECTION_CARDS)
@@ -378,7 +377,7 @@ ___SIZE_TS promo_chunk_words;)
 #endif
   ___vms->mem.occupied_words_mature_movable_ += promoted;
   if (promoted > 0)
-    sec->gc_flags &= ~___GC_SEC_POST_SNAP_SCANNED;
+    ___GC_SEC_FLAGS_CLEAR(sec, ___GC_SEC_POST_SNAP_SCANNED);
   if (___GC_ATOMIC_LOAD_ACQUIRE(&___vms->mem.major_phase_) == ___GC_MAJOR_CONCURRENT_SWEEP)
     {
       if (___WORD_LOAD_RELAXED(___CAST(___VOLATILE ___WORD*, &sec->major_mark_epoch)) ==
@@ -488,7 +487,7 @@ ___BOOL record_hint_now;)
     {
       hm->mature_words = used_off;
     }
-  hm->gc_flags = (hm->gc_flags | ___GC_SEC_HAS_PTRS) & ~___GC_SEC_POST_SNAP_SCANNED;
+  ___GC_SEC_FLAGS_UPDATE(hm, ___GC_SEC_POST_SNAP_SCANNED, ___GC_SEC_HAS_PTRS);
   ___U8_STORE_RELEASE(&hm->gc_role, 1);
 }
 

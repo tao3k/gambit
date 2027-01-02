@@ -43,7 +43,13 @@ ___WORD n;)
   ___BOOL has_surv = (surv_on || ___vms->mem.nb_msections_survivor_ != 0);
   ___WORD *salloc = surv_on ? surv_heap_ptr : 0;
   ___WORD *slimit = surv_on ? surv_heap_limit : 0;
-  ___UWORD last_card_key = ~___CAST(___UWORD, 0);
+  ___UWORD last_card_key = ___ps->mem.promo_last_card_key_;
+  ___BOOL use_minor_bloom =
+    ((gc_is_minor == ___GC_MODE_MINOR ||
+      gc_is_minor == ___GC_MODE_FULL_IMMIX ||
+      gc_is_minor == ___GC_MODE_MINOR_EVAC) &&
+     ___vms->mem.minor_bloom_ready_ != 0);
+  ___gc_atomic_u64_t *minor_bloom = ___vms->mem.minor_young_bloom_;
   ___msection *tail_mat_sec = 0;
   ___msection *tail_surv_sec = 0;
 #ifndef ___SINGLE_THREADED_VMS
@@ -56,8 +62,9 @@ ___WORD n;)
   mark_array_call_line = line;
 #endif
 
-  /* Steady-state pure-Minor fast path: zero Survivor/Evac branches or state. */
-  if (___EXPECT_TRUE(gc_is_minor == ___GC_MODE_MINOR && !has_surv))
+  /* Steady-state pure-Minor / Full-Immix-prefix fast path: zero Survivor/Evac branches or state. */
+  if (___EXPECT_TRUE((gc_is_minor == ___GC_MODE_MINOR ||
+                      gc_is_minor == ___GC_MODE_FULL_IMMIX) && !has_surv))
     {
       while (n-- > 0)
         {
@@ -68,6 +75,9 @@ ___WORD n;)
             if (___MEM_ALLOCATED(obj))
               {
                 ___WORD *body = ___BODY0(obj);
+                if (use_minor_bloom &&
+                    !gc_minor_bloom_may_contain (minor_bloom, ___CAST(___UWORD, body - 1)))
+                  continue;
 #ifdef ___SINGLE_THREADED_VMS
                 ___WORD head = body[-1];
 #else
@@ -240,11 +250,12 @@ ___WORD n;)
           }
         }
       alloc_heap_ptr = alloc;
+      ___ps->mem.promo_last_card_key_ = last_card_key;
       return;
     }
 
   /* Dedicated full-span-safe FULL_COMPACT Cheney fast path: zero Survivor/Evac
-   * branches and direct O(1) self-aligned msection role check on ___MOVABLE1. */
+   * branches and L1D-cached O(1) self-aligned Fromspace check on ___MOVABLE1. */
   if (gc_is_minor == ___GC_MODE_FULL && ___vms->mem.custom_msection_alloc_ == 0)
     {
       while (n-- > 0)
@@ -270,19 +281,7 @@ ___WORD n;)
                   validate_old_obj (___PSP obj);
 #endif
                 if (!do_copy && head_typ == ___MOVABLE1)
-                  {
-                    ___msection *ms = ___CAST(___msection*,
-                      ___CAST(___UWORD, body - 1) & ~___GC_MSECTION_ALIGN_MASK);
-                    if (___EXPECT_TRUE(___U8_LOAD_ACQUIRE(&ms->gc_role) == 8))
-                      do_copy = 1;
-                    else if (___U8_LOAD_ACQUIRE(&ms->gc_full_span) == 0)
-                      {
-                        ___SIZE_TS woff = ___CAST(___SIZE_TS, (body - 1) - ms->base);
-                        if (woff < ms->active_offset ||
-                            woff >= ms->active_offset + (___MSECTION_SIZE >> 1))
-                          do_copy = 1;
-                      }
-                  }
+                  do_copy = gc_addr_is_full_fromspace_cached (___ps, ___vms, body - 1);
                 if (do_copy)
                   {
                     int subtype = ___HD_SUBTYPE(head);
@@ -437,6 +436,7 @@ ___WORD n;)
           }
         }
       alloc_heap_ptr = alloc;
+      ___ps->mem.promo_last_card_key_ = last_card_key;
       return;
     }
 
@@ -464,6 +464,9 @@ ___WORD n;)
 #endif
 
             body = ___BODY0(obj);
+            if (use_minor_bloom &&
+                !gc_minor_bloom_may_contain (minor_bloom, ___CAST(___UWORD, body - 1)))
+              continue;
 #ifdef ___SINGLE_THREADED_VMS
             head = body[-1];
 #else
@@ -769,6 +772,7 @@ ___WORD n;)
     }
 
   alloc_heap_ptr = alloc;
+  ___ps->mem.promo_last_card_key_ = last_card_key;
   if (surv_on)
     surv_heap_ptr = salloc;
 }
@@ -799,7 +803,8 @@ ___PSDKR)
       (gc_is_minor != ___GC_MODE_FULL) &&
       (___vms->mem.minor_surv_enabled_ != 0 || ___vms->mem.nb_msections_survivor_ != 0);
     ___BOOL use_hints =
-      (gc_is_minor == ___GC_MODE_MINOR && ___vms->mem.custom_msection_alloc_ == 0);
+      ((gc_is_minor == ___GC_MODE_MINOR || gc_is_minor == ___GC_MODE_FULL_IMMIX) &&
+       ___vms->mem.custom_msection_alloc_ == 0);
     int p;
 
     if (use_hints)
@@ -879,13 +884,31 @@ ___PSDKR)
   }
 #else
   {
-    int n = ___vms->mem.gc_glo_count_;
-    int lo = (active_rank * n) / active_n;
-    int hi = ((active_rank + 1) * n) / active_n;
+    ___SIZE_T n = ___vms->mem.gc_glo_count_;
+    ___SIZE_T lo = (___CAST(___SIZE_T, active_rank) * n) / ___CAST(___SIZE_T, active_n);
+    ___SIZE_T hi = (___CAST(___SIZE_T, active_rank + 1) * n) / ___CAST(___SIZE_T, active_n);
+#if defined(__ATOMIC_ACQUIRE)
+    ___glo_table *table = __atomic_load_n (&___vms->glos, __ATOMIC_ACQUIRE);
+#else
+    ___glo_table *table = ___vms->glos;
+#endif
 
-    mark_array (___PSP
-                ___VMSTATE_FROM_PSTATE(___ps)->glos + lo,
-                hi - lo);
+    while (lo < hi && table != 0)
+      {
+        ___SIZE_T offset = lo & ___GLO_SEGMENT_MASK;
+        ___SIZE_T length = ___GLO_SEGMENT_SIZE - offset;
+#if defined(__ATOMIC_ACQUIRE)
+        ___SCMOBJ *segment =
+          __atomic_load_n (&table->segments[lo >> ___GLO_SEGMENT_SHIFT],
+                           __ATOMIC_ACQUIRE);
+#else
+        ___SCMOBJ *segment = table->segments[lo >> ___GLO_SEGMENT_SHIFT];
+#endif
+        if (length > hi - lo)
+          length = hi - lo;
+        mark_array (___PSP segment + offset, length);
+        lo += length;
+      }
   }
 #endif
 }

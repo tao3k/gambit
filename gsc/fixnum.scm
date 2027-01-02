@@ -24,7 +24,16 @@
 **compilation-meta-info-add!
 **compilation-module-ref-set!
 **comply-to-standard-scheme?
+**default-c-entry-limit
+**default-host-shard-weight
+**direct-mir-dyn-enabled?
+**direct-mir-enabled?
 **display-message-with-locat
+**host-mir-abi-layout
+**host-native-abi-layout
+**mir-loader-available?
+**mir-pack-o1-file
+**native-obj-enabled?
 **in-new-compilation-ctx
 **locat-start-position ;; TODO: remove after bootstrap
 **locat-end-position ;; TODO: remove after bootstrap
@@ -2020,13 +2029,44 @@ cpu-make-target
 targ-box-space
 targ-c-id-glo
 targ-c-id-glo2
+targ-c-id-gfixed
 targ-c-id-host
+targ-cached-rt-direct-fixed-key
+targ-cached-rt-direct-fixed-tbl
+targ-current-module-name
+targ-demand-direct-fixed-prim
+targ-demanded-gfixed
+targ-demanded-gfixed-list
+targ-proc-direct-fixed-export?
+targ-runtime-direct-fixed-table
 targ-c-unsigned-long
 targ-cell-set!
+targ-cell-val
 targ-closure-space
 targ-continuation-space
+targ-count-hot-entry-labels
 targ-cpxnum-space
+targ-emit-proc-resources
+targ-extract-goto-targets
+targ-fixed-glbl-item?
+targ-item-has-jump?
+targ-proc-segments
+targ-unconditional-terminator?
 targ-delay-promise-space
+targ-direct-mir-dyn-emitted?
+targ-direct-mir-dyn-emitted?-set!
+targ-direct-mir-dyn-enabled?
+targ-direct-mir-dyn-output
+targ-direct-mir-dyn-output-set!
+targ-direct-mir-override?
+targ-direct-mir-override?-set!
+targ-native-obj-emitted?
+targ-native-obj-emitted?-set!
+targ-native-obj-enabled?
+targ-native-obj-keep-temp?
+targ-native-obj-keep-temp?-set!
+targ-native-obj-output
+targ-native-obj-output-set!
 targ-flonum-space
 targ-frame-alignment
 targ-frame-reserve
@@ -2040,6 +2080,7 @@ targ-lbl-alloc ;; variable
 targ-make-cell
 targ-max-small-allocation
 targ-min-word-size
+targ-module-max-stk-cache-vars
 targ-module-rd-res
 targ-module-wr-res
 targ-msection-fudge
@@ -2067,13 +2108,29 @@ targ-will-space
 ;; defined in "_t-c-2.scm"
 
 (namespace ("c#"
+targ-bb-stk-uses
 targ-fixed-arity
 targ-lbl-goto?
 targ-lbl-num
 targ-lbl-val?
 targ-make-glbl
+targ-nb-non-reg-res
+targ-proc-max-stk-cache-vars
+targ-proc-uses-c-code?
 targ-res-op
+targ-scan-bb-stk-uses
 targ-scan-procedure
+targ-stk-cache
+targ-stk-cache-active?
+targ-stk-cache-consume-read!
+targ-stk-cache-disable!
+targ-stk-cache-eligible?
+targ-stk-cache-enabled?
+targ-stk-cache-enter
+targ-stk-cache-init!
+targ-stk-cache-invalidate
+targ-stk-cache-probe
+targ-stk-cache-var
 ))
 
 ;;-----------------------------------------------------------------------------
@@ -2104,6 +2161,7 @@ targ-inexact--1
 targ-integer?
 targ-max-adigit-width
 targ-min-adigit-width
+targ-mir-fixnum-literal
 targ-nonzero-fixnum32?
 targ-nonzero-flonum?
 targ-nonzero-integer?

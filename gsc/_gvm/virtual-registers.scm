@@ -13,6 +13,9 @@
 
 (define *opnd-table* #f)
 (define *opnd-table-alloc* #f)
+(define *opnd-glo-table* #f)
+(define *opnd-obj-table* #f)
+(define *opnd-clo-table* #f)
 
 (define (extend-opnd-table!)
   (let* ((n (vector-length *opnd-table*))
@@ -24,21 +27,33 @@
           (loop (+ i 1)))
         (set! *opnd-table* new-table)))))
 
+(define (alloc-opnd! arg1 arg2)
+  (let ((i *opnd-table-alloc*))
+    (set! *opnd-table-alloc* (+ i 1))
+    (if (> *opnd-table-alloc* (vector-length *opnd-table*))
+      (extend-opnd-table!))
+    (vector-set! *opnd-table* i (cons arg1 arg2))
+    i))
+
 (define (enter-opnd arg1 arg2)
-  (let loop ((i 0))
-    (if (< i *opnd-table-alloc*)
-      (let ((x (vector-ref *opnd-table* i)))
-        (if (let ()
-              (declare (generic))
-              (and (eqv? (car x) arg1) (eqv? (cdr x) arg2)))
-          i
-          (loop (+ i 1))))
-      (begin
-        (set! *opnd-table-alloc* (+ *opnd-table-alloc* 1))
-        (if (> *opnd-table-alloc* (vector-length *opnd-table*))
-          (extend-opnd-table!))
-        (vector-set! *opnd-table* i (cons arg1 arg2))
-        i))))
+  (cond ((eq? arg2 #t)
+         (or (table-ref *opnd-glo-table* arg1 #f)
+             (let ((i (alloc-opnd! arg1 #t)))
+               (table-set! *opnd-glo-table* arg1 i)
+               i)))
+        ((eq? arg2 #f)
+         (or (table-ref *opnd-obj-table* arg1 #f)
+             (let ((i (alloc-opnd! arg1 #f)))
+               (table-set! *opnd-obj-table* arg1 i)
+               i)))
+        (else
+         (let* ((bucket (table-ref *opnd-clo-table* arg1 '()))
+                (hit (assq arg2 bucket)))
+           (if hit
+             (cdr hit)
+             (let ((i (alloc-opnd! arg1 arg2)))
+               (table-set! *opnd-clo-table* arg1 (cons (cons arg2 i) bucket))
+               i))))))
 
 (define (contains-opnd? opnd1 opnd2) ; does opnd2 contain opnd1?
   (cond ((eqv? opnd1 opnd2)

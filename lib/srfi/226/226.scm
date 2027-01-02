@@ -107,6 +107,23 @@ static inline void ___srfi226_slot_store(
   ___GC_WRITE_BARRIER(___ps, ___obj, ___slot, ___val);
   ___WORD_STORE_RELAXED(___slot, ___val);
 }
+static inline void ___srfi226_slot_clear_range(
+    ___processor_state ___ps, ___SCMOBJ ___obj, ___WORD *___ptr, ___WORD ___n)
+{
+  if (___EXPECT_FALSE(___SRFI226_SATB_ACTIVE(___ps)))
+    {
+      for (___WORD ___i = 0; ___i < ___n; ___i++)
+        {
+          ___GC_WRITE_BARRIER(___ps, ___obj, &___ptr[___i], ___FAL);
+          ___WORD_STORE_RELAXED(&___ptr[___i], ___FAL);
+        }
+    }
+  else
+    {
+      for (___WORD ___i = 0; ___i < ___n; ___i++)
+        ___WORD_STORE_RELAXED(&___ptr[___i], ___FAL);
+    }
+}
 end-of-c-declare
  )
  (begin))

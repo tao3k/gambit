@@ -166,6 +166,9 @@ void ___glo_list_setup ___PVOID
   int i;
 
   ___GSTATE->mem.glo_list.count = 0;
+#ifndef ___SINGLE_VM
+  ___GSTATE->mem.glo_vm_head = 0;
+#endif
 
   for (i=___GLO_SUBLIST_COUNT-1; i>=0; i--)
     {
@@ -176,20 +179,141 @@ void ___glo_list_setup ___PVOID
 }
 
 
-___HIDDEN void glo_list_add_locked
+#ifndef ___SINGLE_VM
+
+___HIDDEN void free_glo_tables
+   ___P((___virtual_machine_state vms),
+        (vms)
+___virtual_machine_state vms;)
+{
+  ___glo_table *table = vms->glos;
+  ___glo_table *previous;
+  ___SIZE_T i;
+
+  if (table == 0)
+    return;
+
+  for (i = 0; i < table->capacity; i++)
+    if (table->segments[i] != 0)
+      ___FREE_MEM(table->segments[i]);
+
+  while (table != 0)
+    {
+      previous = table->previous;
+      ___FREE_MEM(table);
+      table = previous;
+    }
+
+  vms->glos = 0;
+}
+
+
+___HIDDEN ___SCMOBJ ensure_glo_segment_locked
+   ___P((___virtual_machine_state vms,
+         ___SIZE_T index),
+        (vms, index)
+___virtual_machine_state vms;
+___SIZE_T index;)
+{
+  ___SIZE_T segment_index = index >> ___GLO_SEGMENT_SHIFT;
+  ___glo_table *old = vms->glos;
+  ___glo_table *table = old;
+  ___SCMOBJ *segment;
+  ___SIZE_T i;
+
+  if (old != 0 && segment_index < old->capacity &&
+      old->segments[segment_index] != 0)
+    return ___FIX(___NO_ERR);
+
+  segment = ___CAST(___SCMOBJ*,
+                    ___ALLOC_MEM(___GLO_SEGMENT_SIZE * sizeof (___SCMOBJ)));
+  if (segment == 0)
+    return ___FIX(___HEAP_OVERFLOW_ERR);
+
+  for (i = 0; i < ___GLO_SEGMENT_SIZE; i++)
+    segment[i] = ___UNB1;
+
+  if (old == 0 || segment_index >= old->capacity)
+    {
+      ___SIZE_T capacity = old == 0 ? 1 : old->capacity;
+      ___SIZE_T max_extra = (___SIZE_T)-1 - sizeof (___glo_table);
+
+      while (capacity <= segment_index)
+        {
+          if (capacity > (___SIZE_T)-1 / 2)
+            goto allocation_failed;
+          capacity *= 2;
+        }
+
+      if (capacity - 1 > max_extra / sizeof (___SCMOBJ*))
+        goto allocation_failed;
+
+      table = ___CAST(___glo_table*,
+                      ___ALLOC_MEM(sizeof (___glo_table) +
+                                   (capacity - 1) * sizeof (___SCMOBJ*)));
+      if (table == 0)
+        goto allocation_failed;
+
+      table->previous = old;
+      table->capacity = capacity;
+      for (i = 0; i < capacity; i++)
+        table->segments[i] = (old != 0 && i < old->capacity)
+                             ? old->segments[i] : 0;
+      table->segments[segment_index] = segment;
+#if defined(__ATOMIC_RELEASE)
+      __atomic_store_n (&vms->glos, table, __ATOMIC_RELEASE);
+#else
+      vms->glos = table;
+#endif
+    }
+  else
+    {
+#if defined(__ATOMIC_RELEASE)
+      __atomic_store_n (&table->segments[segment_index], segment,
+                        __ATOMIC_RELEASE);
+#else
+      table->segments[segment_index] = segment;
+#endif
+    }
+
+  return ___FIX(___NO_ERR);
+
+allocation_failed:
+  ___FREE_MEM(segment);
+  return ___FIX(___HEAP_OVERFLOW_ERR);
+}
+
+#endif
+
+
+___HIDDEN ___SCMOBJ glo_list_add_locked
    ___P((___glo_struct *glo),
         (glo)
 ___glo_struct *glo;)
 {
-  int count = ___GSTATE->mem.glo_list.count;
-  int i = count % ___GLO_SUBLIST_COUNT;
-  ___glo_sublist_struct *sl = &___GSTATE->mem.glo_list.sublist[i];
+  ___SIZE_T count = ___GSTATE->mem.glo_list.count;
+  int i;
+  ___glo_sublist_struct *sl;
+
+  if (count == (___SIZE_T)-1)
+    return ___FIX(___HEAP_OVERFLOW_ERR);
 
 #ifndef ___SINGLE_VM
-  glo->val = count;
+  {
+    ___virtual_machine_state vms = ___GSTATE->mem.glo_vm_head;
+    while (vms != 0)
+      {
+        ___SCMOBJ err = ensure_glo_segment_locked (vms, count);
+        if (err != ___FIX(___NO_ERR))
+          return err;
+        vms = vms->mem.glo_vm_next_;
+      }
+    glo->val = count;
+  }
 #endif
 
-  ___GSTATE->mem.glo_list.count = count + 1;
+  i = ___CAST(int, count % ___GLO_SUBLIST_COUNT);
+  sl = &___GSTATE->mem.glo_list.sublist[i];
 
   glo->next = 0;
 
@@ -199,17 +323,27 @@ ___glo_struct *glo;)
     ___PTR_STORE_RELEASE(&sl->tail->next, glo);
 
   sl->tail = glo;
+
+#if defined(__ATOMIC_RELEASE)
+  __atomic_store_n (&___GSTATE->mem.glo_list.count, count + 1, __ATOMIC_RELEASE);
+#else
+  ___GSTATE->mem.glo_list.count = count + 1;
+#endif
+
+  return ___FIX(___NO_ERR);
 }
 
 
-void ___glo_list_add
+___SCMOBJ ___glo_list_add
    ___P((___glo_struct *glo),
         (glo)
 ___glo_struct *glo;)
 {
+  ___SCMOBJ err;
   GLOBAL_MEM_LOCK();
-  glo_list_add_locked (glo);
+  err = glo_list_add_locked (glo);
   GLOBAL_MEM_UNLOCK();
+  return err;
 }
 
 
@@ -364,17 +498,23 @@ ___SCMOBJ sym;)
 #ifdef ___SINGLE_VM
               glo->val = ___UNB1;
 #endif
-              glo_list_add_locked (glo);
-
-              ___PRMCELL(glo->prm) = ___FAL;
+              {
+                ___SCMOBJ err = glo_list_add_locked (glo);
+                if (err != ___FIX(___NO_ERR))
+                  result = err;
+                else
+                  {
+                    ___PRMCELL(glo->prm) = ___FAL;
 
 #ifndef ___SINGLE_THREADED_VMS
-              ___WORD_STORE_RELEASE(
-                ___CAST(___VOLATILE ___WORD*, &___SYMBOL_GLOBAL_FIELD(sym)),
-                ___CAST(___WORD, glo));
+                    ___WORD_STORE_RELEASE(
+                      ___CAST(___VOLATILE ___WORD*, &___SYMBOL_GLOBAL_FIELD(sym)),
+                      ___CAST(___WORD, glo));
 #else
-              ___SYMBOL_GLOBAL_FIELD(sym) = ___CAST(___SCMOBJ,glo);
+                    ___SYMBOL_GLOBAL_FIELD(sym) = ___CAST(___SCMOBJ,glo);
 #endif
+                  }
+              }
             }
         }
 

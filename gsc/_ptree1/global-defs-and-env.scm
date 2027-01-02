@@ -421,14 +421,24 @@
     (pt-syntax-error source "Ill-formed expression"))))
 
 (define (macro-expand source env)
-  (let ((code (source-code source)))
-    (let* ((descr (env-lookup-macro env (source-code (car code))))
-           (expander (**macro-descr-expander descr)))
-      (sourcify-deep
-       (if (**macro-descr-def-syntax? descr)
-           (expander source)
-           (apply expander (cdr (source->expression source))))
-       source))))
+  (let* ((code (source-code source))
+         (descr (env-lookup-macro env (source-code (car code))))
+         (def-syn (**macro-descr-def-syntax? descr)))
+    (if (and (symbol? def-syn)
+             (not (eq? def-syn 'identifier)))
+        ;; Built-in syntactic alias: only replaces head symbol on an
+        ;; already-deeply-sourcified source tree; skip O(N) sourcify-deep.
+        (let ((locat (source-locat source)))
+          (make-source
+           (cons (make-source def-syn locat)
+                 (cdr code))
+           locat))
+        (let ((expander (**macro-descr-expander descr)))
+          (sourcify-deep
+           (if def-syn
+               (expander source)
+               (apply expander (cdr (source->expression source))))
+           source)))))
 
 (define (var-macro-expr? source env)
   (let ((code (source-code source)))

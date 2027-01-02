@@ -175,10 +175,11 @@ boot-wip-compiler-gsc-gsc: boot-most-recent-release
 	@echo "*** building boot/gsc/gsc@exe@ using boot/gsc-boot@exe@"
 	cd boot && \
 	rm -f gsc/makefile && \
-	cp ../gsc/makefile.in ../gsc/*.scm gsc && \
+	sed 's/@[B]UILD_OBJ_MODULE@/@'BUILD_OBJ'@/g' ../gsc/makefile.in > gsc/makefile.in && \
+	cp ../gsc/*.scm gsc && \
 	for d in ../gsc/_*; do if test -d "$$d"; then b=`basename "$$d"`; rm -rf "gsc/$$b" && cp -R "$$d" gsc; fi; done && \
 	./configure $(BOOTSTRAP_CONFIGURE_FLAGS) CC='$(C_COMPILER)' && \
-	for i in lib gsi gsc ; do (cd $$i ; $(MAKE) all) ; done
+	for i in lib gsc ; do (cd $$i ; $(MAKE) all) ; done
 
 wip-gsc-boot: boot-wip-compiler
 	cp boot/gsc/gsc@exe@ gsc-boot@exe@
@@ -542,11 +543,15 @@ dist-boot-post:
 	rm -rf boot-$(PACKAGE_TARNAME)
 
 core-recursive bootstrap-recursive install-recursive uninstall-recursive select-gen-for-commit-recursive deselect-gen-for-commit-recursive mostlyclean-recursive clean-recursive distclean-recursive bootclean-recursive realclean-recursive rc-setup-recursive dist-recursive dist-devel-recursive:
-	@for subdir in $(SUBDIRS); do \
-	  target=`echo $@ | sed 's/-recursive//'`; \
-	  echo making $$target in $$subdir; \
-	  (cd $$subdir && $(MAKE) $$target) || exit 1; \
-	done
+	@target=`echo $@ | sed 's/-recursive//'`; \
+	if test "$$target" = "core" && echo "MAKEFLAGS: $(MAKEFLAGS)" | fgrep -e "--jobserver-" > /dev/null; then \
+	  :; \
+	else \
+	  for subdir in $(SUBDIRS); do \
+	    echo making $$target in $$subdir; \
+	    (cd $$subdir && $(MAKE) $$target) || exit 1; \
+	  done; \
+	fi
 
 core: core-post
 

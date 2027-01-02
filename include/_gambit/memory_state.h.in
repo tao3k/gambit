@@ -33,9 +33,16 @@
 #define ___GC_LOCAL_MARK_BUF_SIZE    512
 #define ___GC_LOCAL_MARK_SPILL_COUNT 256
 #define ___GC_MARK_SEG_CAP           256
-#define ___GC_MARK_SEG_MAX           4096
+#define ___GC_MARK_SEG_MAX           32768
 #define ___GC_MARK_SEG_NONE          0xFFFFu
 #define ___GC_MAX_EVAC_SECS_PER_MINOR 8
+#define ___GC_MINOR_BLOOM_WORDS      128
+#define ___GC_MAJOR_GIANT_ARRAY_MIN_WORDS 4096
+#define ___GC_MAJOR_GIANT_ARRAY_CHUNK     4096
+#define ___GC_MAJOR_GIANT_POOL_CAP        32
+#define ___GC_MINOR_GIANT_STILL_MIN_WORDS 8192
+#define ___GC_MINOR_GIANT_STILL_CHUNK     16384
+#define ___GC_MINOR_GIANT_STILL_CAP       32
 
 typedef struct ___gc_mark_seg_struct
   {
@@ -43,6 +50,32 @@ typedef struct ___gc_mark_seg_struct
     unsigned int count;
     ___SCMOBJ items[___GC_MARK_SEG_CAP];
   } ___gc_mark_seg;
+
+typedef struct ___gc_major_giant_slot_struct
+  {
+    ___VOLATILE ___WORD state; /* 0=FREE, 1=INIT, 2=ACTIVE */
+    ___SCMOBJ obj;
+    ___WORD head;
+    ___SIZE_TS words;
+    ___WORD total_chunks;
+    ___VOLATILE ___WORD next_chunk;
+    ___VOLATILE ___WORD rem_chunks;
+  } ___gc_major_giant_slot;
+
+typedef struct ___gc_minor_giant_still_struct
+  {
+    ___WORD *base;
+    ___WORD mark;
+    ___SIZE_TS words;
+    ___SIZE_TS bm_words;
+    ___WORD total_chunks;
+    ___VOLATILE ___WORD next_chunk;
+    ___VOLATILE ___WORD rem_chunks;
+    ___VOLATILE ___WORD retained_cards;
+    ___VOLATILE ___WORD saw_surv;
+    unsigned char scan_mode; /* 0=whole_words, 1=dirty_cards, 2=coarse_cards */
+    unsigned char evacuating;
+  } ___gc_minor_giant_still;
 
 /* Stack watermark promotion & high-survival streak saturation */
 #define ___GC_STACK_WATERMARK_MIN_WORDS      1024
@@ -131,6 +164,9 @@ typedef struct ___msect
     unsigned short card_starts_hw_lo;    /* lowest card index written in card_starts[] (or ___GC_MSECTION_CARDS) */
     unsigned short card_starts_hw_hi;    /* exclusive upper card index written in card_starts[] */
     ___VOLATILE ___WORD evac_inbound_hinted; /* 1 = recorded in evac_inbound_hints_[] (CAS dedup) */
+    ___VOLATILE ___WORD immix_sweep_shrink_gate; /* bit 0 = SWEEPING, bits 1+ = active concurrent shrinks */
+    ___gc_atomic_u64_t card_dirty_chunks; /* 64-bit summary: bit b set iff any card in [32b, 32b+32) is dirty */
+    ___U64 minor_scan_chunks; /* immutable pre-GC card_dirty_chunks snapshot for O(dirty_chunks) card scan */
 #if defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
     _Alignas(___GC_CARD_WORDS * ___WS) ___WORD base[1];
 #elif defined(__GNUC__) || defined(__clang__)
@@ -291,7 +327,7 @@ typedef struct ___pstate_os_struct {
     unsigned int ___gch_i; \
     for (___gch_i = 0; ___gch_i < ___GC_WB_HOT_CARDS_SIZE; ___gch_i++) \
       ___gch_p->mem.wb_hot_cards_[___gch_i] = 0; \
-    ___gch_p->mem.wb_hot_still_obj_ = ___FAL; \
+    ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*, &___gch_p->mem.wb_hot_still_obj_), ___FAL); \
   } while (0)
 #define ___GC_SKIP_TYPES(satb,smp,tracking) \
   (((satb) || (smp) || (tracking)) ? 0u : ((1u << ___MOVABLE1) | (1u << ___PERM)))
@@ -585,6 +621,8 @@ ___WORD snap_still_head_;
 ___WORD still_ptr_count_;
 ___WORD still_weak_count_;
 ___SIZE_TS promo_chunk_words_;
+___UWORD promo_last_card_key_;
+___UWORD surv_last_card_key_;
 
 #ifdef ___CALL_GC_FREQUENTLY
 int gc_calls_to_punt_;
@@ -660,7 +698,10 @@ ___VOLATILE int target_processor_count_;
 
 #ifndef ___SINGLE_VM
 /* Snapshot of global variable count taken on processor 0 at GC entry */
-int gc_glo_count_;
+___SIZE_T gc_glo_count_;
+/* Intrusive list of VMs owning segmented global tables, guarded by global_mem_lock */
+struct ___virtual_machine_state_struct *glo_vm_prev_;
+struct ___virtual_machine_state_struct *glo_vm_next_;
 #endif
 
 #ifndef ___SINGLE_THREADED_VMS
@@ -746,29 +787,50 @@ int gc_is_minor_;
 ___VOLATILE ___WORD card_overflow_any_;
 ___VOLATILE ___WORD still_dirty_any_;
 
-/* O(dirty) mature dirty-section hint table (CAS 0->1 deduplicated per round). */
+/* O(dirty) mature dirty-section hint table (CAS 0->1 deduplicated per round,
+ * dynamically grown at STW resize_heap beyond the 256-slot inline fast path so
+ * 10M-100M+ node heaps never overflow to O(M) linked-list scanning). */
 #define ___GC_DIRTY_SEC_HINT_CAP 256
-___msection *dirty_sec_hints_[___GC_DIRTY_SEC_HINT_CAP];
-___msection *dirty_sec_scan_[___GC_DIRTY_SEC_HINT_CAP];
+___msection *dirty_sec_hints_inline_[___GC_DIRTY_SEC_HINT_CAP];
+___msection *dirty_sec_scan_inline_[___GC_DIRTY_SEC_HINT_CAP];
+___msection **dirty_sec_hints_;
+___msection **dirty_sec_scan_;
+___WORD dirty_sec_hint_cap_;
 ___VOLATILE ___WORD dirty_sec_hint_count_;
 ___VOLATILE ___WORD dirty_sec_hint_overflow_;
 ___WORD dirty_sec_scan_count_;
 ___WORD dirty_sec_scan_overflow_;
+___VOLATILE ___WORD dirty_sec_scan_cursor_;
+
+/* 8192-bit (1 KiB) L1-resident Young/Survivor/YoungStill/Evac Bloom filter
+ * for zero-DRAM-miss filtering of mature/perm pointers during Minor,
+ * Full-Immix prefix, and Minor-Evac card scanning and marking. */
+___gc_atomic_u64_t minor_young_bloom_[___GC_MINOR_BLOOM_WORDS];
+unsigned char minor_bloom_ready_;
+___gc_atomic_u64_t vm_gc_alloc_snapshot_bytes_;
+___gc_atomic_u64_t vm_local_alloc_since_gc_bytes_;
+
+/* Lock-free chunked parallel scanning pools for giant arrays/stills. */
+___gc_major_giant_slot major_giant_pool_[___GC_MAJOR_GIANT_POOL_CAP];
+___VOLATILE ___WORD major_giant_pending_;
+___gc_minor_giant_still minor_giant_stills_[___GC_MINOR_GIANT_STILL_CAP];
+int minor_giant_still_count_;
+unsigned char major_stw_single_worker_;
 
 /* O(post_snapshot) & O(weak) mature hint tables for sub-millisecond STW Remark. */
-#define ___GC_POST_SNAP_HINT_CAP 256
+#define ___GC_POST_SNAP_HINT_CAP 2048
 ___msection *post_snap_sec_hints_[___GC_POST_SNAP_HINT_CAP];
 ___VOLATILE ___WORD post_snap_sec_hint_count_;
 ___VOLATILE ___WORD post_snap_sec_hint_overflow_;
-#define ___GC_WEAK_SEC_HINT_CAP 128
+#define ___GC_WEAK_SEC_HINT_CAP 1024
 ___msection *weak_sec_hints_[___GC_WEAK_SEC_HINT_CAP];
 ___VOLATILE ___WORD weak_sec_hint_count_;
 ___VOLATILE ___WORD weak_sec_hint_overflow_;
-#define ___GC_HOLE_SEC_HINT_CAP 256
+#define ___GC_HOLE_SEC_HINT_CAP 2048
 ___msection *hole_sec_hints_[___GC_HOLE_SEC_HINT_CAP];
 ___VOLATILE ___WORD hole_sec_hint_count_;
 ___VOLATILE ___WORD hole_sec_hint_overflow_;
-#define ___GC_EVAC_CAND_HINT_CAP 256
+#define ___GC_EVAC_CAND_HINT_CAP 2048
 ___msection *evac_cand_hints_[___GC_EVAC_CAND_HINT_CAP];
 ___VOLATILE ___WORD evac_cand_hint_count_;
 ___VOLATILE ___WORD evac_cand_hint_overflow_;
@@ -858,6 +920,7 @@ int soft_cap_sections_;
 /* Last Major-GC confirmed live baseline and steady-state immortal-heap backoff. */
 ___SIZE_TS major_confirmed_live_words_;
 ___SIZE_TS major_confirmed_still_words_;
+___SIZE_TS major_backoff_anchor_words_;
 unsigned int major_idle_backoff_;
 /* Runtime-registered core-private control-state layout metadata (populated
  * dynamically from Scheme define-type layout; zero hardcoded offsets in C). */
@@ -893,6 +956,11 @@ typedef struct ___gstate_mem_struct {
    */
 
   ___glo_list_struct glo_list;
+
+#ifndef ___SINGLE_VM
+  /* Active VMs owning segmented global tables, guarded by global_mem_lock. */
+  struct ___virtual_machine_state_struct *glo_vm_head;
+#endif
 
   /*
    * Monotonic odd/even seqlocks guarding concurrent symbol/keyword table

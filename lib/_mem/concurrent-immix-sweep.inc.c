@@ -51,6 +51,22 @@ ___SIZE_TS *freed_words_out;)
             ___WORD_STORE_RELEASE(___CAST(___VOLATILE ___WORD*, last), link);
           else
             *last = link;
+          {
+            /* Invalidate any processor's wb_hot_still_obj_ matching this dead
+             * still BEFORE free_mem_aligned_heap() can return its address to
+             * malloc (eliminates cross-processor ABA write-barrier elision). */
+            ___virtual_machine_state ___vms = ___VMSTATE_FROM_PSTATE(pps);
+            ___SCMOBJ dead_obj =
+              ___TAG(base + ___STILL_BODY - ___REFERENCE_TO_BODY, ___tSUBTYPED);
+            int np_k = (___vms->processor_count > 0) ? ___vms->processor_count : 1;
+            int pk_i;
+            for (pk_i = 0; pk_i < np_k; pk_i++)
+              {
+                ___processor_state pk = ___PSTATE_FROM_PROCESSOR_ID(pk_i, ___vms);
+                if (___WORD_LOAD_RELAXED(___CAST(___VOLATILE ___WORD*, &pk->mem.wb_hot_still_obj_)) == dead_obj)
+                  ___WORD_STORE_RELEASE(___CAST(___VOLATILE ___WORD*, &pk->mem.wb_hot_still_obj_), ___FAL);
+              }
+          }
           if (___HD_SUBTYPE(head) == ___sFOREIGN)
             ___release_foreign
               (___TAG(base + ___STILL_BODY - ___REFERENCE_TO_BODY, ___tSUBTYPED));
@@ -98,7 +114,9 @@ ___SIZE_TS *freed_words_out;)
       ___U8_STORE_RELEASE(&pps->mem.still_retained_overflow_, 1u);
       if (!is_concurrent)
         {
-          pps->mem.wb_hot_still_obj_ = ___FAL;
+          ___WORD_STORE_RELEASE(
+            ___CAST(___VOLATILE ___WORD*, &pps->mem.wb_hot_still_obj_),
+            ___FAL);
           pps->mem.still_retained_count_ = 0;
           pps->mem.gc_still_hints_.count = 0;
         }
@@ -235,7 +253,7 @@ ___BOOL include_stills;)
     {
       if (sec->major_mark_epoch == ___vms->mem.major_epoch_)
         {
-          sec->major_sweep_state = 0;
+          ___U8_STORE_RELEASE(&sec->major_sweep_state, 0);
           ___vms->mem.major_sweep_secs_[count++] = sec;
         }
       else
@@ -333,7 +351,6 @@ ___processor_state ___ps;)
        * sum of pre-sweep post-snapshot mature words + swept live words + any
        * Minor GC promotions during CONCURRENT_SWEEP; major_sweep_queued_reclaim_
        * holds exact reclaimable words across gc_role == 2 sections. */
-      ___SIZE_TS min_reclaim;
       int satb_floor = gc_policy_satb_min_mature_sections (___vms->mem.l2_sections_);
       ___SIZE_TS max_min_reclaim =
         ___CAST(___SIZE_TS, satb_floor << 2) * ___MSECTION_SIZE;
@@ -355,27 +372,33 @@ ___processor_state ___ps;)
           if (ready_cnt > 0)
             ___GC_ATOMIC_STORE_RELEASE(&___vms->mem.evac_tracked_state_, 2);
           else
-            gc_reset_evac_tracked_vmstate (___vms);
+            {
+              gc_reset_evac_tracked_vmstate_ex (___vms, 0);
+              ___GC_SYNC_WB_FLAGS (___ps);
+            }
         }
-      min_reclaim =
-        (___GSTATE->setup_params.max_heap != 0)
-        ? 1u
-        : (total_live_mature >> 3);
-      if (min_reclaim > max_min_reclaim)
-        min_reclaim = max_min_reclaim;
       {
+        int cap_secs = gc_policy_heap_cap_sections (
+          ___GSTATE->setup_params.max_heap,
+          gc_occupied_words_still_load (___vms));
+        int total_secs = (___vms->mem.the_msections_ != 0)
+                         ? ___vms->mem.the_msections_->nb_sections
+                         : ___vms->mem.nb_msections_mature_;
         ___BOOL tracked_ready =
           (___GC_ATOMIC_LOAD_ACQUIRE(&___vms->mem.evac_tracked_state_) == 2);
-        ___BOOL defer_for_tracking =
-          (!tracked_ready &&
-           ___GSTATE->setup_params.max_heap == 0 &&
-           ___vms->mem.custom_msection_alloc_ == 0 &&
-           ___WORD_LOAD_ACQUIRE(&___vms->mem.evac_cand_hint_overflow_) == 0 &&
-           total_live_mature * 16u >=
-             ___CAST(___SIZE_TS, ___vms->mem.nb_msections_mature_) * ___MSECTION_SIZE);
-        ___vms->mem.major_evac_pending_ =
-          (tracked_ready ||
-           (!defer_for_tracking && queued_reclaim > 0 && queued_reclaim >= min_reclaim)) ? 1 : 0;
+        ___vms->mem.major_evac_pending_ = gc_policy_should_schedule_major_evac (
+          tracked_ready,
+          queued_reclaim,
+          total_live_mature,
+          max_min_reclaim,
+          ___vms->mem.nb_msections_mature_,
+          ___vms->mem.nb_msections_survivor_,
+          total_secs,
+          ___GSTATE->setup_params.max_heap,
+          cap_secs,
+          ___vms->mem.custom_msection_alloc_ != 0,
+          ___WORD_LOAD_ACQUIRE(&___vms->mem.evac_cand_hint_overflow_) != 0,
+          ___vms->processor_count);
       }
     }
 
@@ -421,6 +444,7 @@ ___processor_state ___ps;)
      0,
      &___vms->mem.major_confirmed_live_words_,
      &___vms->mem.major_confirmed_still_words_,
+     &___vms->mem.major_backoff_anchor_words_,
      &___vms->mem.major_idle_backoff_);
   gc_update_major_trigger_vmstate (___vms);
   ___GC_ATOMIC_STORE_RELEASE(&___vms->mem.major_phase_, ___GC_MAJOR_IDLE);
@@ -490,7 +514,7 @@ int max_sections;)
       if (idx >= limit)
         break;
       sec = ___vms->mem.major_sweep_secs_[idx];
-      if (sec != 0 && sec->major_sweep_state == 0)
+      if (sec != 0 && ___U8_LOAD_ACQUIRE(&sec->major_sweep_state) == 0)
         {
           major_sweep_nm (___vms, sec, phase == ___GC_MAJOR_CONCURRENT_SWEEP);
           if (___U8_LOAD_ACQUIRE(&sec->gc_role) == 4)
@@ -613,6 +637,7 @@ ___processor_state ___ps;)
        * and return 1 strictly when work was scanned so idle cores sleep via futex
        * instead of spinning on major_mark_lock_ while a sibling scans. */
       if (___WORD_LOAD_ACQUIRE(&___vms->mem.major_mark_stack_len_atomic_) > 0 ||
+          ___WORD_LOAD_ACQUIRE(&___vms->mem.major_giant_pending_) > 0 ||
           ___ps->mem.major_mark_local_idx_ > 0)
         return (major_mark_step (___ps, ___GC_MAJOR_CONCURRENT_BUDGET << 1) > 0);
     }
@@ -661,7 +686,7 @@ ___PSDKR)
             continue;
           if (sec->major_mark_epoch != ___vms->mem.major_epoch_)
             continue;
-          if (sec->major_sweep_state == 2)
+          if (___U8_LOAD_ACQUIRE(&sec->major_sweep_state) == 2)
             continue;
 
           major_sweep_nm (___vms, sec, 0);
@@ -692,7 +717,10 @@ ___PSDKR)
   int is_coord = (___PROCESSOR_ID(___ps, ___vms) == ___sync_coordinator_id(___vms));
 
   if (is_coord)
-    major_initial_mark_begin (___vms);
+    {
+      ___vms->mem.major_stw_single_worker_ = (___sync_active_count (___vms) <= 1) ? 1u : 0u;
+      major_initial_mark_begin (___vms);
+    }
   BARRIER();
 
   major_initial_mark_clear_parallel (___PSPNC);
@@ -710,6 +738,7 @@ ___PSDKR)
          ___ps->mem.major_mark_local_idx_ > 0)
     {
       if (___WORD_LOAD_ACQUIRE(&___vms->mem.major_mark_stack_len_atomic_) > 0 ||
+          ___WORD_LOAD_ACQUIRE(&___vms->mem.major_giant_pending_) > 0 ||
           ___ps->mem.major_mark_local_idx_ > 0)
         (void)major_mark_step_ex (___ps, ___GC_MAJOR_CONCURRENT_BUDGET << 5, 0);
       else
@@ -731,7 +760,10 @@ ___PSDKR)
   BARRIER();
 
   if (is_coord)
-    major_remark_phase_d_coord (___vms);
+    {
+      major_remark_phase_d_coord (___vms);
+      ___vms->mem.major_stw_single_worker_ = 0u;
+    }
   BARRIER();
 }
 
@@ -817,22 +849,27 @@ ___virtual_machine_state ___vms;)
         gc_reset_evac_tracked_vmstate (___vms);
     }
   {
-    ___SIZE_TS min_reclaim =
-      (___GSTATE->setup_params.max_heap != 0)
-      ? 1u
-      : (total_live_mature >> 3);
+    int cap_secs = gc_policy_heap_cap_sections (
+      ___GSTATE->setup_params.max_heap,
+      gc_occupied_words_still_load (___vms));
+    int total_secs = (___vms->mem.the_msections_ != 0)
+                     ? ___vms->mem.the_msections_->nb_sections
+                     : ___vms->mem.nb_msections_mature_;
     ___BOOL tracked_ready =
       (___GC_ATOMIC_LOAD_ACQUIRE(&___vms->mem.evac_tracked_state_) == 2);
-    ___BOOL defer_for_tracking =
-      (!tracked_ready &&
-       ___GSTATE->setup_params.max_heap == 0 &&
-       ___vms->mem.custom_msection_alloc_ == 0 &&
-       ___WORD_LOAD_ACQUIRE(&___vms->mem.evac_cand_hint_overflow_) == 0 &&
-       total_live_mature * 16u >=
-         ___CAST(___SIZE_TS, ___vms->mem.nb_msections_mature_) * ___MSECTION_SIZE);
-    ___vms->mem.major_evac_pending_ =
-      (tracked_ready ||
-       (!defer_for_tracking && queued_reclaim > 0 && queued_reclaim >= min_reclaim)) ? 1 : 0;
+    ___vms->mem.major_evac_pending_ = gc_policy_should_schedule_major_evac (
+      tracked_ready,
+      queued_reclaim,
+      total_live_mature,
+      0,
+      ___vms->mem.nb_msections_mature_,
+      ___vms->mem.nb_msections_survivor_,
+      total_secs,
+      ___GSTATE->setup_params.max_heap,
+      cap_secs,
+      ___vms->mem.custom_msection_alloc_ != 0,
+      ___WORD_LOAD_ACQUIRE(&___vms->mem.evac_cand_hint_overflow_) != 0,
+      ___vms->processor_count);
   }
   ___vms->mem.nb_msections_assigned_ =
     ___vms->mem.nb_msections_mature_ +
@@ -865,6 +902,7 @@ ___virtual_machine_state ___vms;)
      0,
      &___vms->mem.major_confirmed_live_words_,
      &___vms->mem.major_confirmed_still_words_,
+     &___vms->mem.major_backoff_anchor_words_,
      &___vms->mem.major_idle_backoff_);
   gc_update_major_trigger_vmstate (___vms);
 }

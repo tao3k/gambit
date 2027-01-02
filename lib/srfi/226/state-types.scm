@@ -363,11 +363,11 @@
           "___WORD *___tcf = ___BODY_AS(___ARG1, ___tSTRUCTURE);
            ___WORD ___sp = ___INT(___tcf[14]);
            if (___sp > 0) {
-             ___WORD *___sb = ___BODY_AS(___tcf[13], ___tVECTOR);
+             ___SCMOBJ ___wv = ___tcf[13];
+             ___WORD *___sb = ___BODY_AS(___wv, ___tVECTOR);
              ___WORD ___nw = ___sp * 9;
-             for (___WORD ___i = 0; ___i < ___nw; ___i++)
-               ___WORD_STORE_RELAXED(&___sb[___i], ___FAL);
              ___WORD_STORE_RELAXED(&___tcf[14], ___FIX(0));
+             ___srfi226_slot_clear_range(___ps, ___wv, ___sb, ___nw);
            }
            ___RESULT = ___VOID;"
           st)
@@ -390,9 +390,10 @@
           (let lp ((i 0) (tail (%st-mc-tail st)))
             (if (fx< i sp)
                 (let* ((b (fx* i 9))
+                       (k (##vector-ref slots b))
                        (fr (%make-mc-frame-9
-                            (##vector-ref slots b)
-                            (##vector-ref slots (fx+ b 1))
+                            k
+                            (if (eq? k 'underflow) #f (##vector-ref slots (fx+ b 1)))
                             (##vector-ref slots (fx+ b 2))
                             (##vector-ref slots (fx+ b 3))
                             (##vector-ref slots (fx+ b 4))

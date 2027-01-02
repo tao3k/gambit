@@ -63,19 +63,29 @@ _Static_assert(___GCHASHTABLE_LIST_END != ___FIX(0),
 #define normal_overflow_reserve ___VMSTATE_MEM(normal_overflow_reserve_)
 #define overflow_reserve        ___VMSTATE_MEM(overflow_reserve_)
 #define occupied_words_movable  ___VMSTATE_MEM(occupied_words_movable_)
-#define occupied_words_still    ___VMSTATE_MEM(occupied_words_still_)
+
+static inline ___SIZE_TS gc_occupied_words_still_load_ptr
+   ___P((___SIZE_TS *ptr),
+        (ptr)
+___SIZE_TS *ptr;)
+{
+#if !defined(___SINGLE_THREADED_VMS) && !defined(___USE_sequential_sync) && \
+    !defined(___USE_emulated_sync) && defined(__ATOMIC_RELAXED)
+  return __atomic_load_n(ptr, __ATOMIC_RELAXED);
+#else
+  return *ptr;
+#endif
+}
+
+#define occupied_words_still \
+  gc_occupied_words_still_load_ptr(&___VMSTATE_MEM(occupied_words_still_))
 
 static inline ___SIZE_TS gc_occupied_words_still_load
    ___P((___virtual_machine_state ___vms),
         (___vms)
 ___virtual_machine_state ___vms;)
 {
-#if !defined(___SINGLE_THREADED_VMS) && !defined(___USE_sequential_sync) && \
-    !defined(___USE_emulated_sync) && defined(__ATOMIC_RELAXED)
-  return __atomic_load_n(&___vms->mem.occupied_words_still_, __ATOMIC_RELAXED);
-#else
-  return ___vms->mem.occupied_words_still_;
-#endif
+  return gc_occupied_words_still_load_ptr(&___vms->mem.occupied_words_still_);
 }
 
 static inline void gc_occupied_words_still_store

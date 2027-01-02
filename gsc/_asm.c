@@ -209,6 +209,60 @@
 "write-char"
 ) #|*/"*/"globals-ns|#
 ( #|*/"*/"meta-info|#
+(direct-fixed-procs
+ #|*/"*/"direct-fixed-procs|#("_asm#" 0)
+ #|*/"*/"direct-fixed-procs|#("_asm#asm-make-code-block" 2)
+ #|*/"*/"direct-fixed-procs|#("_asm#asm-init-code-block" 3)
+ #|*/"*/"direct-fixed-procs|#("_asm#asm-copy-code-block" 1)
+ #|*/"*/"direct-fixed-procs|#("_asm#asm-8" 2)
+ #|*/"*/"direct-fixed-procs|#("_asm#asm-16" 2)
+ #|*/"*/"direct-fixed-procs|#("_asm#asm-16-be" 2)
+ #|*/"*/"direct-fixed-procs|#("_asm#asm-16-le" 2)
+ #|*/"*/"direct-fixed-procs|#("_asm#asm-32" 2)
+ #|*/"*/"direct-fixed-procs|#("_asm#asm-32-be" 2)
+ #|*/"*/"direct-fixed-procs|#("_asm#asm-32-le" 2)
+ #|*/"*/"direct-fixed-procs|#("_asm#asm-64" 2)
+ #|*/"*/"direct-fixed-procs|#("_asm#asm-64-be" 2)
+ #|*/"*/"direct-fixed-procs|#("_asm#asm-64-le" 2)
+ #|*/"*/"direct-fixed-procs|#("_asm#asm-int" 3)
+ #|*/"*/"direct-fixed-procs|#("_asm#asm-int-be" 3)
+ #|*/"*/"direct-fixed-procs|#("_asm#asm-int-le" 3)
+ #|*/"*/"direct-fixed-procs|#("_asm#asm-f32" 2)
+ #|*/"*/"direct-fixed-procs|#("_asm#asm-f64" 2)
+ #|*/"*/"direct-fixed-procs|#("_asm#asm-UTF-8-string" 2)
+ #|*/"*/"direct-fixed-procs|#("_asm#asm-label?" 1)
+ #|*/"*/"direct-fixed-procs|#("_asm#asm-label" 2)
+ #|*/"*/"direct-fixed-procs|#("_asm#asm-label-id" 1)
+ #|*/"*/"direct-fixed-procs|#("_asm#asm-label-name" 1)
+ #|*/"*/"direct-fixed-procs|#("_asm#asm-label-pos" 1)
+ #|*/"*/"direct-fixed-procs|#("_asm#asm-listing" 2)
+ #|*/"*/"direct-fixed-procs|#("_asm#asm-separated-list" 2)
+ #|*/"*/"direct-fixed-procs|#("_asm#asm-assemble" 1)
+ #|*/"*/"direct-fixed-procs|#("_asm#asm-assemble-to-file" 2)
+ #|*/"*/"direct-fixed-procs|#("_asm#asm-assemble-to-u8vector" 1)
+ #|*/"*/"direct-fixed-procs|#("_asm#asm-make-stream" 0)
+ #|*/"*/"direct-fixed-procs|#("_asm#asm-code-extend" 2)
+ #|*/"*/"direct-fixed-procs|#("_asm#asm-signed8?" 1)
+ #|*/"*/"direct-fixed-procs|#("_asm#asm-signed16?" 1)
+ #|*/"*/"direct-fixed-procs|#("_asm#asm-signed32?" 1)
+ #|*/"*/"direct-fixed-procs|#("_asm#asm-signed-lo8" 1)
+ #|*/"*/"direct-fixed-procs|#("_asm#asm-unsigned-lo8" 1)
+ #|*/"*/"direct-fixed-procs|#("_asm#asm-signed-lo16" 1)
+ #|*/"*/"direct-fixed-procs|#("_asm#asm-unsigned-lo16" 1)
+ #|*/"*/"direct-fixed-procs|#("_asm#asm-signed-lo32" 1)
+ #|*/"*/"direct-fixed-procs|#("_asm#asm-unsigned-lo32" 1)
+ #|*/"*/"direct-fixed-procs|#("_asm#asm-signed-lo64" 1)
+ #|*/"*/"direct-fixed-procs|#("_asm#asm-unsigned-lo64" 1)
+ #|*/"*/"direct-fixed-procs|#("_asm#asm-signed-lo" 2)
+ #|*/"*/"direct-fixed-procs|#("_asm#asm-unsigned-lo" 2)
+ #|*/"*/"direct-fixed-procs|#("_asm#asm-bits-0-to-7" 1)
+ #|*/"*/"direct-fixed-procs|#("_asm#asm-bits-8-and-up" 1)
+ #|*/"*/"direct-fixed-procs|#("_asm#asm-bits-16-and-up" 1)
+ #|*/"*/"direct-fixed-procs|#("_asm#asm-bits-32-and-up" 1)
+ #|*/"*/"direct-fixed-procs|#("_asm#asm-float->inexact-exponential-format" 2)
+ #|*/"*/"direct-fixed-procs|#("_asm#asm-float->exact-exponential-format" 2)
+ #|*/"*/"direct-fixed-procs|#("_asm#asm-float->bits" 2)
+)
 ) #|*/"*/"meta-info|#
 )
 #else
@@ -223,6 +277,12 @@
 #define ___SUPCOUNT 62
 #define ___CNSCOUNT 2
 #define ___SUBCOUNT 24
+#define ___SUB_PACKED 1
+#define ___SUB_PACKED_OBJS 17
+#define ___SUB_PACKED_WORDS 7
+#define ___SUB_PACKED_STRS 14
+#define ___SUB_PACKED_STR_CHARS 361
+#define ___SUB_UNPACKED 1
 #define ___LBLCOUNT 716
 #define ___OFDCOUNT 6
 #define ___MODDESCR ___REF_SUB(21)
@@ -952,67 +1012,6 @@ ___BEGIN_CNS
 ,___DEF_CNS(___REF_SYM(0,___S_UTF_2d_8),___REF_NUL)
 ___END_CNS
 
-___DEF_SUB_STR(___X0,33UL)
-               ___STR8(97,115,109,45,108,97,98,101)
-               ___STR8(108,44,32,108,97,98,101,108)
-               ___STR8(32,109,117,108,116,105,112,108)
-               ___STR8(121,32,100,101,102,105,110,101)
-               ___STR1(100)
-___DEF_SUB_STR(___X1,54UL)
-               ___STR8(97,115,109,45,108,97,98,101)
-               ___STR8(108,45,110,97,109,101,44,32)
-               ___STR8(116,104,105,115,32,116,121,112)
-               ___STR8(101,32,111,102,32,108,97,98)
-               ___STR8(101,108,32,105,100,32,105,115)
-               ___STR8(32,110,111,116,32,115,117,112)
-               ___STR6(112,111,114,116,101,100)
-___DEF_SUB_STR(___X2,1UL)
-               ___STR1(95)
-___DEF_SUB_STR(___X3,30UL)
-               ___STR8(97,115,109,45,108,97,98,101)
-               ___STR8(108,45,112,111,115,44,32,117)
-               ___STR8(110,100,101,102,105,110,101,100)
-               ___STR6(32,108,97,98,101,108)
-___DEF_SUB_STR(___X4,27UL)
-               ___STR8(97,115,109,45,111,114,105,103)
-               ___STR8(105,110,44,32,99,97,110,39)
-               ___STR8(116,32,109,111,118,101,32,98)
-               ___STR3(97,99,107)
-___DEF_SUB_STR(___X5,1UL)
-               ___STR1(32)
-___DEF_SUB_STR(___X6,16UL)
-               ___STR8(48,49,50,51,52,53,54,55)
-               ___STR8(56,57,97,98,99,100,101,102)
-               ___STR0
-___DEF_SUB_STR(___X7,1UL)
-               ___STR1(32)
-___DEF_SUB_STR(___X8,46UL)
-               ___STR8(97,115,109,45,100,105,115,112)
-               ___STR8(108,97,121,45,108,105,115,116)
-               ___STR8(105,110,103,44,32,99,111,100)
-               ___STR8(101,32,115,116,114,101,97,109)
-               ___STR8(32,110,111,116,32,97,115,115)
-               ___STR6(101,109,98,108,101,100)
-___DEF_SUB_STR(___X9,36UL)
-               ___STR8(97,115,109,45,97,115,115,101)
-               ___STR8(109,98,108,101,44,32,105,110)
-               ___STR8(99,111,110,115,105,115,116,101)
-               ___STR8(110,99,121,32,100,101,116,101)
-               ___STR4(99,116,101,100)
-___DEF_SUB_STR(___X10,41UL)
-               ___STR8(97,115,109,45,119,114,105,116)
-               ___STR8(101,45,99,111,100,101,44,32)
-               ___STR8(99,111,100,101,32,115,116,114)
-               ___STR8(101,97,109,32,110,111,116,32)
-               ___STR8(97,115,115,101,109,98,108,101)
-               ___STR1(100)
-___DEF_SUB_STR(___X11,41UL)
-               ___STR8(97,115,109,45,119,114,105,116)
-               ___STR8(101,45,99,111,100,101,44,32)
-               ___STR8(99,111,100,101,32,115,116,114)
-               ___STR8(101,97,109,32,110,111,116,32)
-               ___STR8(97,115,115,101,109,98,108,101)
-               ___STR1(100)
 ___DEF_SUB_BIGFIX(___X12,1UL)
                ___BIGFIX1(-1-0x7FFFFFFFL)
 ___DEF_SUB_BIGFIX(___X13,1UL)
@@ -1029,57 +1028,35 @@ ___DEF_SUB_BIG(___X16,3UL)
 ___DEF_SUB_BIG(___X17,3UL)
                ___BIG2(-0x1L,-0x1L)
                ___BIG1(0x0L)
-___DEF_SUB_STR(___X18,17UL)
-               ___STR8(117,110,115,117,112,112,111,114)
-               ___STR8(116,101,100,32,119,105,100,116)
-               ___STR1(104)
-___DEF_SUB_STR(___X19,17UL)
-               ___STR8(117,110,115,117,112,112,111,114)
-               ___STR8(116,101,100,32,119,105,100,116)
-               ___STR1(104)
 ___DEF_SUB_BIGFIX(___X20,2UL)
                ___BIGFIX2(0x0L,0x1L)
                ___BIGFIX0
-___DEF_SUB_VEC(___X21,6UL)
-               ___VEC1(___REF_SUB(22))
-               ___VEC1(___REF_SUB(23))
-               ___VEC1(___REF_NUL)
-               ___VEC1(___REF_FIX(1))
-               ___VEC1(___REF_PRC(1))
-               ___VEC1(___REF_FAL)
-               ___VEC0
-___DEF_SUB_VEC(___X22,1UL)
-               ___VEC1(___REF_SYM(1,___S___asm))
-               ___VEC0
-___DEF_SUB_VEC(___X23,0UL)
-               ___VEC0
 
-___BEGIN_SUB
- ___DEF_SUB(___X0)
-,___DEF_SUB(___X1)
-,___DEF_SUB(___X2)
-,___DEF_SUB(___X3)
-,___DEF_SUB(___X4)
-,___DEF_SUB(___X5)
-,___DEF_SUB(___X6)
-,___DEF_SUB(___X7)
-,___DEF_SUB(___X8)
-,___DEF_SUB(___X9)
-,___DEF_SUB(___X10)
-,___DEF_SUB(___X11)
-,___DEF_SUB(___X12)
-,___DEF_SUB(___X13)
-,___DEF_SUB(___X14)
-,___DEF_SUB(___X15)
-,___DEF_SUB(___X16)
-,___DEF_SUB(___X17)
-,___DEF_SUB(___X18)
-,___DEF_SUB(___X19)
-,___DEF_SUB(___X20)
-,___DEF_SUB(___X21)
-,___DEF_SUB(___X22)
-,___DEF_SUB(___X23)
-___END_SUB
+___BEGIN_SUB_UNPACKED
+ ___DEF_SUB_UNPACKED(12,___X12)
+,___DEF_SUB_UNPACKED(13,___X13)
+,___DEF_SUB_UNPACKED(14,___X14)
+,___DEF_SUB_UNPACKED(15,___X15)
+,___DEF_SUB_UNPACKED(16,___X16)
+,___DEF_SUB_UNPACKED(17,___X17)
+,___DEF_SUB_UNPACKED(20,___X20)
+___END_SUB_UNPACKED
+
+___BEGIN_SUB_PACKED
+0x61123f11U,0x6c2d6d73U,0x6c656261U,0x616c202cU,0x206c6562U,0x746c756dU,0x796c7069U,0x66656420U,
+0x64656e69U,0x7361273fU,0x616c2d6dU,0x2d6c6562U,0x656d616eU,0x6874202cU,0x74207369U,0x20657079U,
+0x6c20666fU,0x6c656261U,0x20646920U,0x6e207369U,0x7320746fU,0x6f707075U,0x64657472U,0x0f3f5f31U,
+0x2d6d7361U,0x6562616cU,0x6f702d6cU,0x75202c73U,0x6665646eU,0x64656e69U,0x62616c20U,0x0c3f6c65U,
+0x2d6d7361U,0x6769726fU,0x202c6e69U,0x276e6163U,0x6f6d2074U,0x62206576U,0x316b6361U,0x30013f20U,
+0x34333231U,0x38373635U,0x63626139U,0x31666564U,0x611f3f20U,0x642d6d73U,0x6c707369U,0x6c2d7961U,
+0x69747369U,0x202c676eU,0x65646f63U,0x72747320U,0x206d6165U,0x20746f6eU,0x65737361U,0x656c626dU,
+0x61153f64U,0x612d6d73U,0x6d657373U,0x2c656c62U,0x636e6920U,0x69736e6fU,0x6e657473U,0x64207963U,
+0x63657465U,0x3f646574U,0x6d73611aU,0x6972772dU,0x632d6574U,0x2c65646fU,0x646f6320U,0x74732065U,
+0x6d616572U,0x746f6e20U,0x73736120U,0x6c626d65U,0x1a3f6465U,0x2d6d7361U,0x74697277U,0x6f632d65U,
+0x202c6564U,0x65646f63U,0x72747320U,0x206d6165U,0x20746f6eU,0x65737361U,0x656c626dU,0x0206bf64U,
+0x75736e75U,0x726f7070U,0x20646574U,0x74646977U,0x75023f68U,0x7075736eU,0x74726f70U,0x77206465U,
+0x68746469U,0x01b30186U,0x151701bbU,0x0901070cU,0x00000000U
+___END_SUB_PACKED
 
 
 
@@ -1141,13 +1118,15 @@ ___DECL_P_HOST(___H___asm_23_asm_2d_float_2d__3e_inexact_2d_exponential_2d_forma
 ___DECL_P_HOST(___H___asm_23_asm_2d_float_2d__3e_exact_2d_exponential_2d_format)
 ___DECL_P_HOST(___H___asm_23_asm_2d_float_2d__3e_bits)
 #undef ___MD_ALL
-#define ___MD_ALL ___D_HEAP ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4
+#define ___MD_ALL ___D_HEAP ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4 ___D_W(___w0) ___D_W( \
+___w1)
 #undef ___MR_ALL
 #define ___MR_ALL ___R_HEAP ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___MW_ALL
 #define ___MW_ALL ___W_HEAP ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3 ___W_R4
 #undef ___MV_ALL
-#define ___MV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4
+#define ___MV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4 ___D_W(___w0) ___D_W( \
+___w1)
 #undef ___MF_ALL
 #define ___MF_ALL ___F_HEAP ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3 ___F_R4
 #undef ___MS_ALL
@@ -3119,13 +3098,13 @@ ___END_P_COD
 #undef ___PH_LBL0
 #define ___PH_LBL0 131
 #undef ___PD_ALL
-#define ___PD_ALL ___D_HEAP ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4
+#define ___PD_ALL ___D_HEAP ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4 ___D_W(___w0)
 #undef ___PR_ALL
 #define ___PR_ALL ___R_HEAP ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_HEAP ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3 ___W_R4
 #undef ___PV_ALL
-#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4
+#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4 ___D_W(___w0)
 #undef ___PF_ALL
 #define ___PF_ALL ___F_HEAP ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3 ___F_R4
 #undef ___PS_ALL
@@ -3158,11 +3137,11 @@ ___DEF_SLBL(0,___L0___asm_23_asm_2d_UTF_2d_8_2d_string)
 ___DEF_GLBL(___L___asm_23_asm_2d_UTF_2d_8_2d_string)
    ___SET_STK(1,___R0)
    ___SET_STK(2,___R1)
-   ___SET_STK(3,___ALLOC_CLO(1UL))
-   ___BEGIN_SETUP_CLO(1,___STK(3),14)
+   ___SET_STK_W(3,___w0,___ALLOC_CLO(1UL))
+   ___BEGIN_SETUP_CLO(1,___w0,14)
    ___ADD_CLO_ELEM(0,___R2)
    ___END_SETUP_CLO(1)
-   ___SET_R2(___STK(3))
+   ___SET_R2(___w0)
    ___SET_R1(___CNS(0))
    ___ADJFP(8)
    ___CHECK_HEAP(1,4096)
@@ -3176,12 +3155,12 @@ ___DEF_SLBL(3,___L3___asm_23_asm_2d_UTF_2d_8_2d_string)
    ___SET_R0(___LBL(4))
    ___JUMPGLONOTSAFE(___SET_NARGS(1),115,___G_u8vector_2d_length)
 ___DEF_SLBL(4,___L4___asm_23_asm_2d_UTF_2d_8_2d_string)
-   ___SET_STK(-4,___STK(-7))
+   ___SET_STK_W(-4,___w0,___STK(-7))
    ___SET_STK(-7,___STK(-6))
    ___SET_R2(___R1)
    ___SET_R1(___STK(-5))
    ___SET_R3(___FIX(0L))
-   ___SET_R0(___STK(-4))
+   ___SET_R0(___w0)
    ___ADJFP(-7)
    ___POLL(5)
 ___DEF_SLBL(5,___L5___asm_23_asm_2d_UTF_2d_8_2d_string)
@@ -3250,13 +3229,13 @@ ___END_P_COD
 #undef ___PH_LBL0
 #define ___PH_LBL0 148
 #undef ___PD_ALL
-#define ___PD_ALL ___D_FP ___D_R1 ___D_R2 ___D_R3 ___D_R4
+#define ___PD_ALL ___D_FP ___D_R1 ___D_R2 ___D_R3 ___D_R4 ___D_W(___w0)
 #undef ___PR_ALL
 #define ___PR_ALL ___R_FP ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_FP ___W_R1 ___W_R2 ___W_R3 ___W_R4
 #undef ___PV_ALL
-#define ___PV_ALL ___V_FP ___V_R1 ___V_R2 ___V_R3 ___V_R4
+#define ___PV_ALL ___V_FP ___V_R1 ___V_R2 ___V_R3 ___V_R4 ___D_W(___w0)
 #undef ___PF_ALL
 #define ___PF_ALL ___F_FP ___F_R1 ___F_R2 ___F_R3 ___F_R4
 #undef ___PS_ALL
@@ -3273,9 +3252,9 @@ ___DEF_SLBL(0,___L0___asm_23_asm_2d_make_2d_label)
    ___IF_NARGS_EQ(3,___NOTHING)
    ___WRONG_NARGS(0,2,1,0)
 ___DEF_GLBL(___L___asm_23_asm_2d_make_2d_label)
-   ___SET_STK(1,___R3)
+   ___SET_STK_W(1,___w0,___R3)
    ___SET_R3(___R2)
-   ___SET_R2(___STK(1))
+   ___SET_R2(___w0)
    ___SET_R1(___SYM_label)
    ___ADJFP(1)
    ___POLL(1)
@@ -3637,13 +3616,15 @@ ___END_P_COD
 #undef ___PH_LBL0
 #define ___PH_LBL0 187
 #undef ___PD_ALL
-#define ___PD_ALL ___D_HEAP ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4
+#define ___PD_ALL ___D_HEAP ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4 ___D_W(___w0) ___D_W( \
+___w1)
 #undef ___PR_ALL
 #define ___PR_ALL ___R_HEAP ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_HEAP ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3 ___W_R4
 #undef ___PV_ALL
-#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4
+#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4 ___D_W(___w0) ___D_W( \
+___w1)
 #undef ___PF_ALL
 #define ___PF_ALL ___F_HEAP ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3 ___F_R4
 #undef ___PS_ALL
@@ -3693,20 +3674,20 @@ ___DEF_SLBL(0,___L0___asm_23_asm_2d_align)
    ___IF_NARGS_EQ(4,___NOTHING)
    ___WRONG_NARGS(0,2,2,0)
 ___DEF_GLBL(___L___asm_23_asm_2d_align)
-   ___SET_STK(1,___ALLOC_CLO(2UL))
-   ___BEGIN_SETUP_CLO(2,___STK(1),27)
+   ___SET_STK_W(1,___w0,___ALLOC_CLO(2UL))
+   ___BEGIN_SETUP_CLO(2,___w0,27)
    ___ADD_CLO_ELEM(0,___R1)
    ___ADD_CLO_ELEM(1,___R2)
    ___END_SETUP_CLO(2)
-   ___SET_STK(2,___ALLOC_CLO(3UL))
-   ___BEGIN_SETUP_CLO(3,___STK(2),11)
+   ___SET_STK_W(2,___w1,___ALLOC_CLO(3UL))
+   ___BEGIN_SETUP_CLO(3,___w1,11)
    ___ADD_CLO_ELEM(0,___R3)
    ___ADD_CLO_ELEM(1,___R1)
    ___ADD_CLO_ELEM(2,___R2)
    ___END_SETUP_CLO(3)
-   ___SET_R3(___STK(2))
+   ___SET_R3(___w1)
    ___SET_R1(___STK(0))
-   ___SET_R2(___STK(1))
+   ___SET_R2(___w0)
    ___ADJFP(2)
    ___CHECK_HEAP(1,4096)
 ___DEF_SLBL(1,___L1___asm_23_asm_2d_align)
@@ -3762,9 +3743,9 @@ ___DEF_SLBL(11,___L11___asm_23_asm_2d_align)
    ___SET_STK(1,___R0)
    ___SET_STK(2,___R1)
    ___SET_STK(3,___R4)
-   ___SET_STK(4,___R2)
+   ___SET_STK_W(4,___w0,___R2)
    ___SET_R2(___CLO(___R4,3))
-   ___SET_R1(___STK(4))
+   ___SET_R1(___w0)
    ___ADJFP(8)
    ___POLL(12)
 ___DEF_SLBL(12,___L12___asm_23_asm_2d_align)
@@ -3858,9 +3839,9 @@ ___DEF_SLBL(27,___L27___asm_23_asm_2d_align)
    ___WRONG_NARGS(27,2,0,0)
    ___SET_STK(1,___R0)
    ___SET_STK(2,___R4)
-   ___SET_STK(3,___R2)
+   ___SET_STK_W(3,___w0,___R2)
    ___SET_R2(___CLO(___R4,2))
-   ___SET_R1(___STK(3))
+   ___SET_R1(___w0)
    ___ADJFP(8)
    ___POLL(28)
 ___DEF_SLBL(28,___L28___asm_23_asm_2d_align)
@@ -3886,13 +3867,15 @@ ___END_P_COD
 #undef ___PH_LBL0
 #define ___PH_LBL0 220
 #undef ___PD_ALL
-#define ___PD_ALL ___D_HEAP ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4
+#define ___PD_ALL ___D_HEAP ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4 ___D_W(___w0) ___D_W( \
+___w1)
 #undef ___PR_ALL
 #define ___PR_ALL ___R_HEAP ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_HEAP ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3 ___W_R4
 #undef ___PV_ALL
-#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4
+#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4 ___D_W(___w0) ___D_W( \
+___w1)
 #undef ___PF_ALL
 #define ___PF_ALL ___F_HEAP ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3 ___F_R4
 #undef ___PS_ALL
@@ -3935,18 +3918,18 @@ ___DEF_SLBL(0,___L0___asm_23_asm_2d_origin)
    ___IF_NARGS_EQ(3,___NOTHING)
    ___WRONG_NARGS(0,2,1,0)
 ___DEF_GLBL(___L___asm_23_asm_2d_origin)
-   ___SET_STK(1,___ALLOC_CLO(1UL))
-   ___BEGIN_SETUP_CLO(1,___STK(1),26)
+   ___SET_STK_W(1,___w0,___ALLOC_CLO(1UL))
+   ___BEGIN_SETUP_CLO(1,___w0,26)
    ___ADD_CLO_ELEM(0,___R2)
    ___END_SETUP_CLO(1)
-   ___SET_STK(2,___ALLOC_CLO(3UL))
-   ___BEGIN_SETUP_CLO(3,___STK(2),11)
+   ___SET_STK_W(2,___w1,___ALLOC_CLO(3UL))
+   ___BEGIN_SETUP_CLO(3,___w1,11)
    ___ADD_CLO_ELEM(0,___R2)
    ___ADD_CLO_ELEM(1,___R1)
    ___ADD_CLO_ELEM(2,___R3)
    ___END_SETUP_CLO(3)
-   ___SET_R3(___STK(2))
-   ___SET_R2(___STK(1))
+   ___SET_R3(___w1)
+   ___SET_R2(___w0)
    ___ADJFP(2)
    ___CHECK_HEAP(1,4096)
 ___DEF_SLBL(1,___L1___asm_23_asm_2d_origin)
@@ -4025,8 +4008,9 @@ ___DEF_SLBL(15,___L15___asm_23_asm_2d_origin)
    ___JUMPGLONOTSAFE(___SET_NARGS(1),70,___G_c_23_compiler_2d_internal_2d_error)
 ___DEF_GLBL(___L28___asm_23_asm_2d_origin)
    ___SET_R3(___STK(-5))
-   ___SET_R2(___CLO(___STK(-6),3))
-   ___SET_R1(___CLO(___STK(-6),2))
+   ___SET_W(___w0,___STK(-6))
+   ___SET_R2(___CLO(___w0,3))
+   ___SET_R1(___CLO(___w0,2))
    ___SET_R0(___STK(-7))
    ___ADJFP(-8)
    ___POLL(16)
@@ -4206,13 +4190,13 @@ ___END_P_COD
 #undef ___PH_LBL0
 #define ___PH_LBL0 259
 #undef ___PD_ALL
-#define ___PD_ALL ___D_HEAP ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R4
+#define ___PD_ALL ___D_HEAP ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R4 ___D_W(___w0)
 #undef ___PR_ALL
 #define ___PR_ALL ___R_HEAP ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_HEAP ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R4
 #undef ___PV_ALL
-#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R4
+#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R4 ___D_W(___w0)
 #undef ___PF_ALL
 #define ___PF_ALL ___F_HEAP ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R4
 #undef ___PS_ALL
@@ -4254,11 +4238,11 @@ ___DEF_SLBL(2,___L2___asm_23_asm_2d_separated_2d_list)
    ___JUMPGLONOTSAFE(___SET_NARGS(1),72,___G_car)
 ___DEF_SLBL(3,___L3___asm_23_asm_2d_separated_2d_list)
    ___SET_STK(-4,___R1)
-   ___SET_STK(-3,___ALLOC_CLO(1UL))
-   ___BEGIN_SETUP_CLO(1,___STK(-3),8)
+   ___SET_STK_W(-3,___w0,___ALLOC_CLO(1UL))
+   ___BEGIN_SETUP_CLO(1,___w0,8)
    ___ADD_CLO_ELEM(0,___STK(-5))
    ___END_SETUP_CLO(1)
-   ___SET_STK(-5,___STK(-3))
+   ___SET_STK(-5,___w0)
    ___SET_R1(___STK(-6))
    ___SET_R0(___LBL(5))
    ___CHECK_HEAP(4,4096)
@@ -4297,13 +4281,15 @@ ___END_P_COD
 #undef ___PH_LBL0
 #define ___PH_LBL0 270
 #undef ___PD_ALL
-#define ___PD_ALL ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4
+#define ___PD_ALL ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4 ___D_W(___w0) ___D_W(___w1) \
+
 #undef ___PR_ALL
 #define ___PR_ALL ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3 ___W_R4
 #undef ___PV_ALL
-#define ___PV_ALL ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4
+#define ___PV_ALL ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4 ___D_W(___w0) ___D_W(___w1) \
+
 #undef ___PF_ALL
 #define ___PF_ALL ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3 ___F_R4
 #undef ___PS_ALL
@@ -4418,12 +4404,12 @@ ___DEF_GLBL(___L77___asm_23_asm_2d_display_2d_listing)
    ___SET_R1(___R2)
    ___ADJFP(1)
 ___DEF_GLBL(___L78___asm_23_asm_2d_display_2d_listing)
-   ___SET_STK(1,___STK(0))
+   ___SET_STK_W(1,___w0,___STK(0))
    ___SET_STK(0,___R3)
-   ___SET_STK(2,___STK(1))
+   ___SET_STK_W(2,___w1,___w0)
    ___SET_STK(1,___R1)
    ___SET_STK(3,___R0)
-   ___SET_R1(___STK(2))
+   ___SET_R1(___w1)
    ___SET_R2(___FIX(3L))
    ___ADJFP(7)
    ___POLL(3)
@@ -4887,13 +4873,13 @@ ___END_P_COD
 #undef ___PH_LBL0
 #define ___PH_LBL0 348
 #undef ___PD_ALL
-#define ___PD_ALL ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4
+#define ___PD_ALL ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4 ___D_W(___w0)
 #undef ___PR_ALL
 #define ___PR_ALL ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3 ___W_R4
 #undef ___PV_ALL
-#define ___PV_ALL ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4
+#define ___PV_ALL ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4 ___D_W(___w0)
 #undef ___PF_ALL
 #define ___PF_ALL ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3 ___F_R4
 #undef ___PS_ALL
@@ -5119,9 +5105,9 @@ ___DEF_SLBL(14,___L14___asm_23_asm_2d_assemble)
    ___SET_R0(___LBL(15))
    ___JUMPGLONOTSAFE(___SET_NARGS(1),74,___G_cdr)
 ___DEF_SLBL(15,___L15___asm_23_asm_2d_assemble)
-   ___SET_STK(-2,___STK(-7))
+   ___SET_STK_W(-2,___w0,___STK(-7))
    ___SET_STK(-7,___R1)
-   ___SET_R2(___STK(-2))
+   ___SET_R2(___w0)
    ___SET_R1(___STK(-4))
    ___SET_R0(___LBL(16))
    ___JUMPGLONOTSAFE(___SET_NARGS(2),75,___G_cons)
@@ -5292,13 +5278,13 @@ ___DEF_GLBL(___L128___asm_23_asm_2d_assemble)
    ___SET_R0(___LBL(43))
    ___JUMPGLONOTSAFE(___SET_NARGS(2),120,___G_vector_2d_ref)
 ___DEF_SLBL(43,___L43___asm_23_asm_2d_assemble)
-   ___SET_STK(-4,___STK(-9))
+   ___SET_STK_W(-4,___w0,___STK(-9))
    ___SET_STK(-9,___STK(-8))
    ___SET_STK(-8,___STK(-6))
    ___SET_R3(___R1)
    ___SET_R2(___STK(-5))
    ___SET_R1(___STK(-7))
-   ___SET_R0(___STK(-4))
+   ___SET_R0(___w0)
    ___ADJFP(-8)
    ___POLL(44)
 ___DEF_SLBL(44,___L44___asm_23_asm_2d_assemble)
@@ -5328,10 +5314,10 @@ ___DEF_SLBL(48,___L48___asm_23_asm_2d_assemble)
    ___JUMPGLONOTSAFE(___SET_NARGS(1),72,___G_car)
 ___DEF_SLBL(49,___L49___asm_23_asm_2d_assemble)
    ___SET_R2(___STK(-6))
-   ___SET_STK(-3,___R1)
+   ___SET_STK_W(-3,___w0,___R1)
    ___SET_R1(___STK(-11))
    ___SET_R0(___LBL(50))
-   ___JUMPGENNOTSAFE(___SET_NARGS(2),___STK(-3))
+   ___JUMPGENNOTSAFE(___SET_NARGS(2),___w0)
 ___DEF_SLBL(50,___L50___asm_23_asm_2d_assemble)
    ___IF(___NOT(___NOTFALSEP(___R1)))
    ___GOTO(___L131___asm_23_asm_2d_assemble)
@@ -5525,8 +5511,9 @@ ___DEF_GLBL(___L137___asm_23_asm_2d_assemble)
    ___JUMPRET(___STK(3))
 ___DEF_SLBL(80,___L80___asm_23_asm_2d_assemble)
    ___SET_STK(-5,___STK(-7))
-   ___SET_STK(-7,___STK(-6))
-   ___SET_R1(___STK(-6))
+   ___SET_W(___w0,___STK(-6))
+   ___SET_STK(-7,___w0)
+   ___SET_R1(___w0)
    ___SET_R2(___FIX(3L))
    ___SET_R0(___LBL(81))
    ___JUMPGLONOTSAFE(___SET_NARGS(2),120,___G_vector_2d_ref)
@@ -5693,10 +5680,10 @@ ___DEF_SLBL(106,___L106___asm_23_asm_2d_assemble)
    ___JUMPGLONOTSAFE(___SET_NARGS(1),71,___G_cadr)
 ___DEF_SLBL(107,___L107___asm_23_asm_2d_assemble)
    ___SET_R2(___STK(-7))
-   ___SET_STK(-6,___R1)
+   ___SET_STK_W(-6,___w0,___R1)
    ___SET_R1(___STK(-11))
    ___SET_R0(___LBL(108))
-   ___JUMPGENNOTSAFE(___SET_NARGS(2),___STK(-6))
+   ___JUMPGENNOTSAFE(___SET_NARGS(2),___w0)
 ___DEF_SLBL(108,___L108___asm_23_asm_2d_assemble)
    ___SET_R1(___STK(-11))
    ___SET_R2(___FIX(3L))
@@ -5775,13 +5762,13 @@ ___END_P_COD
 #undef ___PH_LBL0
 #define ___PH_LBL0 470
 #undef ___PD_ALL
-#define ___PD_ALL ___D_HEAP ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R4
+#define ___PD_ALL ___D_HEAP ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R4 ___D_W(___w0)
 #undef ___PR_ALL
 #define ___PR_ALL ___R_HEAP ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_HEAP ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R4
 #undef ___PV_ALL
-#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R4
+#define ___PV_ALL ___V_HEAP ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R4 ___D_W(___w0)
 #undef ___PF_ALL
 #define ___PF_ALL ___F_HEAP ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R4
 #undef ___PS_ALL
@@ -5825,11 +5812,11 @@ ___DEF_SLBL(1,___L1___asm_23_asm_2d_assemble_2d_to_2d_file)
    ___SET_R0(___LBL(2))
    ___JUMPINTFIXED(___SET_NARGS(1),___PRC(348),___L___asm_23_asm_2d_assemble,___H___asm_23_asm_2d_assemble)
 ___DEF_SLBL(2,___L2___asm_23_asm_2d_assemble_2d_to_2d_file)
-   ___SET_STK(-4,___ALLOC_CLO(1UL))
-   ___BEGIN_SETUP_CLO(1,___STK(-4),5)
+   ___SET_STK_W(-4,___w0,___ALLOC_CLO(1UL))
+   ___BEGIN_SETUP_CLO(1,___w0,5)
    ___ADD_CLO_ELEM(0,___STK(-6))
    ___END_SETUP_CLO(1)
-   ___SET_R2(___STK(-4))
+   ___SET_R2(___w0)
    ___SET_R1(___STK(-5))
    ___SET_R0(___STK(-7))
    ___ADJFP(-4)
@@ -7106,13 +7093,13 @@ ___END_P_COD
 #undef ___PH_LBL0
 #define ___PH_LBL0 618
 #undef ___PD_ALL
-#define ___PD_ALL ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4
+#define ___PD_ALL ___D_FP ___D_R0 ___D_R1 ___D_R2 ___D_R3 ___D_R4 ___D_W(___w0)
 #undef ___PR_ALL
 #define ___PR_ALL ___R_FP ___R_R0 ___R_R1 ___R_R2 ___R_R3 ___R_R4
 #undef ___PW_ALL
 #define ___PW_ALL ___W_FP ___W_R0 ___W_R1 ___W_R2 ___W_R3 ___W_R4
 #undef ___PV_ALL
-#define ___PV_ALL ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4
+#define ___PV_ALL ___V_FP ___V_R0 ___V_R1 ___V_R2 ___V_R3 ___V_R4 ___D_W(___w0)
 #undef ___PF_ALL
 #define ___PF_ALL ___F_FP ___F_R0 ___F_R1 ___F_R2 ___F_R3 ___F_R4
 #undef ___PS_ALL
@@ -7320,8 +7307,9 @@ ___DEF_SLBL(18,___L18___asm_23_asm_2d_float_2d__3e_inexact_2d_exponential_2d_for
    ___GOTO(___L60___asm_23_asm_2d_float_2d__3e_inexact_2d_exponential_2d_format)
    ___END_IF
    ___SET_STK(-3,___STK(-11))
-   ___SET_R2(___STK(-8))
-   ___SET_R1(___STK(-8))
+   ___SET_W(___w0,___STK(-8))
+   ___SET_R2(___w0)
+   ___SET_R1(___w0)
    ___SET_R0(___LBL(13))
    ___JUMPGLONOTSAFE(___SET_NARGS(2),62,___G__2a_)
 ___DEF_GLBL(___L60___asm_23_asm_2d_float_2d__3e_inexact_2d_exponential_2d_format)
@@ -7437,12 +7425,12 @@ ___DEF_SLBL(35,___L35___asm_23_asm_2d_float_2d__3e_inexact_2d_exponential_2d_for
    ___ADJFP(-8)
    ___JUMPRET(___STK(1))
 ___DEF_GLBL(___L65___asm_23_asm_2d_float_2d__3e_inexact_2d_exponential_2d_format)
-   ___SET_STK(-4,___STK(-7))
+   ___SET_STK_W(-4,___w0,___STK(-7))
    ___SET_STK(-7,___STK(-6))
    ___SET_R1(___STK(-5))
    ___SET_R3(___FIX(1L))
    ___SET_R2(___GLO___asm_23_asm_2d_inexact_2d__2b_2)
-   ___SET_R0(___STK(-4))
+   ___SET_R0(___w0)
    ___ADJFP(-7)
    ___POLL(36)
 ___DEF_SLBL(36,___L36___asm_23_asm_2d_float_2d__3e_inexact_2d_exponential_2d_format)
@@ -7491,8 +7479,9 @@ ___DEF_SLBL(43,___L43___asm_23_asm_2d_float_2d__3e_inexact_2d_exponential_2d_for
    ___GOTO(___L67___asm_23_asm_2d_float_2d__3e_inexact_2d_exponential_2d_format)
    ___END_IF
    ___SET_STK(-3,___STK(-11))
-   ___SET_R2(___STK(-8))
-   ___SET_R1(___STK(-8))
+   ___SET_W(___w0,___STK(-8))
+   ___SET_R2(___w0)
+   ___SET_R1(___w0)
    ___SET_R0(___LBL(37))
    ___JUMPGLONOTSAFE(___SET_NARGS(2),62,___G__2a_)
 ___DEF_GLBL(___L67___asm_23_asm_2d_float_2d__3e_inexact_2d_exponential_2d_format)
@@ -7930,10 +7919,62 @@ ___END_P_COD
 
 ___END_M_SW
 ___END_M_COD
+___DEF_GFIXED(___GFM_4_3a___asm_3a___asm_23_,___H___asm_23_,1)
+___DEF_GFIXED(___GFM_4_3a___asm_3a___asm_23_asm_2d_make_2d_code_2d_block,___H___asm_23_asm_2d_make_2d_code_2d_block,10)
+___DEF_GFIXED(___GFM_4_3a___asm_3a___asm_23_asm_2d_init_2d_code_2d_block,___H___asm_23_asm_2d_init_2d_code_2d_block,15)
+___DEF_GFIXED(___GFM_4_3a___asm_3a___asm_23_asm_2d_copy_2d_code_2d_block,___H___asm_23_asm_2d_copy_2d_code_2d_block,22)
+___DEF_GFIXED(___GFM_4_3a___asm_3a___asm_23_asm_2d_8,___H___asm_23_asm_2d_8,32)
+___DEF_GFIXED(___GFM_4_3a___asm_3a___asm_23_asm_2d_16,___H___asm_23_asm_2d_16,37)
+___DEF_GFIXED(___GFM_4_3a___asm_3a___asm_23_asm_2d_16_2d_be,___H___asm_23_asm_2d_16_2d_be,43)
+___DEF_GFIXED(___GFM_4_3a___asm_3a___asm_23_asm_2d_16_2d_le,___H___asm_23_asm_2d_16_2d_le,50)
+___DEF_GFIXED(___GFM_4_3a___asm_3a___asm_23_asm_2d_32,___H___asm_23_asm_2d_32,57)
+___DEF_GFIXED(___GFM_4_3a___asm_3a___asm_23_asm_2d_32_2d_be,___H___asm_23_asm_2d_32_2d_be,63)
+___DEF_GFIXED(___GFM_4_3a___asm_3a___asm_23_asm_2d_32_2d_le,___H___asm_23_asm_2d_32_2d_le,69)
+___DEF_GFIXED(___GFM_4_3a___asm_3a___asm_23_asm_2d_64,___H___asm_23_asm_2d_64,75)
+___DEF_GFIXED(___GFM_4_3a___asm_3a___asm_23_asm_2d_64_2d_be,___H___asm_23_asm_2d_64_2d_be,81)
+___DEF_GFIXED(___GFM_4_3a___asm_3a___asm_23_asm_2d_64_2d_le,___H___asm_23_asm_2d_64_2d_le,87)
+___DEF_GFIXED(___GFM_4_3a___asm_3a___asm_23_asm_2d_int,___H___asm_23_asm_2d_int,93)
+___DEF_GFIXED(___GFM_4_3a___asm_3a___asm_23_asm_2d_int_2d_be,___H___asm_23_asm_2d_int_2d_be,99)
+___DEF_GFIXED(___GFM_4_3a___asm_3a___asm_23_asm_2d_int_2d_le,___H___asm_23_asm_2d_int_2d_le,110)
+___DEF_GFIXED(___GFM_4_3a___asm_3a___asm_23_asm_2d_f32,___H___asm_23_asm_2d_f32,121)
+___DEF_GFIXED(___GFM_4_3a___asm_3a___asm_23_asm_2d_f64,___H___asm_23_asm_2d_f64,126)
+___DEF_GFIXED(___GFM_4_3a___asm_3a___asm_23_asm_2d_UTF_2d_8_2d_string,___H___asm_23_asm_2d_UTF_2d_8_2d_string,131)
+___DEF_GFIXED(___GFM_4_3a___asm_3a___asm_23_asm_2d_label_3f_,___H___asm_23_asm_2d_label_3f_,151)
+___DEF_GFIXED(___GFM_4_3a___asm_3a___asm_23_asm_2d_label,___H___asm_23_asm_2d_label,159)
+___DEF_GFIXED(___GFM_4_3a___asm_3a___asm_23_asm_2d_label_2d_id,___H___asm_23_asm_2d_label_2d_id,167)
+___DEF_GFIXED(___GFM_4_3a___asm_3a___asm_23_asm_2d_label_2d_name,___H___asm_23_asm_2d_label_2d_name,170)
+___DEF_GFIXED(___GFM_4_3a___asm_3a___asm_23_asm_2d_label_2d_pos,___H___asm_23_asm_2d_label_2d_pos,181)
+___DEF_GFIXED(___GFM_4_3a___asm_3a___asm_23_asm_2d_listing,___H___asm_23_asm_2d_listing,254)
+___DEF_GFIXED(___GFM_4_3a___asm_3a___asm_23_asm_2d_separated_2d_list,___H___asm_23_asm_2d_separated_2d_list,259)
+___DEF_GFIXED(___GFM_4_3a___asm_3a___asm_23_asm_2d_assemble,___H___asm_23_asm_2d_assemble,348)
+___DEF_GFIXED(___GFM_4_3a___asm_3a___asm_23_asm_2d_assemble_2d_to_2d_file,___H___asm_23_asm_2d_assemble_2d_to_2d_file,470)
+___DEF_GFIXED(___GFM_4_3a___asm_3a___asm_23_asm_2d_assemble_2d_to_2d_u8vector,___H___asm_23_asm_2d_assemble_2d_to_2d_u8vector,491)
+___DEF_GFIXED(___GFM_4_3a___asm_3a___asm_23_asm_2d_make_2d_stream,___H___asm_23_asm_2d_make_2d_stream,513)
+___DEF_GFIXED(___GFM_4_3a___asm_3a___asm_23_asm_2d_code_2d_extend,___H___asm_23_asm_2d_code_2d_extend,518)
+___DEF_GFIXED(___GFM_4_3a___asm_3a___asm_23_asm_2d_signed8_3f_,___H___asm_23_asm_2d_signed8_3f_,526)
+___DEF_GFIXED(___GFM_4_3a___asm_3a___asm_23_asm_2d_signed16_3f_,___H___asm_23_asm_2d_signed16_3f_,531)
+___DEF_GFIXED(___GFM_4_3a___asm_3a___asm_23_asm_2d_signed32_3f_,___H___asm_23_asm_2d_signed32_3f_,536)
+___DEF_GFIXED(___GFM_4_3a___asm_3a___asm_23_asm_2d_signed_2d_lo8,___H___asm_23_asm_2d_signed_2d_lo8,541)
+___DEF_GFIXED(___GFM_4_3a___asm_3a___asm_23_asm_2d_unsigned_2d_lo8,___H___asm_23_asm_2d_unsigned_2d_lo8,547)
+___DEF_GFIXED(___GFM_4_3a___asm_3a___asm_23_asm_2d_signed_2d_lo16,___H___asm_23_asm_2d_signed_2d_lo16,550)
+___DEF_GFIXED(___GFM_4_3a___asm_3a___asm_23_asm_2d_unsigned_2d_lo16,___H___asm_23_asm_2d_unsigned_2d_lo16,556)
+___DEF_GFIXED(___GFM_4_3a___asm_3a___asm_23_asm_2d_signed_2d_lo32,___H___asm_23_asm_2d_signed_2d_lo32,559)
+___DEF_GFIXED(___GFM_4_3a___asm_3a___asm_23_asm_2d_unsigned_2d_lo32,___H___asm_23_asm_2d_unsigned_2d_lo32,565)
+___DEF_GFIXED(___GFM_4_3a___asm_3a___asm_23_asm_2d_signed_2d_lo64,___H___asm_23_asm_2d_signed_2d_lo64,568)
+___DEF_GFIXED(___GFM_4_3a___asm_3a___asm_23_asm_2d_unsigned_2d_lo64,___H___asm_23_asm_2d_unsigned_2d_lo64,574)
+___DEF_GFIXED(___GFM_4_3a___asm_3a___asm_23_asm_2d_signed_2d_lo,___H___asm_23_asm_2d_signed_2d_lo,577)
+___DEF_GFIXED(___GFM_4_3a___asm_3a___asm_23_asm_2d_unsigned_2d_lo,___H___asm_23_asm_2d_unsigned_2d_lo,584)
+___DEF_GFIXED(___GFM_4_3a___asm_3a___asm_23_asm_2d_bits_2d_0_2d_to_2d_7,___H___asm_23_asm_2d_bits_2d_0_2d_to_2d_7,591)
+___DEF_GFIXED(___GFM_4_3a___asm_3a___asm_23_asm_2d_bits_2d_8_2d_and_2d_up,___H___asm_23_asm_2d_bits_2d_8_2d_and_2d_up,594)
+___DEF_GFIXED(___GFM_4_3a___asm_3a___asm_23_asm_2d_bits_2d_16_2d_and_2d_up,___H___asm_23_asm_2d_bits_2d_16_2d_and_2d_up,602)
+___DEF_GFIXED(___GFM_4_3a___asm_3a___asm_23_asm_2d_bits_2d_32_2d_and_2d_up,___H___asm_23_asm_2d_bits_2d_32_2d_and_2d_up,610)
+___DEF_GFIXED(___GFM_4_3a___asm_3a___asm_23_asm_2d_float_2d__3e_inexact_2d_exponential_2d_format,___H___asm_23_asm_2d_float_2d__3e_inexact_2d_exponential_2d_format,618)
+___DEF_GFIXED(___GFM_4_3a___asm_3a___asm_23_asm_2d_float_2d__3e_exact_2d_exponential_2d_format,___H___asm_23_asm_2d_float_2d__3e_exact_2d_exponential_2d_format,672)
+___DEF_GFIXED(___GFM_4_3a___asm_3a___asm_23_asm_2d_float_2d__3e_bits,___H___asm_23_asm_2d_float_2d__3e_bits,696)
 
 ___BEGIN_LBL
  ___DEF_LBL_INTRO(___H___asm_23_,___REF_SYM(2,___S___asm_23_),___REF_FAL,8,0)
-,___DEF_LBL_PROC(___H___asm_23_,0,-1)
+,___DEF_LBL_PROC_FIXED(___H___asm_23_,___C_FIXED(___H___asm_23_),0,-1)
 ,___DEF_LBL_RET(___H___asm_23_,___IFD(___RETI,4,0,0x3f1L))
 ,___DEF_LBL_RET(___H___asm_23_,___IFD(___RETN,1,0,0x1L))
 ,___DEF_LBL_RET(___H___asm_23_,___IFD(___RETN,1,0,0x1L))
@@ -7942,19 +7983,19 @@ ___BEGIN_LBL
 ,___DEF_LBL_RET(___H___asm_23_,___IFD(___RETN,1,0,0x1L))
 ,___DEF_LBL_RET(___H___asm_23_,___IFD(___RETN,1,0,0x1L))
 ,___DEF_LBL_INTRO(___H___asm_23_asm_2d_make_2d_code_2d_block,___REF_SYM(41,___S___asm_23_asm_2d_make_2d_code_2d_block),___REF_FAL,4,0)
-,___DEF_LBL_PROC(___H___asm_23_asm_2d_make_2d_code_2d_block,2,-1)
+,___DEF_LBL_PROC_FIXED(___H___asm_23_asm_2d_make_2d_code_2d_block,___C_FIXED(___H___asm_23_asm_2d_make_2d_code_2d_block),2,-1)
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_make_2d_code_2d_block,___IFD(___RETI,8,0,0x3f07L))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_make_2d_code_2d_block,___IFD(___RETN,5,0,0x7L))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_make_2d_code_2d_block,___IFD(___RETI,8,8,0x3f00L))
 ,___DEF_LBL_INTRO(___H___asm_23_asm_2d_init_2d_code_2d_block,___REF_SYM(31,___S___asm_23_asm_2d_init_2d_code_2d_block),___REF_FAL,6,0)
-,___DEF_LBL_PROC(___H___asm_23_asm_2d_init_2d_code_2d_block,3,-1)
+,___DEF_LBL_PROC_FIXED(___H___asm_23_asm_2d_init_2d_code_2d_block,___C_FIXED(___H___asm_23_asm_2d_init_2d_code_2d_block),3,-1)
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_init_2d_code_2d_block,___IFD(___RETI,8,0,0x3f07L))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_init_2d_code_2d_block,___IFD(___RETN,5,0,0x7L))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_init_2d_code_2d_block,___IFD(___RETN,5,0,0x3L))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_init_2d_code_2d_block,___IFD(___RETN,5,0,0x3L))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_init_2d_code_2d_block,___IFD(___RETN,5,0,0x3L))
 ,___DEF_LBL_INTRO(___H___asm_23_asm_2d_copy_2d_code_2d_block,___REF_SYM(24,___S___asm_23_asm_2d_copy_2d_code_2d_block),___REF_FAL,9,0)
-,___DEF_LBL_PROC(___H___asm_23_asm_2d_copy_2d_code_2d_block,1,-1)
+,___DEF_LBL_PROC_FIXED(___H___asm_23_asm_2d_copy_2d_code_2d_block,___C_FIXED(___H___asm_23_asm_2d_copy_2d_code_2d_block),1,-1)
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_copy_2d_code_2d_block,___IFD(___RETI,8,0,0x3f03L))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_copy_2d_code_2d_block,___IFD(___RETN,5,0,0x3L))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_copy_2d_code_2d_block,___IFD(___RETN,5,0,0x7L))
@@ -7964,74 +8005,74 @@ ___BEGIN_LBL
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_copy_2d_code_2d_block,___IFD(___RETN,5,0,0x5L))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_copy_2d_code_2d_block,___IFD(___RETN,5,0,0x5L))
 ,___DEF_LBL_INTRO(___H___asm_23_asm_2d_8,___REF_SYM(12,___S___asm_23_asm_2d_8),___REF_FAL,4,0)
-,___DEF_LBL_PROC(___H___asm_23_asm_2d_8,2,-1)
+,___DEF_LBL_PROC_FIXED(___H___asm_23_asm_2d_8,___C_FIXED(___H___asm_23_asm_2d_8),2,-1)
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_8,___IFD(___RETI,8,0,0x3f03L))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_8,___IFD(___RETN,5,0,0x3L))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_8,___IFD(___RETI,8,8,0x3f00L))
 ,___DEF_LBL_INTRO(___H___asm_23_asm_2d_16,___REF_SYM(3,___S___asm_23_asm_2d_16),___REF_FAL,5,0)
-,___DEF_LBL_PROC(___H___asm_23_asm_2d_16,2,-1)
+,___DEF_LBL_PROC_FIXED(___H___asm_23_asm_2d_16,___C_FIXED(___H___asm_23_asm_2d_16),2,-1)
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_16,___IFD(___RETI,8,0,0x3f07L))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_16,___IFD(___RETN,5,0,0x7L))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_16,___IFD(___RETI,8,8,0x3f00L))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_16,___IFD(___RETI,8,8,0x3f00L))
 ,___DEF_LBL_INTRO(___H___asm_23_asm_2d_16_2d_be,___REF_SYM(4,___S___asm_23_asm_2d_16_2d_be),___REF_FAL,6,0)
-,___DEF_LBL_PROC(___H___asm_23_asm_2d_16_2d_be,2,-1)
+,___DEF_LBL_PROC_FIXED(___H___asm_23_asm_2d_16_2d_be,___C_FIXED(___H___asm_23_asm_2d_16_2d_be),2,-1)
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_16_2d_be,___IFD(___RETI,8,0,0x3f07L))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_16_2d_be,___IFD(___RETN,5,0,0x7L))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_16_2d_be,___IFD(___RETN,5,0,0x7L))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_16_2d_be,___IFD(___RETN,5,0,0x7L))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_16_2d_be,___IFD(___RETI,8,8,0x3f00L))
 ,___DEF_LBL_INTRO(___H___asm_23_asm_2d_16_2d_le,___REF_SYM(5,___S___asm_23_asm_2d_16_2d_le),___REF_FAL,6,0)
-,___DEF_LBL_PROC(___H___asm_23_asm_2d_16_2d_le,2,-1)
+,___DEF_LBL_PROC_FIXED(___H___asm_23_asm_2d_16_2d_le,___C_FIXED(___H___asm_23_asm_2d_16_2d_le),2,-1)
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_16_2d_le,___IFD(___RETI,8,0,0x3f07L))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_16_2d_le,___IFD(___RETN,5,0,0x7L))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_16_2d_le,___IFD(___RETN,5,0,0x3L))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_16_2d_le,___IFD(___RETN,5,0,0x3L))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_16_2d_le,___IFD(___RETI,8,8,0x3f00L))
 ,___DEF_LBL_INTRO(___H___asm_23_asm_2d_32,___REF_SYM(6,___S___asm_23_asm_2d_32),___REF_FAL,5,0)
-,___DEF_LBL_PROC(___H___asm_23_asm_2d_32,2,-1)
+,___DEF_LBL_PROC_FIXED(___H___asm_23_asm_2d_32,___C_FIXED(___H___asm_23_asm_2d_32),2,-1)
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_32,___IFD(___RETI,8,0,0x3f07L))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_32,___IFD(___RETN,5,0,0x7L))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_32,___IFD(___RETI,8,8,0x3f00L))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_32,___IFD(___RETI,8,8,0x3f00L))
 ,___DEF_LBL_INTRO(___H___asm_23_asm_2d_32_2d_be,___REF_SYM(7,___S___asm_23_asm_2d_32_2d_be),___REF_FAL,5,0)
-,___DEF_LBL_PROC(___H___asm_23_asm_2d_32_2d_be,2,-1)
+,___DEF_LBL_PROC_FIXED(___H___asm_23_asm_2d_32_2d_be,___C_FIXED(___H___asm_23_asm_2d_32_2d_be),2,-1)
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_32_2d_be,___IFD(___RETI,8,0,0x3f07L))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_32_2d_be,___IFD(___RETN,5,0,0x7L))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_32_2d_be,___IFD(___RETN,5,0,0x7L))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_32_2d_be,___IFD(___RETI,8,8,0x3f00L))
 ,___DEF_LBL_INTRO(___H___asm_23_asm_2d_32_2d_le,___REF_SYM(8,___S___asm_23_asm_2d_32_2d_le),___REF_FAL,5,0)
-,___DEF_LBL_PROC(___H___asm_23_asm_2d_32_2d_le,2,-1)
+,___DEF_LBL_PROC_FIXED(___H___asm_23_asm_2d_32_2d_le,___C_FIXED(___H___asm_23_asm_2d_32_2d_le),2,-1)
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_32_2d_le,___IFD(___RETI,8,0,0x3f07L))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_32_2d_le,___IFD(___RETN,5,0,0x7L))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_32_2d_le,___IFD(___RETN,5,0,0x3L))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_32_2d_le,___IFD(___RETI,8,8,0x3f00L))
 ,___DEF_LBL_INTRO(___H___asm_23_asm_2d_64,___REF_SYM(9,___S___asm_23_asm_2d_64),___REF_FAL,5,0)
-,___DEF_LBL_PROC(___H___asm_23_asm_2d_64,2,-1)
+,___DEF_LBL_PROC_FIXED(___H___asm_23_asm_2d_64,___C_FIXED(___H___asm_23_asm_2d_64),2,-1)
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_64,___IFD(___RETI,8,0,0x3f07L))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_64,___IFD(___RETN,5,0,0x7L))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_64,___IFD(___RETI,8,8,0x3f00L))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_64,___IFD(___RETI,8,8,0x3f00L))
 ,___DEF_LBL_INTRO(___H___asm_23_asm_2d_64_2d_be,___REF_SYM(10,___S___asm_23_asm_2d_64_2d_be),___REF_FAL,5,0)
-,___DEF_LBL_PROC(___H___asm_23_asm_2d_64_2d_be,2,-1)
+,___DEF_LBL_PROC_FIXED(___H___asm_23_asm_2d_64_2d_be,___C_FIXED(___H___asm_23_asm_2d_64_2d_be),2,-1)
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_64_2d_be,___IFD(___RETI,8,0,0x3f07L))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_64_2d_be,___IFD(___RETN,5,0,0x7L))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_64_2d_be,___IFD(___RETN,5,0,0x7L))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_64_2d_be,___IFD(___RETI,8,8,0x3f00L))
 ,___DEF_LBL_INTRO(___H___asm_23_asm_2d_64_2d_le,___REF_SYM(11,___S___asm_23_asm_2d_64_2d_le),___REF_FAL,5,0)
-,___DEF_LBL_PROC(___H___asm_23_asm_2d_64_2d_le,2,-1)
+,___DEF_LBL_PROC_FIXED(___H___asm_23_asm_2d_64_2d_le,___C_FIXED(___H___asm_23_asm_2d_64_2d_le),2,-1)
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_64_2d_le,___IFD(___RETI,8,0,0x3f07L))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_64_2d_le,___IFD(___RETN,5,0,0x7L))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_64_2d_le,___IFD(___RETN,5,0,0x3L))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_64_2d_le,___IFD(___RETI,8,8,0x3f00L))
 ,___DEF_LBL_INTRO(___H___asm_23_asm_2d_int,___REF_SYM(32,___S___asm_23_asm_2d_int),___REF_FAL,5,0)
-,___DEF_LBL_PROC(___H___asm_23_asm_2d_int,3,-1)
+,___DEF_LBL_PROC_FIXED(___H___asm_23_asm_2d_int,___C_FIXED(___H___asm_23_asm_2d_int),3,-1)
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_int,___IFD(___RETI,8,0,0x3f0fL))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_int,___IFD(___RETN,5,0,0xfL))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_int,___IFD(___RETI,8,8,0x3f00L))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_int,___IFD(___RETI,8,8,0x3f00L))
 ,___DEF_LBL_INTRO(___H___asm_23_asm_2d_int_2d_be,___REF_SYM(33,___S___asm_23_asm_2d_int_2d_be),___REF_FAL,10,0)
-,___DEF_LBL_PROC(___H___asm_23_asm_2d_int_2d_be,3,-1)
+,___DEF_LBL_PROC_FIXED(___H___asm_23_asm_2d_int_2d_be,___C_FIXED(___H___asm_23_asm_2d_int_2d_be),3,-1)
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_int_2d_be,___IFD(___RETI,8,0,0x3f0fL))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_int_2d_be,___IFD(___RETN,5,0,0xfL))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_int_2d_be,___IFD(___RETN,5,0,0x3L))
@@ -8042,7 +8083,7 @@ ___BEGIN_LBL
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_int_2d_be,___IFD(___RETN,5,0,0x3L))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_int_2d_be,___IFD(___RETN,5,0,0x3L))
 ,___DEF_LBL_INTRO(___H___asm_23_asm_2d_int_2d_le,___REF_SYM(34,___S___asm_23_asm_2d_int_2d_le),___REF_FAL,10,0)
-,___DEF_LBL_PROC(___H___asm_23_asm_2d_int_2d_le,3,-1)
+,___DEF_LBL_PROC_FIXED(___H___asm_23_asm_2d_int_2d_le,___C_FIXED(___H___asm_23_asm_2d_int_2d_le),3,-1)
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_int_2d_le,___IFD(___RETI,8,0,0x3f0fL))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_int_2d_le,___IFD(___RETN,5,0,0xfL))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_int_2d_le,___IFD(___RETN,5,0,0x3L))
@@ -8053,17 +8094,17 @@ ___BEGIN_LBL
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_int_2d_le,___IFD(___RETN,5,0,0x3L))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_int_2d_le,___IFD(___RETN,5,0,0x3L))
 ,___DEF_LBL_INTRO(___H___asm_23_asm_2d_f32,___REF_SYM(26,___S___asm_23_asm_2d_f32),___REF_FAL,4,0)
-,___DEF_LBL_PROC(___H___asm_23_asm_2d_f32,2,-1)
+,___DEF_LBL_PROC_FIXED(___H___asm_23_asm_2d_f32,___C_FIXED(___H___asm_23_asm_2d_f32),2,-1)
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_f32,___IFD(___RETI,8,0,0x3f03L))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_f32,___IFD(___RETN,5,0,0x3L))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_f32,___IFD(___RETI,8,8,0x3f00L))
 ,___DEF_LBL_INTRO(___H___asm_23_asm_2d_f64,___REF_SYM(27,___S___asm_23_asm_2d_f64),___REF_FAL,4,0)
-,___DEF_LBL_PROC(___H___asm_23_asm_2d_f64,2,-1)
+,___DEF_LBL_PROC_FIXED(___H___asm_23_asm_2d_f64,___C_FIXED(___H___asm_23_asm_2d_f64),2,-1)
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_f64,___IFD(___RETI,8,0,0x3f03L))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_f64,___IFD(___RETN,5,0,0x3L))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_f64,___IFD(___RETI,8,8,0x3f00L))
 ,___DEF_LBL_INTRO(___H___asm_23_asm_2d_UTF_2d_8_2d_string,___REF_SYM(13,___S___asm_23_asm_2d_UTF_2d_8_2d_string),___REF_FAL,16,0)
-,___DEF_LBL_PROC(___H___asm_23_asm_2d_UTF_2d_8_2d_string,2,-1)
+,___DEF_LBL_PROC_FIXED(___H___asm_23_asm_2d_UTF_2d_8_2d_string,___C_FIXED(___H___asm_23_asm_2d_UTF_2d_8_2d_string),2,-1)
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_UTF_2d_8_2d_string,___IFD(___RETI,8,0,0x3f03L))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_UTF_2d_8_2d_string,___IFD(___RETI,8,0,0x3f03L))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_UTF_2d_8_2d_string,___IFD(___RETN,5,0,0x3L))
@@ -8083,7 +8124,7 @@ ___BEGIN_LBL
 ,___DEF_LBL_PROC(___H___asm_23_asm_2d_make_2d_label,3,-1)
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_make_2d_label,___IFD(___RETI,1,4,0x3f0L))
 ,___DEF_LBL_INTRO(___H___asm_23_asm_2d_label_3f_,___REF_SYM(39,___S___asm_23_asm_2d_label_3f_),___REF_FAL,7,0)
-,___DEF_LBL_PROC(___H___asm_23_asm_2d_label_3f_,1,-1)
+,___DEF_LBL_PROC_FIXED(___H___asm_23_asm_2d_label_3f_,___C_FIXED(___H___asm_23_asm_2d_label_3f_),1,-1)
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_label_3f_,___IFD(___RETI,8,0,0x3f03L))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_label_3f_,___IFD(___RETN,5,0,0x3L))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_label_3f_,___IFD(___RETN,5,0,0x3L))
@@ -8091,7 +8132,7 @@ ___BEGIN_LBL
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_label_3f_,___IFD(___RETN,1,0,0x1L))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_label_3f_,___IFD(___RETI,4,4,0x3f0L))
 ,___DEF_LBL_INTRO(___H___asm_23_asm_2d_label,___REF_SYM(35,___S___asm_23_asm_2d_label),___REF_FAL,7,0)
-,___DEF_LBL_PROC(___H___asm_23_asm_2d_label,2,-1)
+,___DEF_LBL_PROC_FIXED(___H___asm_23_asm_2d_label,___C_FIXED(___H___asm_23_asm_2d_label),2,-1)
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_label,___IFD(___RETI,8,0,0x3f07L))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_label,___IFD(___RETN,5,0,0x7L))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_label,___IFD(___RETN,5,0,0x7L))
@@ -8099,10 +8140,10 @@ ___BEGIN_LBL
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_label,___IFD(___RETN,1,0,0x1L))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_label,___IFD(___RETI,4,4,0x3f0L))
 ,___DEF_LBL_INTRO(___H___asm_23_asm_2d_label_2d_id,___REF_SYM(36,___S___asm_23_asm_2d_label_2d_id),___REF_FAL,2,0)
-,___DEF_LBL_PROC(___H___asm_23_asm_2d_label_2d_id,1,-1)
+,___DEF_LBL_PROC_FIXED(___H___asm_23_asm_2d_label_2d_id,___C_FIXED(___H___asm_23_asm_2d_label_2d_id),1,-1)
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_label_2d_id,___IFD(___RETI,0,0,0x3fL))
 ,___DEF_LBL_INTRO(___H___asm_23_asm_2d_label_2d_name,___REF_SYM(37,___S___asm_23_asm_2d_label_2d_name),___REF_FAL,10,0)
-,___DEF_LBL_PROC(___H___asm_23_asm_2d_label_2d_name,1,-1)
+,___DEF_LBL_PROC_FIXED(___H___asm_23_asm_2d_label_2d_name,___C_FIXED(___H___asm_23_asm_2d_label_2d_name),1,-1)
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_label_2d_name,___IFD(___RETI,4,0,0x3f1L))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_label_2d_name,___IFD(___RETN,1,0,0x1L))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_label_2d_name,___IFD(___RETN,5,0,0x3L))
@@ -8113,7 +8154,7 @@ ___BEGIN_LBL
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_label_2d_name,___IFD(___RETN,1,0,0x1L))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_label_2d_name,___IFD(___RETI,4,4,0x3f0L))
 ,___DEF_LBL_INTRO(___H___asm_23_asm_2d_label_2d_pos,___REF_SYM(38,___S___asm_23_asm_2d_label_2d_pos),___REF_FAL,5,0)
-,___DEF_LBL_PROC(___H___asm_23_asm_2d_label_2d_pos,1,-1)
+,___DEF_LBL_PROC_FIXED(___H___asm_23_asm_2d_label_2d_pos,___C_FIXED(___H___asm_23_asm_2d_label_2d_pos),1,-1)
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_label_2d_pos,___IFD(___RETI,8,0,0x3f03L))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_label_2d_pos,___IFD(___RETN,5,0,0x3L))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_label_2d_pos,___IFD(___RETN,1,0,0x1L))
@@ -8186,12 +8227,12 @@ ___BEGIN_LBL
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_at_2d_assembly,___IFD(___RETN,5,0,0x3L))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_at_2d_assembly,___IFD(___RETI,8,8,0x3f00L))
 ,___DEF_LBL_INTRO(___H___asm_23_asm_2d_listing,___REF_SYM(40,___S___asm_23_asm_2d_listing),___REF_FAL,4,0)
-,___DEF_LBL_PROC(___H___asm_23_asm_2d_listing,2,-1)
+,___DEF_LBL_PROC_FIXED(___H___asm_23_asm_2d_listing,___C_FIXED(___H___asm_23_asm_2d_listing),2,-1)
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_listing,___IFD(___RETI,8,0,0x3f03L))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_listing,___IFD(___RETN,5,0,0x3L))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_listing,___IFD(___RETI,8,8,0x3f00L))
 ,___DEF_LBL_INTRO(___H___asm_23_asm_2d_separated_2d_list,___REF_SYM(45,___S___asm_23_asm_2d_separated_2d_list),___REF_FAL,10,0)
-,___DEF_LBL_PROC(___H___asm_23_asm_2d_separated_2d_list,2,-1)
+,___DEF_LBL_PROC_FIXED(___H___asm_23_asm_2d_separated_2d_list,___C_FIXED(___H___asm_23_asm_2d_separated_2d_list),2,-1)
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_separated_2d_list,___IFD(___RETI,8,0,0x3f07L))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_separated_2d_list,___IFD(___RETN,5,0,0x7L))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_separated_2d_list,___IFD(___RETN,5,0,0x7L))
@@ -8280,7 +8321,7 @@ ___BEGIN_LBL
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_display_2d_listing,___IFD(___RETN,9,2,0x2fL))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_display_2d_listing,___IFD(___RETI,2,4,0x3fbL))
 ,___DEF_LBL_INTRO(___H___asm_23_asm_2d_assemble,___REF_SYM(15,___S___asm_23_asm_2d_assemble),___REF_FAL,121,0)
-,___DEF_LBL_PROC(___H___asm_23_asm_2d_assemble,1,-1)
+,___DEF_LBL_PROC_FIXED(___H___asm_23_asm_2d_assemble,___C_FIXED(___H___asm_23_asm_2d_assemble),1,-1)
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_assemble,___IFD(___RETI,8,0,0x3f03L))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_assemble,___IFD(___RETN,5,0,0x3L))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_assemble,___IFD(___RETN,5,0,0x3L))
@@ -8402,7 +8443,7 @@ ___BEGIN_LBL
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_assemble,___IFD(___RETN,5,1,0x12L))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_assemble,___IFD(___RETI,8,8,0x3f00L))
 ,___DEF_LBL_INTRO(___H___asm_23_asm_2d_assemble_2d_to_2d_file,___REF_SYM(16,___S___asm_23_asm_2d_assemble_2d_to_2d_file),___REF_FAL,20,0)
-,___DEF_LBL_PROC(___H___asm_23_asm_2d_assemble_2d_to_2d_file,2,-1)
+,___DEF_LBL_PROC_FIXED(___H___asm_23_asm_2d_assemble_2d_to_2d_file,___C_FIXED(___H___asm_23_asm_2d_assemble_2d_to_2d_file),2,-1)
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_assemble_2d_to_2d_file,___IFD(___RETI,8,0,0x3f07L))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_assemble_2d_to_2d_file,___IFD(___RETN,5,0,0x7L))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_assemble_2d_to_2d_file,___IFD(___RETI,4,4,0x3f0L))
@@ -8423,7 +8464,7 @@ ___BEGIN_LBL
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_assemble_2d_to_2d_file,___IFD(___RETN,5,0,0x3L))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_assemble_2d_to_2d_file,___IFD(___RETN,5,0,0x3L))
 ,___DEF_LBL_INTRO(___H___asm_23_asm_2d_assemble_2d_to_2d_u8vector,___REF_SYM(17,___S___asm_23_asm_2d_assemble_2d_to_2d_u8vector),___REF_FAL,21,0)
-,___DEF_LBL_PROC(___H___asm_23_asm_2d_assemble_2d_to_2d_u8vector,1,-1)
+,___DEF_LBL_PROC_FIXED(___H___asm_23_asm_2d_assemble_2d_to_2d_u8vector,___C_FIXED(___H___asm_23_asm_2d_assemble_2d_to_2d_u8vector),1,-1)
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_assemble_2d_to_2d_u8vector,___IFD(___RETI,8,0,0x3f03L))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_assemble_2d_to_2d_u8vector,___IFD(___RETN,5,0,0x3L))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_assemble_2d_to_2d_u8vector,___IFD(___RETN,5,0,0x3L))
@@ -8445,12 +8486,12 @@ ___BEGIN_LBL
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_assemble_2d_to_2d_u8vector,___IFD(___RETN,5,0,0x7L))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_assemble_2d_to_2d_u8vector,___IFD(___RETI,0,0,0x3fL))
 ,___DEF_LBL_INTRO(___H___asm_23_asm_2d_make_2d_stream,___REF_SYM(43,___S___asm_23_asm_2d_make_2d_stream),___REF_FAL,4,0)
-,___DEF_LBL_PROC(___H___asm_23_asm_2d_make_2d_stream,0,-1)
+,___DEF_LBL_PROC_FIXED(___H___asm_23_asm_2d_make_2d_stream,___C_FIXED(___H___asm_23_asm_2d_make_2d_stream),0,-1)
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_make_2d_stream,___IFD(___RETI,4,0,0x3f1L))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_make_2d_stream,___IFD(___RETN,1,0,0x1L))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_make_2d_stream,___IFD(___RETN,5,0,0x3L))
 ,___DEF_LBL_INTRO(___H___asm_23_asm_2d_code_2d_extend,___REF_SYM(23,___S___asm_23_asm_2d_code_2d_extend),___REF_FAL,7,0)
-,___DEF_LBL_PROC(___H___asm_23_asm_2d_code_2d_extend,2,-1)
+,___DEF_LBL_PROC_FIXED(___H___asm_23_asm_2d_code_2d_extend,___C_FIXED(___H___asm_23_asm_2d_code_2d_extend),2,-1)
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_code_2d_extend,___IFD(___RETI,8,0,0x3f03L))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_code_2d_extend,___IFD(___RETN,5,0,0x3L))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_code_2d_extend,___IFD(___RETN,5,0,0x7L))
@@ -8458,75 +8499,75 @@ ___BEGIN_LBL
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_code_2d_extend,___IFD(___RETN,5,0,0x7L))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_code_2d_extend,___IFD(___RETI,8,8,0x3f00L))
 ,___DEF_LBL_INTRO(___H___asm_23_asm_2d_signed8_3f_,___REF_SYM(53,___S___asm_23_asm_2d_signed8_3f_),___REF_FAL,4,0)
-,___DEF_LBL_PROC(___H___asm_23_asm_2d_signed8_3f_,1,-1)
+,___DEF_LBL_PROC_FIXED(___H___asm_23_asm_2d_signed8_3f_,___C_FIXED(___H___asm_23_asm_2d_signed8_3f_),1,-1)
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_signed8_3f_,___IFD(___RETI,8,0,0x3f03L))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_signed8_3f_,___IFD(___RETN,5,0,0x3L))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_signed8_3f_,___IFD(___RETI,8,8,0x3f00L))
 ,___DEF_LBL_INTRO(___H___asm_23_asm_2d_signed16_3f_,___REF_SYM(51,___S___asm_23_asm_2d_signed16_3f_),___REF_FAL,4,0)
-,___DEF_LBL_PROC(___H___asm_23_asm_2d_signed16_3f_,1,-1)
+,___DEF_LBL_PROC_FIXED(___H___asm_23_asm_2d_signed16_3f_,___C_FIXED(___H___asm_23_asm_2d_signed16_3f_),1,-1)
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_signed16_3f_,___IFD(___RETI,8,0,0x3f03L))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_signed16_3f_,___IFD(___RETN,5,0,0x3L))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_signed16_3f_,___IFD(___RETI,8,8,0x3f00L))
 ,___DEF_LBL_INTRO(___H___asm_23_asm_2d_signed32_3f_,___REF_SYM(52,___S___asm_23_asm_2d_signed32_3f_),___REF_FAL,4,0)
-,___DEF_LBL_PROC(___H___asm_23_asm_2d_signed32_3f_,1,-1)
+,___DEF_LBL_PROC_FIXED(___H___asm_23_asm_2d_signed32_3f_,___C_FIXED(___H___asm_23_asm_2d_signed32_3f_),1,-1)
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_signed32_3f_,___IFD(___RETI,8,0,0x3f03L))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_signed32_3f_,___IFD(___RETN,5,0,0x3L))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_signed32_3f_,___IFD(___RETI,8,8,0x3f00L))
 ,___DEF_LBL_INTRO(___H___asm_23_asm_2d_signed_2d_lo8,___REF_SYM(50,___S___asm_23_asm_2d_signed_2d_lo8),___REF_FAL,5,0)
-,___DEF_LBL_PROC(___H___asm_23_asm_2d_signed_2d_lo8,1,-1)
+,___DEF_LBL_PROC_FIXED(___H___asm_23_asm_2d_signed_2d_lo8,___C_FIXED(___H___asm_23_asm_2d_signed_2d_lo8),1,-1)
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_signed_2d_lo8,___IFD(___RETI,4,0,0x3f1L))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_signed_2d_lo8,___IFD(___RETN,1,0,0x1L))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_signed_2d_lo8,___IFD(___RETN,1,0,0x1L))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_signed_2d_lo8,___IFD(___RETI,4,4,0x3f0L))
 ,___DEF_LBL_INTRO(___H___asm_23_asm_2d_unsigned_2d_lo8,___REF_SYM(58,___S___asm_23_asm_2d_unsigned_2d_lo8),___REF_FAL,2,0)
-,___DEF_LBL_PROC(___H___asm_23_asm_2d_unsigned_2d_lo8,1,-1)
+,___DEF_LBL_PROC_FIXED(___H___asm_23_asm_2d_unsigned_2d_lo8,___C_FIXED(___H___asm_23_asm_2d_unsigned_2d_lo8),1,-1)
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_unsigned_2d_lo8,___IFD(___RETI,0,0,0x3fL))
 ,___DEF_LBL_INTRO(___H___asm_23_asm_2d_signed_2d_lo16,___REF_SYM(47,___S___asm_23_asm_2d_signed_2d_lo16),___REF_FAL,5,0)
-,___DEF_LBL_PROC(___H___asm_23_asm_2d_signed_2d_lo16,1,-1)
+,___DEF_LBL_PROC_FIXED(___H___asm_23_asm_2d_signed_2d_lo16,___C_FIXED(___H___asm_23_asm_2d_signed_2d_lo16),1,-1)
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_signed_2d_lo16,___IFD(___RETI,4,0,0x3f1L))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_signed_2d_lo16,___IFD(___RETN,1,0,0x1L))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_signed_2d_lo16,___IFD(___RETN,1,0,0x1L))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_signed_2d_lo16,___IFD(___RETI,4,4,0x3f0L))
 ,___DEF_LBL_INTRO(___H___asm_23_asm_2d_unsigned_2d_lo16,___REF_SYM(55,___S___asm_23_asm_2d_unsigned_2d_lo16),___REF_FAL,2,0)
-,___DEF_LBL_PROC(___H___asm_23_asm_2d_unsigned_2d_lo16,1,-1)
+,___DEF_LBL_PROC_FIXED(___H___asm_23_asm_2d_unsigned_2d_lo16,___C_FIXED(___H___asm_23_asm_2d_unsigned_2d_lo16),1,-1)
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_unsigned_2d_lo16,___IFD(___RETI,0,0,0x3fL))
 ,___DEF_LBL_INTRO(___H___asm_23_asm_2d_signed_2d_lo32,___REF_SYM(48,___S___asm_23_asm_2d_signed_2d_lo32),___REF_FAL,5,0)
-,___DEF_LBL_PROC(___H___asm_23_asm_2d_signed_2d_lo32,1,-1)
+,___DEF_LBL_PROC_FIXED(___H___asm_23_asm_2d_signed_2d_lo32,___C_FIXED(___H___asm_23_asm_2d_signed_2d_lo32),1,-1)
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_signed_2d_lo32,___IFD(___RETI,4,0,0x3f1L))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_signed_2d_lo32,___IFD(___RETN,1,0,0x1L))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_signed_2d_lo32,___IFD(___RETN,1,0,0x1L))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_signed_2d_lo32,___IFD(___RETI,4,4,0x3f0L))
 ,___DEF_LBL_INTRO(___H___asm_23_asm_2d_unsigned_2d_lo32,___REF_SYM(56,___S___asm_23_asm_2d_unsigned_2d_lo32),___REF_FAL,2,0)
-,___DEF_LBL_PROC(___H___asm_23_asm_2d_unsigned_2d_lo32,1,-1)
+,___DEF_LBL_PROC_FIXED(___H___asm_23_asm_2d_unsigned_2d_lo32,___C_FIXED(___H___asm_23_asm_2d_unsigned_2d_lo32),1,-1)
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_unsigned_2d_lo32,___IFD(___RETI,0,0,0x3fL))
 ,___DEF_LBL_INTRO(___H___asm_23_asm_2d_signed_2d_lo64,___REF_SYM(49,___S___asm_23_asm_2d_signed_2d_lo64),___REF_FAL,5,0)
-,___DEF_LBL_PROC(___H___asm_23_asm_2d_signed_2d_lo64,1,-1)
+,___DEF_LBL_PROC_FIXED(___H___asm_23_asm_2d_signed_2d_lo64,___C_FIXED(___H___asm_23_asm_2d_signed_2d_lo64),1,-1)
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_signed_2d_lo64,___IFD(___RETI,4,0,0x3f1L))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_signed_2d_lo64,___IFD(___RETN,1,0,0x1L))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_signed_2d_lo64,___IFD(___RETN,1,0,0x1L))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_signed_2d_lo64,___IFD(___RETI,4,4,0x3f0L))
 ,___DEF_LBL_INTRO(___H___asm_23_asm_2d_unsigned_2d_lo64,___REF_SYM(57,___S___asm_23_asm_2d_unsigned_2d_lo64),___REF_FAL,2,0)
-,___DEF_LBL_PROC(___H___asm_23_asm_2d_unsigned_2d_lo64,1,-1)
+,___DEF_LBL_PROC_FIXED(___H___asm_23_asm_2d_unsigned_2d_lo64,___C_FIXED(___H___asm_23_asm_2d_unsigned_2d_lo64),1,-1)
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_unsigned_2d_lo64,___IFD(___RETI,0,0,0x3fL))
 ,___DEF_LBL_INTRO(___H___asm_23_asm_2d_signed_2d_lo,___REF_SYM(46,___S___asm_23_asm_2d_signed_2d_lo),___REF_FAL,6,0)
-,___DEF_LBL_PROC(___H___asm_23_asm_2d_signed_2d_lo,2,-1)
+,___DEF_LBL_PROC_FIXED(___H___asm_23_asm_2d_signed_2d_lo,___C_FIXED(___H___asm_23_asm_2d_signed_2d_lo),2,-1)
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_signed_2d_lo,___IFD(___RETI,0,0,0x3fL))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_signed_2d_lo,___IFD(___RETI,0,0,0x3fL))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_signed_2d_lo,___IFD(___RETI,0,0,0x3fL))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_signed_2d_lo,___IFD(___RETI,0,0,0x3fL))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_signed_2d_lo,___IFD(___RETI,0,0,0x3fL))
 ,___DEF_LBL_INTRO(___H___asm_23_asm_2d_unsigned_2d_lo,___REF_SYM(54,___S___asm_23_asm_2d_unsigned_2d_lo),___REF_FAL,6,0)
-,___DEF_LBL_PROC(___H___asm_23_asm_2d_unsigned_2d_lo,2,-1)
+,___DEF_LBL_PROC_FIXED(___H___asm_23_asm_2d_unsigned_2d_lo,___C_FIXED(___H___asm_23_asm_2d_unsigned_2d_lo),2,-1)
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_unsigned_2d_lo,___IFD(___RETI,0,0,0x3fL))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_unsigned_2d_lo,___IFD(___RETI,0,0,0x3fL))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_unsigned_2d_lo,___IFD(___RETI,0,0,0x3fL))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_unsigned_2d_lo,___IFD(___RETI,0,0,0x3fL))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_unsigned_2d_lo,___IFD(___RETI,0,0,0x3fL))
 ,___DEF_LBL_INTRO(___H___asm_23_asm_2d_bits_2d_0_2d_to_2d_7,___REF_SYM(19,___S___asm_23_asm_2d_bits_2d_0_2d_to_2d_7),___REF_FAL,2,0)
-,___DEF_LBL_PROC(___H___asm_23_asm_2d_bits_2d_0_2d_to_2d_7,1,-1)
+,___DEF_LBL_PROC_FIXED(___H___asm_23_asm_2d_bits_2d_0_2d_to_2d_7,___C_FIXED(___H___asm_23_asm_2d_bits_2d_0_2d_to_2d_7),1,-1)
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_bits_2d_0_2d_to_2d_7,___IFD(___RETI,0,0,0x3fL))
 ,___DEF_LBL_INTRO(___H___asm_23_asm_2d_bits_2d_8_2d_and_2d_up,___REF_SYM(22,___S___asm_23_asm_2d_bits_2d_8_2d_and_2d_up),___REF_FAL,7,0)
-,___DEF_LBL_PROC(___H___asm_23_asm_2d_bits_2d_8_2d_and_2d_up,1,-1)
+,___DEF_LBL_PROC_FIXED(___H___asm_23_asm_2d_bits_2d_8_2d_and_2d_up,___C_FIXED(___H___asm_23_asm_2d_bits_2d_8_2d_and_2d_up),1,-1)
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_bits_2d_8_2d_and_2d_up,___IFD(___RETI,8,0,0x3f03L))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_bits_2d_8_2d_and_2d_up,___IFD(___RETN,5,0,0x3L))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_bits_2d_8_2d_and_2d_up,___IFD(___RETI,8,8,0x3f00L))
@@ -8534,7 +8575,7 @@ ___BEGIN_LBL
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_bits_2d_8_2d_and_2d_up,___IFD(___RETN,1,0,0x1L))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_bits_2d_8_2d_and_2d_up,___IFD(___RETI,4,4,0x3f0L))
 ,___DEF_LBL_INTRO(___H___asm_23_asm_2d_bits_2d_16_2d_and_2d_up,___REF_SYM(20,___S___asm_23_asm_2d_bits_2d_16_2d_and_2d_up),___REF_FAL,7,0)
-,___DEF_LBL_PROC(___H___asm_23_asm_2d_bits_2d_16_2d_and_2d_up,1,-1)
+,___DEF_LBL_PROC_FIXED(___H___asm_23_asm_2d_bits_2d_16_2d_and_2d_up,___C_FIXED(___H___asm_23_asm_2d_bits_2d_16_2d_and_2d_up),1,-1)
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_bits_2d_16_2d_and_2d_up,___IFD(___RETI,8,0,0x3f03L))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_bits_2d_16_2d_and_2d_up,___IFD(___RETN,5,0,0x3L))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_bits_2d_16_2d_and_2d_up,___IFD(___RETI,8,8,0x3f00L))
@@ -8542,7 +8583,7 @@ ___BEGIN_LBL
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_bits_2d_16_2d_and_2d_up,___IFD(___RETN,1,0,0x1L))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_bits_2d_16_2d_and_2d_up,___IFD(___RETI,4,4,0x3f0L))
 ,___DEF_LBL_INTRO(___H___asm_23_asm_2d_bits_2d_32_2d_and_2d_up,___REF_SYM(21,___S___asm_23_asm_2d_bits_2d_32_2d_and_2d_up),___REF_FAL,7,0)
-,___DEF_LBL_PROC(___H___asm_23_asm_2d_bits_2d_32_2d_and_2d_up,1,-1)
+,___DEF_LBL_PROC_FIXED(___H___asm_23_asm_2d_bits_2d_32_2d_and_2d_up,___C_FIXED(___H___asm_23_asm_2d_bits_2d_32_2d_and_2d_up),1,-1)
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_bits_2d_32_2d_and_2d_up,___IFD(___RETI,8,0,0x3f03L))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_bits_2d_32_2d_and_2d_up,___IFD(___RETN,5,0,0x3L))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_bits_2d_32_2d_and_2d_up,___IFD(___RETI,8,8,0x3f00L))
@@ -8550,7 +8591,7 @@ ___BEGIN_LBL
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_bits_2d_32_2d_and_2d_up,___IFD(___RETN,1,0,0x1L))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_bits_2d_32_2d_and_2d_up,___IFD(___RETI,4,4,0x3f0L))
 ,___DEF_LBL_INTRO(___H___asm_23_asm_2d_float_2d__3e_inexact_2d_exponential_2d_format,___REF_SYM(30,___S___asm_23_asm_2d_float_2d__3e_inexact_2d_exponential_2d_format),___REF_FAL,53,0)
-,___DEF_LBL_PROC(___H___asm_23_asm_2d_float_2d__3e_inexact_2d_exponential_2d_format,2,-1)
+,___DEF_LBL_PROC_FIXED(___H___asm_23_asm_2d_float_2d__3e_inexact_2d_exponential_2d_format,___C_FIXED(___H___asm_23_asm_2d_float_2d__3e_inexact_2d_exponential_2d_format),2,-1)
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_float_2d__3e_inexact_2d_exponential_2d_format,___IFD(___RETI,8,0,0x3f03L))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_float_2d__3e_inexact_2d_exponential_2d_format,___IFD(___RETN,5,0,0x3L))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_float_2d__3e_inexact_2d_exponential_2d_format,___IFD(___RETN,5,0,0x3L))
@@ -8604,7 +8645,7 @@ ___BEGIN_LBL
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_float_2d__3e_inexact_2d_exponential_2d_format,___IFD(___RETN,1,0,0x1L))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_float_2d__3e_inexact_2d_exponential_2d_format,___IFD(___RETN,5,0,0x7L))
 ,___DEF_LBL_INTRO(___H___asm_23_asm_2d_float_2d__3e_exact_2d_exponential_2d_format,___REF_SYM(29,___S___asm_23_asm_2d_float_2d__3e_exact_2d_exponential_2d_format),___REF_FAL,23,0)
-,___DEF_LBL_PROC(___H___asm_23_asm_2d_float_2d__3e_exact_2d_exponential_2d_format,2,-1)
+,___DEF_LBL_PROC_FIXED(___H___asm_23_asm_2d_float_2d__3e_exact_2d_exponential_2d_format,___C_FIXED(___H___asm_23_asm_2d_float_2d__3e_exact_2d_exponential_2d_format),2,-1)
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_float_2d__3e_exact_2d_exponential_2d_format,___IFD(___RETI,8,0,0x3f03L))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_float_2d__3e_exact_2d_exponential_2d_format,___IFD(___RETN,5,0,0x3L))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_float_2d__3e_exact_2d_exponential_2d_format,___IFD(___RETN,5,0,0xfL))
@@ -8628,7 +8669,7 @@ ___BEGIN_LBL
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_float_2d__3e_exact_2d_exponential_2d_format,___IFD(___RETN,5,0,0x7L))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_float_2d__3e_exact_2d_exponential_2d_format,___IFD(___RETN,5,0,0x7L))
 ,___DEF_LBL_INTRO(___H___asm_23_asm_2d_float_2d__3e_bits,___REF_SYM(28,___S___asm_23_asm_2d_float_2d__3e_bits),___REF_FAL,20,0)
-,___DEF_LBL_PROC(___H___asm_23_asm_2d_float_2d__3e_bits,2,-1)
+,___DEF_LBL_PROC_FIXED(___H___asm_23_asm_2d_float_2d__3e_bits,___C_FIXED(___H___asm_23_asm_2d_float_2d__3e_bits),2,-1)
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_float_2d__3e_bits,___IFD(___RETI,8,0,0x3f07L))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_float_2d__3e_bits,___IFD(___RETN,5,0,0x7L))
 ,___DEF_LBL_RET(___H___asm_23_asm_2d_float_2d__3e_bits,___IFD(___RETN,5,0,0xfL))

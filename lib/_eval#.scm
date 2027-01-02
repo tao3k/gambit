@@ -340,13 +340,25 @@
        #f))))
 
 (##define-macro (define-runtime-syntax name expander)
-  `(##top-cte-add-macro-no-dups!
-    ##interaction-cte
-    ',name
-    (##make-macro-descr
-     #t
-     -1
-     ,expander
-     #f)))
+  (let ((alias
+         (and (pair? expander)
+              (eq? (car expander) '##make-alias-syntax)
+              (pair? (cdr expander))
+              (null? (cddr expander))
+              (let ((arg (cadr expander)))
+                (and (pair? arg)
+                     (eq? (car arg) 'quote)
+                     (pair? (cdr arg))
+                     (null? (cddr arg))
+                     (symbol? (cadr arg))
+                     (cadr arg))))))
+    `(##top-cte-add-macro-no-dups!
+      ##interaction-cte
+      ',name
+      (##make-macro-descr
+       ,(if alias `',alias #t)
+       -1
+       ,expander
+       #f))))
 
 ;;;============================================================================

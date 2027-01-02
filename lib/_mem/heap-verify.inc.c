@@ -178,7 +178,8 @@ ___virtual_machine_state ___vms;)
 
 #ifdef ___SINGLE_VM
   if (___vms->mem.gc_verify_heap_ >= 2 &&
-      ___vms->mem.gc_is_minor_ == ___GC_MODE_MINOR)
+      (___vms->mem.gc_is_minor_ == ___GC_MODE_MINOR ||
+       ___vms->mem.gc_is_minor_ == ___GC_MODE_FULL_IMMIX))
     {
       ___BOOL any_ovf = 0;
       for (i = 0; i < np; i++)
@@ -335,7 +336,7 @@ ___virtual_machine_state ___vms;)
   for (k = 0; k < ___vms->mem.evac_tracked_count_; k++)
     {
       ___msection *es = ___vms->mem.evac_tracked_secs_[k];
-      if (es == 0 || es->gc_gen != 1 || !es->evac_tracked)
+      if (es == 0 || es->gc_gen != 1 || ___U8_LOAD_ACQUIRE(&es->evac_tracked) == 0)
         gc_verify_fail ("seal_post", "evac_tracked_entry_corrupt",
                         k, es != 0 ? es->gc_gen : -1);
     }
@@ -396,7 +397,7 @@ ___virtual_machine_state ___vms;)
         gc_verify_fail ("post_gc", "alloc_stack_cursors_corrupt", i, 0);
 
       if (sm == hm &&
-          ((sm->gc_flags & ___GC_SEC_SHARED_STACK_HEAP) == 0 ||
+          ((___GC_SEC_FLAGS_LOAD(sm) & ___GC_SEC_SHARED_STACK_HEAP) == 0 ||
            ps->mem.alloc_heap_limit_ > ps->mem.alloc_stack_limit_))
         gc_verify_fail ("post_gc", "shared_stack_heap_partition_corrupt", i, 0);
 
@@ -562,8 +563,9 @@ ___virtual_machine_state ___vms;)
           if (___WORD_LOAD_ACQUIRE(&___vms->mem.dirty_sec_hint_overflow_) == 0)
             {
               ___WORD dcnt = ___WORD_LOAD_ACQUIRE(&___vms->mem.dirty_sec_hint_count_);
-              if (dcnt < 0 || dcnt > ___GC_DIRTY_SEC_HINT_CAP)
-                gc_verify_fail ("post_gc_deep", "dirty_hint_count_oob", dcnt, ___GC_DIRTY_SEC_HINT_CAP);
+              ___WORD dcap = ___vms->mem.dirty_sec_hint_cap_;
+              if (dcnt < 0 || dcnt > dcap)
+                gc_verify_fail ("post_gc_deep", "dirty_hint_count_oob", dcnt, dcap);
               for (k = 0; k < (int)dcnt; k++)
                 {
                   ___msection *s = ___vms->mem.dirty_sec_hints_[k];
@@ -837,6 +839,11 @@ ___virtual_machine_state ___vms;)
                                         gc_verify_fail ("post_gc_deep",
                                                         "mature_to_survivor_card_clean",
                                                         cur->pos, ___CAST(___WORD, cidx));
+                                      if ((___gc_atomic_u64_load_acquire (&cur->card_dirty_chunks) &
+                                           (___CAST(___U64, 1) << (cidx >> 5))) == 0)
+                                        gc_verify_fail ("post_gc_deep",
+                                                        "mature_to_survivor_chunk_bit_missing",
+                                                        cur->pos, ___CAST(___WORD, cidx));
                                       if (___WORD_LOAD_ACQUIRE(&cur->card_dirty_any) == 0)
                                         gc_verify_fail ("post_gc_deep",
                                                         "mature_to_survivor_sec_not_dirty",
@@ -844,9 +851,10 @@ ___virtual_machine_state ___vms;)
                                       if (___WORD_LOAD_ACQUIRE(&___vms->mem.dirty_sec_hint_overflow_) == 0)
                                         {
                                           ___WORD dcnt = ___WORD_LOAD_ACQUIRE(&___vms->mem.dirty_sec_hint_count_);
+                                          ___WORD dcap = ___vms->mem.dirty_sec_hint_cap_;
                                           ___WORD dk;
                                           ___BOOL found_hint = 0;
-                                          for (dk = 0; dk < dcnt && dk < ___GC_DIRTY_SEC_HINT_CAP; dk++)
+                                          for (dk = 0; dk < dcnt && dk < dcap; dk++)
                                             if (___vms->mem.dirty_sec_hints_[dk] == cur)
                                               {
                                                 found_hint = 1;
@@ -917,8 +925,8 @@ ___virtual_machine_state ___vms;)
                   gc_verify_fail ("post_gc_deep", "mature_still_mismatch", mw, sps->mem.words_mature_still_objs_);
                 sum_s += mw;
               }
-            if (sum_s != ___vms->mem.occupied_words_still_)
-              gc_verify_fail ("post_gc_deep", "occupied_still_mismatch", sum_s, ___vms->mem.occupied_words_still_);
+            if (sum_s != gc_occupied_words_still_load (___vms))
+              gc_verify_fail ("post_gc_deep", "occupied_still_mismatch", sum_s, gc_occupied_words_still_load (___vms));
           }
 #ifdef ___SINGLE_VM
           if (___vms->mem.nb_msections_mature_ > 0 ||

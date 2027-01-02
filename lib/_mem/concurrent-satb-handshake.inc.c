@@ -82,9 +82,8 @@ int my_id;)
         continue;
       {
         ___processor_state pps = ___PSTATE_FROM_PROCESSOR_ID(k, ___vms);
-        ___WORD *ss = ___PTR_LOAD_ACQUIRE(&pps->stack_start);
-        if (ss != 0)
-          ___PTR_STORE_RELEASE(&pps->stack_trip, ss);
+        if (___PTR_LOAD_ACQUIRE(&pps->stack_start) != 0)
+          ___PTR_STORE_RELEASE(&pps->stack_trip, ___STACK_TRIP_MAX);
       }
     }
 #else
@@ -97,8 +96,11 @@ int my_id;)
 /* Root seeding & read-only young-graph tracing live in concurrent-satb-roots.inc. */
 
 
-/* Evaluate whether an asynchronous Major GC cycle should start (SMP only). */
-___HIDDEN ___BOOL major_async_should_start_im_ex
+/* Evaluate whether an asynchronous Major GC cycle should start (caller holds
+ * `major_hs_lock_` or invokes via the unlocked `major_async_should_start_im_ex`
+ * pre-check). Must NOT test `major_hs_lock_ != 0` so post-lock re-validation in
+ * `major_async_try_initiate_im_ex` cannot self-reject while holding the lock. */
+___HIDDEN ___BOOL major_async_should_start_im_locked
    ___P((___virtual_machine_state ___vms,
          ___BOOL allow_single_local),
         (___vms,
@@ -112,8 +114,6 @@ ___BOOL allow_single_local;)
                                           ___sync_active_mutator_count (___vms)))
     return 0;
   if (___GC_ATOMIC_LOAD_ACQUIRE(&___vms->mem.major_phase_) != ___GC_MAJOR_IDLE)
-    return 0;
-  if (___WORD_LOAD_ACQUIRE(&___vms->mem.major_hs_lock_) != 0)
     return 0;
   if (___vms->mem.major_evac_pending_ != 0)
     return 0;
@@ -129,9 +129,12 @@ ___BOOL allow_single_local;)
 
   {
     int l2_secs = (___vms->mem.l2_sections_ > 0) ? ___vms->mem.l2_sections_ : 1;
+    int eff_mat = gc_immix_effective_mature_sections_vmstate (___vms);
     ___SIZE_TS still_words = gc_occupied_words_still_load (___vms);
-    if (___vms->mem.nb_msections_mature_ < l2_secs &&
-        still_words < (___MSECTION_SIZE >> 1))
+    if (!gc_policy_has_mature_pacing_work (eff_mat,
+                                           ___vms->mem.occupied_words_mature_movable_,
+                                           still_words,
+                                           l2_secs))
       return 0;
 
     {
@@ -158,6 +161,21 @@ ___BOOL allow_single_local;)
   }
 
   return 0;
+}
+
+
+/* Unlocked pre-check for asynchronous Major GC initiation (SMP only). */
+___HIDDEN ___BOOL major_async_should_start_im_ex
+   ___P((___virtual_machine_state ___vms,
+         ___BOOL allow_single_local),
+        (___vms,
+         allow_single_local)
+___virtual_machine_state ___vms;
+___BOOL allow_single_local;)
+{
+  if (___WORD_LOAD_ACQUIRE(&___vms->mem.major_hs_lock_) != 0)
+    return 0;
+  return major_async_should_start_im_locked (___vms, allow_single_local);
 }
 
 
@@ -198,7 +216,7 @@ ___virtual_machine_state ___vms;)
           for (k = 0; k < wk_cnt; k++)
             {
               ___msection *sec = ___vms->mem.weak_sec_hints_[k];
-              if (sec != 0 && sec->gc_gen == 1 && (sec->gc_flags & ___GC_SEC_HAS_WEAK) != 0)
+              if (sec != 0 && sec->gc_gen == 1 && (___GC_SEC_FLAGS_LOAD(sec) & ___GC_SEC_HAS_WEAK) != 0)
                 return 0;
             }
         }
@@ -208,7 +226,7 @@ ___virtual_machine_state ___vms;)
           int rem = ___vms->mem.nb_msections_mature_;
           while (rem > 0 && sec != 0)
             {
-              if ((sec->gc_flags & ___GC_SEC_HAS_WEAK) != 0)
+              if ((___GC_SEC_FLAGS_LOAD(sec) & ___GC_SEC_HAS_WEAK) != 0)
                 return 0;
               sec = sec->next;
               rem--;
@@ -258,7 +276,7 @@ ___BOOL allow_single_local;)
   if (!major_hs_try_lock (___vms))
     return 0;
 
-  if (!major_async_should_start_im_ex (___vms, allow_single_local))
+  if (!major_async_should_start_im_locked (___vms, allow_single_local))
     {
       major_hs_unlock (___vms);
       return 0;
@@ -293,7 +311,7 @@ ___BOOL allow_single_local;)
   ___WORD_STORE_RELEASE(&___vms->mem.post_snap_sec_hint_overflow_, 0);
   gc_compact_weak_sec_hints_vmstate (___vms);
   gc_reset_hole_sec_hints_vmstate (___vms);
-  gc_arm_evac_tracked_cohort_vmstate (___vms);
+  gc_arm_evac_tracked_cohort_vmstate_ex (___vms, 0);
   gc_reset_evac_cand_hints_vmstate (___vms);
   ___WORD_STORE_RELEASE(&___vms->mem.major_sweep_dead_secs_, 0);
   ___WORD_STORE_RELEASE(&___vms->mem.major_sweep_recycled_dead_, 0);
@@ -316,7 +334,7 @@ ___BOOL allow_single_local;)
       ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*, &s->major_mark_epoch),
                             ___WORD_LOAD_RELAXED(___CAST(___VOLATILE ___WORD*, &___vms->mem.major_epoch_)));
       ___U8_STORE_RELEASE(&s->gc_role, 1);
-      s->gc_flags &= ~___GC_SEC_POST_SNAP_SCANNED;
+      ___GC_SEC_FLAGS_CLEAR(s, ___GC_SEC_POST_SNAP_SCANNED);
       gc_immix_reset_section_holes (s);
       ___U8_STORE_RELAXED(&s->major_sweep_state, 0);
       ___U8_STORE_RELEASE(&s->hole_hinted, 0);
@@ -360,16 +378,31 @@ ___BOOL allow_single_local;)
       ___WORD_STORE_RELEASE(
         &ps->mem.snap_still_head_,
         ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, &ps->mem.still_objs_)));
-      if (ps->mem.still_major_bits_clean_ == 0)
+      if (___U8_LOAD_ACQUIRE(&ps->mem.still_major_bits_clean_) == 0)
         {
-          ___WORD *base = ___CAST(___WORD*, ps->mem.still_objs_);
+          ___WORD *base = ___CAST(___WORD*,
+            ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, &ps->mem.still_objs_)));
           while (base != 0)
             {
+#ifndef ___SINGLE_THREADED_VMS
+              ___VOLATILE ___WORD *mp =
+                ___CAST(___VOLATILE ___WORD*, &base[___STILL_MARK]);
+              ___WORD cur = ___WORD_LOAD_RELAXED(mp);
+              while ((cur & ___STILL_MAJOR_MARK_BIT) != 0)
+                {
+                  ___WORD next = cur & ~___CAST(___WORD, ___STILL_MAJOR_MARK_BIT);
+                  ___WORD prev = ___COMPARE_AND_SWAP_WORD(mp, cur, next);
+                  if (prev == cur)
+                    break;
+                  cur = prev;
+                }
+#else
               base[___STILL_MARK] &= ~___CAST(___WORD, ___STILL_MAJOR_MARK_BIT);
+#endif
               base = ___CAST(___WORD*, base[___STILL_LINK]);
             }
         }
-      ps->mem.still_major_bits_clean_ = 0;
+      ___U8_STORE_RELEASE(&ps->mem.still_major_bits_clean_, 0);
       ps->mem.still_bloom_lo_ = ~___CAST(___UWORD, 0);
       ps->mem.still_bloom_hi_ = 0;
       ___WORD_STORE_RELEASE(&ps->mem.major_hs_ack_, 0);
@@ -720,6 +753,13 @@ int regs_flushed;)
           ___ps->mem.satb_active_ = 1;
           ___GC_SYNC_WB_FLAGS (___ps);
         }
+      else if (___EXPECT_FALSE(phase == ___GC_MAJOR_IDLE &&
+                               ___ps->mem.satb_active_ == 0 &&
+                               ___ps->mem.wb_fast_base_ <= 1u &&
+                               ___GC_ATOMIC_LOAD_ACQUIRE(&___vms->mem.evac_tracked_state_) == 0))
+        {
+          ___GC_SYNC_WB_FLAGS (___ps);
+        }
       if (___EXPECT_FALSE(___ps->mem.major_hs_need_regs_ != 0 && regs_flushed))
         {
           ___ps->stack_limit = ___ps->mem.major_hs_saved_stack_limit_;
@@ -764,6 +804,8 @@ int regs_flushed;)
           ___ps->mem.satb_active_ = 2;
           if (___ps->mem.local_private_dirty_ != 0)
             ___WORD_STORE_RELAXED(&___ps->mem.local_young_escaped_, 1);
+          if (___GC_ATOMIC_LOAD_ACQUIRE(&___vms->mem.evac_tracked_state_) != 0)
+            memset (___ps->mem.wb_card_cache_, 0, sizeof (___ps->mem.wb_card_cache_));
           ___GC_SYNC_WB_FLAGS (___ps);
           if (___ps->mem.still_objs_ != 0 &&
               ___GC_ATOMIC_LOAD_ACQUIRE(&___vms->mem.major_phase_) == ___GC_MAJOR_IM_SYNC1)

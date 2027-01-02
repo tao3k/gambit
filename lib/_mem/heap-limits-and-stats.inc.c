@@ -1,3 +1,38 @@
+/* Hardware-parameterized contraction and Major-phase-cut budget gate:
+ * prevents single-mutator Eden refill from burning through dozens of bloated
+ * free msections when a Major phase cut (Remark or dead-section sweep) or
+ * post-spike contraction cooldown (`low_water_streak_ > 0`) is already due. */
+static inline ___BOOL gc_contraction_or_major_cut_due
+   ___P((___virtual_machine_state ___vms),
+        (___vms)
+___virtual_machine_state ___vms;)
+{
+  ___WORD mphase = ___GC_ATOMIC_LOAD_ACQUIRE(&___vms->mem.major_phase_);
+  if (mphase == ___GC_MAJOR_RM_SYNC1 &&
+      ___WORD_LOAD_ACQUIRE(&___vms->mem.major_hs_rm1_ready_) != 0)
+    return 1;
+  if (mphase == ___GC_MAJOR_IDLE)
+    {
+      if (___vms->mem.major_deferred_compact_pending_ != 0 ||
+          ___vms->mem.major_sweep_collapsed_ != 0)
+        return 1;
+      if (___vms->mem.low_water_streak_ > 0u &&
+          !___GSTATE->mem.min_heap_explicit)
+        {
+          int satb_floor = gc_policy_satb_min_mature_sections (___vms->mem.l2_sections_);
+          int assigned_young =
+            ___vms->mem.nb_msections_assigned_ -
+            ___vms->mem.nb_msections_mature_ -
+            ___vms->mem.nb_msections_survivor_ -
+            ___vms->mem.nb_msections_stacks_;
+          if (assigned_young >= satb_floor)
+            return 1;
+        }
+    }
+  return 0;
+}
+
+
 /* Hardware-parameterized multi-mutator L2 nursery section cap: prevents warm
  * leftover tail sections from accumulating 30-50 MiB of multi-core Eden that
  * would pause all active mutators for > 1 ms during high-survival copying. */
@@ -21,13 +56,12 @@ ___virtual_machine_state ___vms;)
   if (active_muts <= 1)
     return 0;
 
-  l2_unit = (___vms->mem.l2_sections_ > 1) ? ___vms->mem.l2_sections_ : 2;
-  max_young_secs =
-    (___vms->mem.minor_surv_rate_ema_ >= 250u)
-    ? (l2_unit << 1)
-    : (l2_unit * active_muts);
-  if (max_young_secs < (active_muts << 1))
-    max_young_secs = active_muts << 1;
+  max_young_secs = gc_policy_multi_mutator_young_budget_secs
+    (active_muts,
+     ___vms->mem.nb_msections_mature_,
+     ___vms->mem.l2_sections_,
+     ___vms->mem.soft_cap_sections_,
+     ___vms->mem.minor_surv_rate_ema_);
 
   if (___vms->mem.gc_pause_budget_us_ > 0 &&
       ___vms->mem.gc_copy_rate_wpus_ewma_ > 0)
@@ -141,7 +175,8 @@ ___PSDKR)
 
     ___msection *ms = msection_free_list;
 
-    if (stack_msection != heap_msection &&
+    if (!gc_contraction_or_major_cut_due (___VMSTATE_FROM_PSTATE(___ps)) &&
+        stack_msection != heap_msection &&
         ms != NULL)
       {
         /* we can reuse an existing one */
@@ -160,6 +195,7 @@ ___PSDKR)
 #ifdef CALL_GC_FREQUENTLY
             --___gc_calls_to_punt >= 0 &&
 #endif
+            !gc_contraction_or_major_cut_due (___VMSTATE_FROM_PSTATE(___ps)) &&
             !gc_multi_mutator_young_budget_reached (___VMSTATE_FROM_PSTATE(___ps)) &&
             compute_free_msection_pool_words() >= ___MSECTION_SIZE &&
             compute_free_heap_space_approximately() >= ___MSECTION_SIZE)
@@ -203,13 +239,29 @@ ___PSDKR)
         major_mark_step (___ps, major_mutator_mark_budget (___vms));
         if (___WORD_LOAD_ACQUIRE(&___vms->mem.major_mark_quiescence_) == 0)
           (void)major_async_try_initiate_rm (___ps, 0);
+        if (___GC_ATOMIC_LOAD_ACQUIRE(&___vms->mem.major_phase_) == ___GC_MAJOR_RM_SYNC1 &&
+            ___WORD_LOAD_ACQUIRE(&___vms->mem.major_hs_rm1_ready_) != 0)
+          {
+            gc_bool_store_relaxed (&gc_triggered_by_limit, 1);
+            return 1;
+          }
+      }
+    else if (mphase == ___GC_MAJOR_RM_SYNC1 &&
+             ___WORD_LOAD_ACQUIRE(&___vms->mem.major_hs_rm1_ready_) != 0)
+      {
+        gc_bool_store_relaxed (&gc_triggered_by_limit, 1);
+        return 1;
       }
     else if (mphase == ___GC_MAJOR_CONCURRENT_SWEEP)
       {
         major_sweep_step (___ps, 4);
         if (___GC_ATOMIC_LOAD_ACQUIRE(&___vms->mem.major_phase_) == ___GC_MAJOR_CONCURRENT_SWEEP &&
-            major_sweep_is_complete (___vms))
-          (void)major_async_try_finalize_sweep (___ps);
+            major_sweep_is_complete (___vms) &&
+            !major_async_try_finalize_sweep (___ps))
+          {
+            gc_bool_store_relaxed (&gc_triggered_by_limit, 1);
+            return 1;
+          }
       }
     else if (mphase == ___GC_MAJOR_IDLE && major_async_should_start_im (___vms))
       {
@@ -230,13 +282,23 @@ ___F64 ___bytes_allocated
 ___PSDKR)
 {
   ___PSGET
+  ___virtual_machine_state ___vms = ___VMSTATE_FROM_PSTATE(___ps);
 
   /* Recover processor's stack and heap pointers */
 
   alloc_stack_ptr = ___ps->fp;
   alloc_heap_ptr  = ___ps->hp;
 
-  return bytes_allocated_minus_occupied + bytes_occupied(___ps);
+  if (___vms->processor_count <= 1)
+    return bytes_allocated_minus_occupied + bytes_occupied(___ps);
+
+  /* On SMP VMs, return the monotonic VM-wide retired allocation counter
+   * (exact across all processors at STW GC + zero-STW local nursery flips)
+   * plus this processor's currently live young allocation bump, preventing
+   * negative deltas when a thread migrates across processors. */
+  return ___CAST(___F64, ___gc_atomic_u64_load_acquire (&___vms->mem.vm_gc_alloc_snapshot_bytes_)) +
+         ___CAST(___F64, ___gc_atomic_u64_load_relaxed (&___vms->mem.vm_local_alloc_since_gc_bytes_)) +
+         bytes_occupied(___ps);
 }
 
 
@@ -249,8 +311,10 @@ ___virtual_machine_state ___vms;
 int avail_idle_parked;)
 {
   int np;
-  int total_secs;
   int active_muts;
+  int assigned;
+  int non_young;
+  int young_secs;
   int work_secs;
   ___BOOL explicit_or_full = 0;
 
@@ -259,7 +323,6 @@ int avail_idle_parked;)
   np = ___vms->processor_count;
   if (np <= 1)
     return 0;
-  total_secs = ___vms->mem.the_msections_->nb_sections;
   active_muts = (np > avail_idle_parked) ? (np - avail_idle_parked) : 1;
 
   if (___vms->mem.gc_tier_ == ___GC_TIER_FLAT_COPY ||
@@ -280,16 +343,27 @@ int avail_idle_parked;)
         explicit_or_full = 1;
     }
 
+  assigned = gc_int_load_relaxed (&___vms->mem.nb_msections_assigned_);
+  non_young =
+    ___vms->mem.nb_msections_mature_ +
+    ___vms->mem.nb_msections_survivor_ +
+    gc_int_load_relaxed (&___vms->mem.nb_msections_stacks_);
+  young_secs = (assigned > non_young) ? (assigned - non_young) : 1;
+
   if (explicit_or_full)
-    work_secs = total_secs;
+    {
+      /* Estimate actual live/assigned Full GC work (excluding empty free/headroom
+       * and stack-only sections) so tiny explicit (##gc) pauses do not wake idle
+       * cores to fragment <1 MiB live sets across multiple destination sections. */
+      int still_secs =
+        ___CAST(int, gc_occupied_words_still_load (___vms) / ___MSECTION_SIZE);
+      work_secs = ___vms->mem.nb_msections_mature_ +
+                  ___vms->mem.nb_msections_survivor_ +
+                  young_secs +
+                  still_secs;
+    }
   else
     {
-      int assigned = gc_int_load_relaxed (&___vms->mem.nb_msections_assigned_);
-      int non_young =
-        ___vms->mem.nb_msections_mature_ +
-        ___vms->mem.nb_msections_survivor_ +
-        gc_int_load_relaxed (&___vms->mem.nb_msections_stacks_);
-      int young_secs = (assigned > non_young) ? (assigned - non_young) : 1;
       int dirty_secs =
         (___WORD_LOAD_RELAXED(&___vms->mem.dirty_sec_hint_overflow_) != 0)
         ? ___vms->mem.nb_msections_mature_

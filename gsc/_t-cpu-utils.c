@@ -34,6 +34,14 @@
 "equal?"
 ) #|*/"*/"globals-ns|#
 ( #|*/"*/"meta-info|#
+(direct-fixed-procs
+ #|*/"*/"direct-fixed-procs|#("_t-cpu-utils#" 0)
+ #|*/"*/"direct-fixed-procs|#("c#safe-car" 1)
+ #|*/"*/"direct-fixed-procs|#("c#safe-cdr" 1)
+ #|*/"*/"direct-fixed-procs|#("c#flip" 1)
+ #|*/"*/"direct-fixed-procs|#("c#in-range?" 3)
+ #|*/"*/"direct-fixed-procs|#("c#filter" 2)
+)
 ) #|*/"*/"meta-info|#
 )
 #else
@@ -540,19 +548,25 @@ ___END_P_COD
 
 ___END_M_SW
 ___END_M_COD
+___DEF_GFIXED(___GFM_12_3a___t_2d_cpu_2d_utils_3a___t_2d_cpu_2d_utils_23_,___H___t_2d_cpu_2d_utils_23_,1)
+___DEF_GFIXED(___GFM_12_3a___t_2d_cpu_2d_utils_3a_c_23_safe_2d_car,___H_c_23_safe_2d_car,3)
+___DEF_GFIXED(___GFM_12_3a___t_2d_cpu_2d_utils_3a_c_23_safe_2d_cdr,___H_c_23_safe_2d_cdr,5)
+___DEF_GFIXED(___GFM_12_3a___t_2d_cpu_2d_utils_3a_c_23_flip,___H_c_23_flip,7)
+___DEF_GFIXED(___GFM_12_3a___t_2d_cpu_2d_utils_3a_c_23_in_2d_range_3f_,___H_c_23_in_2d_range_3f_,10)
+___DEF_GFIXED(___GFM_12_3a___t_2d_cpu_2d_utils_3a_c_23_filter,___H_c_23_filter,18)
 
 ___BEGIN_LBL
  ___DEF_LBL_INTRO(___H___t_2d_cpu_2d_utils_23_,___REF_SYM(1,___S___t_2d_cpu_2d_utils_23_),___REF_FAL,1,0)
-,___DEF_LBL_PROC(___H___t_2d_cpu_2d_utils_23_,0,-1)
+,___DEF_LBL_PROC_FIXED(___H___t_2d_cpu_2d_utils_23_,___C_FIXED(___H___t_2d_cpu_2d_utils_23_),0,-1)
 ,___DEF_LBL_INTRO(___H_c_23_safe_2d_car,___REF_SYM(6,___S_c_23_safe_2d_car),___REF_FAL,1,0)
-,___DEF_LBL_PROC(___H_c_23_safe_2d_car,1,-1)
+,___DEF_LBL_PROC_FIXED(___H_c_23_safe_2d_car,___C_FIXED(___H_c_23_safe_2d_car),1,-1)
 ,___DEF_LBL_INTRO(___H_c_23_safe_2d_cdr,___REF_SYM(7,___S_c_23_safe_2d_cdr),___REF_FAL,1,0)
-,___DEF_LBL_PROC(___H_c_23_safe_2d_cdr,1,-1)
+,___DEF_LBL_PROC_FIXED(___H_c_23_safe_2d_cdr,___C_FIXED(___H_c_23_safe_2d_cdr),1,-1)
 ,___DEF_LBL_INTRO(___H_c_23_flip,___REF_SYM(4,___S_c_23_flip),___REF_FAL,2,0)
-,___DEF_LBL_PROC(___H_c_23_flip,1,-1)
+,___DEF_LBL_PROC_FIXED(___H_c_23_flip,___C_FIXED(___H_c_23_flip),1,-1)
 ,___DEF_LBL_RET(___H_c_23_flip,___IFD(___RETI,0,0,0x3fL))
 ,___DEF_LBL_INTRO(___H_c_23_in_2d_range_3f_,___REF_SYM(5,___S_c_23_in_2d_range_3f_),___REF_FAL,1,0)
-,___DEF_LBL_PROC(___H_c_23_in_2d_range_3f_,3,-1)
+,___DEF_LBL_PROC_FIXED(___H_c_23_in_2d_range_3f_,___C_FIXED(___H_c_23_in_2d_range_3f_),3,-1)
 ,___DEF_LBL_INTRO(___H_c_23_count,___REF_SYM(2,___S_c_23_count),___REF_FAL,5,0)
 ,___DEF_LBL_PROC(___H_c_23_count,3,-1)
 ,___DEF_LBL_RET(___H_c_23_count,___IFD(___RETN,5,0,0xfL))
@@ -560,7 +574,7 @@ ___BEGIN_LBL
 ,___DEF_LBL_RET(___H_c_23_count,___IFD(___RETI,8,0,0x3f0fL))
 ,___DEF_LBL_RET(___H_c_23_count,___IFD(___RETN,1,0,0x1L))
 ,___DEF_LBL_INTRO(___H_c_23_filter,___REF_SYM(3,___S_c_23_filter),___REF_FAL,6,0)
-,___DEF_LBL_PROC(___H_c_23_filter,2,-1)
+,___DEF_LBL_PROC_FIXED(___H_c_23_filter,___C_FIXED(___H_c_23_filter),2,-1)
 ,___DEF_LBL_RET(___H_c_23_filter,___IFD(___RETN,5,0,0x7L))
 ,___DEF_LBL_RET(___H_c_23_filter,___IFD(___RETI,0,0,0x3fL))
 ,___DEF_LBL_RET(___H_c_23_filter,___IFD(___RETI,8,0,0x3f07L))

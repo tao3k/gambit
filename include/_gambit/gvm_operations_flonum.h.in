@@ -660,6 +660,23 @@ ___FIELD(STRUCTURE,port,___PORT_WDEVICE_CONDVAR)
 ___FIELD(STRUCTURE,port,___PORT_EVENT_CONDVAR)
 
 
+#define ___PORT_MUTEX_UNLOCKED_FAST_P(mutex) \
+(___BTQ_OWNER_FIELD(mutex) == ___ps->type_cache[___MUTEX_NOT_ABANDONED_SYM_CACHE])
+
+#ifdef ___SINGLE_THREADED_VMS
+#define ___PORT_FAST_TRY_ENTER(mutex, need_unlock) \
+((need_unlock) = 0, ___PORT_MUTEX_UNLOCKED_FAST_P(mutex))
+#define ___PORT_FAST_EXIT(mutex, need_unlock) ((void)(need_unlock))
+#else
+#define ___PORT_FAST_TRY_ENTER(mutex, need_unlock) \
+(___EXPECT_TRUE(___VMSTATE_FROM_PSTATE(___ps)->processor_count == 1 || \
+                ___ps->mem.wb_solo_lease_ != 0) \
+ ? ((need_unlock) = 0, ___PORT_MUTEX_UNLOCKED_FAST_P(mutex)) \
+ : ((need_unlock) = 1, ___PRIMITIVETRYLOCK((mutex),___FIX(___OBJ_LOCK1),___FIX(___OBJ_LOCK2))))
+#define ___PORT_FAST_EXIT(mutex, need_unlock) \
+do { if (___EXPECT_FALSE(need_unlock)) { ___PRIMITIVEUNLOCK((mutex),___FIX(___OBJ_LOCK1),___FIX(___OBJ_LOCK2)) } } while (0)
+#endif
+
 #define ___PEEKCHAR0P \
 { ___SCMOBJ port = ___CDR(___DENV_INPUT_PORT_FIELD(___THREAD_DENV_FIELD(___CURRENTTHREAD))); \
   ___PEEKCHAR1P(port) \
@@ -669,13 +686,19 @@ ___FIELD(STRUCTURE,port,___PORT_EVENT_CONDVAR)
 { ___SCMOBJ rlo; \
   ___SCMOBJ rhi; \
   ___SCMOBJ mutex = ___PORT_MUTEX_FIELD(port); \
-  if (___PRIMITIVETRYLOCK(mutex,___FIX(___OBJ_LOCK1),___FIX(___OBJ_LOCK2))) \
+  int ___pf_unlock; \
+  if (___PORT_FAST_TRY_ENTER(mutex, ___pf_unlock)) \
     { \
-      rlo = ___PORT_CHAR_RLO_FIELD(port); \
-      rhi = ___PORT_CHAR_RHI_FIELD(port); \
-      if (___FIXGE(rlo,rhi) || ___CHAREQP((___temp = ___STRINGREF(___PORT_CHAR_RBUF_FIELD(port),rlo)),___CHR(10))) \
+      if (___EXPECT_FALSE(___pf_unlock && !___PORT_MUTEX_UNLOCKED_FAST_P(mutex))) \
         ___temp = ___FAL; \
-      ___PRIMITIVEUNLOCK(mutex,___FIX(___OBJ_LOCK1),___FIX(___OBJ_LOCK2)) \
+      else \
+        { \
+          rlo = ___PORT_CHAR_RLO_FIELD(port); \
+          rhi = ___PORT_CHAR_RHI_FIELD(port); \
+          if (___FIXGE(rlo,rhi) || ___CHAREQP((___temp = ___STRINGREF(___PORT_CHAR_RBUF_FIELD(port),rlo)),___CHR(10))) \
+            ___temp = ___FAL; \
+        } \
+      ___PORT_FAST_EXIT(mutex, ___pf_unlock); \
     } \
   else \
     ___temp = ___FAL; \
@@ -690,24 +713,30 @@ ___FIELD(STRUCTURE,port,___PORT_EVENT_CONDVAR)
 { ___SCMOBJ rlo; \
   ___SCMOBJ rhi; \
   ___SCMOBJ mutex = ___PORT_MUTEX_FIELD(port); \
-  if (___PRIMITIVETRYLOCK(mutex,___FIX(___OBJ_LOCK1),___FIX(___OBJ_LOCK2))) \
+  int ___pf_unlock; \
+  if (___PORT_FAST_TRY_ENTER(mutex, ___pf_unlock)) \
     { \
-      rlo = ___PORT_CHAR_RLO_FIELD(port); \
-      rhi = ___PORT_CHAR_RHI_FIELD(port); \
-      if (___FIXGE(rlo,rhi)) \
+      if (___EXPECT_FALSE(___pf_unlock && !___PORT_MUTEX_UNLOCKED_FAST_P(mutex))) \
         ___temp = ___FAL; \
       else \
-       { \
-         ___temp = ___STRINGREF(___PORT_CHAR_RBUF_FIELD(port),rlo); \
-         rlo = ___FIXADD(rlo,___FIX(1L)); \
-         ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*,&___PORT_CHAR_RLO_FIELD(port)),rlo); \
-         if (___CHAREQP(___temp,___CHR(10))) \
-           { \
-             ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*,&___PORT_CHAR_RCURLINE_FIELD(port)),___FIXADD(___PORT_CHAR_RCHARS_FIELD(port),rlo)); \
-             ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*,&___PORT_CHAR_RLINES_FIELD(port)),___FIXADD(___PORT_CHAR_RLINES_FIELD(port),___FIX(1L))); \
-           } \
-       } \
-      ___PRIMITIVEUNLOCK(mutex,___FIX(___OBJ_LOCK1),___FIX(___OBJ_LOCK2)) \
+        { \
+          rlo = ___PORT_CHAR_RLO_FIELD(port); \
+          rhi = ___PORT_CHAR_RHI_FIELD(port); \
+          if (___FIXGE(rlo,rhi)) \
+            ___temp = ___FAL; \
+          else \
+            { \
+              ___temp = ___STRINGREF(___PORT_CHAR_RBUF_FIELD(port),rlo); \
+              rlo = ___FIXADD(rlo,___FIX(1L)); \
+              ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*,&___PORT_CHAR_RLO_FIELD(port)),rlo); \
+              if (___CHAREQP(___temp,___CHR(10))) \
+                { \
+                  ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*,&___PORT_CHAR_RCURLINE_FIELD(port)),___FIXADD(___PORT_CHAR_RCHARS_FIELD(port),rlo)); \
+                  ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*,&___PORT_CHAR_RLINES_FIELD(port)),___FIXADD(___PORT_CHAR_RLINES_FIELD(port),___FIX(1L))); \
+                } \
+            } \
+        } \
+      ___PORT_FAST_EXIT(mutex, ___pf_unlock); \
     } \
   else \
     ___temp = ___FAL; \
@@ -726,24 +755,30 @@ else \
     ___SCMOBJ wbuf; \
     ___SCMOBJ whi; \
     ___SCMOBJ mutex = ___PORT_MUTEX_FIELD(port); \
-    if (___PRIMITIVETRYLOCK(mutex,___FIX(___OBJ_LOCK1),___FIX(___OBJ_LOCK2))) \
+    int ___pf_unlock; \
+    if (___PORT_FAST_TRY_ENTER(mutex, ___pf_unlock)) \
       { \
-        wbuf = ___PORT_CHAR_WBUF_FIELD(port); \
-        whi = ___FIXADD(___PORT_CHAR_WHI_FIELD(port),___FIX(1L)); \
-        if (___FIXGE(whi,___STRINGLENGTH(wbuf))) \
+        if (___EXPECT_FALSE(___pf_unlock && !___PORT_MUTEX_UNLOCKED_FAST_P(mutex))) \
           ___temp = ___FAL; \
         else \
           { \
-            ___STRINGSET(wbuf,___FIXSUB(whi,___FIX(1L)),c) \
-            ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*,&___PORT_CHAR_WHI_FIELD(port)),whi); \
-            if (___CHAREQP(c,___CHR(10))) \
+            wbuf = ___PORT_CHAR_WBUF_FIELD(port); \
+            whi = ___FIXADD(___PORT_CHAR_WHI_FIELD(port),___FIX(1L)); \
+            if (___FIXGE(whi,___STRINGLENGTH(wbuf))) \
+              ___temp = ___FAL; \
+            else \
               { \
-                ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*,&___PORT_CHAR_WCURLINE_FIELD(port)),___FIXADD(___PORT_CHAR_WCHARS_FIELD(port),whi)); \
-                ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*,&___PORT_CHAR_WLINES_FIELD(port)),___FIXADD(___PORT_CHAR_WLINES_FIELD(port),___FIX(1L))); \
+                ___STRINGSET(wbuf,___FIXSUB(whi,___FIX(1L)),c) \
+                ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*,&___PORT_CHAR_WHI_FIELD(port)),whi); \
+                if (___CHAREQP(c,___CHR(10))) \
+                  { \
+                    ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*,&___PORT_CHAR_WCURLINE_FIELD(port)),___FIXADD(___PORT_CHAR_WCHARS_FIELD(port),whi)); \
+                    ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*,&___PORT_CHAR_WLINES_FIELD(port)),___FIXADD(___PORT_CHAR_WLINES_FIELD(port),___FIX(1L))); \
+                  } \
+                ___temp = ___VOID; \
               } \
-            ___temp = ___VOID; \
           } \
-        ___PRIMITIVEUNLOCK(mutex,___FIX(___OBJ_LOCK1),___FIX(___OBJ_LOCK2)) \
+        ___PORT_FAST_EXIT(mutex, ___pf_unlock); \
       } \
     else \
       ___temp = ___FAL; \

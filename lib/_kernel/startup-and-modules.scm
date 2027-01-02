@@ -22,14 +22,20 @@
 end-of-code
 
        err-code)
-      ;; Block (never spin-yield) so a high-priority loser cannot starve a
-      ;; lower-priority winner on single-processor or oversubscribed runs.
-      (let* ((mut (##make-mutex 'exiting-park))
-             (cv (##make-condvar 'exiting-park)))
-        (let park ()
-          (##mutex-lock! mut)
-          (##mutex-signal-and-condvar-wait! mut cv #t)
-          (park)))))
+      ;; If this is an idle SMP worker processor (no current Scheme thread),
+      ;; return immediately to the idle scheduler loop so OP_VM_RESIZE during
+      ;; ___cleanup() can join it cleanly without touching Scheme mutexes or
+      ;; condvars from a threadless processor.
+      (if (##not (macro-current-thread))
+          (##void)
+          ;; Block (never spin-yield) so a high-priority loser cannot starve a
+          ;; lower-priority winner on single-processor or oversubscribed runs.
+          (let* ((mut (##make-mutex 'exiting-park))
+                 (cv (##make-condvar 'exiting-park)))
+            (let park ()
+              (##mutex-lock! mut)
+              (##mutex-signal-and-condvar-wait! mut cv #t)
+              (park))))))
 
 ))
 
@@ -61,7 +67,8 @@ end-of-code
           (if (##eq? prev #f) fresh prev)))))
 
 (define-prim (##exit-cleanup)
-  (if (and (##vector? ##exit-cleanup-sync-box)
+  (if (and (macro-current-thread)
+           (##vector? ##exit-cleanup-sync-box)
            (##procedure? ##make-mutex)
            (##procedure? ##make-condvar))
       (let* ((self (or (macro-current-thread) 'in-progress))

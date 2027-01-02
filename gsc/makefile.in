@@ -150,18 +150,18 @@ _t-cpu-backend-x86@obj@,_t-cpu-backend-arm@obj@,_t-cpu-backend-riscv@obj@,\
 _t-cpu@obj@,\
 _t-c-1@obj@,_t-c-2@obj@,_t-c-3@obj@,\
 _gsclib@obj@
-LIBRARY_MODULES_O_IN_COMPILE_ORDER = _t-univ-2@obj@ _t-univ-3@obj@ \
-_t-univ-1@obj@ _prims@obj@ _t-univ-4@obj@ _t-c-2@obj@ _front@obj@ \
-_ptree1@obj@ _ptree2@obj@ _gvm@obj@ _t-c-1@obj@ _x86@obj@ \
+LIBRARY_MODULES_O_IN_COMPILE_ORDER = _t-c-1@obj@ _t-univ-2@obj@ _prims@obj@ _t-c-2@obj@ \
+_t-univ-3@obj@ _t-univ-1@obj@ _t-univ-4@obj@ _front@obj@ \
+_ptree1@obj@ _ptree2@obj@ _gvm@obj@ _x86@obj@ \
 _t-cpu-abstract-machine@obj@ _t-cpu-backend-x86@obj@ \
 _t-cpu-backend-arm@obj@ _t-cpu-backend-riscv@obj@ _arm@obj@ \
 _source@obj@ _t-cpu-primitives@obj@ _riscv@obj@ _utils@obj@ \
 _asm@obj@ _gsclib@obj@ _parms@obj@ _t-c-3@obj@ _codegen@obj@ \
 _back@obj@ _env@obj@ _host@obj@ _t-cpu-object-desc@obj@ _t-cpu@obj@ \
 _t-cpu-utils@obj@ _assert@obj@
-LIBRARY_MODULES_C_IN_COMPILE_ORDER = _t-univ-2.c _t-univ-3.c \
-_t-univ-1.c _prims.c _t-univ-4.c _t-c-2.c _front.c \
-_ptree1.c _ptree2.c _gvm.c _t-c-1.c _x86.c \
+LIBRARY_MODULES_C_IN_COMPILE_ORDER = _t-c-1.c _t-univ-2.c _prims.c _t-c-2.c \
+_t-univ-3.c _t-univ-1.c _t-univ-4.c _front.c \
+_ptree1.c _ptree2.c _gvm.c _x86.c \
 _t-cpu-abstract-machine.c _t-cpu-backend-x86.c \
 _t-cpu-backend-arm.c _t-cpu-backend-riscv.c _arm.c \
 _source.c _t-cpu-primitives.c _riscv.c _utils.c \
@@ -174,8 +174,8 @@ LIBRARY_OBJECTS_PLUS = $(LIBRARY_NORMAL_O_PLUS) \
 $(LIBRARY_MODULES_O_PLUS) +$(GAMBIT_GSC_LIB_O)
 LIBRARY_OBJECTS_COMMA = $(LIBRARY_NORMAL_O_COMMA),\
 $(LIBRARY_MODULES_O_COMMA),$(GAMBIT_GSC_LIB_O)
-LIBRARY_OBJECTS_IN_COMPILE_ORDER = $(LIBRARY_MODULES_O_IN_COMPILE_ORDER) \
-$(LIBRARY_NORMAL_O_IN_COMPILE_ORDER) $(GAMBIT_GSC_LIB_O)
+LIBRARY_OBJECTS_IN_COMPILE_ORDER = $(GAMBIT_GSC_LIB_O) \
+$(LIBRARY_MODULES_O_IN_COMPILE_ORDER) $(LIBRARY_NORMAL_O_IN_COMPILE_ORDER)
 
 LIBRARIES = $(LIBRARY)$(LIB_VERSION_SUFFIX)
 
@@ -221,8 +221,27 @@ PTREE1_SOURCES = _ptree1/parse-tree-core.scm _ptree1/global-defs-and-env.scm \
 GVM_SOURCES = _gvm/virtual-registers.scm _gvm/bb-and-cfg.scm \
   _gvm/liveness-and-refs.scm _gvm/dependency-graph.scm \
   _gvm/debug-info.scm
-T_C_1_SOURCES = _t-c-1/target-params.scm _t-c-1/module-dump-core.scm \
+T_C_1_SOURCES = _t-c-1/target-params.scm \
+  _t-c-1/mir/abi-layout.scm _t-c-1/mir/helpers.scm \
+  _t-c-1/mir/eligibility.scm _t-c-1/mir/emit-ctx.scm \
+  _t-c-1/mir/emit-f64-cond.scm _t-c-1/mir/emit-expr.scm \
+  _t-c-1/mir/emit-data.scm _t-c-1/mir/emit-module.scm \
+  _t-c-1/mir/emit-dyn-o1.scm \
+  _t-c-1/module-dump-core.scm \
   _t-c-1/sym-key-glo-dump.scm _t-c-1/link-file-gen.scm
+T_NATIVE_SOURCES = _t-native/buf.scm _t-native/arm64.scm \
+  _t-native/arm64-mem.scm _t-native/arm64-fp.scm \
+  _t-native/x86-64.scm _t-native/x86-64-fp.scm \
+  _t-native/macho64.scm _t-native/elf64.scm \
+  _t-native/abi-layout.scm _t-native/module-meta.scm _t-native/data.scm \
+  _t-native/eligibility.scm _t-native/lower-gc.scm _t-native/lower-fixnum.scm \
+  _t-native/lower-alloc.scm _t-native/lower-expr.scm _t-native/lower-f64.scm \
+  _t-native/lower-cond.scm _t-native/lower-stmt.scm _t-native/lower-proc.scm \
+  _t-native/lower-x64-gc.scm _t-native/lower-x64-fixnum.scm \
+  _t-native/lower-x64-alloc.scm _t-native/lower-x64-expr.scm \
+  _t-native/lower-x64-f64.scm _t-native/lower-x64-cond.scm \
+  _t-native/lower-x64-stmt.scm _t-native/lower-x64-proc.scm \
+  _t-native/driver.scm
 PRIMS_SOURCES = _prims/prim-table-core.scm _prims/prim-table-ext.scm _prims/specializers.scm \
   _prims/expanders-core-and-lists.scm _prims/expanders-numeric-helpers.scm \
   _prims/expanders-numeric-cases.scm _prims/expanders-numeric-defs.scm \
@@ -234,7 +253,7 @@ T_C_1_ZERO_GC_SOURCES = _t-c-1/zero-gc-c99-types.scm _t-c-1/zero-gc-c99-bounds.s
   _t-c-1/zero-gc-c99-ipc.scm _t-c-1/zero-gc-c99-sroa.scm \
   _t-c-1/zero-gc-c99.scm _t-c-1/zero-gc-c99-driver.scm \
   _t-c-1/zero-gc-bare.scm
-MODULES_SLICE_SCM = $(T_C_2_SOURCES) $(PTREE1_SOURCES) $(GVM_SOURCES) $(T_C_1_SOURCES) $(PRIMS_SOURCES) \
+MODULES_SLICE_SCM = $(T_C_2_SOURCES) $(PTREE1_SOURCES) $(GVM_SOURCES) $(T_C_1_SOURCES) $(T_NATIVE_SOURCES) $(PRIMS_SOURCES) \
   $(GVM_ZERO_GC_SOURCES) $(PTREE1_ZERO_GC_SOURCES) $(T_C_1_ZERO_GC_SOURCES)
 MODULES_C = $(LIBRARY_MODULES_C) $(EXECUTABLE_MODULES_C)
 OBJECTS = $(LIBRARY_OBJECTS) $(EXECUTABLE_OBJECTS)
@@ -249,6 +268,7 @@ DISTFILES = $(RCFILES) $(GENDISTFILES)
 
 INSTFILES_LIB_DATA = $(GAMBIT_GSC_LIB_C) $(LIBRARIES_SCM)
 
+GAMBITDIR_BIN = $(rootfromhere)/bin
 GAMBITDIR_INCLUDE = $(srcdirpfx)$(rootfromhere)/include
 GAMBITDIR_LIB = $(srcdirpfx)$(rootfromhere)/lib
 GAMBITDIR_LIB_GSI = $(srcdirpfx)$(rootfromhere)/gsi
@@ -295,9 +315,9 @@ phase2: $(LINKFILE_C)
 
 phase3:
 	@if test "@ENABLE_SHARED@" = "yes"; then \
-	  $(MAKE) $(LIBRARY_OBJECTS_IN_COMPILE_ORDER); \
+	  $(MAKE) $(LIBRARY_OBJECTS_IN_COMPILE_ORDER) $(EXECUTABLE_OBJECTS_IN_COMPILE_ORDER); \
 	else \
-	  $(MAKE) $(LIBRARY); \
+	  $(MAKE) $(LIBRARY) $(EXECUTABLE_OBJECTS_IN_COMPILE_ORDER); \
 	fi
 
 phase4: core
@@ -320,13 +340,13 @@ $(LINKFILE_C): $(EXECUTABLE_MODULES_C) $(GAMBIT_GSC_LIB_C)
 	@SETDLPATHBOOT@ $(rootfromhere)/gsc-boot -:~~bin=$(srcdirpfx)$(rootfromhere)/bin,~~lib=$(srcdirpfx)$(rootfromhere)/lib,~~include=$(srcdirpfx)$(rootfromhere)/include -f @COMPILATION_OPTIONS@ $(PRELUDE_OPT) -warnings -link -l _$(GAMBITGSCLIB) -o $@ -preload $(EXECUTABLE_MODULES_C)
 
 $(LINKFILE_O): $(LINKFILE_C)
-	@BUILD_OBJ@
+	@BUILD_OBJ_MODULE@
 
 _gsc@obj@: _gsc.c
-	@BUILD_OBJ@
+	@BUILD_OBJ_MODULE@
 
 .c@obj@:
-	@BUILD_OBJ@ -D___LIBRARY
+	@BUILD_OBJ_MODULE@ -D___LIBRARY
 
 .scm.c:
 	@SETDLPATHBOOT@ $(rootfromhere)/gsc-boot -:~~bin=$(srcdirpfx)$(rootfromhere)/bin,~~lib=$(srcdirpfx)$(rootfromhere)/lib,~~include=$(srcdirpfx)$(rootfromhere)/include -f @COMPILATION_OPTIONS@ $(PRELUDE_OPT) -warnings -c $(srcdirpfx)$*.scm
@@ -335,7 +355,7 @@ _gsc.c: $(srcdirpfx)$(rootfromhere)/gsi/main.scm
 _t-c-2.c: $(T_C_2_SOURCES)
 _ptree1.c: $(PTREE1_SOURCES) $(PTREE1_ZERO_GC_SOURCES)
 _gvm.c: $(GVM_SOURCES) $(GVM_ZERO_GC_SOURCES)
-_t-c-1.c: $(T_C_1_SOURCES) $(T_C_1_ZERO_GC_SOURCES)
+_t-c-1.c: $(T_C_1_SOURCES) $(T_C_1_ZERO_GC_SOURCES) $(T_NATIVE_SOURCES)
 _prims.c: $(PRIMS_SOURCES)
 
 $(MODULES_C): \
@@ -372,7 +392,19 @@ $(srcdirpfx)_codegen\#.scm \
 $(srcdirpfx)fixnum.scm \
 $(srcdirpfx)generic.scm
 
-$(MODULES_O): $(srcdirpfx)$(rootfromhere)/include/gambit.h
+GAMBIT_BUILD_PCH_DEP = $(patsubst @%,,@GAMBIT_BUILD_PCH_DEP@)
+GAMBIT_BUILD_OBJ_DEP = $(patsubst @%,,@GAMBIT_BUILD_OBJ_DEP@)
+
+$(MODULES_O) $(GAMBIT_GSC_LIB_O) $(LINKFILE_O): $(srcdirpfx)$(rootfromhere)/include/gambit.h $(GAMBIT_BUILD_PCH_DEP) $(GAMBIT_BUILD_OBJ_DEP)
+
+$(rootfromhere)/include/gambit-build.h.pch: $(srcdirpfx)$(rootfromhere)/include/gambit.h
+	@cd $(rootfromhere)/include && $(MAKE) gambit-build.h.pch
+
+$(rootfromhere)/include/gambit-build-pch.h.gch: $(srcdirpfx)$(rootfromhere)/include/gambit.h
+	@cd $(rootfromhere)/include && $(MAKE) gambit-build-pch.h.gch
+
+$(rootfromhere)/bin/gambuild-C: $(rootfromhere)/bin/gambuild-C.unix
+	@cd $(rootfromhere)/bin && $(MAKE) gambuild-C
 
 bootstrap-pre:
 

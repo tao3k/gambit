@@ -316,7 +316,7 @@ ___virtual_machine_state ___vms;)
             alloc->gc_gen = 0;
             ___U8_STORE_RELEASE(&alloc->gc_role, 0);
             alloc->gc_full_span = 0;
-            alloc->gc_flags &= ~___GC_SEC_VIRGIN_EMPTY;
+            ___GC_SEC_FLAGS_CLEAR(alloc, ___GC_SEC_VIRGIN_EMPTY);
             alloc->mature_words = 0;
             ___vms->mem.alloc_msection_ = alloc;
             ___vms->mem.nb_msections_assigned_++;
@@ -341,7 +341,7 @@ ___virtual_machine_state ___vms;)
        * 500 KiB local section at 80% survival. */
       {
         int cap_post = gc_policy_heap_cap_sections (___GSTATE->setup_params.max_heap,
-                                                    ___vms->mem.occupied_words_still_);
+                                                    gc_occupied_words_still_load (___vms));
         ___BOOL allow_local =
           (np > 1) &&
           gc_policy_allow_local_nursery_plab (
@@ -419,6 +419,7 @@ ___virtual_machine_state ___vms;)
     {
       ___vms->mem.major_sweep_collapsed_ = 1;
       ___vms->mem.major_confirmed_live_words_ = 0;
+      ___vms->mem.major_backoff_anchor_words_ = 0;
       ___vms->mem.major_idle_backoff_ = 0;
       ___vms->mem.minor_pre_mature_words_ = 0;
     }

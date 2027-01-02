@@ -425,10 +425,47 @@ end-of-code
 
                 ___COVER_REST_PARAM_HANDLER_NEED_TO_GC;
 
-                while (i > 0)
+                /* If remaining rest pairs + args vector could exceed
+                 * ___MSECTION_FUDGE, spill remaining unframed args into an
+                 * off-heap young still vector and unpack after GC in
+                 * ##rest-param-check-heap. */
+                if (i > 0 &&
+                    ___CAST(___SIZE_TS, i) * (___PAIR_SIZE + ___PAIR_BODY) +
+                    ___CAST(___SIZE_TS, np) + ___SUBTYPED_BODY >
+                    ___MSECTION_FUDGE - 64)
                   {
-                    rest_param_list = ___CONS(___POP,rest_param_list);
-                    i--;
+                    ___SCMOBJ spill_vec =
+                      ___alloc_scmobj_no_gc (___ps,
+                                             ___sVECTOR,
+                                             ___CAST(___SIZE_TS, i + 1) << ___LWS);
+                    if (!___FIXNUMP(spill_vec))
+                      {
+                        ___WORD spill_idx = 1;
+                        ___VECTORELEM(spill_vec, 0) = rest_param_list;
+                        while (i > 0)
+                          {
+                            ___VECTORELEM(spill_vec, spill_idx++) = ___POP;
+                            i--;
+                          }
+                        ___release_scmobj (spill_vec);
+                        rest_param_list = spill_vec;
+                      }
+                    else
+                      {
+                        while (i > 0)
+                          {
+                            rest_param_list = ___CONS(___POP,rest_param_list);
+                            i--;
+                          }
+                      }
+                  }
+                else
+                  {
+                    while (i > 0)
+                      {
+                        rest_param_list = ___CONS(___POP,rest_param_list);
+                        i--;
+                      }
                   }
 
                 ___BEGIN_ALLOC_VECTOR(np)
@@ -441,9 +478,9 @@ end-of-code
                   }
                 ___END_ALLOC_VECTOR(np)
 
-                ___PUSH_ARGS2(___ps->temp1,___GET_VECTOR(np))
+                ___PUSH_ARGS3(___ps->temp1,___GET_VECTOR(np),___SELF)
 
-                ___JUMPPRM(___SET_NARGS(2),
+                ___JUMPPRM(___SET_NARGS(3),
                            ___PRMCELL(___G__23__23_rest_2d_param_2d_check_2d_heap.prm))
               }
           }

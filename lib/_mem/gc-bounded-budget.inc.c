@@ -207,8 +207,9 @@ int np;)
  * Half-span Eden sections are self-financing (each provides 0.5 inactive half
  * for its own copying), whereas full-span Eden sections (`next_f = used + 1`)
  * and Survivor sections require untouched virgin splice sections below `cap_secs`:
- *   `total_secs + next_f + surv_secs + (next_f >> 3) + 2*np + 2 <= cap_secs`
- * guaranteeing `V_splice = cap_secs - total_secs >= next_f + surv_secs + slack + 2*np`.
+ *   - `full_dest != 0`: `evac_reserve = next_f + surv_secs + (next_f >> 3)`
+ *   - `full_dest == 0`: `evac_reserve = 2*next_f + 2*surv_secs` (half-span dest)
+ * guaranteeing `V_splice = cap_secs - total_secs >= evac_reserve + 2*np + 2`.
  */
 static inline ___BOOL gc_policy_allow_full_span_eden
    ___P((int processor_count,
@@ -219,6 +220,7 @@ static inline ___BOOL gc_policy_allow_full_span_eden
          int l2_secs,
          ___SIZE_TS max_heap,
          ___BOOL has_custom_alloc,
+         ___BOOL full_dest,
          int cap_secs),
         (processor_count,
          mat_secs,
@@ -228,6 +230,7 @@ static inline ___BOOL gc_policy_allow_full_span_eden
          l2_secs,
          max_heap,
          has_custom_alloc,
+         full_dest,
          cap_secs)
 int processor_count;
 int mat_secs;
@@ -237,19 +240,24 @@ int total_secs;
 int l2_secs;
 ___SIZE_TS max_heap;
 ___BOOL has_custom_alloc;
+___BOOL full_dest;
 int cap_secs;)
 {
   int unit = (l2_secs > 0) ? l2_secs : 1;
   int eff_np = (processor_count > 0) ? processor_count : 1;
   int retained = mat_secs + surv_secs;
   int next_f = used_full_eden + 1;
+  int evac_reserve;
   if (has_custom_alloc || retained < unit)
     return 0;
   if (max_heap == 0)
     return 1;
   if (mat_secs < 0 || surv_secs < 0 || used_full_eden < 0 || total_secs < 0 || cap_secs <= 0)
     return 0;
-  return (total_secs + next_f + surv_secs + (next_f >> 3) + (eff_np << 1) + 2 <= cap_secs)
+  evac_reserve = full_dest
+                 ? (next_f + surv_secs + (next_f >> 3))
+                 : ((next_f << 1) + (surv_secs << 1));
+  return (total_secs + evac_reserve + (eff_np << 1) + 2 <= cap_secs)
          ? 1 : 0;
 }
 
@@ -406,10 +414,10 @@ int np;)
 
 /*
  * Bounded Mutator Section Cap with Survivor Splice Reserve:
- * Under `max_heap > 0`, reserves `surv_backing = full_dest ? surv_secs : 2*surv_secs`
- * unallocated virgin splice sections below `cap_secs` so mutator Eden allocation
- * never consumes the To-Space required to evacuate live Survivors on the next
- * `Minor` or `FULL_IMMIX` GC. When `surv_secs == 0`, returns `cap_secs` unchanged.
+ * Under `max_heap > 0`, strictly conserves `surv_backing = full_dest ? surv_secs : 2*surv_secs`
+ * unallocated virgin splice sections below `cap_secs` (`mut_cap + surv_backing <= cap_secs`)
+ * so mutator Eden allocation never cannibalizes the To-Space required to evacuate
+ * live Survivors on the next `Minor` or `FULL_IMMIX` GC.
  */
 static inline int gc_policy_mutator_section_cap
    ___P((___SIZE_TS max_heap,
@@ -431,20 +439,15 @@ int surv_secs;
 ___BOOL full_dest;
 int np;)
 {
-  int eff_np = (np > 0) ? np : 1;
   int backing;
-  int min_req;
-  int mut_cap;
+  (void)mat_secs;
+  (void)np;
   if (max_heap == 0 || cap_secs <= 0)
     return cap_secs;
   if (surv_secs <= 0)
     return cap_secs;
   backing = full_dest ? surv_secs : (surv_secs << 1);
-  mut_cap = (cap_secs > backing) ? (cap_secs - backing) : 0;
-  min_req = mat_secs + surv_secs + (eff_np << 1);
-  if (min_req > cap_secs)
-    min_req = cap_secs;
-  return (mut_cap < min_req) ? min_req : mut_cap;
+  return (cap_secs > backing) ? (cap_secs - backing) : 0;
 }
 
 
@@ -561,6 +564,118 @@ int np;)
     return 1;
 
   return 0;
+}
+
+
+/*
+ * Bounded-Heap Continuity Predicate for Immix Selective Evacuation:
+ * Returns 1 ONLY when `max_heap > 0` AND remaining movable budget headroom is
+ * genuinely tight (`cap_secs <= 0`, `retained + 4*np >= cap_secs`, or
+ * `total_secs + mature_secs/8 + 4*np >= cap_secs`).
+ * Under ample headroom, bounded behavior is identical to `max_heap == 0`,
+ * preserving the normal `total_live_mature >> 3` reclaim threshold and 2-cycle
+ * tracked inbound-RemSet deferral instead of triggering spurious full-heap
+ * MINOR_EVAC scans after every Major cycle.
+ */
+static inline ___BOOL gc_policy_bounded_evac_tight_pressure
+   ___P((___SIZE_TS max_heap,
+         int cap_secs,
+         int total_secs,
+         int mature_secs,
+         int surv_secs,
+         int np),
+        (max_heap,
+         cap_secs,
+         total_secs,
+         mature_secs,
+         surv_secs,
+         np)
+___SIZE_TS max_heap;
+int cap_secs;
+int total_secs;
+int mature_secs;
+int surv_secs;
+int np;)
+{
+  int eff_np = (np > 0) ? np : 1;
+  int retained = mature_secs + surv_secs;
+  int margin = (mature_secs >> 3) + (eff_np << 2);
+
+  if (max_heap == 0)
+    return 0;
+  if (cap_secs <= 0)
+    return 1;
+  return (retained + (eff_np << 2) >= cap_secs ||
+          total_secs + margin >= cap_secs) ? 1 : 0;
+}
+
+
+/*
+ * Unified Headroom-Continuous Immix Major Evacuation Scheduling Gate:
+ * Unifies synchronous Remark Phase D and asynchronous Concurrent Sweep
+ * finalization under a single pure predicate satisfying Bounded-Heap Continuity
+ * and Monotonicity.
+ */
+static inline ___BOOL gc_policy_should_schedule_major_evac
+   ___P((___BOOL tracked_ready,
+         ___SIZE_TS queued_reclaim,
+         ___SIZE_TS total_live_mature,
+         ___SIZE_TS max_min_reclaim,
+         int mature_secs,
+         int surv_secs,
+         int total_secs,
+         ___SIZE_TS max_heap,
+         int cap_secs,
+         ___BOOL has_custom_alloc,
+         ___BOOL evac_cand_overflow,
+         int np),
+        (tracked_ready,
+         queued_reclaim,
+         total_live_mature,
+         max_min_reclaim,
+         mature_secs,
+         surv_secs,
+         total_secs,
+         max_heap,
+         cap_secs,
+         has_custom_alloc,
+         evac_cand_overflow,
+         np)
+___BOOL tracked_ready;
+___SIZE_TS queued_reclaim;
+___SIZE_TS total_live_mature;
+___SIZE_TS max_min_reclaim;
+int mature_secs;
+int surv_secs;
+int total_secs;
+___SIZE_TS max_heap;
+int cap_secs;
+___BOOL has_custom_alloc;
+___BOOL evac_cand_overflow;
+int np;)
+{
+  ___BOOL tight = gc_policy_bounded_evac_tight_pressure (
+    max_heap, cap_secs, total_secs, mature_secs, surv_secs, np);
+  ___SIZE_TS min_reclaim;
+  ___BOOL defer_for_tracking;
+
+  if (tracked_ready)
+    return 1;
+  if (queued_reclaim == 0)
+    return 0;
+
+  min_reclaim = tight ? 1u : (total_live_mature >> 3);
+  if (max_min_reclaim > 0 && min_reclaim > max_min_reclaim)
+    min_reclaim = max_min_reclaim;
+
+  defer_for_tracking =
+    (!tight &&
+     !has_custom_alloc &&
+     !evac_cand_overflow &&
+     total_live_mature * 16u >=
+       ___CAST(___SIZE_TS, mature_secs) * ___MSECTION_SIZE);
+
+  return (!defer_for_tracking && queued_reclaim >= min_reclaim) ? 1 : 0;
 }
 
 #endif

@@ -158,7 +158,7 @@ if test "$ENABLE_CPLUSPLUS" = yes; then
 
 fi
 
-PKG_PROG_PKG_CONFIG
+m4_ifdef([PKG_PROG_PKG_CONFIG], [PKG_PROG_PKG_CONFIG], [AC_CHECK_TOOL([PKG_CONFIG], [pkg-config])])
 
 AC_SUBST(C_COMPILER)
 AC_SUBST(C_PREPROC)
@@ -497,9 +497,11 @@ AC_ARG_ENABLE(single-host,
               ENABLE_SINGLE_HOST=$enableval,
               ENABLE_SINGLE_HOST=no)
 
+CONF_SINGLE_HOST=0
 CONF_SINGLE_HOST_LIMIT="30000"
 
 if test "$ENABLE_SINGLE_HOST" != no; then
+  CONF_SINGLE_HOST=1
   AC_DEFINE([___SINGLE_HOST],[],[Enable single host mode])
   DEFS_OBJ_DYN_LIB_EXE="$DEFS_OBJ_DYN_LIB_EXE -D___SINGLE_HOST"
   if test "$ENABLE_SINGLE_HOST" != yes; then
@@ -508,22 +510,41 @@ if test "$ENABLE_SINGLE_HOST" != no; then
   fi
 fi
 
+AC_SUBST(CONF_SINGLE_HOST)
 AC_SUBST(CONF_SINGLE_HOST_LIMIT)
 
 # Choose the default in the compiler.  The C header checks the host ABI,
 # including the deliberately reduced ABI used to bootstrap the compiler.
 AC_ARG_ENABLE(c-entries,
               AS_HELP_STRING([--enable-c-entries@<:@=N@:>@],
-                             [default to split C entries for procedures with at most N value labels on supported hosts (default is NO, yes uses 16, 0 is unlimited)]),
+                             [default to split C entries for procedures with at most N hot entry labels on supported hosts (default is NO, yes or 0 is unlimited)]),
               [case "$enableval" in
                  no)  CONF_C_ENTRY_LIMIT=-1 ;;
-                 yes) CONF_C_ENTRY_LIMIT=16 ;;
+                 yes) CONF_C_ENTRY_LIMIT=0 ;;
                  ""|*[[!0-9]]*|0?*|??????????*)
                    AC_MSG_ERROR([--enable-c-entries expects yes, no or a nonnegative decimal integer]) ;;
                  *) CONF_C_ENTRY_LIMIT=$enableval ;;
                esac],
               [CONF_C_ENTRY_LIMIT=-1])
 AC_SUBST(CONF_C_ENTRY_LIMIT)
+
+# Choose GVM weight-balanced multi-host C sharding with relocatable single-.o
+# merging. Defaults to auto (24576 statements per shard when multiple hosts and
+# hidden-symbol relocatable linking are supported by the C toolchain).
+ENABLE_HOST_SHARDS_REQ="auto"
+AC_ARG_ENABLE(host-shards,
+              AS_HELP_STRING([--enable-host-shards@<:@=WEIGHT@:>@],
+                             [partition large multi-host modules into balanced C shards of target GVM statement WEIGHT and merge into one object file via ld -r (default is AUTO using 24576)]),
+              [ENABLE_HOST_SHARDS_REQ="$enableval"
+               case "$enableval" in
+                 no)   CONF_HOST_SHARD_WEIGHT=-1 ;;
+                 yes|auto) CONF_HOST_SHARD_WEIGHT=24576 ;;
+                 ""|0|*[[!0-9]]*|0?*|??????????*)
+                   AC_MSG_ERROR([--enable-host-shards expects yes, no, auto, or a positive decimal integer]) ;;
+                 *) CONF_HOST_SHARD_WEIGHT=$enableval ;;
+               esac],
+              [CONF_HOST_SHARD_WEIGHT=24576])
+AC_SUBST(CONF_HOST_SHARD_WEIGHT)
 
 AC_ARG_ENABLE(structure-tag,
               AS_HELP_STRING([--enable-structure-tag],
@@ -623,22 +644,42 @@ fi
 # A compiler may ignore an unknown attribute on a function or its pointer.
 CONF_PRESERVE_NONE=0
 if test "$ENABLE_CPLUSPLUS" != yes && test "$ENABLE_TRUST_C_TCO" = yes; then
-  AC_CACHE_CHECK([for GCC preserve_none on x86-64 or AArch64 Linux hosts],
+  AC_CACHE_CHECK([for preserve_none and musttail host calling convention on x86-64 or AArch64],
     [gambit_cv_host_preserve_none], [
     save_CFLAGS=$CFLAGS
-    CFLAGS="$CFLAGS -Werror=attributes -Werror=incompatible-pointer-types"
+    CFLAGS="$CFLAGS -Werror=attributes -Werror"
     AC_COMPILE_IFELSE([AC_LANG_SOURCE([[
-#if !defined(__GNUC__) || __GNUC__ < 16 || defined(__clang__)
-#error requires GCC 16 or later
+#ifndef __has_attribute
+#define __has_attribute(x) 0
 #endif
-#if !defined(__linux__) || defined(__ILP32__) || !(defined(__x86_64__) || defined(__aarch64__))
-#error unsupported host
+#if !__has_attribute(preserve_none) || !__has_attribute(musttail)
+#error compiler lacks preserve_none or musttail attributes
 #endif
-typedef void (__attribute__((preserve_none)) *host)(long);
-static void __attribute__((preserve_none)) enter(long);
-static void __attribute__((preserve_none)) enter(long n) { (void)n; }
+#if !defined(__clang__) && (!defined(__GNUC__) || __GNUC__ < 16)
+#error requires LLVM Clang or GCC 16 or later
+#endif
+#if defined(_WIN32) || defined(__CYGWIN__) || defined(__ILP32__) || !(defined(__x86_64__) || defined(__aarch64__))
+#error unsupported host target
+#endif
+typedef void (__attribute__((preserve_none)) *host)(
+  void *, long, long *, long, long, long, long, long, long *);
+static void __attribute__((preserve_none))
+enter(void *ps, long pc, long *fp,
+      long r0, long r1, long r2, long r3, long r4, long *hp);
+static void __attribute__((preserve_none))
+enter(void *ps, long pc, long *fp,
+      long r0, long r1, long r2, long r3, long r4, long *hp) {
+  (void)ps; (void)pc; (void)fp;
+  (void)r0; (void)r1; (void)r2; (void)r3; (void)r4; (void)hp;
+}
 host target = enter;
-void __attribute__((preserve_none)) dispatch(host h) { h(1); }
+void __attribute__((preserve_none))
+dispatch(void *ps, long pc, long *fp,
+         long r0, long r1, long r2, long r3, long r4, long *hp) {
+  if (pc)
+    __attribute__((musttail)) return target(ps, pc, fp, r0, r1, r2, r3, r4, hp);
+  __attribute__((musttail)) return enter(ps, pc, fp, r0, r1, r2, r3, r4, hp);
+}
     ]])], [gambit_cv_host_preserve_none=yes], [gambit_cv_host_preserve_none=no])
     CFLAGS=$save_CFLAGS
   ])
@@ -1568,12 +1609,28 @@ ALL_BUILD_FEATURES="unix windows gcc clang visualc cc"
 
 if test "$C_COMP_CLANG" = yes; then
   BUILD_FEATURE_C_COMP="clang"
+  if test "$ENABLE_C_OPT" = no; then
+    BOOTSTRAP_CONFIGURE_FLAGS="$BOOTSTRAP_CONFIGURE_FLAGS --enable-c-opt=-O0"
+  fi
+  if test "$ENABLE_CPLUSPLUS" = yes; then
+    BOOTSTRAP_CONFIGURE_FLAGS="$BOOTSTRAP_CONFIGURE_FLAGS CXXFLAGS=-D___NOT_USE_LABEL_VALUES"
+  else
+    BOOTSTRAP_CONFIGURE_FLAGS="$BOOTSTRAP_CONFIGURE_FLAGS CFLAGS=-D___NOT_USE_LABEL_VALUES"
+  fi
 else
   if test "$C_COMP_GNUC" = yes; then
     if test "$C_COMP_LLVM" = yes; then
       BUILD_FEATURE_C_COMP="cc"
     else
       BUILD_FEATURE_C_COMP="gcc"
+      if test "$ENABLE_C_OPT" = no; then
+        BOOTSTRAP_CONFIGURE_FLAGS="$BOOTSTRAP_CONFIGURE_FLAGS --enable-c-opt=-O0"
+      fi
+      if test "$ENABLE_CPLUSPLUS" = yes; then
+        BOOTSTRAP_CONFIGURE_FLAGS="$BOOTSTRAP_CONFIGURE_FLAGS CXXFLAGS=-D___NOT_USE_LABEL_VALUES"
+      else
+        BOOTSTRAP_CONFIGURE_FLAGS="$BOOTSTRAP_CONFIGURE_FLAGS CFLAGS=-D___NOT_USE_LABEL_VALUES"
+      fi
     fi
   else
     if test "$C_COMP_VISUALC" = yes; then
@@ -2561,10 +2618,15 @@ if test "$C_COMP_GNUC" = yes; then
   AC_CHECK_C_COMPILER_OPT(-fwrapv,DASH_fwrapv)
   AC_CHECK_C_COMPILER_OPT(-ftrapv,DASH_ftrapv)
   AC_CHECK_C_COMPILER_OPT(-fomit-frame-pointer,DASH_fomit_frame_pointer)
+  AC_CHECK_C_COMPILER_OPT(-pipe,DASH_pipe)
 
   # machine architecture option:
   if test "$ENABLE_MARCH" != "" -a "$ENABLE_MARCH" != "no_enable_march"; then
     AC_CHECK_C_COMPILER_OPT(-march=$ENABLE_MARCH,DASH_march)
+    if test "$DASH_march" = ""; then
+      AC_CHECK_C_COMPILER_OPT(-mcpu=$ENABLE_MARCH,DASH_mcpu)
+      DASH_march="$DASH_mcpu"
+    fi
   fi
 
   FLAGS_OPT_LO="$DASH_O1"
@@ -2758,6 +2820,7 @@ if test "$C_COMP_GNUC" = yes; then
   fi
 
   FLAGS_OBJ_DYN="$FLAGS_OBJ_DYN$DASH_march"
+  FLAGS_OBJ_DYN="$FLAGS_OBJ_DYN$DASH_pipe"
 
   if test "$ENABLE_FEEDBACK1" = yes -o "$ENABLE_COVERAGE" = yes; then
     AC_DEFINE([___DONT_UNLOAD_DYN_CODE],[],[Disable unloading of dynamically loaded code])
@@ -2797,7 +2860,6 @@ if test "$C_COMP_GNUC" = yes; then
              ;;
 
           *) # for other systems
-             FLAGS_DYN_LIB="$FLAGS_DYN_LIB$DASH_rdynamic"
              FLAGS_DYN_LIB="$FLAGS_DYN_LIB$DASH_shared"
              FLAGS_EXE="$FLAGS_EXE$DASH_rdynamic"
              ;;
@@ -3074,11 +3136,136 @@ else
 fi
 fi
 
+AC_PROG_RANLIB
+
+AN_MAKEVAR([AR], [AC_PROG_AR])
+AN_PROGRAM([ar], [AC_PROG_AR])
+AC_DEFUN([AC_PROG_AR], [AC_CHECK_TOOL([AR], [ar], [ar])])
+AC_PROG_AR
+
+GAMBIT_LTO_CFLAGS=""
+_gamb_detected_lto=""
+_gamb_has_fat_opt="no"
+if test "$ENABLE_CPLUSPLUS" = yes; then
+  _gamb_user_cc_flags="$CXXFLAGS"
+else
+  _gamb_user_cc_flags="$CFLAGS"
+fi
+for _gamb_fl in $_gamb_user_cc_flags $FLAGS_OPT $FLAGS_OPT_RTS $LDFLAGS; do
+  case "$_gamb_fl" in
+    -flto|-flto=*)
+      _gamb_detected_lto="$_gamb_fl"
+      ;;
+    -fno-lto|-fno-lto=*)
+      _gamb_detected_lto=""
+      ;;
+    -ffat-lto-objects|-fno-fat-lto-objects)
+      _gamb_has_fat_opt="yes"
+      ;;
+  esac
+done
+
+if test -n "$_gamb_detected_lto"; then
+  AC_MSG_CHECKING([for LTO archive and link toolchain ($_gamb_detected_lto)])
+  rm -rf conftest_lto_dir
+  mkdir conftest_lto_dir
+  cat >conftest_lto_dir/a.c <<_ACEOF
+int gamb_lto_add(int x, int y) { return x + y; }
+_ACEOF
+  cat >conftest_lto_dir/m.c <<_ACEOF
+extern int gamb_lto_add(int, int);
+int main(void) { return gamb_lto_add(20, 22) == 42 ? 0 : 1; }
+_ACEOF
+
+  _gamb_cc_cmd=`set -- $C_COMPILER; echo "$1"`
+  _gamb_cc_base=`basename "$_gamb_cc_cmd"`
+  _gamb_ar_pairs="${AR}:${RANLIB}"
+  if test "${ac_cv_env_AR_set:-}" != "set"; then
+    case "$_gamb_cc_base" in
+      *gcc-*|*cc-*)
+        _gamb_sfx="${_gamb_cc_base#*-}"
+        _gamb_ar_pairs="${_gamb_ar_pairs} gcc-ar-${_gamb_sfx}:gcc-ranlib-${_gamb_sfx} gcc-ar:gcc-ranlib llvm-ar:llvm-ranlib"
+        ;;
+      *)
+        _gamb_ar_pairs="${_gamb_ar_pairs} llvm-ar:llvm-ranlib gcc-ar:gcc-ranlib"
+        ;;
+    esac
+  fi
+
+  # Prefer -fno-fat-lto-objects when supported by the linker plugin so .c -> .o
+  # skips redundant pre-link machine assembly generation.
+  if test "$_gamb_detected_lto" = "-flto=thin" || test "$_gamb_has_fat_opt" = "yes"; then
+    _gamb_try_list="plain"
+  else
+    _gamb_try_list="nofat plain"
+  fi
+
+  _gamb_extra_lto_flags=""
+  _gamb_lto_cache_flag=""
+  for _gamb_try in $_gamb_try_list; do
+    if test -n "$GAMBIT_LTO_CFLAGS"; then
+      break
+    fi
+    if test "$_gamb_try" = "nofat"; then
+      _gamb_probe_extra="-fno-fat-lto-objects"
+    else
+      _gamb_probe_extra=""
+    fi
+    for _gamb_pair in $_gamb_ar_pairs; do
+      _gamb_try_ar="${_gamb_pair%%:*}"
+      _gamb_try_rl="${_gamb_pair#*:}"
+      command -v "$_gamb_try_ar" >/dev/null 2>&1 || continue
+      command -v "$_gamb_try_rl" >/dev/null 2>&1 || continue
+      rm -f conftest_lto_dir/*.o conftest_lto_dir/*.a conftest_lto_dir/app
+      if $C_COMPILER $_gamb_user_cc_flags $FLAGS_OPT $FLAGS_OBJ_DYN $_gamb_detected_lto $_gamb_probe_extra -c conftest_lto_dir/a.c -o conftest_lto_dir/a.o >/dev/null 2>&1 && \
+         $C_COMPILER $_gamb_user_cc_flags $FLAGS_OPT $FLAGS_OBJ_DYN $_gamb_detected_lto $_gamb_probe_extra -c conftest_lto_dir/m.c -o conftest_lto_dir/m.o >/dev/null 2>&1 && \
+         "$_gamb_try_ar" rc conftest_lto_dir/liba.a conftest_lto_dir/a.o >/dev/null 2>&1 && \
+         "$_gamb_try_rl" conftest_lto_dir/liba.a >/dev/null 2>&1 && \
+         $C_COMPILER $LDFLAGS $_gamb_user_cc_flags $FLAGS_OPT $FLAGS_OBJ_DYN $_gamb_detected_lto $_gamb_probe_extra conftest_lto_dir/m.o conftest_lto_dir/liba.a -o conftest_lto_dir/app >/dev/null 2>&1; then
+        GAMBIT_LTO_CFLAGS="$_gamb_detected_lto"
+        _gamb_extra_lto_flags="$_gamb_probe_extra"
+        AR="$_gamb_try_ar"
+        RANLIB="$_gamb_try_rl"
+        case "$_gamb_detected_lto" in
+          -flto=thin*)
+            _gamb_tmp_base="${TMPDIR:-/tmp}"
+            _gamb_tmp_base="${_gamb_tmp_base%/}"
+            _gamb_cache_dir="${_gamb_tmp_base}/gambit-thinlto-cache-$(id -u 2>/dev/null || echo 0)"
+            for _gamb_cf in "-Wl,-cache_path_lto,${_gamb_cache_dir}" "-Wl,--thinlto-cache-dir=${_gamb_cache_dir}"; do
+              if $C_COMPILER $LDFLAGS $_gamb_user_cc_flags $FLAGS_OPT $FLAGS_OBJ_DYN $_gamb_detected_lto $_gamb_probe_extra "$_gamb_cf" conftest_lto_dir/m.o conftest_lto_dir/liba.a -o conftest_lto_dir/app_cache >/dev/null 2>&1; then
+                _gamb_lto_cache_flag="$_gamb_cf"
+                break
+              fi
+            done
+            ;;
+        esac
+        break
+      fi
+    done
+  done
+  rm -rf conftest_lto_dir
+
+  if test -n "$GAMBIT_LTO_CFLAGS"; then
+    AC_MSG_RESULT([yes ($GAMBIT_LTO_CFLAGS${_gamb_extra_lto_flags:+ $_gamb_extra_lto_flags}${_gamb_lto_cache_flag:+ $_gamb_lto_cache_flag}, AR=$AR)])
+    if test -n "$_gamb_extra_lto_flags"; then
+      FLAGS_OBJ_DYN_LIB_EXE="$FLAGS_OBJ_DYN_LIB_EXE $_gamb_extra_lto_flags"
+    fi
+    case " $_gamb_user_cc_flags " in
+      *" $_gamb_detected_lto "*) ;;
+      *) FLAGS_OBJ_DYN_LIB_EXE="$FLAGS_OBJ_DYN_LIB_EXE $_gamb_detected_lto" ;;
+    esac
+    FLAGS_EXE="$FLAGS_OPT${_gamb_lto_cache_flag:+ $_gamb_lto_cache_flag} $FLAGS_EXE"
+    FLAGS_DYN_LIB="$FLAGS_OPT${_gamb_lto_cache_flag:+ $_gamb_lto_cache_flag} $FLAGS_DYN_LIB"
+  else
+    AC_MSG_RESULT([no])
+    AC_MSG_ERROR([LTO flag '$_gamb_detected_lto' requested, but toolchain failed LTO compile/archive/link check])
+  fi
+fi
+
 FLAGS_OBJ="$FLAGS_OBJ $FLAGS_OBJ_DYN $FLAGS_OBJ_DYN_LIB_EXE"
 FLAGS_DYN="$FLAGS_DYN $FLAGS_OBJ_DYN $FLAGS_OBJ_DYN_LIB_EXE $FLAGS_DYN_LIB"
 FLAGS_LIB="$FLAGS_LIB $FLAGS_OBJ_DYN_LIB_EXE $FLAGS_DYN_LIB"
 #FLAGS_EXE="$FLAGS_EXE $FLAGS_OBJ_DYN_LIB_EXE"
-FLAGS_EXE="$FLAGS_OBJ $FLAGS_EXE"
 
 DEFS_OBJ="$DEFS_OBJ_DYN_LIB_EXE $DEFS_OBJ"
 DEFS_DYN="$DEFS_OBJ_DYN_LIB_EXE $DEFS_DYN"
@@ -3234,12 +3421,6 @@ AC_PATH_XTRA
 #AC_SYS_POSIX_TERMIOS
 
 AC_PROG_LN_S
-AC_PROG_RANLIB
-
-AN_MAKEVAR([AR], [AC_PROG_AR])
-AN_PROGRAM([ar], [AC_PROG_AR])
-AC_DEFUN([AC_PROG_AR], [AC_CHECK_TOOL([AR], [ar], [ar])])
-AC_PROG_AR
 
 RC="git"
 GIT="git"
@@ -3394,9 +3575,153 @@ if test "$C_COMP_VISUALC" = yes; then
 
 else
 
+  GAMBIT_PCH_MODE=""
+  GAMBIT_PCH_TARGETS=""
+  GAMBIT_BUILD_PCH_DEP=""
+  FLAGS_PCH_BUILD=""
+
+  AC_MSG_CHECKING([whether $C_COMPILER supports two-stage precompiled headers])
+  rm -rf conftest_pch_dir
+  mkdir conftest_pch_dir
+  cat >conftest_pch_dir/conftest.h <<_ACEOF
+#ifndef CONFTEST_H
+#ifndef CONFTEST_PCH_BUILD
+#define CONFTEST_H
+#endif
+#ifndef CONFTEST_CORE_LOADED
+typedef long conftest_word;
+#endif
+#ifdef CONFTEST_PCH_BUILD
+#undef CONFTEST_PCH_BUILD
+#define CONFTEST_CORE_LOADED
+#endif
+#endif
+_ACEOF
+  cat >conftest_pch_dir/conftest_pch.h <<_ACEOF
+#define CONFTEST_PCH_BUILD
+#include "conftest.h"
+_ACEOF
+  cat >conftest_pch_dir/conftest.c <<_ACEOF
+#define CONFTEST_MOD_MACRO 1
+#include "conftest.h"
+conftest_word conftest_fn(void) { return CONFTEST_MOD_MACRO; }
+_ACEOF
+  if $C_COMPILER $FLAGS_OPT $FLAGS_OBJ $DEFS -Iconftest_pch_dir -x c-header conftest_pch_dir/conftest_pch.h -o conftest_pch_dir/conftest.h.pch >/dev/null 2>&1 && \
+     $C_COMPILER $FLAGS_OPT $FLAGS_OBJ $DEFS -Iconftest_pch_dir -include-pch conftest_pch_dir/conftest.h.pch -D___LIBRARY -c conftest_pch_dir/conftest.c -o conftest_pch_dir/conftest.o >/dev/null 2>&1; then
+    AC_MSG_RESULT([yes (-include-pch)])
+    GAMBIT_PCH_MODE="include-pch"
+    GAMBIT_PCH_TARGETS="gambit-build.h.pch gambit.h.pch gambit-dyn.h.pch"
+    GAMBIT_BUILD_PCH_DEP="\$(rootfromhere)/include/gambit-build.h.pch"
+    FLAGS_PCH_BUILD="-include-pch \"\${GAMBITDIR_INCLUDE}/gambit-build.h.pch\""
+  elif $C_COMPILER $FLAGS_OPT $FLAGS_OBJ $DEFS -Iconftest_pch_dir -x c-header conftest_pch_dir/conftest_pch.h -o conftest_pch_dir/conftest_pch.h.gch >/dev/null 2>&1 && \
+       $C_COMPILER $FLAGS_OPT $FLAGS_OBJ $DEFS -Iconftest_pch_dir -Werror=invalid-pch -Winvalid-pch -include conftest_pch_dir/conftest_pch.h -D___LIBRARY -c conftest_pch_dir/conftest.c -o conftest_pch_dir/conftest.o >/dev/null 2>&1; then
+    AC_MSG_RESULT([yes (-include .gch)])
+    GAMBIT_PCH_MODE="include-gch"
+    GAMBIT_PCH_TARGETS="gambit-build-pch.h.gch gambit-pch.h.gch gambit-dyn-pch.h.gch"
+    GAMBIT_BUILD_PCH_DEP="\$(rootfromhere)/include/gambit-build-pch.h.gch"
+    FLAGS_PCH_BUILD="-include \"\${GAMBITDIR_INCLUDE}/gambit-build-pch.h\""
+  else
+    AC_MSG_RESULT([no])
+  fi
+  rm -rf conftest_pch_dir
+
+  GAMBIT_SHARD_LD_R=""
+  GAMBIT_SHARD_LOCALIZE=""
+  GAMBIT_BUILD_OBJ_DEP=""
+
+  if test "$ENABLE_SINGLE_HOST" = yes || test "$CONF_HOST_SHARD_WEIGHT" -le 0 || test -n "$GAMBIT_LTO_CFLAGS"; then
+    CONF_HOST_SHARD_WEIGHT=-1
+  else
+    AC_CHECK_TOOLS(GAMBIT_OBJCOPY, [objcopy llvm-objcopy], [])
+    AC_MSG_CHECKING([whether $C_COMPILER supports relocatable object merging with hidden symbol localization])
+    GAMBIT_LD_R_ABI_FLAGS=""
+    _gamb_prev_opt=""
+    for _gamb_opt in $FLAGS_OBJ; do
+      if test -n "$_gamb_prev_opt"; then
+        GAMBIT_LD_R_ABI_FLAGS="$GAMBIT_LD_R_ABI_FLAGS $_gamb_prev_opt $_gamb_opt"
+        _gamb_prev_opt=""
+      else
+        case "$_gamb_opt" in
+          -arch|-target|-mcpu|-march)
+            _gamb_prev_opt="$_gamb_opt"
+            ;;
+          -m32|-m64|-mx32|--target=*|-mabi=*)
+            GAMBIT_LD_R_ABI_FLAGS="$GAMBIT_LD_R_ABI_FLAGS $_gamb_opt"
+            ;;
+        esac
+      fi
+    done
+    rm -rf conftest_shard_dir
+    mkdir conftest_shard_dir
+    cat >conftest_shard_dir/a0.c <<_ACEOF
+__attribute__((visibility("hidden"))) long ___lp = 10;
+__attribute__((visibility("hidden"))) long ___H_helper(long x);
+long ___LNK_a(void) { return ___H_helper(1); }
+_ACEOF
+    cat >conftest_shard_dir/a1.c <<_ACEOF
+extern __attribute__((visibility("hidden"))) long ___lp;
+__attribute__((visibility("hidden"))) long ___H_helper(long x) { return ___lp + x; }
+_ACEOF
+    cat >conftest_shard_dir/b0.c <<_ACEOF
+__attribute__((visibility("hidden"))) long ___lp = 20;
+__attribute__((visibility("hidden"))) long ___H_helper(long x);
+long ___LNK_b(void) { return ___H_helper(2); }
+_ACEOF
+    cat >conftest_shard_dir/b1.c <<_ACEOF
+extern __attribute__((visibility("hidden"))) long ___lp;
+__attribute__((visibility("hidden"))) long ___H_helper(long x) { return ___lp + x * 10; }
+_ACEOF
+    cat >conftest_shard_dir/main.c <<_ACEOF
+extern long ___LNK_a(void);
+extern long ___LNK_b(void);
+int main(void) { return (___LNK_a() == 11 && ___LNK_b() == 40) ? 0 : 1; }
+_ACEOF
+    if $C_COMPILER $FLAGS_OPT $FLAGS_OBJ $DEFS -c conftest_shard_dir/a0.c -o conftest_shard_dir/a0.o >/dev/null 2>&1 && \
+       $C_COMPILER $FLAGS_OPT $FLAGS_OBJ $DEFS -c conftest_shard_dir/a1.c -o conftest_shard_dir/a1.o >/dev/null 2>&1 && \
+       $C_COMPILER $FLAGS_OPT $FLAGS_OBJ $DEFS -c conftest_shard_dir/b0.c -o conftest_shard_dir/b0.o >/dev/null 2>&1 && \
+       $C_COMPILER $FLAGS_OPT $FLAGS_OBJ $DEFS -c conftest_shard_dir/b1.c -o conftest_shard_dir/b1.o >/dev/null 2>&1 && \
+       $C_COMPILER $GAMBIT_LD_R_ABI_FLAGS -r -nostdlib -o conftest_shard_dir/a.o conftest_shard_dir/a0.o conftest_shard_dir/a1.o >/dev/null 2>&1 && \
+       $C_COMPILER $GAMBIT_LD_R_ABI_FLAGS -r -nostdlib -o conftest_shard_dir/b.o conftest_shard_dir/b0.o conftest_shard_dir/b1.o >/dev/null 2>&1; then
+      if $C_COMPILER $FLAGS_OPT $FLAGS_OBJ $DEFS conftest_shard_dir/main.c conftest_shard_dir/a.o conftest_shard_dir/b.o -o conftest_shard_dir/app >/dev/null 2>&1; then
+        GAMBIT_SHARD_LD_R="\${{C_COMPILER}}${GAMBIT_LD_R_ABI_FLAGS} -r -nostdlib"
+        GAMBIT_SHARD_LOCALIZE=""
+        AC_MSG_RESULT([yes (native ld -r)])
+      elif test -n "$GAMBIT_OBJCOPY" && \
+           $GAMBIT_OBJCOPY --localize-hidden conftest_shard_dir/a.o >/dev/null 2>&1 && \
+           $GAMBIT_OBJCOPY --localize-hidden conftest_shard_dir/b.o >/dev/null 2>&1 && \
+           $C_COMPILER $FLAGS_OPT $FLAGS_OBJ $DEFS conftest_shard_dir/main.c conftest_shard_dir/a.o conftest_shard_dir/b.o -o conftest_shard_dir/app >/dev/null 2>&1; then
+        GAMBIT_SHARD_LD_R="\${{C_COMPILER}}${GAMBIT_LD_R_ABI_FLAGS} -r -nostdlib"
+        GAMBIT_SHARD_LOCALIZE="$GAMBIT_OBJCOPY --localize-hidden"
+        AC_MSG_RESULT([yes (ld -r + $GAMBIT_OBJCOPY --localize-hidden)])
+      else
+        AC_MSG_RESULT([no])
+      fi
+    else
+      AC_MSG_RESULT([no])
+    fi
+    rm -rf conftest_shard_dir
+    if test -z "$GAMBIT_SHARD_LD_R"; then
+      if test "$ENABLE_HOST_SHARDS_REQ" != "auto"; then
+        AC_MSG_ERROR([--enable-host-shards requested, but toolchain cannot localize hidden symbols across relocatable objects])
+      fi
+      CONF_HOST_SHARD_WEIGHT=-1
+    fi
+  fi
+
   BUILD_OBJ_RTS="\${C_COMPILER} \${FLAGS_OPT_RTS} \${FLAGS_OBJ} \${DEFS_OBJ} -I\"\${GAMBITDIR_INCLUDE}\" -c -o \${BUILD_OBJ_OUTPUT_FILENAME_PARAM} \${BUILD_OBJ_CC_OPTIONS_PARAM} \${BUILD_OBJ_INPUT_FILENAMES_PARAM}"
 
-  BUILD_OBJ="\${C_COMPILER} \${FLAGS_OPT} \${FLAGS_OBJ} \${DEFS_OBJ} -I\"\${GAMBITDIR_INCLUDE}\" -c -o \${BUILD_OBJ_OUTPUT_FILENAME_PARAM} \${BUILD_OBJ_CC_OPTIONS_PARAM} \${BUILD_OBJ_INPUT_FILENAMES_PARAM}"
+  BUILD_OBJ="\${C_COMPILER} \${FLAGS_OPT} \${FLAGS_OBJ} \${DEFS_OBJ} -I\"\${GAMBITDIR_INCLUDE}\" ${FLAGS_PCH_BUILD} -c -o \${BUILD_OBJ_OUTPUT_FILENAME_PARAM} \${BUILD_OBJ_CC_OPTIONS_PARAM} \${BUILD_OBJ_INPUT_FILENAMES_PARAM}"
+
+  if test -n "$GAMBIT_SHARD_LD_R"; then
+    GAMBIT_BUILD_OBJ_DEP="\$(rootfromhere)/bin/gambuild-C"
+    BUILD_OBJ_MODULE="+GAMBUILD_MAKE=\"\$(MAKE)\" \"\${GAMBITDIR_BIN}/gambuild-C\" make-obj \"\${GAMBITDIR_INCLUDE}\" \${BUILD_OBJ_OUTPUT_FILENAME_PARAM} \${BUILD_OBJ_INPUT_FILENAMES_PARAM} \"\${DEFS_OBJ}\" \${BUILD_OBJ_CC_OPTIONS_PARAM}"
+  else
+    BUILD_OBJ_MODULE="$BUILD_OBJ"
+  fi
+
+  BUILD_OBJ_GAMBUILD_RAW="\${C_COMPILER} \${FLAGS_OPT} \${FLAGS_OBJ} \${DEFS_OBJ} -I\"\${GAMBITDIR_INCLUDE}\" -c -o \${BUILD_OBJ_OUTPUT_FILENAME_PARAM} \${BUILD_OBJ_CC_OPTIONS_PARAM} \${BUILD_OBJ_INPUT_FILENAMES_PARAM}"
+
+  BUILD_OBJ_RTS_GAMBUILD_RAW="\${C_COMPILER} \${FLAGS_OPT_RTS} \${FLAGS_OBJ} \${DEFS_OBJ} -I\"\${GAMBITDIR_INCLUDE}\" -c -o \${BUILD_OBJ_OUTPUT_FILENAME_PARAM} \${BUILD_OBJ_CC_OPTIONS_PARAM} \${BUILD_OBJ_INPUT_FILENAMES_PARAM}"
 
   BUILD_DYN="\${C_COMPILER} \${FLAGS_OPT} \${FLAGS_DYN} \${DEFS_DYN} -I\"\${GAMBITDIR_INCLUDE}\" -o \${BUILD_DYN_OUTPUT_FILENAME_PARAM} \${BUILD_DYN_CC_OPTIONS_PARAM} \${BUILD_DYN_LD_OPTIONS_PRELUDE_PARAM} \${BUILD_DYN_INPUT_FILENAMES_PARAM} \${BUILD_DYN_LD_OPTIONS_PARAM}"
 
@@ -3406,8 +3731,23 @@ else
 
 fi
 
-BUILD_OBJ_RTS_GAMBUILD="$BUILD_OBJ_RTS"
-BUILD_OBJ_GAMBUILD="$BUILD_OBJ"
+AC_SUBST(GAMBIT_PCH_MODE)
+AC_SUBST(GAMBIT_PCH_TARGETS)
+AC_SUBST(GAMBIT_BUILD_PCH_DEP)
+AC_SUBST(GAMBIT_BUILD_OBJ_DEP)
+
+if test -z "${BUILD_OBJ_MODULE:-}"; then
+  BUILD_OBJ_MODULE="$BUILD_OBJ"
+fi
+AC_SUBST(BUILD_OBJ_MODULE)
+
+if test -n "${BUILD_OBJ_GAMBUILD_RAW:-}"; then
+  BUILD_OBJ_RTS_GAMBUILD="$BUILD_OBJ_RTS_GAMBUILD_RAW"
+  BUILD_OBJ_GAMBUILD="$BUILD_OBJ_GAMBUILD_RAW"
+else
+  BUILD_OBJ_RTS_GAMBUILD="$BUILD_OBJ_RTS"
+  BUILD_OBJ_GAMBUILD="$BUILD_OBJ"
+fi
 BUILD_DYN_GAMBUILD="$BUILD_DYN"
 BUILD_LIB_GAMBUILD="$BUILD_LIB"
 BUILD_EXE_GAMBUILD="$BUILD_EXE"
@@ -3710,6 +4050,9 @@ EXE_EXTENSION_SH=`echo "$EXE_EXTENSION" | $ESC_SH`
 BAT_EXTENSION_SH=`echo "$BAT_EXTENSION" | $ESC_SH`
 ALL_BUILD_FEATURES_SH=`echo "$ALL_BUILD_FEATURES" | $ESC_SH`
 BUILD_FEATURE_C_COMP_SH=`echo "$BUILD_FEATURE_C_COMP" | $ESC_SH`
+GAMBIT_PCH_MODE_SH=`echo "$GAMBIT_PCH_MODE" | $ESC_SH`
+GAMBIT_SHARD_LD_R_SH=`echo "${GAMBIT_SHARD_LD_R:-}" | $ESC_SH`
+GAMBIT_SHARD_LOCALIZE_SH=`echo "${GAMBIT_SHARD_LOCALIZE:-}" | $ESC_SH`
 
 C_COMPILER_BAT=`echo "$C_COMPILER" | $ESC_BAT`
 C_PREPROC_BAT=`echo "$C_PREPROC" | $ESC_BAT`
@@ -3879,6 +4222,9 @@ AC_SUBST(EXE_EXTENSION_SH)
 AC_SUBST(BAT_EXTENSION_SH)
 AC_SUBST(ALL_BUILD_FEATURES_SH)
 AC_SUBST(BUILD_FEATURE_C_COMP_SH)
+AC_SUBST(GAMBIT_PCH_MODE_SH)
+AC_SUBST(GAMBIT_SHARD_LD_R_SH)
+AC_SUBST(GAMBIT_SHARD_LOCALIZE_SH)
 
 AC_SUBST(BUILD_OBJ_RTS_BAT)
 AC_SUBST(BUILD_OBJ_BAT)

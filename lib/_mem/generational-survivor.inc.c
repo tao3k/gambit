@@ -142,10 +142,17 @@ ___WORD *hi;)
       ___CAST(unsigned int, (___CAST(___UWORD, hi - 1) - base_u) >> (___GC_CARD_SHIFT_WORDS + ___LWS));
     unsigned int c;
     ___U8 promo_bit = gc_card_promo_dirty_mask (___vms);
+    ___U64 chunk_mask = 0;
     if (c1 >= ___GC_MSECTION_CARDS)
       c1 = ___GC_MSECTION_CARDS - 1u;
     for (c = c0; c <= c1; c++)
-      ___gc_u8_fetch_or_release (&sec->card_bytes[c], promo_bit);
+      {
+        ___gc_u8_fetch_or_release (&sec->card_bytes[c], promo_bit);
+        chunk_mask |= ___CAST(___U64, 1) << (c >> 5);
+      }
+    if (chunk_mask != 0 &&
+        (___gc_atomic_u64_load_relaxed (&sec->card_dirty_chunks) & chunk_mask) != chunk_mask)
+      ___gc_atomic_u64_fetch_or_release (&sec->card_dirty_chunks, chunk_mask);
     ___U8_STORE_RELAXED(&sec->card_bytes_clean, 0);
     gc_mark_section_dirty_vmstate (___vms, sec);
   }
@@ -196,17 +203,17 @@ ___msection *ms;)
   gc_section_reset_cards (ms);
   gc_section_reset_card_starts (ms);
   if (ms != stack_msection &&
-      (ms->gc_flags & ___GC_SEC_VIRGIN_EMPTY) != 0 &&
+      (___GC_SEC_FLAGS_LOAD(ms) & ___GC_SEC_VIRGIN_EMPTY) != 0 &&
       gc_policy_allow_full_span_mature (
         ___GSTATE->setup_params.max_heap,
         ___VMSTATE_FROM_PSTATE(___ps)->mem.custom_msection_alloc_ != 0,
         gc_policy_heap_cap_sections (___GSTATE->setup_params.max_heap,
-                                     ___VMSTATE_FROM_PSTATE(___ps)->mem.occupied_words_still_),
+                                     gc_occupied_words_still_load (___VMSTATE_FROM_PSTATE(___ps))),
         ___VMSTATE_FROM_PSTATE(___ps)->processor_count))
     {
       ms->active_offset = 0;
       ___U8_STORE_RELEASE(&ms->gc_full_span, 1);
-      ms->gc_flags &= ~___GC_SEC_VIRGIN_EMPTY;
+      ___GC_SEC_FLAGS_CLEAR(ms, ___GC_SEC_VIRGIN_EMPTY);
       surv_msection = ms;
       surv_heap_start = ms->base;
       surv_heap_limit = ms->base + ___MSECTION_SIZE;
@@ -357,9 +364,18 @@ ___processor_state ___ps;)
     }
 
   set_surv_heap_msection (___ps, ms);
+  ___ps->mem.surv_last_card_key_ = ~___CAST(___UWORD, 0);
+  if (___VMSTATE_FROM_PSTATE(___ps)->mem.minor_bloom_ready_ != 0)
+    gc_minor_bloom_insert_atomic (___VMSTATE_FROM_PSTATE(___ps), ___CAST(___UWORD, ms));
   ___U8_STORE_RELEASE(&ms->gc_role, 7);
-  ___SHARED_MEMORY_BARRIER();
-  ___WORD_FETCH_ADD_ACQ_REL(&___VMSTATE_FROM_PSTATE(___ps)->mem.surv_claim_epoch_, 1);
+  /* Only half-span reused young sections can have a stale loc==0 cache entry on
+   * sibling workers; virgin full-span sections have never been referenced prior
+   * to claim, so skip the cross-core surv_claim_epoch_ cache-flush broadcast. */
+  if (___U8_LOAD_RELAXED(&ms->gc_full_span) == 0)
+    {
+      ___SHARED_MEMORY_BARRIER();
+      ___WORD_FETCH_ADD_ACQ_REL(&___VMSTATE_FROM_PSTATE(___ps)->mem.surv_claim_epoch_, 1);
+    }
   prepare_surv_msection (___ps);
   return 1;
 }
@@ -496,7 +512,15 @@ ___WORD **next_cell_out;)
 #endif
 
   *cell = ___TAG(salloc - ___REFERENCE_TO_BODY, ___TYP(obj));
-  record_mature_obj_start (surv_msection, salloc - 1);
+  {
+    ___UWORD sckey =
+      ___CAST(___UWORD, salloc - 1) >> (___GC_CARD_SHIFT_WORDS + ___LWS);
+    if (___EXPECT_FALSE(sckey != ___ps->mem.surv_last_card_key_))
+      {
+        ___ps->mem.surv_last_card_key_ = sckey;
+        record_mature_obj_start (surv_msection, salloc - 1);
+      }
+  }
   ___ps->mem.gc_saw_surv_ = 1;
   if (*tail_mat_sec_io != 0)
     gc_dirty_mature_range (___VMSTATE_FROM_PSTATE(___ps), *tail_mat_sec_io, cell, cell + 1);
@@ -656,7 +680,7 @@ ___msection *s;)
 
   s->gc_gen = 1;
   ___U8_STORE_RELEASE(&s->gc_role, 1);
-  s->gc_flags |= ___GC_SEC_HAS_PTRS;
+  ___GC_SEC_FLAGS_SET(s, ___GC_SEC_HAS_PTRS);
   ___vms->mem.nb_msections_mature_++;
   ___vms->mem.occupied_words_mature_movable_ += s->mature_words;
   if (___GC_ATOMIC_LOAD_ACQUIRE(&___vms->mem.major_phase_) == ___GC_MAJOR_CONCURRENT_SWEEP &&
@@ -674,7 +698,7 @@ ___msection *s;)
     gc_record_evac_inbound_vmstate (___vms, s);
   if (s->immix_hole_lines > 0)
     gc_record_hole_sec_vmstate (___vms, s);
-  if ((s->gc_flags & ___GC_SEC_HAS_WEAK) != 0)
+  if ((___GC_SEC_FLAGS_LOAD(s) & ___GC_SEC_HAS_WEAK) != 0)
     gc_mark_section_has_weak_vmstate (___vms, s);
 }
 
@@ -697,7 +721,7 @@ ___virtual_machine_state ___vms;)
       ___msection *s = ms->head;
       while (s != 0)
         {
-          s->weak_hinted = 0;
+          ___U8_STORE_RELEASE(&s->weak_hinted, 0);
           s = s->next;
         }
       s = ms->head;
@@ -889,9 +913,15 @@ ___SIZE_TS evac_removed_words;)
         ___vms->mem.minor_surv_enabled_ ? surv_added_w : mature_added_w;
       ___SIZE_TS prev_surv_w = ___vms->mem.minor_prev_surv_words_;
       ___SIZE_TS yalloc_w = ___vms->mem.minor_young_allocated_words_;
+      /* Separate pure permanent heap builds (>= 90% Eden survival, e.g. building
+       * 10M-100M node graphs, which must promote directly without 2x Survivor
+       * copying) from medium-lived / sliding-window mutation churn (25%..89%
+       * Eden survival, which dies at 95%+ in Beltway Survivor). Sustained
+       * permanent builds with 75%..89% survival are also caught below by
+       * `perm_build_streak_ >= 2`. */
       ___BOOL perm_eden_surv =
         (yalloc_w >= (___MSECTION_SIZE >> 1) &&
-         eden_surv_w * 4 >= yalloc_w * 3);
+         eden_surv_w * 10 >= yalloc_w * 9);
       ___BOOL high_eden_surv =
         (!perm_eden_surv &&
          yalloc_w >= (___MSECTION_SIZE >> 1) &&

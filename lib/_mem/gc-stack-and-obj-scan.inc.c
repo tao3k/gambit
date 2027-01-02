@@ -282,10 +282,13 @@ ___WORD *nextgcmap;)
 }
 
 
-___HIDDEN void mark_continuation
-   ___P((___PSDNC),
-        (___PSVNC)
-___PSDKR)
+___HIDDEN void mark_continuation_from
+   ___P((___PSD
+         ___processor_state src_ps),
+        (___PSV
+         src_ps)
+___PSDKR
+___processor_state src_ps;)
 {
   ___PSGET
   int fs, link;
@@ -300,22 +303,22 @@ ___PSDKR)
   reference_location = IN_CONTINUATION;
 #endif
 
-  ___ps->mem.gc_wm_cut_fp_ = 0;
-  ___ps->mem.gc_wm_cut_link_ = 0;
-  ___ps->mem.gc_wm_cold_cf_ = ___FIX(0);
+  src_ps->mem.gc_wm_cut_fp_ = 0;
+  src_ps->mem.gc_wm_cut_link_ = 0;
+  src_ps->mem.gc_wm_cold_cf_ = ___FIX(0);
 
-  fp = ___ps->fp;
+  fp = src_ps->fp;
   allow_watermark =
     (gc_is_minor == ___GC_MODE_MINOR || gc_is_minor == ___GC_MODE_MINOR_EVAC) &&
     ___VMSTATE_FROM_PSTATE(___ps)->mem.custom_msection_alloc_ == 0 &&
-    (___ps->stack_break > fp) &&
-    ((___ps->stack_break - fp) >= ___GC_STACK_WATERMARK_MIN_WORDS);
+    (src_ps->stack_break > fp) &&
+    ((src_ps->stack_break - fp) >= ___GC_STACK_WATERMARK_MIN_WORDS);
 
 #ifdef SHOW_FRAMES
   ___printf ("mark_continuation fp=%p\n", fp);
 #endif
 
-  if (fp != ___ps->stack_break)
+  if (fp != src_ps->stack_break)
     for (;;)
       {
         ra1 = ___FP_STK(fp,-___FRAME_STACK_RA);
@@ -347,13 +350,13 @@ ___PSDKR)
         ra2 = ___FP_STK(fp,link+1);
 
 #ifdef SHOW_FRAMES
-        if (fp == ___ps->stack_break)
+        if (fp == src_ps->stack_break)
           ___printf ("  (first frame above break frame)\n");
 #endif
 
         mark_frame (___PSP fp, fs, gcmap, nextgcmap);
 
-        if (fp == ___ps->stack_break)
+        if (fp == src_ps->stack_break)
           break;
 
         ___FP_SET_STK(fp,-___FRAME_STACK_RA,ra2)
@@ -366,18 +369,52 @@ ___PSDKR)
          * installs the fresh break frame strictly after all marking completes.
          */
         if (allow_watermark &&
-            (fp - ___ps->fp) >= ___GC_STACK_WATERMARK_HOT_WORDS &&
-            (___ps->stack_break - fp) >= ___GC_STACK_WATERMARK_COLD_MIN_WORDS)
+            (fp - src_ps->fp) >= ___GC_STACK_WATERMARK_HOT_WORDS &&
+            (src_ps->stack_break - fp) >= ___GC_STACK_WATERMARK_COLD_MIN_WORDS)
           {
-            ___ps->mem.gc_wm_cut_fp_ = fp;
-            ___ps->mem.gc_wm_cut_link_ = link;
-            ___ps->mem.gc_wm_cold_cf_ = ___CAST(___WORD, fp);
-            mark_captured_continuation (___PSP &___ps->mem.gc_wm_cold_cf_);
+            src_ps->mem.gc_wm_cut_fp_ = fp;
+            src_ps->mem.gc_wm_cut_link_ = link;
+            src_ps->mem.gc_wm_cold_cf_ = ___CAST(___WORD, fp);
+            mark_captured_continuation (___PSP &src_ps->mem.gc_wm_cold_cf_);
             return;
           }
       }
 
   mark_captured_continuation (___PSP &___FP_STK(fp,-___BREAK_FRAME_NEXT));
+}
+
+
+___HIDDEN void mark_continuation
+   ___P((___PSDNC),
+        (___PSVNC)
+___PSDKR)
+{
+  ___PSGET
+  mark_continuation_from (___PSP ___ps);
+}
+
+
+___HIDDEN void mark_rc_from
+   ___P((___PSD
+         ___processor_state src_ps),
+        (___PSV
+         src_ps)
+___PSDKR
+___processor_state src_ps;)
+{
+  ___PSGET
+  ___rc_header *h = src_ps->mem.rc_head_.next;
+
+#ifdef ENABLE_CONSISTENCY_CHECKS
+  reference_location = IN_RC;
+#endif
+
+  while (h != &src_ps->mem.rc_head_)
+    {
+      ___rc_header *next = h->next;
+      mark_array (___PSP &h->data, 1);
+      h = next;
+    }
 }
 
 
@@ -387,18 +424,7 @@ ___HIDDEN void mark_rc
 ___PSDKR)
 {
   ___PSGET
-  ___rc_header *h = rc_head.next;
-
-#ifdef ENABLE_CONSISTENCY_CHECKS
-  reference_location = IN_RC;
-#endif
-
-  while (h != &rc_head)
-    {
-      ___rc_header *next = h->next;
-      mark_array (___PSP &h->data, 1);
-      h = next;
-    }
+  mark_rc_from (___PSP ___ps);
 }
 
 
@@ -543,11 +569,12 @@ ___BOOL skip_first_slot;)
           if ((flags & ___GCHASHTABLE_FLAG_WEAK_KEYS) == 0 &&
               (flags & ___GCHASHTABLE_FLAG_MEM_ALLOC_KEYS))
             {
+              ___BOOL track_moved = ((flags & ___GCHASHTABLE_FLAG_SCHEME_INDEX) == 0);
               for (i=words-2; i>=___GCHASHTABLE_KEY0; i-=2)
                 {
                   ___SCMOBJ key = body[i];
                   mark_array (___PSP body+i, 1); /* repair this key in place */
-                  if (body[i] != key)
+                  if (track_moved && body[i] != key)
                     body[___GCHASHTABLE_FLAGS] =
                       ___FIXIOR(body[___GCHASHTABLE_FLAGS],
                                 ___FIX(___GCHASHTABLE_FLAG_KEY_MOVED));

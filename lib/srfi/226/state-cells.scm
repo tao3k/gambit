@@ -16,17 +16,19 @@
 
 (define-type %one-shot-cell
   id: 8B1F3A70-9C24-4D6B-A5E1-226000000005
-  constructor: %make-one-shot-cell-9
+  constructor: %make-one-shot-cell-5
   predicate: %one-shot-cell?
-  (state      %osc-state)       ;; slot 1: atomic fixnum 0=LIVE, 1=CONSUMED, 2=MULTISHOT_COW
-  (kind       %osc-kind)        ;; slot 2: 'composable, 'noncomp, or 'raw
-  (sub-k      %osc-sub-k)       ;; slot 3: native Gambit continuation
-  (prefix     %osc-prefix)      ;; slot 4: captured mc prefix
-  (marks      %osc-marks)       ;; slot 5: captured continuation marks
-  (barriers   %osc-barriers)    ;; slot 6: captured barriers
-  (handlers   %osc-handlers)    ;; slot 7: captured effect handlers
-  (tag        %osc-tag)         ;; slot 8: target prompt tag (for 'noncomp)
-  (denv-delta %osc-denv-delta)) ;; slot 9: #f or #(local-delta in-delta out-delta prefix-deltas)
+  (state %osc-state) ;; slot 1: atomic fixnum 0=LIVE, 1=CONSUMED, 2=MULTISHOT_COW
+  (kind  %osc-kind)  ;; slot 2: 'composable, 'noncomp, or 'raw
+  (sub-k %osc-sub-k) ;; slot 3: native Gambit continuation
+  (tag   %osc-tag)   ;; slot 4: target prompt tag (for 'noncomp) or #f
+  (ext   %osc-ext))  ;; slot 5: #f on fast path, or #(prefix marks barriers handlers denv-delta)
+
+(define (%make-one-shot-cell-9 state kind sub-k prefix marks barriers handlers tag denv-delta)
+  (if (and (null? prefix) (null? marks) (null? barriers) (null? handlers) (not denv-delta))
+      (%make-one-shot-cell-5 state kind sub-k tag #f)
+      (%make-one-shot-cell-5 state kind sub-k tag
+                             (##vector prefix marks barriers handlers denv-delta))))
 
 (define (%make-one-shot-cell state kind sub-k prefix marks barriers handlers tag
                              #!optional (denv-delta #f))
@@ -79,64 +81,80 @@
   (macro-if-c-compiled
    (##c-code
     "___WORD *___f = ___BODY_AS(___ARG1, ___tSTRUCTURE);
-     ___RESULT = ___CAST(___SCMOBJ,
-       __atomic_load_n(&___f[4], __ATOMIC_ACQUIRE));"
+     ___WORD ___ext = __atomic_load_n(&___f[5], __ATOMIC_ACQUIRE);
+     if (___ext == ___FAL) {
+       ___RESULT = ___NUL;
+     } else {
+       ___WORD *___ev = ___BODY_AS(___ext, ___tVECTOR);
+       ___RESULT = ___CAST(___SCMOBJ, __atomic_load_n(&___ev[0], __ATOMIC_ACQUIRE));
+     }"
     cell)
-   (##unchecked-structure-cas! cell %ABSENT %ABSENT 4 #f #f)))
+   (let ((ext (##unchecked-structure-cas! cell %ABSENT %ABSENT 5 #f #f)))
+     (if ext (##vector-cas! ext 0 %ABSENT %ABSENT) '()))))
 
 (define (%osc-load-marks-acq cell)
   (macro-if-c-compiled
    (##c-code
     "___WORD *___f = ___BODY_AS(___ARG1, ___tSTRUCTURE);
-     ___RESULT = ___CAST(___SCMOBJ,
-       __atomic_load_n(&___f[5], __ATOMIC_ACQUIRE));"
+     ___WORD ___ext = __atomic_load_n(&___f[5], __ATOMIC_ACQUIRE);
+     if (___ext == ___FAL) {
+       ___RESULT = ___NUL;
+     } else {
+       ___WORD *___ev = ___BODY_AS(___ext, ___tVECTOR);
+       ___RESULT = ___CAST(___SCMOBJ, __atomic_load_n(&___ev[1], __ATOMIC_ACQUIRE));
+     }"
     cell)
-   (##unchecked-structure-cas! cell %ABSENT %ABSENT 5 #f #f)))
+   (let ((ext (##unchecked-structure-cas! cell %ABSENT %ABSENT 5 #f #f)))
+     (if ext (##vector-cas! ext 1 %ABSENT %ABSENT) '()))))
 
 ;; Clear captured continuation/frame/mark/handler/denv-delta heap references
 ;; from an exclusively consumed one-shot cell with SATB-safe atomic release
 ;; stores so retaining the consumed closure cannot pin stack frames, marks, or
 ;; parameter values, and concurrent readers observe DRF-0 torn-free snapshots.
-;; Skips redundant store-release barriers and SATB checks on metadata slots
-;; (prefix/marks/handlers/denv-delta) that were already initialized empty.
-;; Keep the immutable `barriers` token list intact so concurrent pre-CAS
-;; barrier checks remain lock-free and data-race-free.
+;; Fast path (`ext == #f`) executes a single release store clearing `sub-k`.
+;; Keep the immutable `barriers` token list intact inside `ext[2]` so
+;; concurrent pre-CAS barrier checks remain lock-free and data-race-free.
 (define (%osc-clear-consumed! c)
   (macro-if-c-compiled
    (##c-code
     "___WORD *___f = ___BODY_AS(___ARG1, ___tSTRUCTURE);
-     ___WORD ___f4 = ___f[4];
-     ___WORD ___f5 = ___f[5];
-     ___WORD ___f7 = ___f[7];
-     ___WORD ___f9 = ___f[9];
+     ___WORD ___ext = ___f[5];
      if (___EXPECT_FALSE(___SRFI226_SATB_ACTIVE(___ps))) {
        ___GC_WRITE_BARRIER(___ps, ___ARG1, &___f[3], ___FAL);
-       if (___f4 != ___CAST(___WORD, ___NUL)) ___GC_WRITE_BARRIER(___ps, ___ARG1, &___f[4], ___NUL);
-       if (___f5 != ___CAST(___WORD, ___NUL)) ___GC_WRITE_BARRIER(___ps, ___ARG1, &___f[5], ___NUL);
-       if (___f7 != ___CAST(___WORD, ___NUL)) ___GC_WRITE_BARRIER(___ps, ___ARG1, &___f[7], ___NUL);
-       if (___f9 != ___CAST(___WORD, ___FAL)) ___GC_WRITE_BARRIER(___ps, ___ARG1, &___f[9], ___FAL);
+       if (___ext != ___FAL) {
+         ___WORD *___ev = ___BODY_AS(___ext, ___tVECTOR);
+         if (___ev[0] != ___CAST(___WORD, ___NUL)) ___GC_WRITE_BARRIER(___ps, ___ext, &___ev[0], ___NUL);
+         if (___ev[1] != ___CAST(___WORD, ___NUL)) ___GC_WRITE_BARRIER(___ps, ___ext, &___ev[1], ___NUL);
+         if (___ev[3] != ___CAST(___WORD, ___NUL)) ___GC_WRITE_BARRIER(___ps, ___ext, &___ev[3], ___NUL);
+         if (___ev[4] != ___CAST(___WORD, ___FAL)) ___GC_WRITE_BARRIER(___ps, ___ext, &___ev[4], ___FAL);
+       }
      }
      __atomic_store_n(&___f[3], ___CAST(___WORD, ___FAL), __ATOMIC_RELEASE);
-     if (___EXPECT_FALSE(___f4 != ___CAST(___WORD, ___NUL)))
-       __atomic_store_n(&___f[4], ___CAST(___WORD, ___NUL), __ATOMIC_RELEASE);
-     if (___EXPECT_FALSE(___f5 != ___CAST(___WORD, ___NUL)))
-       __atomic_store_n(&___f[5], ___CAST(___WORD, ___NUL), __ATOMIC_RELEASE);
-     if (___EXPECT_FALSE(___f7 != ___CAST(___WORD, ___NUL)))
-       __atomic_store_n(&___f[7], ___CAST(___WORD, ___NUL), __ATOMIC_RELEASE);
-     if (___EXPECT_FALSE(___f9 != ___CAST(___WORD, ___FAL)))
-       __atomic_store_n(&___f[9], ___CAST(___WORD, ___FAL), __ATOMIC_RELEASE);
+     if (___EXPECT_FALSE(___ext != ___FAL)) {
+       ___WORD *___ev = ___BODY_AS(___ext, ___tVECTOR);
+       if (___ev[0] != ___CAST(___WORD, ___NUL))
+         __atomic_store_n(&___ev[0], ___CAST(___WORD, ___NUL), __ATOMIC_RELEASE);
+       if (___ev[1] != ___CAST(___WORD, ___NUL))
+         __atomic_store_n(&___ev[1], ___CAST(___WORD, ___NUL), __ATOMIC_RELEASE);
+       if (___ev[3] != ___CAST(___WORD, ___NUL))
+         __atomic_store_n(&___ev[3], ___CAST(___WORD, ___NUL), __ATOMIC_RELEASE);
+       if (___ev[4] != ___CAST(___WORD, ___FAL))
+         __atomic_store_n(&___ev[4], ___CAST(___WORD, ___FAL), __ATOMIC_RELEASE);
+     }
      ___RESULT = ___VOID;"
     c)
    (let ((f3 (%osc-sub-k-fast c))
-         (f4 (%osc-prefix-fast c))
-         (f5 (%osc-marks-fast c))
-         (f7 (%osc-handlers-fast c))
-         (f9 (%osc-denv-delta-fast c)))
+         (ext (%osc-ext-fast c)))
      (##unchecked-structure-cas! c #f f3 3 #f #f)
-     (if (not (null? f4)) (##unchecked-structure-cas! c '() f4 4 #f #f))
-     (if (not (null? f5)) (##unchecked-structure-cas! c '() f5 5 #f #f))
-     (if (not (null? f7)) (##unchecked-structure-cas! c '() f7 7 #f #f))
-     (if f9 (##unchecked-structure-cas! c #f f9 9 #f #f))
+     (if ext
+         (let ((e0 (##vector-ref ext 0))
+               (e1 (##vector-ref ext 1))
+               (e3 (##vector-ref ext 3))
+               (e4 (##vector-ref ext 4)))
+           (if (not (null? e0)) (##vector-cas! ext 0 '() e0))
+           (if (not (null? e1)) (##vector-cas! ext 1 '() e1))
+           (if (not (null? e3)) (##vector-cas! ext 3 '() e3))
+           (if e4 (##vector-cas! ext 4 #f e4))))
      (##void))))
 
 ;;;----------------------------------------------------------------------------

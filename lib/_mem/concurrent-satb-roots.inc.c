@@ -80,22 +80,38 @@ ___SCMOBJ obj;)
 static inline ___BOOL major_hs_trace_slot
    ___P((major_hs_young_ctx *ctx,
          ___WORD *hdr_ptr,
-         ___WORD orig_head,
+         ___WORD *orig_head_io,
+         ___SIZE_TS *words_io,
          ___WORD *slot_ptr),
         (ctx,
          hdr_ptr,
-         orig_head,
+         orig_head_io,
+         words_io,
          slot_ptr)
 major_hs_young_ctx *ctx;
 ___WORD *hdr_ptr;
-___WORD orig_head;
+___WORD *orig_head_io;
+___SIZE_TS *words_io;
 ___WORD *slot_ptr;)
 {
   ___SCMOBJ val = ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, slot_ptr));
   if (___MEM_ALLOCATED(val))
     {
-      if (___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, hdr_ptr)) != orig_head)
-        return 0;
+      ___WORD cur_head = ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, hdr_ptr));
+      if (cur_head != *orig_head_io)
+        {
+          ___SIZE_TS cur_words;
+          ___SIZE_TS slot_off;
+          if (___TESTTYPE(cur_head, ___FORW))
+            return 0;
+          cur_words = ___HD_WORDS(cur_head);
+          slot_off = ___CAST(___SIZE_TS, slot_ptr - (hdr_ptr + 1));
+          *orig_head_io = cur_head;
+          if (words_io != 0 && cur_words < *words_io)
+            *words_io = cur_words;
+          if (slot_off >= cur_words)
+            return 0;
+        }
       major_hs_visit_obj (ctx, val);
     }
   return 1;
@@ -137,32 +153,65 @@ ___SCMOBJ obj;)
       ___WORD_STORE_RELEASE(&ctx->vms->mem.major_hs_saw_prev_young_, 1);
       if (words == ___WILL_SIZE)
         {
-          (void)major_hs_trace_slot (ctx, hdr_ptr, head, &body[___WILL_ACTION]);
+          (void)major_hs_trace_slot (ctx, hdr_ptr, &head, 0, &body[___WILL_ACTION]);
         }
       else
         {
-          int flags = ___INT(___WORD_LOAD_ACQUIRE(
-                        ___CAST(___VOLATILE ___WORD*, &body[___GCHASHTABLE_FLAGS])));
+          ___VOLATILE ___WORD *flags_ptr =
+            ___CAST(___VOLATILE ___WORD*, &body[___GCHASHTABLE_FLAGS]);
+          ___WORD flags_w;
+          ___BOOL pinned = 0;
+          int flags;
           int k;
+
+#ifndef ___SINGLE_THREADED_VMS
+          for (;;)
+            {
+              flags_w = ___WORD_LOAD_ACQUIRE(flags_ptr);
+              if (!___FIXZEROP(___FIXAND(flags_w,
+                                         ___FIX(___GCHASHTABLE_FLAG_REHASHING))))
+                {
+                  ___CPU_RELAX();
+                  continue;
+                }
+              if (___WORD_CAS_ACQUIRE(flags_ptr,
+                                      flags_w,
+                                      ___FIXADD(flags_w, ___FIX(___GCHASHTABLE_CURSOR_UNIT))))
+                {
+                  pinned = 1;
+                  break;
+                }
+            }
+#else
+          flags_w = *flags_ptr;
+#endif
+          flags = ___INT(flags_w);
           if ((flags & ___GCHASHTABLE_FLAG_WEAK_KEYS) == 0 &&
               (flags & ___GCHASHTABLE_FLAG_MEM_ALLOC_KEYS) != 0)
             {
               for (k = ___CAST(int, words) - 2; k >= ___GCHASHTABLE_KEY0; k -= 2)
-                if (!major_hs_trace_slot (ctx, hdr_ptr, head, &body[k]))
+                if (!major_hs_trace_slot (ctx, hdr_ptr, &head, 0, &body[k]))
                   break;
             }
           if ((flags & ___GCHASHTABLE_FLAG_WEAK_VALS) == 0)
             {
               for (k = ___CAST(int, words) - 1; k >= ___GCHASHTABLE_VAL0; k -= 2)
-                if (!major_hs_trace_slot (ctx, hdr_ptr, head, &body[k]))
+                if (!major_hs_trace_slot (ctx, hdr_ptr, &head, 0, &body[k]))
                   break;
             }
+#ifndef ___SINGLE_THREADED_VMS
+          if (pinned)
+            ___WORD_FETCH_ADD_RELEASE(flags_ptr,
+                                      -___FIX(___GCHASHTABLE_CURSOR_UNIT));
+#else
+          (void)pinned;
+#endif
         }
       break;
 
     case ___sSYMBOL:
     case ___sKEYWORD:
-      (void)major_hs_trace_slot (ctx, hdr_ptr, head, &body[0]);
+      (void)major_hs_trace_slot (ctx, hdr_ptr, &head, 0, &body[0]);
       break;
 
     case ___sCONTINUATION:
@@ -170,14 +219,14 @@ ___SCMOBJ obj;)
         ___SCMOBJ cf = ___WORD_LOAD_ACQUIRE(
           ___CAST(___VOLATILE ___WORD*, &body[___CONTINUATION_FRAME]));
         if (___MEM_ALLOCATED(cf))
-          (void)major_hs_trace_slot (ctx, hdr_ptr, head, &body[___CONTINUATION_FRAME]);
+          (void)major_hs_trace_slot (ctx, hdr_ptr, &head, 0, &body[___CONTINUATION_FRAME]);
         else if (___FIXNUMP(cf) && cf != ___END_OF_CONT_MARKER)
           {
             ___WORD_STORE_RELEASE(&ctx->vms->mem.major_saw_stack_cont_, 1);
             ___WORD_STORE_RELEASE(&ctx->vms->mem.major_hs_saw_prev_young_, 1);
           }
         for (i = 1; i < words; i++)
-          if (!major_hs_trace_slot (ctx, hdr_ptr, head, &body[i]))
+          if (!major_hs_trace_slot (ctx, hdr_ptr, &head, &words, &body[i]))
             break;
       }
       break;
@@ -202,11 +251,11 @@ ___SCMOBJ obj;)
           }
 
         fp += fs;
-        (void)major_hs_trace_slot (ctx, hdr_ptr, head, &___FP_STK(fp, link + 1));
+        (void)major_hs_trace_slot (ctx, hdr_ptr, &head, 0, &___FP_STK(fp, link + 1));
         for (;;)
           {
             if (gcmap & 1)
-              (void)major_hs_trace_slot (ctx, hdr_ptr, head, &___FP_STK(fp, idx));
+              (void)major_hs_trace_slot (ctx, hdr_ptr, &head, 0, &___FP_STK(fp, idx));
             if (idx == fs)
               break;
             if ((idx & (___WORD_WIDTH - 1)) == 0)
@@ -215,19 +264,19 @@ ___SCMOBJ obj;)
               gcmap >>= 1;
             idx++;
           }
-        (void)major_hs_trace_slot (ctx, hdr_ptr, head, &body[0]);
+        (void)major_hs_trace_slot (ctx, hdr_ptr, &head, 0, &body[0]);
       }
       break;
 
     case ___sPROCEDURE:
       for (i = ___CLO_FREEVARS; i < words; i++)
-        if (!major_hs_trace_slot (ctx, hdr_ptr, head, &body[i]))
+        if (!major_hs_trace_slot (ctx, hdr_ptr, &head, &words, &body[i]))
           break;
       break;
 
     default:
       for (i = 0; i < words; i++)
-        if (!major_hs_trace_slot (ctx, hdr_ptr, head, &body[i]))
+        if (!major_hs_trace_slot (ctx, hdr_ptr, &head, &words, &body[i]))
           break;
       break;
     }
@@ -559,11 +608,33 @@ ___processor_state ___ps;)
   }
 #else
   {
-    int n = ___vms->mem.gc_glo_count_;
-    int g;
-    for (g = 0; g < n; g++)
-      major_hs_visit_obj (&ctx,
-                          ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, &___vms->glos[g])));
+    ___SIZE_T n = ___vms->mem.gc_glo_count_;
+    ___SIZE_T g = 0;
+#if defined(__ATOMIC_ACQUIRE)
+    ___glo_table *table = __atomic_load_n (&___vms->glos, __ATOMIC_ACQUIRE);
+#else
+    ___glo_table *table = ___vms->glos;
+#endif
+    while (g < n && table != 0)
+      {
+        ___SIZE_T offset = g & ___GLO_SEGMENT_MASK;
+        ___SIZE_T length = ___GLO_SEGMENT_SIZE - offset;
+#if defined(__ATOMIC_ACQUIRE)
+        ___SCMOBJ *segment =
+          __atomic_load_n (&table->segments[g >> ___GLO_SEGMENT_SHIFT],
+                           __ATOMIC_ACQUIRE);
+#else
+        ___SCMOBJ *segment = table->segments[g >> ___GLO_SEGMENT_SHIFT];
+#endif
+        ___SIZE_T k;
+        if (length > n - g)
+          length = n - g;
+        for (k = 0; k < length; k++)
+          major_hs_visit_obj (&ctx,
+                              ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*,
+                                                           &segment[offset + k])));
+        g += length;
+      }
   }
 #endif
 

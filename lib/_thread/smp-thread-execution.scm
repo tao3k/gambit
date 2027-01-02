@@ -91,18 +91,27 @@
 
   (declare (not interrupts-enabled))
 
-  ;; Assumes that exclusive access to the processor has been acquired.
-  ;; Note: this is done when the low-level runtime system creates the
-  ;; processor object.
-
-  ;; initialize fields of the processor object
-  (macro-processor-init! (##current-processor) (##current-processor-id))
-
-  ;; enable interrupting this processor
-  (##enable-interrupts!)
-
-  ;; start scheduling threads on this processor
-  (##thread-schedule-with-acquired-processor!))
+  ;; Assumes that exclusive access to the processor has been acquired by
+  ;; setup_processor_scmobj_pstate before spawning this processor thread.
+  ;; Initialize all non-allocating fields while locked, then release the
+  ;; processor lock BEFORE allocating the per-processor floats f64vector:
+  ;; triggering ___CHECK_HEAP -> ___garbage_collect -> barrier_sync_op while
+  ;; holding the processor ticket lock deadlocks with any peer processor
+  ;; spinning on macro-lock-processor! with interrupts disabled (e.g.
+  ;; ##thread-migrate-to! during VM resize). Placing (##enable-interrupts!)
+  ;; between (macro-make-floats) and (macro-lock-processor! p) establishes a
+  ;; GVM call boundary so ___CHECK_HEAP executes while p is unlocked, never
+  ;; deferred past the re-lock. Only (macro-current-processor) accesses its
+  ;; own floats vector, and no thread executes here until
+  ;; ##thread-schedule-with-acquired-processor!.
+  (let ((p (##current-processor)))
+    (macro-processor-init-no-alloc! p (##current-processor-id))
+    (macro-unlock-processor! p)
+    (let ((floats (macro-make-floats)))
+      (##enable-interrupts!)
+      (macro-lock-processor! p)
+      (macro-processor-floats-set! p floats)
+      (##thread-schedule-with-acquired-processor!))))
 
 (macro-case-target
  ((c C)

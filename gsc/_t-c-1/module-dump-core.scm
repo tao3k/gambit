@@ -289,82 +289,123 @@
                  (map targ-mod-glo-rsrc input-mods))))
 
         (define (combine-meta-info input-mods)
-          (let loop ((lst input-mods)
-                     (last-script-line #f)
-                     (rev-ld-options-prelude '())
-                     (rev-ld-options '())
-                     (rev-pkg-config '())
-                     (rev-pkg-config-path '()))
-            (if (pair? lst)
-                (let ((module-meta-info
-                       (targ-mod-meta-info (car lst))))
+          (let ((dfixed-tbl (make-table 'test: equal?)))
+            (let loop ((lst input-mods)
+                       (last-script-line #f)
+                       (rev-ld-options-prelude '())
+                       (rev-ld-options '())
+                       (rev-pkg-config '())
+                       (rev-pkg-config-path '())
+                       (rev-dfixed-keys '()))
+              (if (pair? lst)
+                  (let* ((mod (car lst))
+                         (mod-name (targ-mod-name mod))
+                         (module-meta-info (targ-mod-meta-info mod)))
 
-                  (define (get key)
-                    (and (pair? module-meta-info)
-                         (assq key module-meta-info)))
+                    (define (get key)
+                      (and (pair? module-meta-info)
+                           (assq key module-meta-info)))
 
-                  (let ((script-line
-                         (cond ((get 'script-line)
-                                =>
-                                (lambda (pair)
-                                  (let ((x (cdr pair)))
-                                    (if (pair? x) (car x) x))))
-                               (else
-                                #f)))
-                        (ld-options-prelude
-                         (cond ((get 'ld-options-prelude)
-                                =>
-                                cdr)
-                               (else
-                                '())))
-                        (ld-options
-                         (cond ((get 'ld-options)
-                                =>
-                                cdr)
-                               (else
-                                '())))
-                        (pkg-config
-                         (cond ((get 'pkg-config)
-                                =>
-                                cdr)
-                               (else
-                                '())))
-                        (pkg-config-path
-                         (cond ((get 'pkg-config-path)
-                                =>
-                                cdr)
-                               (else
-                                '()))))
-                    (loop (cdr lst)
-                          (or script-line
-                              last-script-line)
-                          (append (reverse ld-options-prelude)
-                                  rev-ld-options-prelude)
-                          (append (reverse ld-options)
-                                  rev-ld-options)
-                          (append (reverse pkg-config)
-                                  rev-pkg-config)
-                          (append (reverse pkg-config-path)
-                                  rev-pkg-config-path))))
-                (append (if last-script-line
-                            (list (list 'script-line last-script-line))
-                            '())
-                        (if (pair? rev-ld-options-prelude)
-                            (list (cons 'ld-options-prelude
-                                        (reverse rev-ld-options-prelude)))
-                            '())
-                        (if (pair? rev-ld-options)
-                            (list (cons 'ld-options
-                                        (reverse rev-ld-options)))
-                            '())
-                        (if (pair? rev-pkg-config)
-                            (list (cons 'pkg-config
-                                        (reverse rev-pkg-config)))
-                            '())
-                        (if (pair? rev-pkg-config-path)
-                            (list (cons 'pkg-config-path
-                                        (reverse rev-pkg-config-path)))
-                            '())))))
+                    (let ((script-line
+                           (cond ((get 'script-line)
+                                  =>
+                                  (lambda (pair)
+                                    (let ((x (cdr pair)))
+                                      (if (pair? x) (car x) x))))
+                                 (else
+                                  #f)))
+                          (ld-options-prelude
+                           (cond ((get 'ld-options-prelude)
+                                  =>
+                                  cdr)
+                                 (else
+                                  '())))
+                          (ld-options
+                           (cond ((get 'ld-options)
+                                  =>
+                                  cdr)
+                                 (else
+                                  '())))
+                          (pkg-config
+                           (cond ((get 'pkg-config)
+                                  =>
+                                  cdr)
+                                 (else
+                                  '())))
+                          (pkg-config-path
+                           (cond ((get 'pkg-config-path)
+                                  =>
+                                  cdr)
+                                 (else
+                                  '())))
+                          (next-dfixed-keys
+                           (cond ((get 'direct-fixed-procs)
+                                  =>
+                                  (lambda (pair)
+                                    (let dloop ((specs (cdr pair))
+                                                (keys rev-dfixed-keys))
+                                      (if (pair? specs)
+                                          (let ((spec (car specs)))
+                                            (if (and (pair? spec)
+                                                     (string? (car spec))
+                                                     (pair? (cdr spec))
+                                                     (integer? (cadr spec)))
+                                                (let* ((pname (car spec))
+                                                       (arity (cadr spec))
+                                                       (owner
+                                                        (if (and (pair? (cddr spec))
+                                                                 (string? (caddr spec)))
+                                                            (caddr spec)
+                                                            mod-name))
+                                                       (seen? (table-ref dfixed-tbl pname #f)))
+                                                  (table-set! dfixed-tbl
+                                                              pname
+                                                              (list pname arity owner))
+                                                  (dloop (cdr specs)
+                                                         (if seen?
+                                                             keys
+                                                             (cons pname keys))))
+                                                (dloop (cdr specs) keys)))
+                                          keys))))
+                                 (else
+                                  rev-dfixed-keys))))
+                      (loop (cdr lst)
+                            (or script-line
+                                last-script-line)
+                            (append (reverse ld-options-prelude)
+                                    rev-ld-options-prelude)
+                            (append (reverse ld-options)
+                                    rev-ld-options)
+                            (append (reverse pkg-config)
+                                    rev-pkg-config)
+                            (append (reverse pkg-config-path)
+                                    rev-pkg-config-path)
+                            next-dfixed-keys)))
+                  (append (if last-script-line
+                              (list (list 'script-line last-script-line))
+                              '())
+                          (if (pair? rev-ld-options-prelude)
+                              (list (cons 'ld-options-prelude
+                                          (reverse rev-ld-options-prelude)))
+                              '())
+                          (if (pair? rev-ld-options)
+                              (list (cons 'ld-options
+                                          (reverse rev-ld-options)))
+                              '())
+                          (if (pair? rev-pkg-config)
+                              (list (cons 'pkg-config
+                                          (reverse rev-pkg-config)))
+                              '())
+                          (if (pair? rev-pkg-config-path)
+                              (list (cons 'pkg-config-path
+                                          (reverse rev-pkg-config-path)))
+                              '())
+                          (if (pair? rev-dfixed-keys)
+                              (list (cons 'direct-fixed-procs
+                                          (map (lambda (k)
+                                                 (table-ref dfixed-tbl k))
+                                               (reverse rev-dfixed-keys))))
+                              '()))))))
 
         (targ-link-aux
           extension?
@@ -491,6 +532,104 @@
 ;; These routines write out the C code that represents the Scheme objects
 ;; contained in the compilation module.
 
+(define (targ-proc-direct-fixed-export? obj)
+  (let* ((proc (car obj))
+         (arity (targ-fixed-arity proc)))
+    (and arity
+         (proc-obj-primitive? proc)
+         (proc-obj-code proc)
+         (let ((uname (targ-unique-name proc)))
+           (equal? (targ-cell-val (car uname)) "")))))
+
+(define (targ-runtime-direct-fixed-table)
+  (let* ((gambit-lnk (path-expand "~~lib/_gambit.c"))
+         (lib-dir (path-directory gambit-lnk)))
+    (if (and targ-cached-rt-direct-fixed-tbl
+             (equal? targ-cached-rt-direct-fixed-key gambit-lnk))
+        targ-cached-rt-direct-fixed-tbl
+        (let ((lnk-info (targ-link-info gambit-lnk)))
+          (if (not lnk-info)
+              #f
+              (let* ((v (list->vector lnk-info))
+                     (mods (vector-ref v 5))
+                     (primal-names (map car mods))
+                     (lnk-meta (vector-ref v 11))
+                     (lnk-df (and (pair? lnk-meta)
+                                  (assq 'direct-fixed-procs lnk-meta))))
+                ;; Do not reference runtime direct-fixed exports while
+                ;; regenerating a primal runtime module itself under parallel
+                ;; make phase1.
+                (if (and targ-current-module-name
+                         (member targ-current-module-name primal-names))
+                    #f
+                    (let ((tbl (make-table 'test: equal?)))
+                      (if lnk-df
+                          ;; Installed-safe fast path: read aggregated
+                          ;; (name arity owner-mod) metadata directly from
+                          ;; ~~lib/_gambit.c without scanning uninstalled
+                          ;; sibling lib/_*.c source files.
+                          (for-each
+                           (lambda (spec)
+                             (if (and (pair? spec)
+                                      (string? (car spec))
+                                      (pair? (cdr spec))
+                                      (integer? (cadr spec))
+                                      (pair? (cddr spec))
+                                      (string? (caddr spec)))
+                                 (table-set! tbl
+                                             (car spec)
+                                             (cons (caddr spec) (cadr spec)))))
+                           (cdr lnk-df))
+                          ;; Bootstrap fallback when ~~lib/_gambit.c was
+                          ;; generated prior to link-file aggregation.
+                          (for-each
+                           (lambda (m-entry)
+                             (let* ((mname (car m-entry))
+                                    (mc (path-expand (string-append mname ".c") lib-dir))
+                                    (minfo (targ-link-info mc)))
+                               (if minfo
+                                   (let* ((mv (list->vector minfo))
+                                          (meta (vector-ref mv 11))
+                                          (df (and (pair? meta)
+                                                   (assq 'direct-fixed-procs meta))))
+                                     (if df
+                                         (for-each
+                                          (lambda (spec)
+                                            (if (and (pair? spec)
+                                                     (string? (car spec))
+                                                     (pair? (cdr spec))
+                                                     (integer? (cadr spec)))
+                                                (table-set! tbl
+                                                            (car spec)
+                                                            (cons mname (cadr spec)))))
+                                          (cdr df)))))))
+                           mods))
+                      (set! targ-cached-rt-direct-fixed-key gambit-lnk)
+                      (set! targ-cached-rt-direct-fixed-tbl tbl)
+                      tbl))))))))
+
+(define (targ-demand-direct-fixed-prim proc nb-args)
+  (let* ((name (proc-obj-name proc))
+         (tbl (targ-runtime-direct-fixed-table))
+         (hit (and tbl (table-ref tbl name #f))))
+    (and hit
+         (= (cdr hit) nb-args)
+         (not (and targ-current-module-name
+                   (string=? (car hit) targ-current-module-name)))
+         (let* ((owner-mod (car hit))
+                (key (string-append (number->string (string-length owner-mod))
+                                    ":"
+                                    owner-mod
+                                    ":"
+                                    name))
+                (gfn (targ-c-id-gfixed owner-mod name)))
+           (if (not (table-ref targ-demanded-gfixed key #f))
+               (begin
+                 (table-set! targ-demanded-gfixed key gfn)
+                 (set! targ-demanded-gfixed-list
+                       (cons gfn targ-demanded-gfixed-list))))
+           gfn))))
+
 (define (targ-heap-dump filename c-decls c-inits c-objs module-descr linker-name)
   (let* ((sym-list
           (targ-sort (table->list targ-sym-objs) symbol->string))
@@ -522,11 +661,175 @@
           (symbol->string
            (vector-ref supply-modules (- (vector-length supply-modules) 1))))
          (module-meta-info
-          (vector-ref module-descr 2)))
+          (vector-ref module-descr 2))
+         (mir-dyn-layout
+          (targ-direct-mir-dyn-layout module-meta-info))
+         (mir-dyn-eligible
+          (if mir-dyn-layout
+              (keep (lambda (obj) (targ-proc-mir-eligible? obj mir-dyn-layout))
+                    prc-list)
+              '()))
+         (mir-dyn-active?
+          (and mir-dyn-layout
+               (targ-module-mir-dyn-eligible?
+                mir-dyn-layout module-meta-info
+                prc-list mir-dyn-eligible sub-list
+                c-decls c-inits c-objs)))
+         (mir-layout
+          (if mir-dyn-active?
+              #f
+              (targ-direct-mir-layout module-meta-info)))
+         (mir-eligible
+          (cond (mir-dyn-active? mir-dyn-eligible)
+                (mir-layout
+                 (keep (lambda (obj) (targ-proc-mir-eligible? obj mir-layout))
+                       prc-list))
+                (else '())))
+         (mir-data-subs
+          (if (and mir-layout (pair? mir-eligible))
+              (keep (lambda (x) (targ-sub-mir-data-eligible? x mir-layout))
+                    sub-list)
+              '()))
+         (mir-active?
+          (and mir-layout (pair? mir-eligible)))
+         (mir-eligible-tbl
+          (and (or mir-dyn-active? mir-active?)
+               (let ((tbl (make-table 'test: eq?)))
+                 (for-each (lambda (obj) (table-set! tbl obj #t)) mir-eligible)
+                 tbl)))
+         (mir-clusters
+          (if (or mir-dyn-active? mir-active?)
+              (targ-partition-mir-clusters prc-list mir-eligible-tbl linker-name)
+              '()))
+         (mir-host-map-tbl
+          (and (or mir-dyn-active? mir-active?)
+               (let ((tbl (make-table 'test: eq?)))
+                 (for-each
+                  (lambda (cl)
+                    (let ((fn-id (car cl)))
+                      (for-each (lambda (obj) (table-set! tbl obj fn-id))
+                                (cdr cl))))
+                  mir-clusters)
+                 tbl)))
+         (mir-data-sub-tbl
+          (and (pair? mir-data-subs)
+               (let ((tbl (make-table 'test: eq?)))
+                 (for-each (lambda (x) (table-set! tbl x #t)) mir-data-subs)
+                 tbl)))
+         (sub-pack-stats
+          (targ-sub-pack-stats sub-list mir-data-sub-tbl))
+         (sub-packed?
+          (>= (vector-ref sub-pack-stats 0) targ-packed-sub-threshold))
+         (anchor-weight
+          (let ((cns-len (length cns-list)))
+            (+ (length sym-list)
+               (length key-list)
+               (length glo-list)
+               (if (>= cns-len targ-packed-cns-threshold)
+                   (quotient (+ cns-len 7) 8)
+                   cns-len)
+               (if sub-packed?
+                   (let loop ((lst sub-list) (acc 0))
+                     (if (pair? lst)
+                         (let* ((x (car lst))
+                                (w (targ-sub-obj-weight (car x))))
+                           (loop (cdr lst)
+                                 (+ acc (if (targ-sub-packable? x mir-data-sub-tbl)
+                                            (quotient (+ w 7) 8)
+                                            w))))
+                         acc))
+                   (targ-sub-list-weight sub-list))
+               targ-lbl-alloc
+               ofd-count)))
+         (prc-shards
+          (if mir-active?
+              (vector prc-list)
+              (targ-partition-host-shards
+               prc-list
+               anchor-weight
+               c-decls
+               c-inits
+               module-meta-info)))
+         (nb-shards
+          (vector-length prc-shards))
+         (sharded?
+          (> nb-shards 1))
+         (direct-fixed-specs
+          (let loop ((lst prc-list) (acc '()))
+            (if (pair? lst)
+                (let ((obj (car lst)))
+                  (loop (cdr lst)
+                        (if (targ-proc-direct-fixed-export? obj)
+                            (let ((p (car obj)))
+                              (cons (list (proc-obj-name p)
+                                          (targ-fixed-arity p))
+                                    acc))
+                            acc)))
+                (reverse acc))))
+         (meta-with-shards
+          (if sharded?
+              (append module-meta-info
+                      (list (list 'host-shards (number->string nb-shards))))
+              module-meta-info))
+         (meta-with-dfixed
+          (if (pair? direct-fixed-specs)
+              (append meta-with-shards
+                      (list (cons 'direct-fixed-procs direct-fixed-specs)))
+              meta-with-shards))
+         (dump-meta-info
+          (if mir-active?
+              (append meta-with-dfixed
+                      (list (list 'direct-mir
+                                  (string-append
+                                   (number->string (length mir-eligible))
+                                   "/"
+                                   (number->string (length prc-list))))))
+              meta-with-dfixed)))
 
-    (if *zero-gc-c99-bare-mode*
-        (targ-dump-zero-gc-bare-unit filename)
-        (begin
+    (cond
+     (*zero-gc-c99-bare-mode*
+      (targ-dump-zero-gc-bare-unit filename))
+     ((and targ-native-obj-output
+           (targ-try-emit-native-obj!
+            filename
+            module-name
+            linker-name
+            module-descr
+            sym-list
+            key-list
+            glo-list
+            cns-list
+            sub-list
+            prc-list
+            prm-list
+            sym-rsrc
+            key-rsrc
+            glo-rsrc
+            dump-meta-info
+            c-decls
+            c-inits
+            c-objs))
+      #f)
+     (mir-dyn-active?
+      (targ-dump-mir-dyn-o1
+       targ-direct-mir-dyn-output
+       module-name
+       linker-name
+       module-descr
+       module-meta-info
+       sym-list
+       key-list
+       glo-list
+       cns-list
+       sub-list
+       prc-list
+       prm-list
+       mir-clusters
+       mir-host-map-tbl
+       ofd-count
+       mir-dyn-layout)
+      (set! targ-direct-mir-dyn-emitted? #t))
+     (else
           (targ-start-dump
            filename
            module-name
@@ -537,7 +840,7 @@
            sym-rsrc
            key-rsrc
            glo-rsrc
-           module-meta-info)
+           dump-meta-info)
 
           (targ-dump-module-info
            module-name
@@ -551,20 +854,80 @@
           (targ-define-count "GLOCOUNT" (length glo-list))
           (targ-define-count "SUPCOUNT" (length (keep targ-glo-supplied? glo-list)))
           (targ-define-count "CNSCOUNT" (length cns-list))
+          (if (>= (length cns-list) targ-packed-cns-threshold)
+              (targ-define-count "CNS_PACKED" 1))
           (targ-define-count "SUBCOUNT" (length sub-list))
+          (if sub-packed?
+              (begin
+                (targ-define-count "SUB_PACKED" 1)
+                (targ-macro-definition '("SUB_PACKED_OBJS") (vector-ref sub-pack-stats 0))
+                (targ-macro-definition '("SUB_PACKED_WORDS") (vector-ref sub-pack-stats 2))
+                (targ-macro-definition '("SUB_PACKED_STRS") (vector-ref sub-pack-stats 3))
+                (targ-macro-definition '("SUB_PACKED_STR_CHARS") (vector-ref sub-pack-stats 4))
+                (if (> (vector-ref sub-pack-stats 1) 0)
+                    (targ-define-count "SUB_UNPACKED" 1))))
           (targ-define-count "LBLCOUNT" targ-lbl-alloc)
           (targ-define-count "OFDCOUNT" ofd-count)
           (targ-macro-definition '("MODDESCR") (targ-heap-ref-obj module-descr))
           (if targ-c-entries? (targ-define-count "C_ENTRIES" 1))
           (targ-display "#include \"gambit.h\"")
           (targ-line)
+          (if (pair? targ-demanded-gfixed-list)
+              (for-each
+               (lambda (gfn)
+                 (targ-code* (list "DECL_GFIXED" gfn)))
+               (reverse targ-demanded-gfixed-list)))
 
-          (targ-dump-sym-key-glo-comp sym-list key-list glo-list)
+          (targ-dump-sym-key-glo-comp sym-list key-list glo-list sharded?)
+          (if mir-active?
+              (targ-dump-mir-module
+               (string-append (path-strip-extension filename) ".mir")
+               linker-name
+               mir-clusters
+               mir-data-subs
+               mir-layout))
+          (if sharded? (targ-begin-shard-guard 0))
           (targ-dump-cns cns-list)
-          (targ-dump-sub sub-list)
+          (targ-dump-sub sub-list linker-name mir-data-sub-tbl sub-pack-stats)
           (targ-dump-zero-gc-c99-decls)
-          (targ-dump-prc prc-list c-objs c-decls ofd-count)
+          (if sharded? (targ-end-shard-guard))
+          (targ-dump-prc prc-list prc-shards c-objs c-decls ofd-count linker-name mir-host-map-tbl)
+          (if mir-active?
+              (begin
+                (targ-line)
+                (targ-display "#ifdef ")
+                (targ-display-no-line-info c-id-prefix)
+                (targ-display-no-line-info "GAMBIT_DIRECT_MIR")
+                (targ-line)
+                (targ-display "void *")
+                (targ-display-no-line-info (targ-mir-anchor-id linker-name))
+                (targ-display-no-line-info "[5] = { (void *)&")
+                (targ-display-no-line-info c-id-prefix)
+                (targ-display-no-line-info "lp, ")
+                (targ-display-no-line-info
+                 (if (pair? cns-list)
+                     (string-append "(void *)" c-id-prefix "cnstbl, ")
+                     "0, "))
+                (targ-display-no-line-info
+                 (if (pair? sub-list)
+                     (string-append "(void *)" c-id-prefix "subtbl, ")
+                     "0, "))
+                (targ-display-no-line-info
+                 (if (pair? sym-list)
+                     (string-append "(void *)" c-id-prefix "symtbl, ")
+                     "0, "))
+                (targ-display-no-line-info
+                 (if (pair? key-list)
+                     (string-append "(void *)" c-id-prefix "keytbl };")
+                     "0 };"))
+                (targ-line)
+                (targ-display "#endif /* ")
+                (targ-display-no-line-info c-id-prefix)
+                (targ-display-no-line-info "GAMBIT_DIRECT_MIR */")
+                (targ-line)))
+          (if sharded? (targ-begin-shard-guard 0))
           (targ-dump-mod prm-list c-inits sym-list key-list)
+          (if sharded? (targ-end-shard-guard))
           (targ-end-dump)))))
 
 (define (targ-link-aux

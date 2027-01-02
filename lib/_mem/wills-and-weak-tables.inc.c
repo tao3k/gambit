@@ -62,10 +62,13 @@ ___WORD *will_body;)
 }
 
 
-___HIDDEN void process_wills
-   ___P((___PSDNC),
-        (___PSVNC)
-___PSDKR)
+___HIDDEN void process_wills_from
+   ___P((___PSD
+         ___processor_state src_ps),
+        (___PSV
+         src_ps)
+___PSDKR
+___processor_state src_ps;)
 {
   ___PSGET
   ___WORD* tail_exec;
@@ -76,7 +79,7 @@ ___PSDKR)
   reference_location = IN_WILL_LIST;
 #endif
 
-  determine_will_executability (___PSP nonexecutable_wills);
+  determine_will_executability (___PSP src_ps->mem.nonexecutable_wills_);
 
   /*
    * Finish scanning the wills whose testator object remains to be
@@ -86,7 +89,7 @@ ___PSDKR)
    * the nonexecutable wills list to the executable wills list.
    */
 
-  tail_exec = &executable_wills;
+  tail_exec = &src_ps->mem.executable_wills_;
   curr = *tail_exec;
 
   while (___UNTAG(curr) != 0)
@@ -105,7 +108,7 @@ ___PSDKR)
         }
     }
 
-  tail_nonexec = &nonexecutable_wills;
+  tail_nonexec = &src_ps->mem.nonexecutable_wills_;
   curr = *tail_nonexec;
 
   while (___UNTAG(curr) != 0)
@@ -144,6 +147,16 @@ ___PSDKR)
 
   *tail_exec = ___TAG(0,___EXECUTABLE_WILL);
   *tail_nonexec = ___TAG(0,0);
+}
+
+
+___HIDDEN void process_wills
+   ___P((___PSDNC),
+        (___PSVNC)
+___PSDKR)
+{
+  ___PSGET
+  process_wills_from (___PSP ___ps);
 }
 
 

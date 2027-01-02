@@ -103,25 +103,29 @@
          (caller-denv (macro-thread-denv (macro-current-thread)))
          (sub-k (%mc-rebase-cont-denv-fast raw-sub-k #f caller-denv))
          (cur-eh (macro-current-exception-handler))
-         (eh-scope (if (%mc-eh-trampoline-fast? cur-eh) #f cur-eh))
-         (caller-mc (%st-mc cst))
-         (caller-marks (%st-marks cst))
-         (caller-barriers (%st-barriers cst))
-         (caller-handlers (%st-handlers cst))
-         (uframe (%make-mc-frame-9 'underflow
-                                   #f
-                                   #t
-                                   caller-k
-                                   caller-marks
-                                   caller-barriers
-                                   caller-handlers
-                                   eh-scope
-                                   #f)))
+         (eh-scope (if (%mc-eh-trampoline-fast? cur-eh) #f cur-eh)))
     (if (%mc-same-dynwind-fast? sub-k)
         (begin
-          (%st-mc-set! cst (cons uframe caller-mc))
+          ;; Push underflow directly into the shadow window (zero pframe/cons
+          ;; allocation and zero window freeze); pass exclusive consumed
+          ;; `raw-sub-k` in slot 1 so %mc-return1 reclaims `caller-k` in-place
+          ;; and atomically poisons `raw-sub-k` with its outer_sb delta link.
+          (%mc-win-push-prompt! cst 'underflow raw-sub-k #t caller-k eh-scope)
           (##continuation-return sub-k v1))
-        (let* ((cur-dw (macro-denv-dynwind caller-denv))
+        (let* ((caller-mc (%st-mc cst))
+               (caller-marks (%st-marks cst))
+               (caller-barriers (%st-barriers cst))
+               (caller-handlers (%st-handlers cst))
+               (uframe (%make-mc-frame-9 'underflow
+                                         #f
+                                         #t
+                                         caller-k
+                                         caller-marks
+                                         caller-barriers
+                                         caller-handlers
+                                         eh-scope
+                                         #f))
+               (cur-dw (macro-denv-dynwind caller-denv))
                (sub-dw (macro-denv-dynwind (##continuation-denv sub-k)))
                (gframe (if (%mc-dw-has-before? cur-dw sub-dw)
                            (%make-mc-frame-9 'unwind-guard

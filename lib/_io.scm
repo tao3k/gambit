@@ -1367,9 +1367,12 @@
 (define-prim (##port-char-buf-len kind unbuffered?)
   (if unbuffered?
       1
-      (if (##fx= kind (macro-u8vector-kind))
-          32
-          512)))
+      (cond ((##fx= kind (macro-u8vector-kind))
+             32)
+            ((##fx= kind (macro-file-kind))
+             4096)
+            (else
+             512))))
 
 ;;;----------------------------------------------------------------------------
 
@@ -1377,7 +1380,10 @@
 
 (define-prim (##make-device-port device-name rdevice wdevice psettings)
 
-  (define byte-buf-len 1024) ;; byte buffer length
+  (define (byte-buf-len kind)
+    (if (##fx= kind (macro-file-kind))
+        16384
+        1024))
 
   (let* ((mutex
           (macro-make-port-mutex))
@@ -1449,7 +1455,7 @@
           (##psettings->output-readtable psettings))
          (byte-rbuf
           (and (##not (##fx= rkind (macro-none-kind)))
-               (##make-u8vector byte-buf-len)))
+               (##make-u8vector (byte-buf-len rkind))))
          (byte-rlo
           0)
          (byte-rhi
@@ -1458,7 +1464,7 @@
           ##byte-rbuf-fill)
          (byte-wbuf
           (and (##not (##fx= wkind (macro-none-kind)))
-               (##make-u8vector byte-buf-len)))
+               (##make-u8vector (byte-buf-len wkind))))
          (byte-wlo
           0)
          (byte-whi
@@ -5113,8 +5119,10 @@
   `(macro-case-target
     ((C)
      (##c-code
-      "___ps->type_cache[___CHAR_INPUT_PORT_TYPE_CACHE] = ___ARG1;"
-      (##structure-type ,port)))
+      "___ps->type_cache[___CHAR_INPUT_PORT_TYPE_CACHE] = ___ARG1;
+       ___ps->type_cache[___MUTEX_NOT_ABANDONED_SYM_CACHE] = ___ARG2;"
+      (##structure-type ,port)
+      (macro-mutex-state-not-abandoned)))
     (else
      #f)))
 
@@ -5122,8 +5130,10 @@
   `(macro-case-target
     ((C)
      (##c-code
-      "___ps->type_cache[___CHAR_OUTPUT_PORT_TYPE_CACHE] = ___ARG1;"
-      (##structure-type ,port)))
+      "___ps->type_cache[___CHAR_OUTPUT_PORT_TYPE_CACHE] = ___ARG1;
+       ___ps->type_cache[___MUTEX_NOT_ABANDONED_SYM_CACHE] = ___ARG2;"
+      (##structure-type ,port)
+      (macro-mutex-state-not-abandoned)))
     (else
      #f)))
 

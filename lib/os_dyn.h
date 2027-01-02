@@ -56,6 +56,9 @@ typedef struct ___dl_entry
   {
     struct ___dl_entry *next;
     ___DL_DESCR descr;
+#if defined(USE_dlopen) && ___WORD_WIDTH == 64
+    void *mir_ctx;
+#endif
   } ___dl_entry;
 
 #endif
@@ -68,7 +71,12 @@ typedef struct ___dyn_module_struct
 
     ___dl_entry *dl_list;
 
+#if defined(USE_dlopen) && ___WORD_WIDTH == 64 && !defined(___USE_NO_THREAD_SYSTEM)
+    ___MUTEX_DECL(mir_mut)
+#define ___DYN_MODULE_INIT , 0, ___MUTEX_INIT_STATIC
+#else
 #define ___DYN_MODULE_INIT , 0
+#endif
 
 #endif
   } ___dyn_module;
@@ -87,6 +95,41 @@ extern ___SCMOBJ ___dynamic_load
          ___SCMOBJ linkername,
          void **linker),
         ());
+
+extern void ___mir_register_module_labels
+   ___P((___module_struct *module),
+        ());
+
+#if ___WORD_WIDTH == 64
+
+extern ___SCMOBJ ___mir_vector_cas
+   ___P((___processor_state ___ps,
+         ___SCMOBJ v,
+         ___SCMOBJ i,
+         ___SCMOBJ val,
+         ___SCMOBJ oldval),
+        ());
+
+extern ___SCMOBJ ___mir_processor
+   ___P((___processor_state ___ps,
+         ___SCMOBJ id),
+        ());
+
+extern void ___mir_primitive_lock
+   ___P((___processor_state ___ps,
+         ___SCMOBJ obj,
+         ___SCMOBJ next,
+         ___SCMOBJ current),
+        ());
+
+extern void ___mir_primitive_unlock
+   ___P((___processor_state ___ps,
+         ___SCMOBJ obj,
+         ___SCMOBJ next,
+         ___SCMOBJ current),
+        ());
+
+#endif
 
 
 /*---------------------------------------------------------------------------*/

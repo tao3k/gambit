@@ -28,6 +28,10 @@
 #define ___CB_R10 ___W_R10
 #undef ___RL_R10
 #define ___RL_R10 ___R_R10
+#ifdef ___MODULE_NAME
+#undef ___D_R10
+#define ___D_R10
+#endif
 #define ___V_R10
 #define ___F_R10
 #define ___S_R10
@@ -114,6 +118,10 @@ switch (na) \
 #define ___CB_R11 ___W_R11
 #undef ___RL_R11
 #define ___RL_R11 ___R_R11
+#ifdef ___MODULE_NAME
+#undef ___D_R11
+#define ___D_R11
+#endif
 #define ___V_R11
 #define ___F_R11
 #define ___S_R11
@@ -202,6 +210,10 @@ switch (na) \
 #define ___CB_R12 ___W_R12
 #undef ___RL_R12
 #define ___RL_R12 ___R_R12
+#ifdef ___MODULE_NAME
+#undef ___D_R12
+#define ___D_R12
+#endif
 #define ___V_R12
 #define ___F_R12
 #define ___S_R12
@@ -292,6 +304,10 @@ switch (na) \
 #define ___CB_R13 ___W_R13
 #undef ___RL_R13
 #define ___RL_R13 ___R_R13
+#ifdef ___MODULE_NAME
+#undef ___D_R13
+#define ___D_R13
+#endif
 #define ___V_R13
 #define ___F_R13
 #define ___S_R13
@@ -341,6 +357,10 @@ switch (na) \
 #define ___CB_R14 ___W_R14
 #undef ___RL_R14
 #define ___RL_R14 ___R_R14
+#ifdef ___MODULE_NAME
+#undef ___D_R14
+#define ___D_R14
+#endif
 #define ___V_R14
 #define ___F_R14
 #define ___S_R14
@@ -390,6 +410,10 @@ switch (na) \
 #define ___CB_R15 ___W_R15
 #undef ___RL_R15
 #define ___RL_R15 ___R_R15
+#ifdef ___MODULE_NAME
+#undef ___D_R15
+#define ___D_R15
+#endif
 #define ___V_R15
 #define ___F_R15
 #define ___S_R15
@@ -439,6 +463,10 @@ switch (na) \
 #define ___CB_R16 ___W_R16
 #undef ___RL_R16
 #define ___RL_R16 ___R_R16
+#ifdef ___MODULE_NAME
+#undef ___D_R16
+#define ___D_R16
+#endif
 #define ___V_R16
 #define ___F_R16
 #define ___S_R16
@@ -488,6 +516,10 @@ switch (na) \
 #define ___CB_R17 ___W_R17
 #undef ___RL_R17
 #define ___RL_R17 ___R_R17
+#ifdef ___MODULE_NAME
+#undef ___D_R17
+#define ___D_R17
+#endif
 #define ___V_R17
 #define ___F_R17
 #define ___S_R17
@@ -537,6 +569,10 @@ switch (na) \
 #define ___CB_R18 ___W_R18
 #undef ___RL_R18
 #define ___RL_R18 ___R_R18
+#ifdef ___MODULE_NAME
+#undef ___D_R18
+#define ___D_R18
+#endif
 #define ___V_R18
 #define ___F_R18
 #define ___S_R18
@@ -586,6 +622,10 @@ switch (na) \
 #define ___CB_R19 ___W_R19
 #undef ___RL_R19
 #define ___RL_R19 ___R_R19
+#ifdef ___MODULE_NAME
+#undef ___D_R19
+#define ___D_R19
+#endif
 #define ___V_R19
 #define ___F_R19
 #define ___S_R19
@@ -635,6 +675,10 @@ switch (na) \
 #define ___CB_R20 ___W_R20
 #undef ___RL_R20
 #define ___RL_R20 ___R_R20
+#ifdef ___MODULE_NAME
+#undef ___D_R20
+#define ___D_R20
+#endif
 #define ___V_R20
 #define ___F_R20
 #define ___S_R20
@@ -684,6 +728,10 @@ switch (na) \
 #define ___CB_R21 ___W_R21
 #undef ___RL_R21
 #define ___RL_R21 ___R_R21
+#ifdef ___MODULE_NAME
+#undef ___D_R21
+#define ___D_R21
+#endif
 #define ___V_R21
 #define ___F_R21
 #define ___S_R21
@@ -733,6 +781,10 @@ switch (na) \
 #define ___CB_R22 ___W_R22
 #undef ___RL_R22
 #define ___RL_R22 ___R_R22
+#ifdef ___MODULE_NAME
+#undef ___D_R22
+#define ___D_R22
+#endif
 #define ___V_R22
 #define ___F_R22
 #define ___S_R22
@@ -782,6 +834,10 @@ switch (na) \
 #define ___CB_R23 ___W_R23
 #undef ___RL_R23
 #define ___RL_R23 ___R_R23
+#ifdef ___MODULE_NAME
+#undef ___D_R23
+#define ___D_R23
+#endif
 #define ___V_R23
 #define ___F_R23
 #define ___S_R23
@@ -831,6 +887,10 @@ switch (na) \
 #define ___CB_R24 ___W_R24
 #undef ___RL_R24
 #define ___RL_R24 ___R_R24
+#ifdef ___MODULE_NAME
+#undef ___D_R24
+#define ___D_R24
+#endif
 #define ___V_R24
 #define ___F_R24
 #define ___S_R24
