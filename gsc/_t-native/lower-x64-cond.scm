@@ -352,6 +352,9 @@
            ((string=? h "U16VECTORINBOUNDSP")
             (x64-branch-inbounds! c args (nabi-sub-off-header abi) 1
                                   target-lbl sense? depth))
+           ((string=? h "U32VECTORINBOUNDSP")
+            (x64-branch-inbounds! c args (nabi-sub-off-header abi) 2
+                                  target-lbl sense? depth))
            ((string=? h "F64VECTORINBOUNDSP")
             (x64-branch-inbounds! c args (nabi-sub-off-header abi) 3
                                   target-lbl sense? depth))

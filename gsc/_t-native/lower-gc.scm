@@ -17,6 +17,19 @@
   (a64-ldp-post t A64-X15 A64-X16 A64-SP 16)
   (a64-ldp-post t A64-X13 A64-X14 A64-SP 16))
 
+;; Call a Gambit runtime GC barrier helper (static: direct BL; dynamic: indirect
+;; via ___local_gstate->fn so .o1 bundles have zero unresolved Gambit symbols
+;; even when loaded into statically linked hosts). x16/x17 are caller-saved
+;; scratch already preserved by nlow-save-w-regs!.
+(define (nlow-call-gc-helper! c sym gs-off)
+  (let ((t (nctx-text c)))
+    (if (nctx-dynamic? c)
+        (begin
+          (a64-adrp-ldr t A64-X16 "___local_gstate")
+          (a64-ldr-off t A64-X16 A64-X16 gs-off A64-X17)
+          (a64-blr t A64-X16))
+        (a64-bl-sym t sym))))
+
 ;; Emit inline production ___GENERATIONAL_GC=1 write barrier for a heap slot.
 ;; Precondition: obj-reg = x7 (owner Scheme object), slot-reg = x8 (&slot),
 ;;               val-reg = x9 (value to store). Clobbers x0..x3, x10..x12.
@@ -54,7 +67,7 @@
           (a64-mov t A64-X1 A64-X10)
           (a64-mov t A64-X2 A64-X11)
           (a64-mov t A64-X3 A64-X12)
-          (a64-bl-sym t "___gc_store_barrier_trap")
+          (nlow-call-gc-helper! c "___gc_store_barrier_trap" (nabi-gs-store-barrier-trap abi))
           (a64-ldp-post t slot-reg val-reg A64-SP 16)
           (nlow-restore-w-regs! t)
           (a64-ldp-post t A64-X29 A64-LR A64-SP 16)
@@ -80,7 +93,7 @@
           (a64-mov t A64-X11 slot-reg)
           (a64-mov t A64-X0 A64-PS)
           (a64-mov t A64-X1 A64-X11)
-          (a64-bl-sym t "___gc_satb_imm_trap")
+          (nlow-call-gc-helper! c "___gc_satb_imm_trap" (nabi-gs-satb-imm-trap abi))
           (a64-ldp-post t slot-reg val-reg A64-SP 16)
           (nlow-restore-w-regs! t)
           (a64-ldp-post t A64-X29 A64-LR A64-SP 16)
@@ -114,7 +127,7 @@
           (a64-stp-pre t slot-reg val-reg A64-SP -16)
           (a64-mov t A64-X1 slot-reg)
           (a64-mov t A64-X0 A64-PS)
-          (a64-bl-sym t "___gc_satb_imm_trap")
+          (nlow-call-gc-helper! c "___gc_satb_imm_trap" (nabi-gs-satb-imm-trap abi))
           (a64-ldp-post t slot-reg val-reg A64-SP 16)
           (a64-ldr-w-off t A64-X11 A64-PS (nabi-ps-satb-active abi) A64-X12)
           (a64-cmp-imm t A64-X11 1)
@@ -123,7 +136,7 @@
           (a64-stp-pre t slot-reg val-reg A64-SP -16)
           (a64-mov t A64-X1 val-reg)
           (a64-mov t A64-X0 A64-PS)
-          (a64-bl-sym t "___gc_satb_barrier_val")
+          (nlow-call-gc-helper! c "___gc_satb_barrier_val" (nabi-gs-satb-barrier-val abi))
           (a64-ldp-post t slot-reg val-reg A64-SP 16)
           (nbuf-label! t lbl-satb-pop)
           (nlow-restore-w-regs! t)
@@ -185,7 +198,7 @@
                   (a64-str-d-imm t i A64-SP (* i 8))
                   (lp (+ i 1)))))))
     (a64-mov t A64-X9 src-reg)
-    (a64-got-load t A64-X8 (native-glo-c-id glo-c-id))
+    (nlow-load-glo-struct! c A64-X8 glo-c-id)
     (a64-add-imm t A64-X8 A64-X8 (nabi-glo-val abi))
     (nlow-emit-set-glo! c A64-X8 A64-X9)
     (if (> fbytes 0)

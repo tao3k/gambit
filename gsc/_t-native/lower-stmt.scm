@@ -149,7 +149,7 @@
 
                  ((string=? h "SET_GLO")
                   (nlow-val! c (caddr args) A64-X9 A64-X0)
-                  (a64-got-load t A64-X8 (native-glo-c-id (cdr (cadr args))))
+                  (nlow-load-glo-struct! c A64-X8 (cdr (cadr args)))
                   (a64-add-imm t A64-X8 A64-X8 (nabi-glo-val abi))
                   (nlow-emit-set-glo! c A64-X8 A64-X9))
 
@@ -281,6 +281,16 @@
                   (a64-asr-imm t A64-X2 A64-X2 (nabi-tb-fixnum abi))
                   (a64-strh-reg t A64-X2 A64-X0 A64-X1))
 
+                 ((or (string=? h "U32VECTORSET") (string=? h "U32VECTORSETFIX"))
+                  (nlow-val! c (car args) A64-X0 A64-X1)
+                  (nlow-val! c (cadr args) A64-X1 A64-X2)
+                  (nlow-val! c (caddr args) A64-X2 A64-X3)
+                  (a64-add-offset t A64-X0 A64-X0 (nabi-sub-off-word abi 0) A64-X3)
+                  (a64-asr-imm t A64-X1 A64-X1 (nabi-tb-fixnum abi))
+                  (a64-lsl-imm t A64-X1 A64-X1 2)
+                  (a64-asr-imm t A64-X2 A64-X2 (nabi-tb-fixnum abi))
+                  (a64-str-w-reg t A64-X2 A64-X0 A64-X1))
+
                  ((string=? h "F64VECTORSET")
                   (nlow-val! c (car args) A64-X0 A64-X1)
                   (nlow-val! c (cadr args) A64-X1 A64-X2)
@@ -394,8 +404,16 @@
                   (nlow-emit-jump-pc! c))
 
                  ((string=? h "JUMPPRMFIXED_DIRECT")
-                  (nlow-emit-epilogue! c)
-                  (a64-b-sym t (string-append "___GFM_" (native-mangle-c-id (cdr (caddr args))))))
+                  (if (nctx-dynamic? c)
+                      (begin
+                        (nlow-val! c (cadr args) A64-X8 A64-X0)
+                        (a64-ldur t A64-X0 A64-X8 (nabi-lbl-off-host-label abi))
+                        (a64-sub-imm t A64-PC A64-X8 (nabi-sizeof-lbl abi))
+                        (nlow-emit-epilogue! c)
+                        (a64-br t A64-X0))
+                      (begin
+                        (nlow-emit-epilogue! c)
+                        (a64-b-sym t (string-append "___GFM_" (native-mangle-c-id (cdr (caddr args))))))))
 
                  ((string=? h "JUMPPRMFIXED")
                   (nlow-val! c (cadr args) A64-X8 A64-X0)
@@ -405,28 +423,28 @@
                   (a64-br t A64-X0))
 
                  ((string=? h "JUMPGLOSAFE")
-                  (let ((glo-sym (native-glo-c-id (cdr (caddr args)))))
+                  (let ((glo-name (cdr (caddr args))))
                     (nlow-emit-set-nargs! c (car args))
-                    (a64-got-load t A64-X9 glo-sym)
+                    (nlow-load-glo-struct! c A64-X9 glo-name)
                     (a64-ldr-imm t A64-R4 A64-X9 (nabi-glo-val abi))
                     (nlow-emit-proc-check-jump!
                       c
                       (nabi-ps-h-not-proc-glo abi)
                       (lambda ()
-                        (a64-got-load t A64-X9 glo-sym)
+                        (nlow-load-glo-struct! c A64-X9 glo-name)
                         (a64-str-imm t A64-X9 A64-PS (nabi-ps-temp4 abi))))))
 
                  ((string=? h "JUMPGLONOTSAFE")
-                  (let ((glo-sym (native-glo-c-id (cdr (caddr args)))))
+                  (let ((glo-name (cdr (caddr args))))
                     (nlow-emit-set-nargs! c (car args))
-                    (a64-got-load t A64-X9 glo-sym)
+                    (nlow-load-glo-struct! c A64-X9 glo-name)
                     (a64-ldr-imm t A64-R4 A64-X9 (nabi-glo-val abi))
                     (a64-ldur t A64-PC A64-R4 (nabi-lbl-off-entry abi))
                     (nlow-emit-jump-pc! c)))
 
                  ((string=? h "JUMPGLOFIXED")
-                  (let ((glo-sym (native-glo-c-id (cdr (caddr args)))))
-                    (a64-got-load t A64-X9 glo-sym)
+                  (let ((glo-name (cdr (caddr args))))
+                    (nlow-load-glo-struct! c A64-X9 glo-name)
                     (a64-ldr-imm t A64-R4 A64-X9 (nabi-glo-val abi))
                     (a64-ldur t A64-X8 A64-R4 (nabi-lbl-off-entry abi))
                     (a64-ldur t A64-X0 A64-X8 (nabi-lbl-off-host-label abi))

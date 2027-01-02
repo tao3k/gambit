@@ -447,6 +447,11 @@
   (nbuf-u8! b #xff)
   (x64-modrm-reg b 4 reg))
 
+(define (x64-call-reg b reg)
+  (x64-rex b 0 0 0 reg)
+  (nbuf-u8! b #xff)
+  (x64-modrm-reg b 2 reg))
+
 (define (x64-ret b)
   (nbuf-u8! b #xc3))
 

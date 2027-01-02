@@ -38,6 +38,18 @@
   (x64-load64 t X64-R11 X64-RSP 64)
   (x64-add-imm t X64-RSP X64-CSAVE-BYTES))
 
+;; Call a Gambit runtime GC barrier helper (static: direct CALL; dynamic: indirect
+;; via ___local_gstate->fn so .o1 bundles have zero unresolved Gambit symbols
+;; even in statically linked hosts). X64-RAX is already saved by x64-save-c-regs!.
+(define (x64-call-gc-helper! c sym gs-off)
+  (let ((t (nctx-text c)))
+    (if (nctx-dynamic? c)
+        (begin
+          (x64-load-sym t X64-RAX "___local_gstate")
+          (x64-load64 t X64-RAX X64-RAX gs-off)
+          (x64-call-reg t X64-RAX))
+        (x64-call-sym t sym))))
+
 ;; Emit inline production ___GENERATIONAL_GC=1 write barrier for a heap slot.
 ;; Precondition: obj-reg = X64-RAX, slot-reg = X64-R9, val-reg = X64-R10.
 ;; Clobbers X64-R11 and X64-SCR; preserves all 9 GVM regs.
@@ -73,7 +85,7 @@
           (x64-mov t X64-RSI obj-reg)
           (x64-mov t X64-RDX slot-reg)
           (x64-mov t X64-RCX val-reg)
-          (x64-call-sym t "___gc_store_barrier_trap")
+          (x64-call-gc-helper! c "___gc_store_barrier_trap" (nabi-gs-store-barrier-trap abi))
           (x64-restore-c-regs! t)
           (x64-store64 t slot-reg 0 val-reg)
           (x64-jmp t lbl-done)
@@ -88,7 +100,7 @@
           (x64-save-c-regs! t)
           (x64-mov t X64-RDI X64-PS)
           (x64-mov t X64-RSI slot-reg)
-          (x64-call-sym t "___gc_satb_imm_trap")
+          (x64-call-gc-helper! c "___gc_satb_imm_trap" (nabi-gs-satb-imm-trap abi))
           (x64-restore-c-regs! t)
           (x64-store64 t slot-reg 0 val-reg)
           (nbuf-label! t lbl-done)))))
@@ -116,7 +128,7 @@
           (x64-save-c-regs! t)
           (x64-mov t X64-RSI slot-reg)
           (x64-mov t X64-RDI X64-PS)
-          (x64-call-sym t "___gc_satb_imm_trap")
+          (x64-call-gc-helper! c "___gc_satb_imm_trap" (nabi-gs-satb-imm-trap abi))
           (x64-load32z t X64-R11 X64-PS (nabi-ps-satb-active abi))
           (x64-cmp-imm t X64-R11 1)
           (x64-jcc t X64-LE lbl-satb-pop)
@@ -126,7 +138,7 @@
           (x64-jcc t X64-E lbl-satb-pop)
           (x64-mov t X64-RDI X64-PS)
           (x64-mov t X64-RSI X64-RAX)
-          (x64-call-sym t "___gc_satb_barrier_val")
+          (x64-call-gc-helper! c "___gc_satb_barrier_val" (nabi-gs-satb-barrier-val abi))
           (nbuf-label! t lbl-satb-pop)
           (x64-restore-c-regs! t)
           (nbuf-label! t lbl-satb-done)
@@ -176,7 +188,7 @@
                 (begin
                   (x64-store-sd t X64-RSP (* i 8) i)
                   (lp (+ i 1)))))))
-    (x64-got-load t X64-R9 (native-glo-c-id glo-c-id))
+    (x64-load-glo-struct! c X64-R9 glo-c-id)
     (x64-add-offset t X64-R9 X64-R9 (nabi-glo-val abi))
     (x64-emit-set-glo! c X64-R9 X64-R10)
     (if (> fbytes 0)
@@ -192,7 +204,8 @@
 
 ;; Emit SysV AMD64 C-ABI module entry/init routines (___setup_mod, ___init_mod,
 ;; ___LNK_<mod>) into nobj-text. Called from module-meta.scm when arch == 'x86-64.
-(define (nmeta-emit-x64-entry-procs! o abi linker-sym syms keys mod-prms mod-glos)
+(define (nmeta-emit-x64-entry-procs! o abi linker-sym syms keys mod-prms mod-glos
+                                     #!optional (dynamic? #f))
   (let ((text     (nobj-text o))
         (ws       (nabi-ws abi))
         (lbl-size (nabi-sizeof-lbl abi)))
@@ -202,12 +215,15 @@
     (if (not (null? mod-prms))
         (begin
           (x64-load-sym text X64-R10 "___lp")
+          (if dynamic? (x64-lea-sym text X64-HP "___glotbl"))
           (for-each
             (lambda (mp)
-              (let ((glo-sym (car mp))
+              (let ((glo-ref (car mp))
                     (lbl-idx (cadr mp)))
                 (x64-add-offset text X64-R9 X64-R10 (* lbl-idx lbl-size))
-                (x64-got-load text X64-R11 glo-sym)
+                (if dynamic?
+                    (x64-load64 text X64-R11 X64-HP (* glo-ref ws))
+                    (x64-got-load text X64-R11 glo-ref))
                 (x64-store64 text X64-R11 (nabi-glo-prm abi) X64-R9)))
             mod-prms)))
     (x64-mov-imm64 text X64-RAX 0)
@@ -219,12 +235,15 @@
     (if (not (null? mod-glos))
         (begin
           (x64-load-sym text X64-R10 "___lp")
+          (if dynamic? (x64-lea-sym text X64-HP "___glotbl"))
           (for-each
             (lambda (mg)
-              (let ((glo-sym (car mg))
+              (let ((glo-ref (car mg))
                     (lbl-idx (cadr mg)))
                 (x64-add-offset text X64-R9 X64-R10 (* lbl-idx lbl-size))
-                (x64-got-load text X64-R11 glo-sym)
+                (if dynamic?
+                    (x64-load64 text X64-R11 X64-HP (* glo-ref ws))
+                    (x64-got-load text X64-R11 glo-ref))
                 (x64-store64 text X64-R11 (nabi-glo-val abi) X64-R9)))
             mod-glos)))
     (x64-mov-imm64 text X64-RAX 0)
@@ -233,7 +252,11 @@
     ;; 3. Exported ___LNK_<mod>
     (x64-align-nop! text 16)
     (nobj-def-sym! o linker-sym 'text (nbuf-len text) #t)
-    (if (not (null? syms))
+    (if dynamic?
+        (begin
+          (x64-lea-sym text X64-RAX "___local_gstate")
+          (x64-store64 text X64-RAX 0 X64-RDI)))
+    (if (and (not dynamic?) (not (null? syms)))
         (begin
           (x64-lea-sym text X64-R10 "___symtbl")
           (for-each
@@ -243,7 +266,7 @@
                 (x64-got-load text X64-R9 csym)
                 (x64-store64 text X64-R10 (* idx ws) X64-R9)))
             syms)))
-    (if (not (null? keys))
+    (if (and (not dynamic?) (not (null? keys)))
         (begin
           (x64-lea-sym text X64-R10 "___keytbl")
           (for-each

@@ -129,7 +129,7 @@
 
                  ((string=? h "SET_GLO")
                   (x64-val! c (caddr args) X64-R10 0)
-                  (x64-got-load t X64-R9 (native-glo-c-id (cdr (cadr args))))
+                  (x64-load-glo-struct! c X64-R9 (cdr (cadr args)))
                   (x64-add-offset t X64-R9 X64-R9 (nabi-glo-val abi))
                   (x64-emit-set-glo! c X64-R9 X64-R10))
 
@@ -241,6 +241,14 @@
                   (x64-sar-imm t X64-R9 (nabi-tb-fixnum abi))
                   (x64-sar-imm t X64-R10 (nabi-tb-fixnum abi))
                   (x64-store16-sib t X64-RAX X64-R9 1 (nabi-sub-off-word abi 0) X64-R10))
+
+                 ((or (string=? h "U32VECTORSET") (string=? h "U32VECTORSETFIX"))
+                  (x64-val! c (car args) X64-RAX 0)
+                  (x64-val! c (cadr args) X64-R9 1)
+                  (x64-val! c (caddr args) X64-R10 2)
+                  (x64-sar-imm t X64-R9 (nabi-tb-fixnum abi))
+                  (x64-sar-imm t X64-R10 (nabi-tb-fixnum abi))
+                  (x64-store32-sib t X64-RAX X64-R9 2 (nabi-sub-off-word abi 0) X64-R10))
 
                  ((string=? h "F64VECTORSET")
                   (x64-val! c (car args) X64-RAX 0)
@@ -356,8 +364,16 @@
                   (x64-emit-jump-pc! c))
 
                  ((string=? h "JUMPPRMFIXED_DIRECT")
-                  (x64-emit-epilogue! c)
-                  (x64-jmp-sym t (string-append "___GFM_" (native-mangle-c-id (cdr (caddr args))))))
+                  (if (nctx-dynamic? c)
+                      (begin
+                        (x64-val! c (cadr args) X64-R9 0)
+                        (x64-load64 t X64-RAX X64-R9 (nabi-lbl-off-host-label abi))
+                        (x64-add-offset t X64-PC X64-R9 (- (nabi-sizeof-lbl abi)))
+                        (x64-emit-epilogue! c)
+                        (x64-jmp-reg t X64-RAX))
+                      (begin
+                        (x64-emit-epilogue! c)
+                        (x64-jmp-sym t (string-append "___GFM_" (native-mangle-c-id (cdr (caddr args))))))))
 
                  ((string=? h "JUMPPRMFIXED")
                   (x64-val! c (cadr args) X64-R9 0)
@@ -367,28 +383,28 @@
                   (x64-jmp-reg t X64-RAX))
 
                  ((string=? h "JUMPGLOSAFE")
-                  (let ((glo-sym (native-glo-c-id (cdr (caddr args)))))
+                  (let ((glo-name (cdr (caddr args))))
                     (x64-emit-set-nargs! c (car args))
-                    (x64-got-load t X64-R9 glo-sym)
+                    (x64-load-glo-struct! c X64-R9 glo-name)
                     (x64-load64 t X64-R4 X64-R9 (nabi-glo-val abi))
                     (x64-emit-proc-check-jump!
                       c
                       (nabi-ps-h-not-proc-glo abi)
                       (lambda ()
-                        (x64-got-load t X64-R9 glo-sym)
+                        (x64-load-glo-struct! c X64-R9 glo-name)
                         (x64-store64 t X64-PS (nabi-ps-temp4 abi) X64-R9)))))
 
                  ((string=? h "JUMPGLONOTSAFE")
-                  (let ((glo-sym (native-glo-c-id (cdr (caddr args)))))
+                  (let ((glo-name (cdr (caddr args))))
                     (x64-emit-set-nargs! c (car args))
-                    (x64-got-load t X64-R9 glo-sym)
+                    (x64-load-glo-struct! c X64-R9 glo-name)
                     (x64-load64 t X64-R4 X64-R9 (nabi-glo-val abi))
                     (x64-load64 t X64-PC X64-R4 (nabi-lbl-off-entry abi))
                     (x64-emit-jump-pc! c)))
 
                  ((string=? h "JUMPGLOFIXED")
-                  (let ((glo-sym (native-glo-c-id (cdr (caddr args)))))
-                    (x64-got-load t X64-R9 glo-sym)
+                  (let ((glo-name (cdr (caddr args))))
+                    (x64-load-glo-struct! c X64-R9 glo-name)
                     (x64-load64 t X64-R4 X64-R9 (nabi-glo-val abi))
                     (x64-load64 t X64-R9 X64-R4 (nabi-lbl-off-entry abi))
                     (x64-load64 t X64-RAX X64-R9 (nabi-lbl-off-host-label abi))

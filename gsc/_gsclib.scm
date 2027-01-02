@@ -424,31 +424,51 @@
                    (opt-empty? pkg-config)
                    (opt-empty? pkg-config-path)
                    (c#targ-native-obj-enabled?)))
+             (try-native-dyn?
+              (and (##not input-is-target-file?)
+                   (##eq? (c#target-name target) 'C)
+                   (##eq? type 'dyn)
+                   (opt-empty? cc)
+                   native-cc-opts-ok?
+                   (opt-empty? pkg-config)
+                   (opt-empty? pkg-config-path)
+                   (c#targ-native-obj-enabled?)))
+             (nat-dyn-obj-filename
+              (and try-native-dyn?
+                   (##string-append output-filename ".nat.o")))
              (mir-dyn-emitted? #f)
              (native-obj-emitted? #f)
+             (native-dyn-emitted? #f)
              (compiled-ok?
               (or input-is-target-file?
                   (cond
-                   (try-native-obj?
+                   ((or try-native-obj? try-native-dyn?)
                     (let ((prev-out c#targ-native-obj-output)
                           (prev-em  c#targ-native-obj-emitted?)
-                          (prev-kt  c#targ-native-obj-keep-temp?))
+                          (prev-kt  c#targ-native-obj-keep-temp?)
+                          (prev-dyn c#targ-native-obj-dynamic?))
                       (##dynamic-wind
                        (lambda ()
-                         (c#targ-native-obj-output-set! output-filename)
+                         (c#targ-native-obj-output-set!
+                          (if try-native-dyn? nat-dyn-obj-filename output-filename))
                          (c#targ-native-obj-emitted?-set! #f)
                          (c#targ-native-obj-keep-temp?-set!
-                          (##not (##not (##assq 'keep-temp options)))))
+                          (and try-native-obj?
+                               (##not (##not (##assq 'keep-temp options)))))
+                         (c#targ-native-obj-dynamic?-set! try-native-dyn?))
                        (lambda ()
                          (let ((res (c#cf filename-or-source
                                           options
                                           (lambda () target-filename))))
-                           (set! native-obj-emitted? c#targ-native-obj-emitted?)
+                           (if try-native-dyn?
+                               (set! native-dyn-emitted? c#targ-native-obj-emitted?)
+                               (set! native-obj-emitted? c#targ-native-obj-emitted?))
                            res))
                        (lambda ()
                          (c#targ-native-obj-output-set! prev-out)
                          (c#targ-native-obj-emitted?-set! prev-em)
-                         (c#targ-native-obj-keep-temp?-set! prev-kt)))))
+                         (c#targ-native-obj-keep-temp?-set! prev-kt)
+                         (c#targ-native-obj-dynamic?-set! prev-dyn)))))
                    (try-mir-dyn?
                     (let ((prev-out c#targ-direct-mir-dyn-output)
                           (prev-em  c#targ-direct-mir-dyn-emitted?))
@@ -485,40 +505,74 @@
                                 options
                                 (lambda () target-filename)))))))))
         (and compiled-ok?
-             (if (or mir-dyn-emitted? native-obj-emitted?)
-                 output-filename
-                 (let* ((target-filename-relative-to-output-dir
-                         (##path-relative-to-dir target-filename output-dir))
-                        (exit-status
-                         (##gambuild
-                          (c#target-name target)
-                          type
-                          output-dir
-                          (##assq 'verbose options)
-                          (##gambuild-params
-                           (##base-library-from-base base)
-                           (##list target-filename-relative-to-output-dir)
-                           output-filename-no-dir
-                           cc
-                           cc-options
-                           ld-options-prelude
-                           ld-options
-                           pkg-config
-                           pkg-config-path
-                           target-filename-relative-to-output-dir))))
-                   (if (and (##not (##assq 'keep-temp options))
-                            (##not (##string=? filename target-filename)))
-                       (let ((mir-filename
-                              (##string-append (##path-strip-extension target-filename)
-                                               ".mir")))
-                         (##delete-file target-filename)
-                         (if (##file-exists? mir-filename)
-                             (##delete-file mir-filename))))
-                   (if (##fx= exit-status 0)
-                       output-filename
-                       (##raise-error-exception
-                        "target compilation or link failed while compiling"
-                        (##list filename))))))))))
+             (cond
+              ((or mir-dyn-emitted? native-obj-emitted?)
+               output-filename)
+              (native-dyn-emitted?
+               (let* ((nat-obj-rel
+                       (##path-relative-to-dir nat-dyn-obj-filename output-dir))
+                      (exit-status
+                       (##dynamic-wind
+                        (lambda () #f)
+                        (lambda ()
+                          (##gambuild
+                           (c#target-name target)
+                           'dyn
+                           output-dir
+                           (##assq 'verbose options)
+                           (##gambuild-params
+                            (##base-library-from-base base)
+                            (##list nat-obj-rel)
+                            output-filename-no-dir
+                            cc
+                            ""
+                            ld-options-prelude
+                            ld-options
+                            ""
+                            ""
+                            "")))
+                        (lambda ()
+                          (if (and (##not (##assq 'keep-temp options))
+                                   (##file-exists? nat-dyn-obj-filename))
+                              (##delete-file nat-dyn-obj-filename))))))
+                 (if (##fx= exit-status 0)
+                     output-filename
+                     (##raise-error-exception
+                      "target compilation or link failed while compiling"
+                      (##list filename)))))
+              (else
+               (let* ((target-filename-relative-to-output-dir
+                       (##path-relative-to-dir target-filename output-dir))
+                      (exit-status
+                       (##gambuild
+                        (c#target-name target)
+                        type
+                        output-dir
+                        (##assq 'verbose options)
+                        (##gambuild-params
+                         (##base-library-from-base base)
+                         (##list target-filename-relative-to-output-dir)
+                         output-filename-no-dir
+                         cc
+                         cc-options
+                         ld-options-prelude
+                         ld-options
+                         pkg-config
+                         pkg-config-path
+                         target-filename-relative-to-output-dir))))
+                 (if (and (##not (##assq 'keep-temp options))
+                          (##not (##string=? filename target-filename)))
+                     (let ((mir-filename
+                            (##string-append (##path-strip-extension target-filename)
+                                             ".mir")))
+                       (##delete-file target-filename)
+                       (if (##file-exists? mir-filename)
+                           (##delete-file mir-filename))))
+                 (if (##fx= exit-status 0)
+                     output-filename
+                     (##raise-error-exception
+                      "target compilation or link failed while compiling"
+                      (##list filename)))))))))))
 
 (define (##build-module path target options)
   (let ((options
@@ -874,7 +928,9 @@
                                                                            opt-toks
                                                                            dyn-toks
                                                                            ddyn-toks)
-                                                                 pch-mode)))))))
+                                                                 pch-mode
+                                                                 (##append (##cdr cc-toks)
+                                                                           dyn-toks))))))))
                                            (loop (##fx+ n 1)
                                                  (or def-cor (##gambuild-parse-sh-dquoted ln "GAMBUILD_DEFAULT_CORCXXFLAGS"))
                                                  (or def-ld  (##gambuild-parse-sh-dquoted ln "LDFLAGS_GAMBUILD"))
@@ -990,61 +1046,99 @@
          (and (or (##not cc) (##string=? cc ""))
               (or (##not pc) (##string=? pc ""))
               (or (##not pcp) (##string=? pcp ""))
-              (or (##not ldp) (##string=? ldp ""))
-              (or (##not ld) (##string=? ld ""))
               (##string? in-f)
               (##fx> (##string-length in-f) 0)
               (##not (##gambuild-str-contains-char? in-f #\newline))
               (##string? out-f)
               (##fx> (##string-length out-f) 0)
-              (or (##not meta-f) (##string=? meta-f "") (##string=? meta-f in-f))
-              (let ((cco-toks (if (and (##string? cco)
-                                       (##fx> (##string-length cco) 0))
-                                  (##gambuild-split-safe-tokens cco)
-                                  '())))
-                (and cco-toks
-                     (or (##null? cco-toks)
-                         (and (##null? (##cdr cco-toks))
-                              (##string=? (##car cco-toks) "-g")))
-                     (let* ((g? (##pair? cco-toks))
-                            (spec (##gambuild-load-direct-c-spec path)))
-                       (and spec
-                            (let* ((inc-dir
-                                    (##path-strip-trailing-directory-separator
-                                     (##path-normalize-directory-existing "~~include")))
-                                   (pch-args
-                                    (##gambuild-resolve-warm-pch
-                                     (##vector-ref spec 3) inc-dir op g?))
-                                   (full-in
-                                    (##path-expand in-f output-dir)))
-                              (and pch-args
-                                   (##gambuild-c-file-simple? full-in)
-                                   (let* ((exe (##vector-ref spec 0))
-                                          (base-args
-                                           (if (##eq? op 'obj)
-                                               (##vector-ref spec 1)
-                                               (##vector-ref spec 2)))
-                                          (inc-arg (##string-append "-I" inc-dir))
-                                          (tail-args
-                                           (if (##eq? op 'obj)
-                                               (##append
-                                                (##list inc-arg "-c" "-o" out-f)
-                                                pch-args
-                                                cco-toks
-                                                (##list in-f))
-                                               (##append
-                                                (##list inc-arg "-o" out-f)
-                                                pch-args
-                                                cco-toks
-                                                (##list in-f)))))
-                                     (##tty-mode-reset)
-                                     (##run-subprocess
-                                      exe
-                                      (##append base-args tail-args)
-                                      #f
-                                      #f
-                                      output-dir
-                                      '()))))))))))))
+              ;; Fast direct-link path for pre-compiled native .o -> dynamic .o1
+              (if (and (##eq? op 'dyn)
+                       (##gambuild-str-suffix? in-f ".o")
+                       (or (##not cco) (##string=? cco "")))
+                  (let ((ldp-toks (if (and (##string? ldp) (##fx> (##string-length ldp) 0))
+                                      (##gambuild-split-safe-tokens ldp)
+                                      '()))
+                        (ld-toks  (if (and (##string? ld) (##fx> (##string-length ld) 0))
+                                      (##gambuild-split-safe-tokens ld)
+                                      '()))
+                        (spec     (##gambuild-load-direct-c-spec path)))
+                    (and ldp-toks ld-toks spec
+                         (let* ((exe (##vector-ref spec 0))
+                                (dyn-link (##vector-ref spec 4))
+                                (has-bundle?
+                                 (let lp ((xs dyn-link))
+                                   (and (##pair? xs)
+                                        (or (##string=? (##car xs) "-bundle")
+                                            (lp (##cdr xs))))))
+                                (has-dyn-lookup?
+                                 (let lp ((xs (##append dyn-link ldp-toks ld-toks)))
+                                   (and (##pair? xs)
+                                        (or (##string=? (##car xs) "-Wl,-undefined,dynamic_lookup")
+                                            (##string=? (##car xs) "dynamic_lookup")
+                                            (lp (##cdr xs))))))
+                                (mac-extra
+                                 (if (and has-bundle? (##not has-dyn-lookup?))
+                                     (##list "-Wl,-undefined,dynamic_lookup")
+                                     '()))
+                                (args
+                                 (##append dyn-link
+                                           (##list "-o" out-f)
+                                           ldp-toks
+                                           (##list in-f)
+                                           ld-toks
+                                           mac-extra)))
+                           (##tty-mode-reset)
+                           (##run-subprocess exe args #f #f output-dir '()))))
+                  (and (or (##not ldp) (##string=? ldp ""))
+                       (or (##not ld) (##string=? ld ""))
+                       (or (##not meta-f) (##string=? meta-f "") (##string=? meta-f in-f))
+                       (let ((cco-toks (if (and (##string? cco)
+                                                (##fx> (##string-length cco) 0))
+                                           (##gambuild-split-safe-tokens cco)
+                                           '())))
+                         (and cco-toks
+                              (or (##null? cco-toks)
+                                  (and (##null? (##cdr cco-toks))
+                                       (##string=? (##car cco-toks) "-g")))
+                              (let* ((g? (##pair? cco-toks))
+                                     (spec (##gambuild-load-direct-c-spec path)))
+                                (and spec
+                                     (let* ((inc-dir
+                                             (##path-strip-trailing-directory-separator
+                                              (##path-normalize-directory-existing "~~include")))
+                                            (pch-args
+                                             (##gambuild-resolve-warm-pch
+                                              (##vector-ref spec 3) inc-dir op g?))
+                                            (full-in
+                                             (##path-expand in-f output-dir)))
+                                       (and pch-args
+                                            (##gambuild-c-file-simple? full-in)
+                                            (let* ((exe (##vector-ref spec 0))
+                                                   (base-args
+                                                    (if (##eq? op 'obj)
+                                                        (##vector-ref spec 1)
+                                                        (##vector-ref spec 2)))
+                                                   (inc-arg (##string-append "-I" inc-dir))
+                                                   (tail-args
+                                                    (if (##eq? op 'obj)
+                                                        (##append
+                                                         (##list inc-arg "-c" "-o" out-f)
+                                                         pch-args
+                                                         cco-toks
+                                                         (##list in-f))
+                                                        (##append
+                                                         (##list inc-arg "-o" out-f)
+                                                         pch-args
+                                                         cco-toks
+                                                         (##list in-f)))))
+                                              (##tty-mode-reset)
+                                              (##run-subprocess
+                                               exe
+                                               (##append base-args tail-args)
+                                               #f
+                                               #f
+                                               output-dir
+                                               '()))))))))))))))
 
 (define (##gambuild
          target

@@ -389,6 +389,10 @@
             (nlow-branch-inbounds! c args (nabi-sub-off-header abi) 1
                                    target-lbl sense? tmp-lo))
 
+           ((string=? h "U32VECTORINBOUNDSP")
+            (nlow-branch-inbounds! c args (nabi-sub-off-header abi) 2
+                                   target-lbl sense? tmp-lo))
+
            ((string=? h "F64VECTORINBOUNDSP")
             (nlow-branch-inbounds! c args (nabi-sub-off-header abi) 3
                                    target-lbl sense? tmp-lo))
