@@ -405,7 +405,29 @@
                           (nlow-emit-epilogue! c)
                           (a64-br t A64-X0)))))
 
-                 ((or (string=? h "JUMPINTHOST") (string=? h "JUMPINT") (string=? h "JUMPPRM"))
+                 ((string=? h "JUMPINTHOST")
+                  (nlow-emit-set-nargs! c (car args))
+                  (let* ((glbl-arg (nlow-unwrap (caddr args)))
+                         (lbl-num  (and (pair? glbl-arg)
+                                        (eq? (car glbl-arg) 'glbl)
+                                        (nlow-unwrap (cadr glbl-arg))))
+                         (host-sym (cdr (cadddr args)))
+                         (host-id  (native-mangle-c-id
+                                     (if (pair? host-sym)
+                                         (string-append (targ-cell-val (car host-sym))
+                                                        (cdr host-sym))
+                                         host-sym)))
+                         (entry-s  (and (equal? lbl-num 0)
+                                        (table-ref (nctx-entry-tbl c) host-id #f))))
+                    (if entry-s
+                        (begin
+                          (nlow-emit-epilogue! c)
+                          (a64-b-sym t entry-s))
+                        (begin
+                          (nlow-val! c (cadr args) A64-PC A64-X0)
+                          (nlow-emit-jump-pc! c)))))
+
+                 ((or (string=? h "JUMPINT") (string=? h "JUMPPRM"))
                   (nlow-emit-set-nargs! c (car args))
                   (nlow-val! c (cadr args) A64-PC A64-X0)
                   (nlow-emit-jump-pc! c))

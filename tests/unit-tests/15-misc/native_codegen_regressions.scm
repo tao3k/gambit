@@ -213,3 +213,34 @@
   (test-equal #t (vector-ref r 1))
   (test-equal #f (vector-ref r 2))
   (test-equal "hello\nworld! 123" (vector-ref r 3)))
+
+;; Direct intra-module JUMPINTHOST calls across optional, rest, and keyword
+;; procedures (with and without spill frames), plus 0-arg checked entries.
+(define (test-jumpinthost-zero) 17)
+(define (test-jumpinthost-opt a #!optional (b 10) (c 20))
+  (+ a b c))
+(define (test-jumpinthost-rest a . xs)
+  (let lp ((ys xs) (acc a))
+    (if (null? ys) acc (lp (cdr ys) (+ acc (car ys))))))
+(define (test-jumpinthost-key a #!key (k 5) (m 3))
+  (+ a (* k m)))
+
+(define (test-native-direct-jumpinthost n)
+  (let lp ((i 0) (acc 0))
+    (if (< i n)
+        (let* ((z  (test-jumpinthost-zero))
+               (o1 (test-jumpinthost-opt i))
+               (o2 (test-jumpinthost-opt i 2))
+               (o3 (test-jumpinthost-opt i 2 3))
+               (r1 (test-jumpinthost-rest i 1 2 3))
+               (k1 (test-jumpinthost-key i))
+               (k2 (test-jumpinthost-key i k: 7 m: 4)))
+          (lp (+ i 1) (+ acc z o1 o2 o3 r1 k1 k2)))
+        acc)))
+
+(test-equal
+  (let lp ((i 0) (acc 0))
+    (if (< i 200)
+        (lp (+ i 1) (+ acc 17 (+ i 30) (+ i 22) (+ i 5) (+ i 6) (+ i 15) (+ i 28)))
+        acc))
+  (test-native-direct-jumpinthost 200))

@@ -11,8 +11,11 @@
         (let ((n   (nlow-int-val (cadr u)))
               (t   (nctx-text c))
               (abi (nctx-abi c)))
-          (a64-mov-imm64 t A64-X8 n)
-          (a64-str-imm t A64-X8 A64-PS (nabi-ps-na abi))))))
+          (if (= n 0)
+              (a64-str-imm t A64-XZR A64-PS (nabi-ps-na abi))
+              (begin
+                (a64-mov-imm64 t A64-X8 n)
+                (a64-str-imm t A64-X8 A64-PS (nabi-ps-na abi))))))))
 
 (define (nlow-emit-epilogue! c)
   (let ((fb (nctx-frame-bytes c)))
