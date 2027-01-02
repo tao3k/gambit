@@ -260,119 +260,136 @@
                 (display "(write (run-all))\n(newline)\n" p)))
 
             ;; 1. Compile with GAMBIT_DIRECT_MIR=1 under standard C11 / MIR host contract.
-            (dynamic-wind
-              (lambda () (setenv "GAMBIT_DIRECT_MIR" "1"))
-              (lambda ()
-                (run-process-checked
-                 gsc-bin
-                 (list gsc-rt-opt "-f" "-no-c-entries" "-c" "-o" src-c src-scm)))
-              (lambda () (setenv "GAMBIT_DIRECT_MIR")))
+            (let ((mir-abi-ok?
+                   (string=?
+                    (run-process-checked
+                     gsc-bin
+                     (list gsc-rt-opt "-e"
+                           "(display (if (c#**host-mir-abi-layout) \"YES\" \"NO\"))"))
+                    "YES")))
+              (dynamic-wind
+                (lambda () (setenv "GAMBIT_DIRECT_MIR" "1"))
+                (lambda ()
+                  (run-process-checked
+                   gsc-bin
+                   (list gsc-rt-opt "-f" "-no-c-entries" "-c" "-o" src-c src-scm)))
+                (lambda () (setenv "GAMBIT_DIRECT_MIR")))
 
-            (test-assert (file-exists? src-c))
-            (test-assert (file-exists? src-mir))
+              (test-assert (file-exists? src-c))
+              (if (not mir-abi-ok?)
+                  (begin
+                    ;; Under generational GC / multi-VM hosts where MIR ABI layout
+                    ;; is unavailable, Direct-MIR must fail closed cleanly to pure C.
+                    (test-assert (not (file-exists? src-mir)))
+                    (run-process-checked
+                     gsc-bin
+                     (list gsc-rt-opt "-f" "-exe" "-cc-options" "-U___SINGLE_HOST" "-o" ora-exe src-c))
+                    (let ((c-oracle-out (run-process-checked ora-exe '("-:dq"))))
+                      (test-assert (not (not (string-contains-sub c-oracle-out "#(6765 96 96 28 2500 40 "))))))
+                  (begin
+                    (test-assert (file-exists? src-mir))
+                    (let ((c-txt (read-text-file src-c))
+                          (mir-txt (read-text-file src-mir)))
+                      ;; Linker metadata records direct-mir admission ratio.
+                      (test-assert (not (not (string-contains-sub c-txt "direct-mir"))))
+                      ;; Pure-GVM procedures are clustered into bounded MIR host functions
+                      ;; and mapped via #define ___H_<proc> ___MIR{C,H}_... in Shard 0 C.
+                      (test-assert (not (not (string-contains-sub mir-txt "MIRC_"))))
+                      (test-assert (not (not (string-contains-sub c-txt "extern void ___MIRC_"))))
+                      (test-assert (not (not (string-contains-sub c-txt "#define ___H_fib_2d_tail ___MIR"))))
+                      (test-assert (not (not (string-contains-sub c-txt "#define ___H_tree_2d_sum ___MIR"))))
+                      (test-assert (not (not (string-contains-sub c-txt "#define ___H_make_2d_adder ___MIR"))))
+                      (test-assert (not (not (string-contains-sub c-txt "#define ___H_flo_2d_kernel ___MIR"))))
+                      (test-assert (not (not (string-contains-sub c-txt "#define ___H_core_2d_ops_2d_kernel ___MIR"))))
+                      (test-assert (not (not (string-contains-sub c-txt "#define ___H_homovec_2d_kernel ___MIR"))))
+                      (test-assert (not (not (string-contains-sub c-txt "#define ___H_bignum_2d_kernel ___MIR"))))
+                      (test-assert (not (not (string-contains-sub c-txt "#define ___H_symkey_2d_switch ___MIR"))))
+                      (test-assert (not (not (string-contains-sub c-txt "#define ___H_alias_2d_kernel ___MIR"))))
+                      (test-assert (not (not (string-contains-sub c-txt "#define ___H_static_2d_data_2d_kernel ___MIR"))))
+                      (test-assert (not (not (string-contains-sub c-txt "#define ___H_even_2d_rec_3f_ ___MIR"))))
+                      (test-assert (not (not (string-contains-sub c-txt "#define ___H_odd_2d_rec_3f_ ___MIR"))))
+                      ;; Static scalar subtyped constants are offloaded to native MIR u64 data items.
+                      (test-assert (not (not (string-contains-sub mir-txt "MIRX_"))))
+                      (test-assert (not (not (string-contains-sub mir-txt ": u64 "))))
+                      (test-assert (not (not (string-contains-sub c-txt "extern ___WORD ___MIRX_"))))
+                      ;; Inline C procedure ffi-mix is gated out of .mir and stays in Shard 0 C.
+                      (test-assert (not (string-contains-sub c-txt "#define ___H_ffi_2d_mix ___MIR")))
+                      (test-assert (not (string-contains-sub mir-txt "ffi_2d_mix: func")))
+                      (test-assert (not (not (string-contains-sub c-txt "___MIR_ANCHOR_"))))
 
-            (let ((c-txt (read-text-file src-c))
-                  (mir-txt (read-text-file src-mir)))
-              ;; Linker metadata records direct-mir admission ratio.
-              (test-assert (not (not (string-contains-sub c-txt "direct-mir"))))
-              ;; Pure-GVM procedures are clustered into bounded MIR host functions
-              ;; and mapped via #define ___H_<proc> ___MIR{C,H}_... in Shard 0 C.
-              (test-assert (not (not (string-contains-sub mir-txt "MIRC_"))))
-              (test-assert (not (not (string-contains-sub c-txt "extern void ___MIRC_"))))
-              (test-assert (not (not (string-contains-sub c-txt "#define ___H_fib_2d_tail ___MIR"))))
-              (test-assert (not (not (string-contains-sub c-txt "#define ___H_tree_2d_sum ___MIR"))))
-              (test-assert (not (not (string-contains-sub c-txt "#define ___H_make_2d_adder ___MIR"))))
-              (test-assert (not (not (string-contains-sub c-txt "#define ___H_flo_2d_kernel ___MIR"))))
-              (test-assert (not (not (string-contains-sub c-txt "#define ___H_core_2d_ops_2d_kernel ___MIR"))))
-              (test-assert (not (not (string-contains-sub c-txt "#define ___H_homovec_2d_kernel ___MIR"))))
-              (test-assert (not (not (string-contains-sub c-txt "#define ___H_bignum_2d_kernel ___MIR"))))
-              (test-assert (not (not (string-contains-sub c-txt "#define ___H_symkey_2d_switch ___MIR"))))
-              (test-assert (not (not (string-contains-sub c-txt "#define ___H_alias_2d_kernel ___MIR"))))
-              (test-assert (not (not (string-contains-sub c-txt "#define ___H_static_2d_data_2d_kernel ___MIR"))))
-              (test-assert (not (not (string-contains-sub c-txt "#define ___H_even_2d_rec_3f_ ___MIR"))))
-              (test-assert (not (not (string-contains-sub c-txt "#define ___H_odd_2d_rec_3f_ ___MIR"))))
-              ;; Static scalar subtyped constants are offloaded to native MIR u64 data items.
-              (test-assert (not (not (string-contains-sub mir-txt "MIRX_"))))
-              (test-assert (not (not (string-contains-sub mir-txt ": u64 "))))
-              (test-assert (not (not (string-contains-sub c-txt "extern ___WORD ___MIRX_"))))
-              ;; Inline C procedure ffi-mix is gated out of .mir and stays in Shard 0 C.
-              (test-assert (not (string-contains-sub c-txt "#define ___H_ffi_2d_mix ___MIR")))
-              (test-assert (not (string-contains-sub mir-txt "ffi_2d_mix: func")))
-              (test-assert (not (not (string-contains-sub c-txt "___MIR_ANCHOR_"))))
+                      ;; Differential Oracle check: compile and execute the pure-C oracle.
+                      (run-process-checked
+                       gsc-bin
+                       (list gsc-rt-opt "-f" "-exe" "-cc-options" "-U___SINGLE_HOST" "-o" ora-exe src-c))
+                      (let ((c-oracle-out (run-process-checked ora-exe '("-:dq"))))
+                        (test-assert (not (not (string-contains-sub c-oracle-out "#(6765 96 96 28 2500 40 "))))
 
-              ;; Differential Oracle check: compile and execute the pure-C oracle.
-              (run-process-checked
-               gsc-bin
-               (list gsc-rt-opt "-f" "-exe" "-cc-options" "-U___SINGLE_HOST" "-o" ora-exe src-c))
-              (let ((c-oracle-out (run-process-checked ora-exe '("-:dq"))))
-                (test-assert (not (not (string-contains-sub c-oracle-out "#(6765 96 96 28 2500 40 "))))
-
-                ;; If c2m is present in C2M_CC, assemble .mir -> .bmir AND when
-                ;; shared libgambit is built in root-dir/lib, run a live c2m JIT
-                ;; differential-oracle parity check against the pure-C output!
-                (let ((c2m-bin (getenv "C2M_CC" #f)))
-                  (if (and c2m-bin (file-exists? c2m-bin))
-                      (let ((bmir-out (path-expand "mir_diff_mod.mir.bmir" tmpdir))
-                            (c-bmir   (path-expand "mir_diff_mod.c.bmir" tmpdir))
-                            (lnk-c    (path-expand "mir_diff_mod_.c" tmpdir))
-                            (lnk-bmir (path-expand "mir_diff_mod_.c.bmir" tmpdir))
-                            (lib-dir  (path-expand "lib" root-dir))
-                            (inc-dir  (path-expand "include" root-dir)))
-                        (run-process-checked c2m-bin (list "-c" src-mir "-o" bmir-out))
-                        (test-assert (file-exists? bmir-out))
-                        (if (or (file-exists? (path-expand "libgambit.dylib" lib-dir))
-                                (file-exists? (path-expand "libgambit.so" lib-dir)))
-                            (begin
-                              (run-process-checked
-                               gsc-bin
-                               (list gsc-rt-opt "-f" "-link" "-o" lnk-c src-c))
-                              (let ((compile-c2m
-                                     (lambda (in-c out-bmir extra-defs)
-                                       (if (and (string-contains-sub
-                                                 (symbol->string (caddr (system-type)))
-                                                 "darwin")
-                                                (file-exists? "/usr/bin/clang"))
-                                           (let ((pp-c (string-append out-bmir ".pp.c")))
-                                             (run-process-checked
-                                              "/bin/sh"
-                                              (list "-c"
-                                                    (string-append
-                                                     "/usr/bin/clang -E -P -fno-blocks -Wno-macro-redefined"
-                                                     " -D__MIRC__ -D___DONT_TRUST_C_TCO"
-                                                     " -D'__header_always_inline=static inline'"
-                                                     " -D'__header_inline=static inline'"
-                                                     " -D'__attribute__(x)=' -D'__asm(x)=' -D'__asm__(x)='"
-                                                     " -D'__builtin_expect(x,y)=(x)'"
-                                                     " -D'__builtin_bswap16(x)=(x)' -D'__builtin_bswap32(x)=(x)' -D'__builtin_bswap64(x)=(x)'"
-                                                     " -D'__builtin_fabs(x)=fabs(x)' -D'__builtin_fabsf(x)=fabsf(x)' -D'__builtin_fabsl(x)=fabsl(x)'"
-                                                     " -D'__builtin_inf()=(1.0/0.0)' -D'__builtin_inff()=(1.0f/0.0f)' -D'__builtin_infl()=(1.0L/0.0L)'"
-                                                     " -D_Nullable= -D_Nonnull= -D_Null_unspecified="
-                                                     " -D_Float16=short -D'__uint128_t=struct{unsigned long a,b;}'"
-                                                     " " extra-defs
-                                                     " -I'" inc-dir "' '" in-c "'"
-                                                     " | sed 's/typedef __builtin_va_list/typedef char */g;"
-                                                     " s/typedef __darwin_va_list va_list;//g;"
-                                                     " s/^inline /static inline /g' > '" pp-c "'")))
+                        ;; If c2m is present in C2M_CC, assemble .mir -> .bmir AND when
+                        ;; shared libgambit is built in root-dir/lib, run a live c2m JIT
+                        ;; differential-oracle parity check against the pure-C output!
+                        (let ((c2m-bin (getenv "C2M_CC" #f)))
+                          (if (and c2m-bin (file-exists? c2m-bin))
+                              (let ((bmir-out (path-expand "mir_diff_mod.mir.bmir" tmpdir))
+                                    (c-bmir   (path-expand "mir_diff_mod.c.bmir" tmpdir))
+                                    (lnk-c    (path-expand "mir_diff_mod_.c" tmpdir))
+                                    (lnk-bmir (path-expand "mir_diff_mod_.c.bmir" tmpdir))
+                                    (lib-dir  (path-expand "lib" root-dir))
+                                    (inc-dir  (path-expand "include" root-dir)))
+                                (run-process-checked c2m-bin (list "-c" src-mir "-o" bmir-out))
+                                (test-assert (file-exists? bmir-out))
+                                (if (or (file-exists? (path-expand "libgambit.dylib" lib-dir))
+                                        (file-exists? (path-expand "libgambit.so" lib-dir)))
+                                    (begin
+                                      (run-process-checked
+                                       gsc-bin
+                                       (list gsc-rt-opt "-f" "-link" "-o" lnk-c src-c))
+                                      (let ((compile-c2m
+                                             (lambda (in-c out-bmir extra-defs)
+                                               (if (and (string-contains-sub
+                                                         (symbol->string (caddr (system-type)))
+                                                         "darwin")
+                                                        (file-exists? "/usr/bin/clang"))
+                                                   (let ((pp-c (string-append out-bmir ".pp.c")))
+                                                     (run-process-checked
+                                                      "/bin/sh"
+                                                      (list "-c"
+                                                            (string-append
+                                                             "/usr/bin/clang -E -P -fno-blocks -Wno-macro-redefined"
+                                                             " -D__MIRC__ -D___DONT_TRUST_C_TCO"
+                                                             " -D'__header_always_inline=static inline'"
+                                                             " -D'__header_inline=static inline'"
+                                                             " -D'__attribute__(x)=' -D'__asm(x)=' -D'__asm__(x)='"
+                                                             " -D'__builtin_expect(x,y)=(x)'"
+                                                             " -D'__builtin_bswap16(x)=(x)' -D'__builtin_bswap32(x)=(x)' -D'__builtin_bswap64(x)=(x)'"
+                                                             " -D'__builtin_fabs(x)=fabs(x)' -D'__builtin_fabsf(x)=fabsf(x)' -D'__builtin_fabsl(x)=fabsl(x)'"
+                                                             " -D'__builtin_inf()=(1.0/0.0)' -D'__builtin_inff()=(1.0f/0.0f)' -D'__builtin_infl()=(1.0L/0.0L)'"
+                                                             " -D_Nullable= -D_Nonnull= -D_Null_unspecified="
+                                                             " -D_Float16=short -D'__uint128_t=struct{unsigned long a,b;}'"
+                                                             " " extra-defs
+                                                             " -I'" inc-dir "' '" in-c "'"
+                                                             " | sed 's/typedef __builtin_va_list/typedef char */g;"
+                                                             " s/typedef __darwin_va_list va_list;//g;"
+                                                             " s/^inline /static inline /g' > '" pp-c "'")))
+                                                     (run-process-checked
+                                                      c2m-bin
+                                                      (list "-w" "-c" "-O2" pp-c "-o" out-bmir)))
+                                                   (run-process-checked
+                                                    c2m-bin
+                                                    (append (list "-w" "-c" "-O2"
+                                                                  "-D__GCC_HAVE_SYNC_COMPARE_AND_SWAP_8=1")
+                                                            (if (string=? extra-defs "")
+                                                                '()
+                                                                (list extra-defs))
+                                                            (list "-I" inc-dir in-c "-o" out-bmir)))))))
+                                        (compile-c2m src-c c-bmir "-D___GAMBIT_DIRECT_MIR")
+                                        (compile-c2m lnk-c lnk-bmir ""))
+                                      (let ((mir-jit-out
                                              (run-process-checked
                                               c2m-bin
-                                              (list "-w" "-c" "-O2" pp-c "-o" out-bmir)))
-                                           (run-process-checked
-                                            c2m-bin
-                                            (append (list "-w" "-c" "-O2"
-                                                          "-D__GCC_HAVE_SYNC_COMPARE_AND_SWAP_8=1")
-                                                    (if (string=? extra-defs "")
-                                                        '()
-                                                        (list extra-defs))
-                                                    (list "-I" inc-dir in-c "-o" out-bmir)))))))
-                                (compile-c2m src-c c-bmir "-D___GAMBIT_DIRECT_MIR")
-                                (compile-c2m lnk-c lnk-bmir ""))
-                              (let ((mir-jit-out
-                                     (run-process-checked
-                                      c2m-bin
-                                      (list (string-append "-L" lib-dir)
-                                            "-lgambit" "-O2"
-                                            c-bmir bmir-out lnk-bmir
-                                            "-eg" "-:dq"))))
-                                (test-equal c-oracle-out mir-jit-out))))))))))
+                                              (list (string-append "-L" lib-dir)
+                                                    "-lgambit" "-O2"
+                                                    c-bmir bmir-out lnk-bmir
+                                                    "-eg" "-:dq"))))
+                                        (test-equal c-oracle-out mir-jit-out)))))))))))))
           (lambda ()
             (delete-file-or-directory tmpdir #t))))))
