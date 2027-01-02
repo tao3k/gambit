@@ -814,7 +814,8 @@ int evacuating;)
   words = ___HD_WORDS(head);
 
   if (!evacuating &&
-      ___vms->mem.gc_is_minor_ == ___GC_MODE_MINOR &&
+      (___vms->mem.gc_is_minor_ == ___GC_MODE_MINOR ||
+       ___vms->mem.gc_is_minor_ == ___GC_MODE_FULL_IMMIX) &&
       (mark & ___STILL_DIRTY_CARDS) != 0 &&
       subtype == ___sVECTOR)
     {
@@ -824,7 +825,8 @@ int evacuating;)
     }
 
   if (!evacuating &&
-      ___vms->mem.gc_is_minor_ == ___GC_MODE_MINOR &&
+      (___vms->mem.gc_is_minor_ == ___GC_MODE_MINOR ||
+       ___vms->mem.gc_is_minor_ == ___GC_MODE_FULL_IMMIX) &&
       (mark & ___STILL_DIRTY_CARDS) != 0 &&
       subtype == ___sWEAK &&
       words != ___WILL_SIZE)
@@ -921,7 +923,8 @@ ___BOOL track_surv;)
     }
 
   if (!evacuating &&
-      ___vms->mem.gc_is_minor_ == ___GC_MODE_MINOR &&
+      (___vms->mem.gc_is_minor_ == ___GC_MODE_MINOR ||
+       ___vms->mem.gc_is_minor_ == ___GC_MODE_FULL_IMMIX) &&
       (mark & ___STILL_DIRTY_CARDS) != 0)
     {
       bm_words = gc_still_bitmap_words (words);
@@ -941,7 +944,8 @@ ___BOOL track_surv;)
         }
     }
   else if (!evacuating &&
-           ___vms->mem.gc_is_minor_ == ___GC_MODE_MINOR &&
+           (___vms->mem.gc_is_minor_ == ___GC_MODE_MINOR ||
+            ___vms->mem.gc_is_minor_ == ___GC_MODE_FULL_IMMIX) &&
            track_surv &&
            (mark & ___STILL_DIRTY_CARDS) == 0 &&
            gc_still_has_tail_bitmap (base, subtype, words))
@@ -1217,7 +1221,7 @@ ___PSDKR)
  * own pairwise-disjoint hint log in O(dirty); otherwise falls back to scanning
  * dirty entries in its own mature still_objs_ list.
  */
-___HIDDEN void scan_dirty_mature_stills
+___HIDDEN void scan_dirty_mature_stills_local
    ___P((___PSDNC),
         (___PSVNC)
 ___PSDKR)
@@ -1227,8 +1231,6 @@ ___PSDKR)
   int np = ___vms->processor_count;
   int p;
   ___BOOL any_overflow = 0;
-
-  scan_hoisted_minor_giant_stills (___PSPNC);
 
   /* Selective evacuation requires scanning mature still objects unless the
    * two-cycle EVAC_TRACKED inbound RemSet proved zero mature stills point
@@ -1289,6 +1291,18 @@ ___PSDKR)
           base = ___CAST(___WORD*, base[___STILL_LINK]);
         }
     }
+}
+
+___HIDDEN void scan_dirty_mature_stills
+   ___P((___PSDNC),
+        (___PSVNC)
+___PSDKR)
+{
+  ___PSGET
+  /* Drain own gc_still_hints_ in-place (write_cursor <= read_cursor) strictly
+   * BEFORE hoisted giant stills append retained hints into entries[]. */
+  scan_dirty_mature_stills_local (___PSPNC);
+  scan_hoisted_minor_giant_stills (___PSPNC);
 }
 
 /*---------------------------------------------------------------------------*/

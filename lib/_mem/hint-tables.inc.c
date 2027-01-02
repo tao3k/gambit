@@ -84,10 +84,10 @@ ___virtual_machine_state ___vms;
 ___msection *sec;)
 {
   sec->gc_flags |= ___GC_SEC_HAS_WEAK;
-  if (___U8_LOAD_ACQUIRE(&sec->weak_hinted) == 0)
+  if (___U8_LOAD_ACQUIRE(&sec->weak_hinted) == 0 &&
+      ___gc_u8_test_and_set_acq_rel (&sec->weak_hinted))
     {
       ___WORD idx;
-      ___U8_STORE_RELEASE(&sec->weak_hinted, 1);
       idx = ___WORD_FETCH_ADD_ACQ_REL(&___vms->mem.weak_sec_hint_count_, 1);
       if (idx < ___GC_WEAK_SEC_HINT_CAP)
         ___WORD_STORE_RELEASE(
@@ -144,10 +144,10 @@ static inline void gc_record_hole_sec_vmstate
 ___virtual_machine_state ___vms;
 ___msection *sec;)
 {
-  if (___U8_LOAD_ACQUIRE(&sec->hole_hinted) == 0)
+  if (___U8_LOAD_ACQUIRE(&sec->hole_hinted) == 0 &&
+      ___gc_u8_test_and_set_acq_rel (&sec->hole_hinted))
     {
       ___WORD idx;
-      ___U8_STORE_RELEASE(&sec->hole_hinted, 1);
       idx = ___WORD_FETCH_ADD_ACQ_REL(&___vms->mem.hole_sec_hint_count_, 1);
       if (idx < ___GC_HOLE_SEC_HINT_CAP)
         ___WORD_STORE_RELEASE(
@@ -268,10 +268,10 @@ static inline void gc_record_evac_cand_vmstate
 ___virtual_machine_state ___vms;
 ___msection *sec;)
 {
-  if (___U8_LOAD_ACQUIRE(&sec->evac_hinted) == 0)
+  if (___U8_LOAD_ACQUIRE(&sec->evac_hinted) == 0 &&
+      ___gc_u8_test_and_set_acq_rel (&sec->evac_hinted))
     {
       ___WORD idx;
-      ___U8_STORE_RELEASE(&sec->evac_hinted, 1);
       idx = ___WORD_FETCH_ADD_ACQ_REL(&___vms->mem.evac_cand_hint_count_, 1);
       if (idx < ___GC_EVAC_CAND_HINT_CAP)
         ___WORD_STORE_RELEASE(

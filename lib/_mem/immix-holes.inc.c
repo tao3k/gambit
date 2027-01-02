@@ -157,14 +157,14 @@ ___SIZE_TS min_words;)
   if (___gc_u16_load_relaxed (&sec->immix_hole_lines) < need_lines)
     return 0;
 
-    if (!gc_immix_find_avail_hole_run (sec, sec->immix_line_cursor, need_lines,
-                                       &l0, &l1, &first_avail))
-      {
-        if (sec->immix_line_cursor == 0u ||
-            !gc_immix_find_avail_hole_run (sec, 0u, need_lines,
-                                           &l0, &l1, &first_avail))
-          return 0;
-      }
+  if (!gc_immix_find_avail_hole_run (sec, sec->immix_line_cursor, need_lines,
+                                     &l0, &l1, &first_avail))
+    {
+      if (sec->immix_line_cursor == 0u ||
+          !gc_immix_find_avail_hole_run (sec, 0u, need_lines,
+                                         &l0, &l1, &first_avail))
+        return 0;
+    }
 
   gc_immix_seal_active_hole_span (sec, used_end, ___ps->mem.promo_chunk_words_);
   gc_immix_line_consume_range (sec, l0, l1);

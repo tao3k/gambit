@@ -165,7 +165,8 @@ ___PSDKR)
 
       body[___GCHASHTABLE_NEXT] = ___FIX(0);
 
-      if (___VMSTATE_FROM_PSTATE(___ps)->mem.gc_is_minor_ == ___GC_MODE_MINOR &&
+      if ((___VMSTATE_FROM_PSTATE(___ps)->mem.gc_is_minor_ == ___GC_MODE_MINOR ||
+           ___VMSTATE_FROM_PSTATE(___ps)->mem.gc_is_minor_ == ___GC_MODE_FULL_IMMIX) &&
           ___HD_TYP(body[-1]) == ___STILL)
         {
           ___WORD *sbase = body - ___STILL_BODY;
