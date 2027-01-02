@@ -132,8 +132,10 @@ ___msection *sec;)
 #if defined(__GNUC__) || defined(__clang__)
             /* Issue parallel write-intent prefetches for 8192-bit bloom-matching
              * young/evac targets in this dirty card to overlap DRAM miss latency
-             * across MSHRs before Cheney forwarding reads body[-1]. */
-            if (bloom_ready && (sec->gc_flags & ___GC_SEC_HAS_PTRS) != 0)
+             * across MSHRs before Cheney forwarding reads body[-1].
+             * Use integer untagging (never ___BODY0(pw) - 1) because raw non-pointer
+             * words in mixed-payload cards may carry tag bits with zero high bits. */
+            if (bloom_ready && (___GC_SEC_FLAGS_LOAD(sec) & ___GC_SEC_HAS_PTRS) != 0)
               {
                 ___WORD *pf;
                 for (pf = card_lo; pf < card_hi; pf++)
@@ -141,9 +143,16 @@ ___msection *sec;)
                     ___WORD pw = *pf;
                     if (___MEM_ALLOCATED(pw))
                       {
-                        ___WORD *php = ___BODY0(pw) - 1;
-                        if (gc_minor_bloom_may_contain (bloom, ___CAST(___UWORD, php)))
-                          __builtin_prefetch (php, 1, 0);
+                        ___UWORD raw_addr =
+                          ___CAST(___UWORD, pw) & ~___CAST(___UWORD, ___TMASK);
+                        if (raw_addr >= ___CAST(___UWORD, 2 * ___WS))
+                          {
+                            ___UWORD paddr =
+                              raw_addr
+                              + ___CAST(___UWORD, (___REFERENCE_TO_BODY - 1) * ___WS);
+                            if (gc_minor_bloom_may_contain (bloom, paddr))
+                              __builtin_prefetch (___CAST(const void*, paddr), 1, 0);
+                          }
                       }
                   }
               }
@@ -309,7 +318,7 @@ ___msection *sec;)
         return;
       /* O(1) leaf-section skip: mature sections proven pointer-free at sweep
        * (and never hole-reopened since) cannot point into evacuated blocks. */
-      if ((sec->gc_flags & ___GC_SEC_HAS_PTRS) == 0)
+      if ((___GC_SEC_FLAGS_LOAD(sec) & ___GC_SEC_HAS_PTRS) == 0)
         return;
     }
   else if (sec->gc_gen == 2)

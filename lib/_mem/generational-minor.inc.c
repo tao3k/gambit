@@ -78,7 +78,7 @@ ___BOOL force_contract;)
         {
           if (qs->gc_full_span == 0)
             {
-              if (qs->gc_gen == 0 && (qs->gc_flags & ___GC_SEC_VIRGIN_EMPTY) != 0)
+              if (qs->gc_gen == 0 && (___GC_SEC_FLAGS_LOAD(qs) & ___GC_SEC_VIRGIN_EMPTY) != 0)
                 virgin_secs++;
               else
                 half_secs++;
@@ -902,7 +902,7 @@ ___virtual_machine_state ___vms;)
              * so it is quarantined at the tail and never overwritten. */
             s->gc_gen = 0;
             ___U8_STORE_RELEASE(&s->gc_role, 8);
-            s->gc_flags = 0;
+            ___GC_SEC_FLAGS_STORE(s, 0);
             s->mature_words = 0;
             s->mature_obj_words = 0;
             s->minor_scan_words = 0;
@@ -929,12 +929,12 @@ ___virtual_machine_state ___vms;)
             if (past_old_alloc)
               {
                 s->active_offset = 0;
-                s->gc_flags = ___GC_SEC_VIRGIN_EMPTY;
+                ___GC_SEC_FLAGS_STORE(s, ___GC_SEC_VIRGIN_EMPTY);
               }
             else
               {
                 s->active_offset = (___MSECTION_SIZE >> 1) - s->active_offset;
-                s->gc_flags &= ~(___GC_SEC_VIRGIN_EMPTY | ___GC_SEC_HAS_WEAK | ___GC_SEC_SHARED_STACK_HEAP | ___GC_SEC_POST_SNAP_SCANNED);
+                ___GC_SEC_FLAGS_CLEAR(s, (___GC_SEC_VIRGIN_EMPTY | ___GC_SEC_HAS_WEAK | ___GC_SEC_SHARED_STACK_HEAP | ___GC_SEC_POST_SNAP_SCANNED));
               }
           }
         if (old_alloc_valid && s == old_alloc)
@@ -993,7 +993,7 @@ ___virtual_machine_state ___vms;)
       if (build_minor_bloom && alloc != 0)
         gc_minor_bloom_insert (___vms, ___CAST(___UWORD, alloc));
       ___U8_STORE_RELEASE(&alloc->gc_role, 0);
-      alloc->gc_flags &= ~___GC_SEC_VIRGIN_EMPTY;
+      ___GC_SEC_FLAGS_CLEAR(alloc, ___GC_SEC_VIRGIN_EMPTY);
       set_stack_msection (___ps, alloc);
       alloc = alloc->next;
     }

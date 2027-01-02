@@ -67,7 +67,7 @@ ___processor_state ___ps;)
           next_s != heap_msection &&
           next_s->gc_gen == 0 &&
           ___U8_LOAD_ACQUIRE(&next_s->gc_role) == 0 &&
-          (next_s->gc_flags & ___GC_SEC_VIRGIN_EMPTY) != 0)
+          (___GC_SEC_FLAGS_LOAD(next_s) & ___GC_SEC_VIRGIN_EMPTY) != 0)
         {
           alloc_msection = next_s;
           gc_int_store_relaxed (&nb_msections_assigned,
@@ -91,7 +91,7 @@ ___processor_state ___ps;)
                   ts != heap_msection &&
                   ts->gc_gen == 0 &&
                   ___U8_LOAD_ACQUIRE(&ts->gc_role) == 0 &&
-                  (ts->gc_flags & ___GC_SEC_VIRGIN_EMPTY) != 0)
+                  (___GC_SEC_FLAGS_LOAD(ts) & ___GC_SEC_VIRGIN_EMPTY) != 0)
                 {
                   gc_int_store_relaxed (&nb_msections_assigned,
                                         gc_int_load_relaxed (&nb_msections_assigned) + 1);
@@ -111,9 +111,9 @@ ___processor_state ___ps;)
           cand->active_offset = 0;
           cand->gc_gen = 1;
           cand->gc_full_span = 1;
-          cand->gc_flags =
-            (cand->gc_flags & ~(___GC_SEC_VIRGIN_EMPTY | ___GC_SEC_HAS_WEAK | ___GC_SEC_POST_SNAP_SCANNED)) |
-            ___GC_SEC_HAS_PTRS;
+          ___GC_SEC_FLAGS_UPDATE(cand,
+                                 ___GC_SEC_VIRGIN_EMPTY | ___GC_SEC_HAS_WEAK | ___GC_SEC_POST_SNAP_SCANNED,
+                                 ___GC_SEC_HAS_PTRS);
           cand->major_mark_epoch = 0;
           gc_section_reset_cards (cand);
           gc_section_reset_card_starts (cand);
@@ -725,7 +725,7 @@ ___virtual_machine_state ___vms;)
               s->gc_gen = 0;
               ___U8_STORE_RELEASE(&s->gc_role, 0);
               s->gc_full_span = 0;
-              s->gc_flags |= ___GC_SEC_VIRGIN_EMPTY;
+              ___GC_SEC_FLAGS_SET(s, ___GC_SEC_VIRGIN_EMPTY);
             }
         }
       s = next;

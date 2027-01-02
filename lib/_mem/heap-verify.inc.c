@@ -397,7 +397,7 @@ ___virtual_machine_state ___vms;)
         gc_verify_fail ("post_gc", "alloc_stack_cursors_corrupt", i, 0);
 
       if (sm == hm &&
-          ((sm->gc_flags & ___GC_SEC_SHARED_STACK_HEAP) == 0 ||
+          ((___GC_SEC_FLAGS_LOAD(sm) & ___GC_SEC_SHARED_STACK_HEAP) == 0 ||
            ps->mem.alloc_heap_limit_ > ps->mem.alloc_stack_limit_))
         gc_verify_fail ("post_gc", "shared_stack_heap_partition_corrupt", i, 0);
 

@@ -316,7 +316,7 @@ ___virtual_machine_state ___vms;)
             alloc->gc_gen = 0;
             ___U8_STORE_RELEASE(&alloc->gc_role, 0);
             alloc->gc_full_span = 0;
-            alloc->gc_flags &= ~___GC_SEC_VIRGIN_EMPTY;
+            ___GC_SEC_FLAGS_CLEAR(alloc, ___GC_SEC_VIRGIN_EMPTY);
             alloc->mature_words = 0;
             ___vms->mem.alloc_msection_ = alloc;
             ___vms->mem.nb_msections_assigned_++;

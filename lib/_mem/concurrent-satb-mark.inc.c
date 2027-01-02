@@ -1269,7 +1269,7 @@ ___virtual_machine_state ___vms;)
           ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*, &s->major_mark_epoch),
                                 ___WORD_LOAD_RELAXED(___CAST(___VOLATILE ___WORD*, &___vms->mem.major_epoch_)));
           ___U8_STORE_RELEASE(&s->gc_role, 1);
-          s->gc_flags &= ~___GC_SEC_POST_SNAP_SCANNED;
+          ___GC_SEC_FLAGS_CLEAR(s, ___GC_SEC_POST_SNAP_SCANNED);
           gc_immix_reset_section_holes (s);
           ___U8_STORE_RELAXED(&s->major_sweep_state, 0);
           ___U8_STORE_RELEASE(&s->hole_hinted, 0);

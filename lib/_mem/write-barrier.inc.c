@@ -90,7 +90,7 @@ ___BOOL is_fresh_os_zero;)
   sec->major_mark_epoch = 0;
   sec->gc_gen = 0;
   ___U8_STORE_RELEASE(&sec->gc_role, 0);
-  sec->gc_flags = ___GC_SEC_VIRGIN_EMPTY;
+  ___GC_SEC_FLAGS_STORE(sec, ___GC_SEC_VIRGIN_EMPTY);
   sec->gc_full_span = 0;
   sec->immix_has_shrunk = 0;
   sec->immix_swept_valid = 0;
@@ -898,7 +898,7 @@ ___WORD new_head;)
           if (sec != 0 && sec->gc_gen == 1)
             {
               if (became_ptrs)
-                sec->gc_flags |= ___GC_SEC_HAS_PTRS;
+                ___GC_SEC_FLAGS_SET(sec, ___GC_SEC_HAS_PTRS);
               if (became_weak)
                 gc_mark_section_has_weak_vmstate (___vms, sec);
               if (became_ptrs || became_weak || !___subtype_has_scmobj_ptrs(new_subtype))

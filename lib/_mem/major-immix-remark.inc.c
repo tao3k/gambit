@@ -482,7 +482,7 @@ unsigned int drain_budget;)
                 if ((sec_idx % active_n) != active_rank)
                   continue;
                 if (sec->major_mark_epoch == ___vms->mem.major_epoch_ &&
-                    (sec->gc_flags & ___GC_SEC_HAS_PTRS) != 0)
+                    (___GC_SEC_FLAGS_LOAD(sec) & ___GC_SEC_HAS_PTRS) != 0)
                   {
                     ___WORD *half_base = sec->base + sec->active_offset;
                     ___SIZE_TS off = 0;
@@ -685,7 +685,7 @@ ___PSDKR)
           for (k = ___CAST(___WORD, active_rank); k < wk_cnt; k += ___CAST(___WORD, active_n))
             {
               ___msection *sec = ___vms->mem.weak_sec_hints_[k];
-              if (sec != 0 && sec->gc_gen == 1 && (sec->gc_flags & ___GC_SEC_HAS_WEAK) != 0)
+              if (sec != 0 && sec->gc_gen == 1 && (___GC_SEC_FLAGS_LOAD(sec) & ___GC_SEC_HAS_WEAK) != 0)
                 {
                   ___BOOL snapshotted = (sec->major_mark_epoch == ___vms->mem.major_epoch_);
                   ___WORD *half_base = sec->base + sec->active_offset;
@@ -719,7 +719,7 @@ ___PSDKR)
           while (sec_idx < rem && sec != 0)
             {
               if ((sec_idx % active_n) == active_rank &&
-                  (sec->gc_flags & ___GC_SEC_HAS_WEAK) != 0)
+                  (___GC_SEC_FLAGS_LOAD(sec) & ___GC_SEC_HAS_WEAK) != 0)
                 {
                   ___BOOL snapshotted = (sec->major_mark_epoch == ___vms->mem.major_epoch_);
                   ___WORD *half_base = sec->base + sec->active_offset;
