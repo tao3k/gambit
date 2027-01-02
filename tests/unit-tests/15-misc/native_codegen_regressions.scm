@@ -163,3 +163,29 @@
   (test-equal (+ (* 128 #x70000000) (* 3 (quotient (* 127 128) 2))) (##vector-ref res 2))
   (test-equal 128 (##vector-ref res 3))
   (test-equal #t (##vector-ref res 4)))
+
+;; Dynamic .o1 indirect ___local_gstate->___round call and canonical 64-bit
+;; ___REF_BIGFIX encoding inside quoted ratnum/list/vector constants.
+(define (test-flround-and-bigfixnum-constants x)
+  (let* ((r1 (##flround x))
+         (r2 (##flround (##fl+ x 1.0)))
+         (r3 (##flround (##fl- 0.0 x))))
+    (vector r1 r2 r3
+            1/1000000000
+            1700000000001/1000
+            '(1000000000 -1000000000)
+            '#(1000000000 -1000000000))))
+
+(let ((res (test-flround-and-bigfixnum-constants 2.5)))
+  (test-equal 2.0 (##vector-ref res 0))
+  (test-equal 4.0 (##vector-ref res 1))
+  (test-equal -2.0 (##vector-ref res 2))
+  (test-equal (##/ 1 1000000000) (##vector-ref res 3))
+  (test-equal #t (##fixnum? (##ratnum-denominator (##vector-ref res 3))))
+  (test-equal (##/ 1700000000001 1000) (##vector-ref res 4))
+  (test-equal #t (##fixnum? (##ratnum-numerator (##vector-ref res 4))))
+  (test-equal (list 1000000000 -1000000000) (##vector-ref res 5))
+  (test-equal #t (##fixnum? (##car (##vector-ref res 5))))
+  (test-equal #t (##fixnum? (##cadr (##vector-ref res 5))))
+  (test-equal (vector 1000000000 -1000000000) (##vector-ref res 6))
+  (test-equal #t (##fixnum? (##vector-ref (##vector-ref res 6) 0))))

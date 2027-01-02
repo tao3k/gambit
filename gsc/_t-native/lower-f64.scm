@@ -88,7 +88,9 @@
         (a64-fmov-d t 0 dtmp-lo))
     (if (and (= nargs 2) (not (= (+ dtmp-lo 1) 1)))
         (a64-fmov-d t 1 (+ dtmp-lo 1)))
-    (a64-bl-sym t sym)
+    (if (and (nctx-dynamic? c) (string=? sym "___round"))
+        (nlow-call-gc-helper! c sym (nabi-gs-round (nctx-abi c)))
+        (a64-bl-sym t sym))
     ;; Park return value in d16 while restoring caller's live d0..(dtmp-lo-1).
     (a64-fmov-d t 16 0)
     (if (> fbytes 0)
