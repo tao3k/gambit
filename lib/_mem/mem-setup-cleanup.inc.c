@@ -610,7 +610,7 @@ ___virtual_machine_state ___vms;)
   gc_radix_rebuild (___vms);
 
   occupied_words_movable = 0;
-  occupied_words_still = 0;
+  gc_occupied_words_still_store (___vms, 0);
 
   nb_msections_assigned = 0;
   nb_msections_stacks   = 0;

@@ -119,6 +119,27 @@
                    (set-box! err-box e)
                    (set-box! stop-flag #t))
                  thunk))))))
+         ;; Role 2 (spawned first so single-core UP mode schedules at least one
+         ;; resurrection quantum before the 3 shuffler threads trigger a
+         ;; synchronous Full GC; on SMP all 6 roles execute concurrently across
+         ;; 150 rounds): Weak-table resurrection + concurrent rehash + young wills.
+         (weak-worker
+          (run-role
+           (lambda ()
+             (let loop ((i 0))
+               (when (and (fx< i 150) (not (unbox stop-flag)))
+                 ;; Resurrect interleaved weak value directly into already-black array.
+                 (let ((r (table-ref wv-tbl i #f)))
+                   (when r
+                     (vector-set! resurrected-vec i r)
+                     (vector-set! resurrected-seen i #t)))
+                 ;; Add/drop transient weak entries and young wills to stress rehash + sweeps.
+                 (table-set! wk-tbl (list 'young-wk i) (vector 'yv i))
+                 (make-will (list 'young-will i) (lambda (x) #f))
+                 (churn-alloc! 120)
+                 (thread-yield!)
+                 (loop (fx+ i 1)))))))
+
          ;; Role 1 (3 threads): Concurrent SATB pointer-transfer + CAS + range-move chaos.
          (shufflers
           (let loop ((w 0) (acc '()))
@@ -150,26 +171,9 @@
                                     (when (fx= (fxmodulo i 25) 0)
                                       (churn-alloc! 80))
                                     (iloop (fx+ i 1))))
+                                (thread-yield!)
                                 (round (fx+ r 1))))))
                          acc))))))
-
-         ;; Role 2: Weak-table resurrection + concurrent rehash + young wills chaos.
-         (weak-worker
-          (run-role
-           (lambda ()
-             (let loop ((i 0))
-               (when (and (fx< i 150) (not (unbox stop-flag)))
-                 ;; Resurrect interleaved weak value directly into already-black array.
-                 (let ((r (table-ref wv-tbl i #f)))
-                   (when r
-                     (vector-set! resurrected-vec i r)
-                     (vector-set! resurrected-seen i #t)))
-                 ;; Add/drop transient weak entries and young wills to stress rehash + sweeps.
-                 (table-set! wk-tbl (list 'young-wk i) (vector 'yv i))
-                 (make-will (list 'young-will i) (lambda (x) #f))
-                 (churn-alloc! 120)
-                 (thread-yield!)
-                 (loop (fx+ i 1)))))))
 
          ;; Role 3: Mature in-place shrink + 76-still hint-log overflow chaos.
          (shrink-still-worker

@@ -65,11 +65,11 @@ ___virtual_machine_state ___vms;)
             int l2_secs = (___vms->mem.l2_sections_ > 0) ? ___vms->mem.l2_sections_ : 1;
             int eff_mat = gc_immix_effective_mature_sections_vmstate (___vms);
             ___BOOL has_still_pressure =
-              (___vms->mem.occupied_words_still_ >= (___MSECTION_SIZE >> 1));
+              (gc_occupied_words_still_load (___vms) >= (___MSECTION_SIZE >> 1));
             ___BOOL has_mature_pacing =
               gc_policy_has_mature_pacing_work (eff_mat,
                                                 ___vms->mem.occupied_words_mature_movable_,
-                                                ___vms->mem.occupied_words_still_,
+                                                gc_occupied_words_still_load (___vms),
                                                 l2_secs);
             ___BOOL has_pacing_work = has_wills || has_mature_pacing;
             if (has_wills && wills_sig != ___vms->mem.major_wills_last_sig_)
@@ -81,7 +81,7 @@ ___virtual_machine_state ___vms;)
               {
                 ___SIZE_TS total_mature_words =
                   ___vms->mem.occupied_words_mature_movable_ +
-                  ___vms->mem.occupied_words_still_;
+                  gc_occupied_words_still_load (___vms);
                 ___SIZE_TS min_pacing =
                   gc_policy_major_min_pacing_words (l2_secs, has_still_pressure);
                 ___SIZE_TS pacing_thresh = total_mature_words * 4;
@@ -104,7 +104,7 @@ ___virtual_machine_state ___vms;)
                   {
                     unsigned int idle_sh = gc_policy_effective_major_backoff (
                       ___vms->mem.occupied_words_mature_movable_,
-                      ___vms->mem.occupied_words_still_,
+                      gc_occupied_words_still_load (___vms),
                       ___vms->mem.major_confirmed_live_words_,
                       ___vms->mem.major_confirmed_still_words_,
                       ___vms->mem.major_idle_backoff_,
@@ -144,7 +144,7 @@ ___virtual_machine_state ___vms;)
           int np = ___vms->processor_count;
           int cap_sec = gc_policy_heap_cap_sections (
             ___GSTATE->setup_params.max_heap,
-            ___vms->mem.occupied_words_still_);
+            gc_occupied_words_still_load (___vms));
           int mat_s = ___vms->mem.nb_msections_mature_;
           int total_s = (___vms->mem.the_msections_ != 0)
                         ? ___vms->mem.the_msections_->nb_sections

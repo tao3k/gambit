@@ -97,8 +97,11 @@ int my_id;)
 /* Root seeding & read-only young-graph tracing live in concurrent-satb-roots.inc. */
 
 
-/* Evaluate whether an asynchronous Major GC cycle should start (SMP only). */
-___HIDDEN ___BOOL major_async_should_start_im_ex
+/* Evaluate whether an asynchronous Major GC cycle should start (caller holds
+ * `major_hs_lock_` or invokes via the unlocked `major_async_should_start_im_ex`
+ * pre-check). Must NOT test `major_hs_lock_ != 0` so post-lock re-validation in
+ * `major_async_try_initiate_im_ex` cannot self-reject while holding the lock. */
+___HIDDEN ___BOOL major_async_should_start_im_locked
    ___P((___virtual_machine_state ___vms,
          ___BOOL allow_single_local),
         (___vms,
@@ -112,8 +115,6 @@ ___BOOL allow_single_local;)
                                           ___sync_active_mutator_count (___vms)))
     return 0;
   if (___GC_ATOMIC_LOAD_ACQUIRE(&___vms->mem.major_phase_) != ___GC_MAJOR_IDLE)
-    return 0;
-  if (___WORD_LOAD_ACQUIRE(&___vms->mem.major_hs_lock_) != 0)
     return 0;
   if (___vms->mem.major_evac_pending_ != 0)
     return 0;
@@ -161,6 +162,21 @@ ___BOOL allow_single_local;)
   }
 
   return 0;
+}
+
+
+/* Unlocked pre-check for asynchronous Major GC initiation (SMP only). */
+___HIDDEN ___BOOL major_async_should_start_im_ex
+   ___P((___virtual_machine_state ___vms,
+         ___BOOL allow_single_local),
+        (___vms,
+         allow_single_local)
+___virtual_machine_state ___vms;
+___BOOL allow_single_local;)
+{
+  if (___WORD_LOAD_ACQUIRE(&___vms->mem.major_hs_lock_) != 0)
+    return 0;
+  return major_async_should_start_im_locked (___vms, allow_single_local);
 }
 
 
@@ -261,7 +277,7 @@ ___BOOL allow_single_local;)
   if (!major_hs_try_lock (___vms))
     return 0;
 
-  if (!major_async_should_start_im_ex (___vms, allow_single_local))
+  if (!major_async_should_start_im_locked (___vms, allow_single_local))
     {
       major_hs_unlock (___vms);
       return 0;

@@ -101,7 +101,9 @@ ___SIZE_TS *freed_words_out;)
 
   if (freed_any)
     {
-      pps->mem.wb_hot_still_obj_ = ___FAL;
+      ___WORD_STORE_RELEASE(
+        ___CAST(___VOLATILE ___WORD*, &pps->mem.wb_hot_still_obj_),
+        ___FAL);
       pps->mem.still_retained_overflow_ = 1u;
       if (!is_concurrent)
         {
@@ -474,7 +476,7 @@ ___virtual_machine_state ___vms;)
   gc_refresh_occupied_words_still_vmstate (___vms);
   gc_policy_record_major_confirmed_live
     (___vms->mem.occupied_words_mature_movable_,
-     ___vms->mem.occupied_words_still_,
+     gc_occupied_words_still_load (___vms),
      0,
      &___vms->mem.major_confirmed_live_words_,
      &___vms->mem.major_confirmed_still_words_,

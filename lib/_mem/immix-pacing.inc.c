@@ -896,7 +896,7 @@ ___HIDDEN void gc_update_major_trigger_vmstate
 ___virtual_machine_state ___vms;)
 {
   ___SIZE_TS live_words =
-    ___vms->mem.occupied_words_movable_ + ___vms->mem.occupied_words_still_;
+    ___vms->mem.occupied_words_movable_ + gc_occupied_words_still_load (___vms);
   int eff_pct = gc_adaptive_live_percent
     (___GSTATE->mem.live_percent_explicit,
      ___GSTATE->setup_params.live_percent,
@@ -911,7 +911,7 @@ ___virtual_machine_state ___vms;)
   if (___GSTATE->setup_params.max_heap > 0)
     {
       ___SIZE_TS max_w = ___GSTATE->setup_params.max_heap >> ___LWS;
-      ___SIZE_TS still_w = ___vms->mem.occupied_words_still_;
+      ___SIZE_TS still_w = gc_occupied_words_still_load (___vms);
       cap_sec = (max_w > still_w)
                 ? ___CAST(int, (max_w - still_w) / ___MSECTION_SIZE)
                 : 0;
