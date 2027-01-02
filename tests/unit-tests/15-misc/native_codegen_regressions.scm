@@ -189,3 +189,27 @@
   (test-equal #t (##fixnum? (##cadr (##vector-ref res 5))))
   (test-equal (vector 1000000000 -1000000000) (##vector-ref res 6))
   (test-equal #t (##fixnum? (##vector-ref (##vector-ref res 6) 0))))
+
+;; Native lowering of CHARINPUTPORTPCACHED / CHAROUTPUTPORTPCACHED and
+;; PEEKCHAR*/READCHAR*/WRITECHAR* port I/O speculative checks.
+(define (test-native-char-port-io s)
+  (let ((in  (open-input-string s))
+        (out (open-output-string)))
+    (let ((in-ok?  (and (input-port? in)  (not (output-port? in))))
+          (out-ok? (and (output-port? out) (not (input-port? out))))
+          (bad-in? (input-port? 42)))
+      (let lp ()
+        (let ((pk (peek-char in)))
+          (if (not (eof-object? pk))
+              (let ((ch (read-char in)))
+                (if (not (char=? pk ch))
+                    (error "peek/read mismatch" pk ch))
+                (write-char ch out)
+                (lp)))))
+      (vector in-ok? out-ok? bad-in? (get-output-string out)))))
+
+(let ((r (test-native-char-port-io "hello\nworld! 123")))
+  (test-equal #t (vector-ref r 0))
+  (test-equal #t (vector-ref r 1))
+  (test-equal #f (vector-ref r 2))
+  (test-equal "hello\nworld! 123" (vector-ref r 3)))

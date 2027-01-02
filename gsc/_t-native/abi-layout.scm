@@ -203,6 +203,8 @@
 (define (nabi-gs-satb-imm-trap v)      (vector-ref v 174))
 (define (nabi-gs-satb-barrier-val v)   (vector-ref v 175))
 (define (nabi-gs-round v)              (vector-ref v 176))
+(define (nabi-ps-type-cache-char-in v)  (vector-ref v 177))
+(define (nabi-ps-type-cache-char-out v) (vector-ref v 178))
 
 ;; Verify the 1-bit ___MEM_ALLOCATED invariant holds for this runtime build.
 (define (nabi-mem-alloc-bit-ok? abi)
