@@ -38,7 +38,9 @@
         (x64-movsd-rr t 0 dtmp-lo))
     (if (and (= nargs 2) (not (= (+ dtmp-lo 1) 1)))
         (x64-movsd-rr t 1 (+ dtmp-lo 1)))
-    (x64-call-sym t sym)
+    (if (and (nctx-dynamic? c) (string=? sym "___round"))
+        (x64-call-gc-helper! c sym (nabi-gs-round (nctx-abi c)))
+        (x64-call-sym t sym))
     ;; Park return value in xmm15 while restoring caller's xmm0..(dtmp-lo-1).
     (x64-movsd-rr t 15 0)
     (if (> fbytes 0)
