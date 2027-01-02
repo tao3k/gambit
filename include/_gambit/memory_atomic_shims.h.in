@@ -331,6 +331,21 @@ ___U8 mask;)
 #endif
 }
 
+static inline ___BOOL ___gc_u8_test_and_set_acq_rel
+   ___P((___VOLATILE ___U8 *p),
+        (p)
+___VOLATILE ___U8 *p;)
+{
+#if !defined(___SINGLE_THREADED_VMS) && defined(__ATOMIC_ACQ_REL)
+  return (__atomic_exchange_n (p, ___CAST(___U8, 1), __ATOMIC_ACQ_REL) == 0);
+#else
+  if (*p != 0)
+    return 0;
+  *p = 1;
+  return 1;
+#endif
+}
+
 static inline unsigned int ___gc_ctz64
    ___P((___U64 x),
         (x)

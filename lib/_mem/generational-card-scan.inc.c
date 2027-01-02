@@ -976,7 +976,8 @@ int evacuating;)
   words = ___HD_WORDS(head);
 
   if (!evacuating &&
-      ___vms->mem.gc_is_minor_ == ___GC_MODE_MINOR &&
+      (___vms->mem.gc_is_minor_ == ___GC_MODE_MINOR ||
+       ___vms->mem.gc_is_minor_ == ___GC_MODE_FULL_IMMIX) &&
       (mark & ___STILL_DIRTY_CARDS) != 0 &&
       subtype == ___sVECTOR)
     {
@@ -986,7 +987,8 @@ int evacuating;)
     }
 
   if (!evacuating &&
-      ___vms->mem.gc_is_minor_ == ___GC_MODE_MINOR &&
+      (___vms->mem.gc_is_minor_ == ___GC_MODE_MINOR ||
+       ___vms->mem.gc_is_minor_ == ___GC_MODE_FULL_IMMIX) &&
       (mark & ___STILL_DIRTY_CARDS) != 0 &&
       subtype == ___sWEAK &&
       words != ___WILL_SIZE)
@@ -1000,7 +1002,8 @@ int evacuating;)
     }
 
   if (!evacuating &&
-      ___vms->mem.gc_is_minor_ == ___GC_MODE_MINOR &&
+      (___vms->mem.gc_is_minor_ == ___GC_MODE_MINOR ||
+       ___vms->mem.gc_is_minor_ == ___GC_MODE_FULL_IMMIX) &&
       track_surv &&
       (mark & ___STILL_DIRTY_CARDS) == 0 &&
       gc_still_has_tail_bitmap (base, subtype, words))
@@ -1108,7 +1111,8 @@ ___BOOL track_surv;)
     }
 
   if (!evacuating &&
-      ___vms->mem.gc_is_minor_ == ___GC_MODE_MINOR &&
+      (___vms->mem.gc_is_minor_ == ___GC_MODE_MINOR ||
+       ___vms->mem.gc_is_minor_ == ___GC_MODE_FULL_IMMIX) &&
       (mark & ___STILL_DIRTY_CARDS) != 0)
     {
       bm_words = gc_still_bitmap_words (words);
@@ -1128,7 +1132,8 @@ ___BOOL track_surv;)
         }
     }
   else if (!evacuating &&
-           ___vms->mem.gc_is_minor_ == ___GC_MODE_MINOR &&
+           (___vms->mem.gc_is_minor_ == ___GC_MODE_MINOR ||
+            ___vms->mem.gc_is_minor_ == ___GC_MODE_FULL_IMMIX) &&
            track_surv &&
            (mark & ___STILL_DIRTY_CARDS) == 0 &&
            gc_still_has_tail_bitmap (base, subtype, words))
@@ -1486,8 +1491,10 @@ ___HIDDEN void scan_dirty_mature_stills
 ___PSDKR)
 {
   ___PSGET
-  scan_hoisted_minor_giant_stills (___PSPNC);
+  /* Drain own gc_still_hints_ in-place (write_cursor <= read_cursor) strictly
+   * BEFORE hoisted giant stills append retained hints into entries[]. */
   scan_dirty_mature_stills_from (___PSP ___ps);
+  scan_hoisted_minor_giant_stills (___PSPNC);
 }
 
 /*---------------------------------------------------------------------------*/

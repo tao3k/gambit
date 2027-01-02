@@ -453,26 +453,65 @@ ___BOOL is_concurrent;)
     {
       int gi = (start_gi + step) & (___GC_MAJOR_GIANT_POOL_CAP - 1);
       ___gc_major_giant_slot *slot = &___vms->mem.major_giant_pool_[gi];
+      ___WORD st;
       ___WORD total;
       ___WORD c;
+      ___SCMOBJ obj;
+      ___WORD head;
+      ___SIZE_TS words;
 
-      if (___WORD_LOAD_ACQUIRE(&slot->state) != 2)
-        continue;
-      total = slot->total_chunks;
-      if (___WORD_LOAD_RELAXED(&slot->next_chunk) >= total)
+      /* Slot state encoding:
+       *   0      : FREE (producer CAS 0 -> 1)
+       *   1      : INIT (exclusive to producer)
+       *   2 + 4r : ACTIVE with r pinned readers (claimable iff (st & 3) == 2)
+       *   3 + 4r : CLOSING with r pinned readers (last unpin prev_st == 7 -> 0)
+       * Pinning via CAS st -> st + 4 prevents slot recycling & mid-init tear
+       * between metadata load and next_chunk claim under SMP preemption. */
+      st = ___WORD_LOAD_ACQUIRE(&slot->state);
+      if ((st & 3) != 2)
         continue;
 #ifndef ___SINGLE_THREADED_VMS
-      c = ___WORD_FETCH_ADD_ACQ_REL(&slot->next_chunk, 1);
+      for (;;)
+        {
+          if ((st & 3) != 2)
+            break;
+          {
+            ___WORD prev = ___COMPARE_AND_SWAP_WORD(&slot->state, st, st + 4);
+            if (prev == st)
+              break;
+            st = prev;
+          }
+        }
+      if ((st & 3) != 2)
+        continue;
+#endif
+      total = slot->total_chunks;
+      obj = slot->obj;
+      head = slot->head;
+      words = slot->words;
+      if (___WORD_LOAD_RELAXED(&slot->next_chunk) < total)
+        {
+#ifndef ___SINGLE_THREADED_VMS
+          c = ___WORD_FETCH_ADD_ACQ_REL(&slot->next_chunk, 1);
 #else
-      c = slot->next_chunk++;
+          c = slot->next_chunk++;
+#endif
+        }
+      else
+        {
+          c = total;
+        }
+#ifndef ___SINGLE_THREADED_VMS
+      {
+        ___WORD prev_st = ___WORD_FETCH_ADD_ACQ_REL(&slot->state, -4);
+        if (prev_st == 7)
+          ___WORD_STORE_RELEASE(&slot->state, 0);
+      }
 #endif
       if (c >= total)
         continue;
 
       {
-        ___SCMOBJ obj = slot->obj;
-        ___WORD head = slot->head;
-        ___SIZE_TS words = slot->words;
         ___WORD *body = ___BODY0(obj);
         ___WORD *hdr_ptr = body - 1;
         ___SIZE_TS lo = ___CAST(___SIZE_TS, c) * ___GC_MAJOR_GIANT_ARRAY_CHUNK;
@@ -552,16 +591,19 @@ ___BOOL is_concurrent;)
         prev_rem = ___WORD_FETCH_ADD_ACQ_REL(&slot->rem_chunks, -1);
         if (prev_rem == 1)
           {
-            ___WORD_STORE_RELEASE(&slot->state, 0);
+            ___WORD prev_st;
             ___WORD_FETCH_ADD_ACQ_REL(&___vms->mem.major_giant_pending_, -1);
+            prev_st = ___WORD_FETCH_ADD_ACQ_REL(&slot->state, 1);
+            if (prev_st == 2)
+              ___WORD_STORE_RELEASE(&slot->state, 0);
           }
         ___WORD_FETCH_ADD_ACQ_REL(&___vms->mem.major_mark_quiescence_, -1);
 #else
         prev_rem = slot->rem_chunks--;
         if (prev_rem == 1)
           {
-            slot->state = 0;
             ___vms->mem.major_giant_pending_--;
+            slot->state = 0;
           }
         ___vms->mem.major_mark_quiescence_--;
 #endif
