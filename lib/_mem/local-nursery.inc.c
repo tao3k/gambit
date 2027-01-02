@@ -751,8 +751,8 @@ ___processor_state ___ps;)
               ___vms->mem.minor_young_words_since_major_ += ___CAST(___WORD, flush_w);
 #endif
             }
-          (void)major_async_try_initiate_im_ex (___ps, 1, allow_single_async);
-          return 0;
+          if (major_async_try_initiate_im_ex (___ps, 1, allow_single_async))
+            return 0;
         }
 
       /* Single-active fallback pacing (respecting immortal-heap backoff and unified
