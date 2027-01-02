@@ -46,31 +46,7 @@
 #define ___IMP_FUNC(type,name)extern type name
 #define ___IMP_DATA(type,name)extern type name
 
-#ifdef ___SHARED
-#ifdef ___LIBRARY
-#undef ___EXP_FUNC
-#define ___EXP_FUNC(type,name)___EXPORT_FUNC(type,name)
-#undef ___EXP_DATA
-#define ___EXP_DATA(type,name)___EXPORT_DATA(type,name)
-#endif
-#ifndef ___PRIMAL
-#undef ___IMP_FUNC
-#define ___IMP_FUNC(type,name)___IMPORT_FUNC(type,name)
-#undef ___IMP_DATA
-#define ___IMP_DATA(type,name)___IMPORT_DATA(type,name)
-#endif
-#endif
-
 #ifndef ___OS_WIN32
 #define ___CAN_IMPORT_EXPORTED
-#endif
-
-#ifndef ___CAN_IMPORT_EXPORTED
-#ifdef ___SHARED
-#ifndef ___PRIMAL
-#undef ___BIND_LATE
-#define ___BIND_LATE
-#endif
-#endif
 #endif
 

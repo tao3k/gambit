@@ -48,16 +48,470 @@
      objs)
     n))
 
+(define (targ-cell-val x)
+  (if (and (pair? x) (eq? (car x) 'cell))
+      (cdr x)
+      x))
+
+(define (targ-fixed-glbl-item? x)
+  (and (pair? x)
+       (eq? (car x) 'append)
+       (pair? (cdr x))
+       (let ((inner (cadr x)))
+         (and (pair? inner)
+              (equal? (car inner) "DEF_GLBL")
+              (pair? (cdr inner))
+              (let ((g (cadr inner)))
+                (and (pair? g)
+                     (eq? (car g) 'glbl)
+                     (pair? (cdr g))
+                     (equal? (targ-cell-val (cadr g)) "")))))))
+
+(define (targ-unconditional-terminator? x)
+  (and (pair? x)
+       (let ((head (car x)))
+         (cond ((eq? head 'seq)
+                (let loop ((lst (cdr x)) (last #f))
+                  (if (pair? lst)
+                      (loop (cdr lst) (or (car lst) last))
+                      (and last (targ-unconditional-terminator? last)))))
+               ((string? head)
+                (or (string=? head "GOTO")
+                    (and (>= (string-length head) 4)
+                         (string=? (substring head 0 4) "JUMP"))))
+               (else
+                #f)))))
+
+(define (targ-item-has-jump? x)
+  (and (pair? x)
+       (let ((head (car x)))
+         (cond ((eq? head 'seq)
+                (let loop ((lst (cdr x)))
+                  (and (pair? lst)
+                       (or (targ-item-has-jump? (car lst))
+                           (loop (cdr lst))))))
+               ((string? head)
+                (or (and (>= (string-length head) 4)
+                         (string=? (substring head 0 4) "JUMP"))
+                    (string=? head "WRONG_NARGS")
+                    (string=? head "CFUN_OOL")))
+               ((eq? head 'append)
+                #t)
+               (else
+                #f)))))
+
+(define (targ-extract-goto-targets x acc)
+  (if (not (pair? x))
+      acc
+      (let ((head (car x)))
+        (cond ((eq? head 'seq)
+               (let loop ((lst (cdr x)) (a acc))
+                 (if (pair? lst)
+                     (loop (cdr lst) (targ-extract-goto-targets (car lst) a))
+                     a)))
+              ((string? head)
+               (cond ((string=? head "GOTO")
+                      (let ((n (targ-cell-val (cadr (cadr x)))))
+                        (if (and (integer? n) (not (memv n acc)))
+                            (cons n acc)
+                            acc)))
+                     ((or (string=? head "IF_GOTO")
+                          (string=? head "SWITCH_CASE_GOTO")
+                          (string=? head "SWITCH_FIXNUM_CASE_GOTO")
+                          (string=? head "SWITCH_CHAR_CASE_GOTO")
+                          (string=? head "SWITCH_SYMKEY_CASE_GOTO"))
+                      (let ((n (targ-cell-val (cadr (caddr x)))))
+                        (if (and (integer? n) (not (memv n acc)))
+                            (cons n acc)
+                            acc)))
+                     (else
+                      acc)))
+              (else
+               acc)))))
+
+;; Partition a split-entry procedure's code stream into direct switch-free hot
+;; continuation functions plus at most one shared cold recovery function.
+;;
+;; Primary entries, nested subprocedures, and non-bypassed call return
+;; continuations become direct preserve_none functions; internal poll/GC
+;; resume labels (return-internal) fall straight through in-line inside hot
+;; functions (preserving reducible single-entry loops and unboxed flonum
+;; forwarding) while external recovery and bypassed inline-primitive fallback
+;; returns route through ___C_COLD(host).
+;;
+;; Returns #f when procedure is not split-entry, or:
+;;   #(blocks segs promoted-fns num->blk reach has-cold? hot-val-vec cold-reach)
+(define (targ-proc-segments obj)
+  (let* ((proc (car obj))
+         (p (cdr obj))
+         (info (car p))
+         (val-lbls (vector-ref info 1)))
+    (if (not (targ-split-entries? val-lbls))
+        #f
+        (let ((cached (and (> (vector-length info) 8)
+                           (vector-ref info 8))))
+          (cond ((eq? cached 'no-split)
+                 #f)
+                (cached
+                 cached)
+                (else
+                 (let* ((unique-name (targ-unique-name proc))
+                     (host (targ-c-id-host unique-name))
+                     (arity (targ-fixed-arity proc))
+                     (code (vector-ref info 0))
+                     (code-len (vector-ref info 6))
+                     (blocks-rev '())
+                     (cur-kind #f)
+                     (cur-num #f)
+                     (cur-glbl #f)
+                     (cur-fn #f)
+                     (cur-mand? #f)
+                     (cur-items-rev '())
+                     (pending-rev '())
+                     (max-num 0))
+
+                (define (flush-block!)
+                  (if cur-kind
+                      (let* ((items (reverse cur-items-rev))
+                             (last-item
+                              (let loop ((lst cur-items-rev))
+                                (if (pair? lst)
+                                    (let ((it (car lst)))
+                                      (if (and (pair? it) (eq? (car it) 'line))
+                                          (loop (cdr lst))
+                                          it))
+                                    #f)))
+                             (fallthrough?
+                              (and (not (eq? cur-kind 'fixed-check))
+                                   (or (not last-item)
+                                       (not (targ-unconditional-terminator? last-item))))))
+                        (set! blocks-rev
+                              (cons (vector cur-kind
+                                            cur-num
+                                            cur-glbl
+                                            cur-fn
+                                            cur-mand?
+                                            items
+                                            fallthrough?)
+                                    blocks-rev))
+                        (set! cur-items-rev '()))))
+
+                (define (open-block! kind num glbl fn mand?)
+                  (flush-block!)
+                  (if (and (integer? num) (> num max-num))
+                      (set! max-num num))
+                  (set! cur-kind kind)
+                  (set! cur-num num)
+                  (set! cur-glbl glbl)
+                  (set! cur-fn fn)
+                  (set! cur-mand? mand?)
+                  (set! cur-items-rev pending-rev)
+                  (set! pending-rev '()))
+
+                (let scan ((i 0))
+                  (if (< i code-len)
+                      (let ((x (stretchable-vector-ref code i)))
+                        (if x
+                            (cond ((and (pair? x) (eq? (car x) 'label))
+                                   (let ((lbl (cdr x)))
+                                     (cond ((targ-lbl-val? lbl)
+                                            (let* ((n (targ-cell-val (targ-lbl-num lbl)))
+                                                   (g (targ-make-glbl n unique-name))
+                                                   (lclass (vector-ref lbl 2))
+                                                   (linfo (vector-ref lbl 3)))
+                                              (cond ((= n 0)
+                                                     (open-block! (if arity 'fixed-check 'entry-0)
+                                                                  0 g host #t))
+                                                    ((eq? lclass 'proc)
+                                                     (open-block! 'subproc n g g #t))
+                                                    ((and (eq? lclass 'return)
+                                                          (eq? (vector-ref linfo 0) 'internal))
+                                                     (open-block! 'ret-internal n g g #f))
+                                                    (else
+                                                     (open-block! 'ret-normal n g g #f)))))
+                                           ((targ-lbl-goto? lbl)
+                                            (let* ((n (targ-cell-val (targ-lbl-num lbl)))
+                                                   (g (targ-make-glbl n unique-name)))
+                                              (open-block! 'goto-lbl n g g #f))))))
+                                  ((and arity (targ-fixed-glbl-item? x))
+                                   (open-block! 'fixed-body
+                                                #f
+                                                (targ-make-glbl "" unique-name)
+                                                (list "C_FIXED" host)
+                                                #t))
+                                  ((and (pair? x)
+                                        (eq? (car x) 'line)
+                                        (or (not cur-kind)
+                                            (and (< (+ i 1) code-len)
+                                                 (let ((nx (stretchable-vector-ref code (+ i 1))))
+                                                   (and (pair? nx)
+                                                        (eq? (car nx) 'label)
+                                                        (let ((nl (cdr nx)))
+                                                          (or (targ-lbl-val? nl)
+                                                              (targ-lbl-goto? nl))))))))
+                                   (set! pending-rev (cons x pending-rev)))
+                                  (else
+                                   (set! cur-items-rev (cons x cur-items-rev)))))
+                        (scan (+ i 1)))))
+                (flush-block!)
+
+                (let* ((blocks (list->vector (reverse blocks-rev)))
+                       (nb (vector-length blocks))
+                       (num->blk (make-vector (+ max-num 1) #f))
+                       (succs (make-vector nb '()))
+                       (preds (make-vector nb '()))
+                       (is-head (make-vector nb #f)))
+
+                  (define (compute-hot-reach)
+                    (let ((hr (make-vector nb #f)))
+                      (let rloop ((r 0))
+                        (if (< r nb)
+                            (begin
+                              (if (vector-ref is-head r)
+                                  (begin
+                                    (vector-set! hr r #t)
+                                    (let dfs ((st (vector-ref succs r)))
+                                      (if (pair? st)
+                                          (let ((v (car st))
+                                                (rest (cdr st)))
+                                            (if (or (vector-ref is-head v)
+                                                    (vector-ref hr v))
+                                                (dfs rest)
+                                                (begin
+                                                  (vector-set! hr v #t)
+                                                  (dfs (append (vector-ref succs v) rest)))))))))
+                              (rloop (+ r 1)))))
+                      hr))
+
+                  (let idx-loop ((bi 0))
+                    (if (< bi nb)
+                        (let* ((b (vector-ref blocks bi))
+                               (num (vector-ref b 1)))
+                          (if (integer? num)
+                              (vector-set! num->blk num bi))
+                          (vector-set! is-head bi (vector-ref b 4))
+                          (idx-loop (+ bi 1)))))
+
+                  (let edge-loop ((bi 0))
+                    (if (< bi nb)
+                        (let* ((b (vector-ref blocks bi))
+                               (items (vector-ref b 5))
+                               (fall? (vector-ref b 6))
+                               (tgt-nums
+                                (let iloop ((lst items) (acc '()))
+                                  (if (pair? lst)
+                                      (iloop (cdr lst)
+                                             (targ-extract-goto-targets (car lst) acc))
+                                      acc)))
+                               (s-list
+                                (let tloop ((ns tgt-nums)
+                                            (acc (if (and fall? (< (+ bi 1) nb))
+                                                     (list (+ bi 1))
+                                                     '())))
+                                  (if (pair? ns)
+                                      (let ((ti (vector-ref num->blk (car ns))))
+                                        (tloop (cdr ns)
+                                               (if (and ti (not (memv ti acc)))
+                                                   (cons ti acc)
+                                                   acc)))
+                                      acc))))
+                          (vector-set! succs bi s-list)
+                          (for-each
+                           (lambda (ti)
+                             (vector-set! preds ti (cons bi (vector-ref preds ti))))
+                           s-list)
+                          (edge-loop (+ bi 1)))))
+
+                  (let classify-ret ((bi 0))
+                    (if (< bi nb)
+                        (let ((b (vector-ref blocks bi)))
+                          (if (eq? (vector-ref b 0) 'ret-normal)
+                              (let ((hr (compute-hot-reach))
+                                    (visited (make-vector nb #f)))
+                                (define (reaches-hot? u)
+                                  (cond ((vector-ref hr u)
+                                         #t)
+                                        ((or (vector-ref visited u)
+                                             (and (not (= u bi))
+                                                  (vector-ref is-head u)))
+                                         #f)
+                                        (else
+                                         (vector-set! visited u #t)
+                                         (let sloop ((ss (vector-ref succs u)))
+                                           (and (pair? ss)
+                                                (or (reaches-hot? (car ss))
+                                                    (sloop (cdr ss))))))))
+                                (if (not (reaches-hot? bi))
+                                    (vector-set! is-head bi #t))))
+                          (classify-ret (+ bi 1)))))
+
+                  ;; Promote intra-procedural DFS back-edge targets (loop headers)
+                  ;; when the procedure has any non-head value labels so every hot
+                  ;; loop remains a reducible single-entry function (retaining its
+                  ;; intra-function goto back-edge) while ___C_COLD becomes a
+                  ;; strictly acyclic recovery DAG that re-enters the hot loop on
+                  ;; the very next iteration after GC or poll recovery.
+                  (let ((needs-cold-check?
+                         (let check-vl ((bi 0))
+                           (and (< bi nb)
+                                (let ((k (vector-ref (vector-ref blocks bi) 0)))
+                                  (or (and (memq k '(ret-internal ret-normal))
+                                           (not (vector-ref is-head bi)))
+                                      (check-vl (+ bi 1))))))))
+                    (if needs-cold-check?
+                        (let ((color (make-vector nb 0)))
+                          (define (dfs-loops u)
+                            (vector-set! color u 1)
+                            (for-each
+                             (lambda (v)
+                               (let ((c (vector-ref color v)))
+                                 (cond ((= c 1)
+                                        (vector-set! is-head v #t))
+                                       ((= c 0)
+                                        (dfs-loops v)))))
+                             (vector-ref succs u))
+                            (vector-set! color u 2))
+                          (let root-loop ((bi 0))
+                            (if (< bi nb)
+                                (begin
+                                  (if (= (vector-ref color bi) 0)
+                                      (dfs-loops bi))
+                                  (root-loop (+ bi 1))))))))
+
+                  (let ((max-segs (and (> targ-c-entry-limit 0)
+                                       (* 2 targ-c-entry-limit))))
+                    (define (count-heads)
+                      (let loop ((bi 0) (cnt 0))
+                        (if (< bi nb)
+                            (loop (+ bi 1)
+                                  (if (vector-ref is-head bi) (+ cnt 1) cnt))
+                            cnt)))
+                    (let converge ()
+                      (if (and max-segs (> (count-heads) max-segs))
+                          (begin
+                            (if (> (vector-length info) 8)
+                                (vector-set! info 8 'no-split))
+                            #f)
+                          (let ((reach (make-vector nb #f)))
+                      (let seed-loop ((r 0))
+                        (if (< r nb)
+                            (begin
+                              (if (vector-ref is-head r)
+                                  (begin
+                                    (vector-set! reach r r)
+                                    (let dfs ((stack (vector-ref succs r)))
+                                      (if (pair? stack)
+                                          (let ((v (car stack))
+                                                (rest (cdr stack)))
+                                            (if (vector-ref is-head v)
+                                                (dfs rest)
+                                                (let ((cur (vector-ref reach v)))
+                                                  (cond ((not cur)
+                                                         (vector-set! reach v r)
+                                                         (dfs (append (vector-ref succs v) rest)))
+                                                        ((or (eq? cur 'multi) (= cur r))
+                                                         (dfs rest))
+                                                        (else
+                                                         (vector-set! reach v 'multi)
+                                                         (dfs (append (vector-ref succs v) rest)))))))))))
+                              (seed-loop (+ r 1)))))
+
+                      (let ((promoted? #f))
+                        (let check-loop ((v 0))
+                          (if (< v nb)
+                              (begin
+                                (if (and (not (vector-ref is-head v))
+                                         (eq? (vector-ref reach v) 'multi))
+                                    (let pred-loop ((ps (vector-ref preds v)))
+                                      (if (pair? ps)
+                                          (let ((pr (vector-ref reach (car ps))))
+                                            (if (integer? pr)
+                                                (begin
+                                                  (vector-set! is-head v #t)
+                                                  (set! promoted? #t))
+                                                (pred-loop (cdr ps)))))))
+                                (check-loop (+ v 1)))))
+
+                        (if promoted?
+                            (converge)
+                            (let ((seg-members-rev (make-vector nb '()))
+                                  (segs-rev '())
+                                  (promoted-fns-rev '())
+                                  (hot-val-vec (make-vector (+ max-num 1) #f))
+                                  (cold-reach (make-vector nb #f)))
+                              (let assign-loop ((bi 0))
+                                (if (< bi nb)
+                                    (let ((owner (vector-ref reach bi)))
+                                      (if (and (integer? owner)
+                                               (not (= bi owner)))
+                                          (vector-set! seg-members-rev
+                                                       owner
+                                                       (cons bi (vector-ref seg-members-rev owner))))
+                                      (assign-loop (+ bi 1)))))
+                              (let build-loop ((r 0))
+                                (if (< r nb)
+                                    (begin
+                                      (if (vector-ref is-head r)
+                                          (let* ((b (vector-ref blocks r))
+                                                 (bkind (vector-ref b 0))
+                                                 (bnum (vector-ref b 1)))
+                                            (if (eq? bkind 'goto-lbl)
+                                                (set! promoted-fns-rev
+                                                      (cons (vector-ref b 3) promoted-fns-rev))
+                                                (if (integer? bnum)
+                                                    (vector-set! hot-val-vec bnum #t)))
+                                            (set! segs-rev
+                                                  (cons (vector r (cons r (reverse (vector-ref seg-members-rev r))))
+                                                        segs-rev))))
+                                      (build-loop (+ r 1)))))
+                              (let* ((has-cold?
+                                      (let cloop ((ls (cdr val-lbls)))
+                                        (and (pair? ls)
+                                             (let ((n (targ-cell-val (targ-lbl-num (car ls)))))
+                                               (or (not (vector-ref hot-val-vec n))
+                                                   (cloop (cdr ls))))))))
+                                (if has-cold?
+                                    (for-each
+                                     (lambda (lbl)
+                                       (let* ((n (targ-cell-val (targ-lbl-num lbl)))
+                                              (bi (and (integer? n) (vector-ref num->blk n))))
+                                         (if (and bi (not (vector-ref hot-val-vec n)))
+                                             (let cdfs ((st (list bi)))
+                                               (if (pair? st)
+                                                   (let ((u (car st))
+                                                         (rest (cdr st)))
+                                                     (if (or (vector-ref is-head u)
+                                                             (vector-ref cold-reach u))
+                                                         (cdfs rest)
+                                                         (begin
+                                                           (vector-set! cold-reach u #t)
+                                                           (cdfs (append (vector-ref succs u) rest))))))))))
+                                     (cdr val-lbls)))
+                                (let ((res (vector blocks
+                                                   (reverse segs-rev)
+                                                   (reverse promoted-fns-rev)
+                                                   num->blk
+                                                   reach
+                                                   has-cold?
+                                                   hot-val-vec
+                                                   cold-reach)))
+                                  (if (> (vector-length info) 8)
+                                      (vector-set! info 8 res))
+                                  res)))))))))))))))))
+
 (define (targ-dump-cod obj)
   (let* ((proc (car obj))
          (p (cdr obj))
          (name (proc-obj-name proc))
          (unique-name (targ-unique-name proc))
          (host (targ-c-id-host unique-name))
+         (arity (targ-fixed-arity proc))
          (info (car p))
          (code (vector-ref info 0))
          (rd-res (vector-ref info 2))
-         (wr-res (vector-ref info 3)))
+         (wr-res (vector-ref info 3))
+         (max-stk-cache-vars (vector-ref info 5))
+         (seg-plan (and targ-c-entries? (targ-proc-segments obj))))
 
     (define (def var val)
       (targ-define-prefix (list var))
@@ -65,84 +519,377 @@
       (targ-code val)
       (targ-line))
 
+    (define (dump-linear-body)
+      (stretchable-vector-for-each
+        (lambda (x i)
+          (if x
+            (cond ((and (pair? x) (eq? (car x) 'label))
+                   (let ((lbl (cdr x)))
+                     (cond ((targ-lbl-val? lbl)
+                            (targ-code*
+                              (list "DEF_SLBL"
+                                    (targ-lbl-num lbl)
+                                    (targ-make-glbl (targ-lbl-num lbl)
+                                                    unique-name))))
+                           ((targ-lbl-goto? lbl)
+                            (targ-code*
+                              (list "DEF_GLBL"
+                                    (targ-make-glbl (targ-lbl-num lbl)
+                                                    unique-name)))))))
+                  ((and (pair? x)
+                        (eq? (car x) 'line))
+                   (set! targ-source-line-number (cadr x))
+                   (set! targ-source-filename (caddr x)))
+                  ((and (pair? x)
+                        (or (eq? (car x) 'append)
+                            (eq? (car x) 'cell)))
+                   (targ-code x))
+                  (else
+                   (targ-display "   ")
+                   (targ-code* x)))))
+        code))
+
     (def "PH_PROC" host)
     (def "PH_LBL0" (caddr p))
 
-    (targ-begin-cod rd-res wr-res
-                    "BEGIN_P_COD" #f
-                    "BEGIN_P_HLBL" "DEF_P_HLBL_INTRO" "DEF_P_HLBL" "END_P_HLBL"
-                    (list obj))
+    (if seg-plan
+        (let ((blocks (vector-ref seg-plan 0))
+              (segs (vector-ref seg-plan 1))
+              (num->blk (vector-ref seg-plan 3))
+              (reach (vector-ref seg-plan 4))
+              (has-cold? (vector-ref seg-plan 5))
+              (cold-reach (vector-ref seg-plan 7)))
 
-    (if (targ-fixed-arity proc)
-        (targ-code* (list "FIXED_ENTRY" (targ-make-glbl "" unique-name))))
+          (define (rewrite-item cur-seg x)
+            (if (not (pair? x))
+                x
+                (let ((head (car x)))
+                  (cond ((eq? head 'seq)
+                         (cons 'seq
+                               (map (lambda (sub) (rewrite-item cur-seg sub))
+                                    (cdr x))))
+                        ((string? head)
+                         (cond ((string=? head "GOTO")
+                                (let* ((glbl (cadr x))
+                                       (ti (vector-ref num->blk (targ-cell-val (cadr glbl))))
+                                       (dst-seg (and ti (vector-ref reach ti)))
+                                       (dst-head? (and ti (eqv? dst-seg ti))))
+                                  (if (if cur-seg
+                                          (or (not dst-seg) (= dst-seg cur-seg))
+                                          (not dst-head?))
+                                      x
+                                      (begin
+                                        (if (not dst-head?)
+                                            (compiler-internal-error
+                                             "targ-dump-cod, cross-segment GOTO to non-header" ti))
+                                        (list "GOTO_SEG"
+                                              glbl
+                                              (vector-ref (vector-ref blocks ti) 3))))))
+                               ((or (string=? head "IF_GOTO")
+                                    (string=? head "SWITCH_CASE_GOTO")
+                                    (string=? head "SWITCH_FIXNUM_CASE_GOTO")
+                                    (string=? head "SWITCH_CHAR_CASE_GOTO")
+                                    (string=? head "SWITCH_SYMKEY_CASE_GOTO"))
+                                (let* ((arg1 (cadr x))
+                                       (glbl (caddr x))
+                                       (ti (vector-ref num->blk (targ-cell-val (cadr glbl))))
+                                       (dst-seg (and ti (vector-ref reach ti)))
+                                       (dst-head? (and ti (eqv? dst-seg ti))))
+                                  (if (if cur-seg
+                                          (or (not dst-seg) (= dst-seg cur-seg))
+                                          (not dst-head?))
+                                      x
+                                      (begin
+                                        (if (not dst-head?)
+                                            (compiler-internal-error
+                                             "targ-dump-cod, cross-segment branch to non-header" ti))
+                                        (list (string-append head "_SEG")
+                                              arg1
+                                              glbl
+                                              (vector-ref (vector-ref blocks ti) 3))))))
+                               (else
+                                x)))
+                        (else
+                         x)))))
 
-    (targ-code* '("BEGIN_P_SW"))
+          (define (digits-suffix? s start)
+            (let ((n (string-length s)))
+              (and (< start n)
+                   (let dloop ((i start))
+                     (or (= i n)
+                         (and (char>=? (string-ref s i) #\0)
+                              (char<=? (string-ref s i) #\9)
+                              (dloop (+ i 1))))))))
 
-    (stretchable-vector-for-each
-      (lambda (x i)
-        (if x
-          (cond ((and (pair? x) (eq? (car x) 'label))
-                 (let ((lbl (cdr x)))
-                   (cond ((targ-lbl-val? lbl)
-                          (targ-code*
-                            (list "DEF_SLBL"
-                                  (targ-lbl-num lbl)
-                                  (targ-make-glbl (targ-lbl-num lbl)
-                                                  unique-name))))
-                         ((targ-lbl-goto? lbl)
-                          (targ-code*
-                            (list "DEF_GLBL"
-                                  (targ-make-glbl (targ-lbl-num lbl)
-                                                  unique-name)))))))
-                ((and (pair? x)
-                      (eq? (car x) 'line))
-                 (set! targ-source-line-number (cadr x))
-                 (set! targ-source-filename (caddr x)))
-                ((and (pair? x)
-                      (or (eq? (car x) 'append)
-                          (eq? (car x) 'cell)))
-                 (targ-code x))
-                (else
-                 (targ-display "   ")
-                 (targ-code* x)))))
-      code)
+          (define (collect-item-locals x f64-tbl w-tbl f64-rev w-rev)
+            (if (not (pair? x))
+                (cons f64-rev w-rev)
+                (let ((h (car x)))
+                  (cond ((and (string? h) (null? (cdr x)))
+                         (cond ((and (>= (string-length h) 5)
+                                     (string=? (substring h 0 4) "F64V")
+                                     (digits-suffix? h 4))
+                                (if (table-ref f64-tbl h #f)
+                                    (cons f64-rev w-rev)
+                                    (begin
+                                      (table-set! f64-tbl h #t)
+                                      (cons (cons x f64-rev) w-rev))))
+                               ((and (>= (string-length h) 2)
+                                     (char=? (string-ref h 0) #\w)
+                                     (digits-suffix? h 1))
+                                (if (table-ref w-tbl h #f)
+                                    (cons f64-rev w-rev)
+                                    (begin
+                                      (table-set! w-tbl h #t)
+                                      (cons f64-rev (cons x w-rev)))))
+                               (else
+                                (cons f64-rev w-rev))))
+                        ((and (pair? x) (eq? h 'line))
+                         (cons f64-rev w-rev))
+                        (else
+                         (let* ((r1 (collect-item-locals h f64-tbl w-tbl f64-rev w-rev)))
+                           (collect-item-locals (cdr x) f64-tbl w-tbl (car r1) (cdr r1))))))))
 
-    (targ-track-source targ-line-number targ-filename)
+          (define (emit-seg-locals! block-indices)
+            (let ((f64-tbl (make-table 'test: equal?))
+                  (w-tbl (make-table 'test: equal?)))
+              (let bloop ((bis block-indices) (f64-rev '()) (w-rev '()))
+                (if (pair? bis)
+                    (let iloop ((items (vector-ref (vector-ref blocks (car bis)) 5))
+                                (fr f64-rev)
+                                (wr w-rev))
+                      (if (pair? items)
+                          (let ((r (collect-item-locals (car items) f64-tbl w-tbl fr wr)))
+                            (iloop (cdr items) (car r) (cdr r)))
+                          (bloop (cdr bis) fr wr)))
+                    (if (or (pair? f64-rev) (pair? w-rev))
+                        (begin
+                          (targ-display "   ")
+                          (targ-display-prefixed "SEG_LOCAL")
+                          (targ-display "(")
+                          (let ((first? #t))
+                            (for-each
+                             (lambda (fvar)
+                               (if (not first?) (targ-display " "))
+                               (set! first? #f)
+                               (targ-code (list "D_F64" fvar)))
+                             (reverse f64-rev))
+                            (for-each
+                             (lambda (wvar)
+                               (if (not first?) (targ-display " "))
+                               (set! first? #f)
+                               (targ-code (list "D_W" wvar)))
+                             (reverse w-rev)))
+                          (targ-display ")")
+                          (targ-line)))))))
 
-    (targ-code* '("END_P_SW"))
+          (targ-emit-proc-resources rd-res wr-res max-stk-cache-vars #f #t)
 
-    (targ-track-source #f #f)
-
-    (targ-end-cod "END_P_COD")
-
-    ;; Keep the original symbol for calls from other modules. A group
-    ;; uses the PC to enter a shared body. Otherwise every descriptor,
-    ;; including each nested lambda and continuation, has its own entry.
-    (if targ-c-entries?
-        (let ((labels (vector-ref info 1))
-              (arity (targ-fixed-arity proc)))
-          (if (targ-split-entries? labels)
+          (if has-cold?
               (begin
+                (targ-display "#ifndef ")
+                (targ-display c-id-prefix)
+                (targ-display-no-line-info "SINGLE_HOST")
+                (targ-line)))
+
+          (let seg-loop ((slst segs))
+            (if (pair? slst)
+                (let* ((seg (car slst))
+                       (head-bi (vector-ref seg 0))
+                       (members (vector-ref seg 1))
+                       (head-b (vector-ref blocks head-bi))
+                       (head-kind (vector-ref head-b 0))
+                       (head-num (vector-ref head-b 1))
+                       (head-fn (vector-ref head-b 3))
+                       (nb-blocks (vector-length blocks)))
+                  (case head-kind
+                    ((fixed-check)
+                     (targ-code* (list "BEGIN_C_FIXED_CHECK" host))
+                     (emit-seg-locals! members)
+                     (targ-code* (list "C_FIXED_CHECK_GUARD"
+                                       host
+                                       arity
+                                       (targ-make-glbl "" unique-name))))
+                    ((fixed-body)
+                     (targ-code* (list "DEF_C_FIXED_BODY" host))
+                     (emit-seg-locals! members))
+                    ((entry-0 subproc ret-normal ret-internal)
+                     (targ-code* (list "DEF_C_ENTRY" head-fn head-num))
+                     (emit-seg-locals! members))
+                    ((goto-lbl)
+                     (targ-code* (list "DEF_C_SEG" head-fn))
+                     (emit-seg-locals! members))
+                    (else
+                     (compiler-internal-error
+                      "targ-dump-cod, unknown segment kind" head-kind)))
+
+                  (let blk-loop ((mlst members))
+                    (if (pair? mlst)
+                        (let* ((bi (car mlst))
+                               (next-emitted-bi (and (pair? (cdr mlst)) (cadr mlst)))
+                               (b (vector-ref blocks bi))
+                               (b-glbl (vector-ref b 2))
+                               (b-items (vector-ref b 5))
+                               (b-fall? (vector-ref b 6)))
+                          (targ-code* (list "DEF_GLBL" b-glbl))
+                          (for-each
+                           (lambda (x)
+                             (cond ((and (pair? x) (eq? (car x) 'line))
+                                    (set! targ-source-line-number (cadr x))
+                                    (set! targ-source-filename (caddr x)))
+                                   ((and (pair? x)
+                                         (or (eq? (car x) 'append)
+                                             (eq? (car x) 'cell)))
+                                    (targ-code x))
+                                   (else
+                                    (targ-display "   ")
+                                    (targ-code* (rewrite-item head-bi x)))))
+                           b-items)
+                          (if (and b-fall?
+                                   (< (+ bi 1) nb-blocks)
+                                   (not (eq? head-kind 'fixed-check)))
+                              (let* ((fall-bi (+ bi 1))
+                                     (fall-b (vector-ref blocks fall-bi))
+                                     (fall-seg (vector-ref reach fall-bi)))
+                                (cond ((= fall-seg head-bi)
+                                       (if (not (eqv? next-emitted-bi fall-bi))
+                                           (begin
+                                             (targ-display "   ")
+                                             (targ-code* (list "GOTO" (vector-ref fall-b 2))))))
+                                      (else
+                                       (targ-display "   ")
+                                       (targ-code* (list "GOTO_SEG"
+                                                         (vector-ref fall-b 2)
+                                                         (vector-ref fall-b 3)))))))
+                          (blk-loop (cdr mlst)))))
+
+                  (targ-track-source targ-line-number targ-filename)
+                  (if (eq? head-kind 'fixed-check)
+                      (targ-code* (list "END_C_FIXED_CHECK" host))
+                      (targ-code* '("END_C_ENTRY")))
+                  (targ-track-source #f #f)
+                  (seg-loop (cdr slst)))))
+
+          (if has-cold?
+              (let ((nb-blocks (vector-length blocks)))
+                (targ-display "#endif /* !")
+                (targ-display-no-line-info c-id-prefix)
+                (targ-display-no-line-info "SINGLE_HOST */")
+                (targ-line)
                 (if arity
-                    (targ-code* (list "DEF_C_FIXED" host arity))
-                    (targ-code* (list "DEF_C_ENTRY" host 0)))
-                (for-each
-                 (lambda (lbl)
-                   (let ((n (targ-lbl-num lbl)))
-                     (targ-code*
-                      (list "DEF_C_ENTRY" (targ-make-glbl n unique-name) n))))
-                 (cdr labels)))
+                    (targ-code* (list "BEGIN_C_COLD_FIXED"
+                                      host
+                                      (targ-make-glbl "" unique-name)))
+                    (targ-code* (list "BEGIN_C_COLD" host)))
+                (emit-seg-locals!
+                 (let clst ((bi 0) (acc '()))
+                   (if (< bi nb-blocks)
+                       (clst (+ bi 1)
+                             (if (vector-ref cold-reach bi)
+                                 (cons bi acc)
+                                 acc))
+                       (reverse acc))))
+                (targ-code* '("BEGIN_C_COLD_SW"))
+                (let cold-loop ((bi 0) (in-sh-guard? #f))
+                  (if (< bi nb-blocks)
+                      (let* ((b (vector-ref blocks bi))
+                             (b-kind (vector-ref b 0))
+                             (b-num (vector-ref b 1))
+                             (b-glbl (vector-ref b 2))
+                             (b-items (vector-ref b 5))
+                             (b-fall? (vector-ref b 6))
+                             (need-cold? (vector-ref cold-reach bi))
+                             (now-guard? (not need-cold?)))
+                        (if (and now-guard? (not in-sh-guard?))
+                            (begin
+                              (targ-display "#ifdef ")
+                              (targ-display c-id-prefix)
+                              (targ-display-no-line-info "SINGLE_HOST")
+                              (targ-line)))
+                        (if (and (not now-guard?) in-sh-guard?)
+                            (begin
+                              (targ-display "#endif /* ")
+                              (targ-display-no-line-info c-id-prefix)
+                              (targ-display-no-line-info "SINGLE_HOST */")
+                              (targ-line)))
+                        (if (memq b-kind '(fixed-check entry-0 subproc ret-normal ret-internal))
+                            (targ-code* (list "DEF_SLBL" b-num b-glbl))
+                            (targ-code* (list "DEF_GLBL" b-glbl)))
+                        (for-each
+                         (lambda (x)
+                           (cond ((and (pair? x) (eq? (car x) 'line))
+                                  (set! targ-source-line-number (cadr x))
+                                  (set! targ-source-filename (caddr x)))
+                                 ((and (pair? x)
+                                       (or (eq? (car x) 'append)
+                                           (eq? (car x) 'cell)))
+                                  (targ-code x))
+                                 (else
+                                  (targ-display "   ")
+                                  (targ-code* (rewrite-item #f x)))))
+                         b-items)
+                        (if (and need-cold?
+                                 b-fall?
+                                 (< (+ bi 1) nb-blocks)
+                                 (eqv? (vector-ref reach (+ bi 1)) (+ bi 1)))
+                            (let ((fall-b (vector-ref blocks (+ bi 1))))
+                              (targ-display "   ")
+                              (targ-code* (list "GOTO_SEG"
+                                                (vector-ref fall-b 2)
+                                                (vector-ref fall-b 3)))))
+                        (cold-loop (+ bi 1) now-guard?))
+                      (if in-sh-guard?
+                          (begin
+                            (targ-display "#endif /* ")
+                            (targ-display-no-line-info c-id-prefix)
+                            (targ-display-no-line-info "SINGLE_HOST */")
+                            (targ-line)))))
+                (targ-track-source targ-line-number targ-filename)
+                (targ-code* '("END_C_COLD"))
+                (targ-track-source #f #f)))
+
+          (targ-line))
+
+        (begin
+          (targ-begin-cod rd-res wr-res
+                          max-stk-cache-vars
+                          "BEGIN_P_COD" #f
+                          "BEGIN_P_HLBL" "DEF_P_HLBL_INTRO" "DEF_P_HLBL" "END_P_HLBL"
+                          (list obj))
+
+          (if arity
+              (targ-code* (list "FIXED_ENTRY" (targ-make-glbl "" unique-name))))
+
+          (targ-code* '("BEGIN_P_SW"))
+
+          (dump-linear-body)
+
+          (targ-track-source targ-line-number targ-filename)
+
+          (targ-code* '("END_P_SW"))
+
+          (targ-track-source #f #f)
+
+          (targ-end-cod "END_P_COD")
+
+          ;; Grouped entry above the split limit uses the PC to enter a single
+          ;; shared body (called once, no duplication).
+          (if targ-c-entries?
               (begin
                 (targ-code* (list "DEF_C_GROUP" host))
-                (if arity (targ-code* (list "DEF_C_GROUP_FIXED" host)))))))
+                (if arity (targ-code* (list "DEF_C_GROUP_FIXED" host)))))
 
-    (targ-line)))
+          (targ-line)))))
 
-(define (targ-begin-cod rd-res wr-res beg mod?
-                        beg-hlbl def-hlbl-intro def-hlbl end-hlbl objs)
-  (let ((nb-res
-         (max (stretchable-vector-length rd-res)
-              (stretchable-vector-length wr-res))))
+(define (targ-emit-proc-resources rd-res wr-res max-stk-cache-vars mod? . maybe-regs-only?)
+  (let* ((regs-only? (and (pair? maybe-regs-only?) (car maybe-regs-only?)))
+         (reg-limit (+ targ-nb-non-reg-res (targ-nb-gvm-regs)))
+         (full-nb-res
+          (max (stretchable-vector-length rd-res)
+               (stretchable-vector-length wr-res)))
+         (nb-res (if regs-only?
+                     (min full-nb-res reg-limit)
+                     full-nb-res)))
 
     (define (resource-set op1 op2 element?)
       (targ-define-prefix (cons op1 "ALL"))
@@ -154,6 +901,13 @@
               (targ-code (targ-res-op i op2))
               (loop (+ i 1)))
             (loop (+ i 1)))))
+      (if (and (not regs-only?)
+               (or (eq? op2 'd-) (eq? op2 'v-)))
+        (let loop-w ((k 0))
+          (if (< k max-stk-cache-vars)
+            (begin
+              (targ-code (list 'append " " (list "D_W" (targ-stk-cache-var k))))
+              (loop-w (+ k 1))))))
       (set! targ-in-macro-definition? #f)
       (targ-line))
 
@@ -173,23 +927,26 @@
        (lambda (i) (stretchable-vector-ref wr-res i))))
 
     (resource-defs #t)
-    (resource-defs #f)
+    (resource-defs #f)))
 
-    (targ-code* (list beg))
+(define (targ-begin-cod rd-res wr-res max-stk-cache-vars beg mod?
+                        beg-hlbl def-hlbl-intro def-hlbl end-hlbl objs)
+  (targ-emit-proc-resources rd-res wr-res max-stk-cache-vars mod?)
+  (targ-code* (list beg))
 
-    (targ-code* (list beg-hlbl))
+  (targ-code* (list beg-hlbl))
 
-    (for-each
-     (lambda (obj)
-       (let* ((proc (car obj))
-              (p (cdr obj))
-              (name (proc-obj-name proc))
-              (unique-name (targ-unique-name proc))
-              (info (car p))
-              (val-lbls (vector-ref info 1)))
-         ;; The INTRO label doubles as the fixed-arity entry.
-         (if (targ-fixed-arity proc)
-             (targ-code* (list def-hlbl (targ-make-glbl "" unique-name)))
+  (for-each
+   (lambda (obj)
+     (let* ((proc (car obj))
+            (p (cdr obj))
+            (name (proc-obj-name proc))
+            (unique-name (targ-unique-name proc))
+            (info (car p))
+            (val-lbls (vector-ref info 1)))
+       ;; The INTRO label doubles as the fixed-arity entry.
+       (if (targ-fixed-arity proc)
+           (targ-code* (list def-hlbl (targ-make-glbl "" unique-name)))
              (targ-code* (list def-hlbl-intro)))
          (for-each
           (lambda (lbl)
@@ -199,7 +956,7 @@
           val-lbls)))
      objs)
 
-    (targ-code* (list end-hlbl))))
+  (targ-code* (list end-hlbl)))
 
 (define (targ-end-cod end)
   (targ-code* (list end)))
@@ -282,6 +1039,7 @@
 
 (define targ-linker-tag "LNK_")
 (define targ-host-tag   "H_")
+(define targ-gfixed-tag "GFM_")
 (define targ-glo-tag    "G_")
 (define targ-glo2-tag   "GLO_")
 (define targ-prm2-tag   "PRM_")
@@ -333,6 +1091,7 @@
         ((c-string)    (targ-display-c-string    tail))
         ((c-id-linker) (targ-display-prefixed-c-id targ-linker-tag tail))
         ((c-id-host)   (targ-display-prefixed-c-id targ-host-tag   tail))
+        ((c-id-gfixed) (targ-display-prefixed-c-id targ-gfixed-tag tail))
         ((c-id-glo)    (targ-display-prefixed-c-id targ-glo-tag    tail))
         ((c-id-glo2)   (targ-display-prefixed-c-id targ-glo2-tag   tail))
         ((c-id-prm2)   (targ-display-prefixed-c-id targ-prm2-tag   tail))
@@ -524,6 +1283,14 @@
 
 (define (targ-c-id-host name)
   (cons 'c-id-host name))
+
+(define (targ-c-id-gfixed mod-name proc-name)
+  (cons 'c-id-gfixed
+        (string-append (number->string (string-length mod-name))
+                       ":"
+                       mod-name
+                       ":"
+                       proc-name)))
 
 (define (targ-c-id-glo name)
   (cons 'c-id-glo name))

@@ -65,7 +65,7 @@ ___LOCAL ___label_struct ___lbltbl[]={
 
 #define ___DEF_LBL_INTRO(id,name,info,nlbls,cproc) \
 { ___LABEL_PLACEHOLDER1(___CAST_VOIDPTR_TO_FAKEVOIDPTR(name)) \
-  ___CAST_HOST_TO_FAKEHOST(___CAST(___host,cproc)), \
+  ___CAST_HOST_TO_FAKEHOST(___CAST(___host,___CAST_VOIDPTR(cproc))), \
   ___MAKE_HD((nlbls<<___LWS),___sVECTOR,___PERM), \
   info \
   ___LABEL_PLACEHOLDER2(___CAST_VOIDPTR_TO_FAKEVOIDPTR(name)) \
@@ -73,7 +73,7 @@ ___LOCAL ___label_struct ___lbltbl[]={
 }
 
 #define ___DEF_LBL_PROC(id,nbp,nbc) \
-{ ___LABEL_PLACEHOLDER1(0) \
+{ ___LABEL_FIXED_PLACEHOLDER(___SM(___MH_PROC,id)) \
   ___CAST_HOST_TO_FAKEHOST(___SM(___MH_PROC,id)), \
   ___PRD(nbp,nbc), \
   0 \

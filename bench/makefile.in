@@ -73,7 +73,9 @@ mandir = @mandir@
 RCFILES = makefile.in \
 analyse-results.scm \
 bench \
+bench-host-codegen \
 generate-html-from-all-results.scm \
+host-abi-workload.scm \
 optimize-gcc-options.scm \
 README \
 summarize \
@@ -100,6 +102,14 @@ bench: fake_target
 	rm -rf results.Gambit-C-r6rs-fixflo-unsafe
 	./bench -i num-iters.scm -s r6rs-fixflo-unsafe "gambit" "all"
 	./summarize results.Gambit-C-r6rs-fixflo-unsafe
+
+bench-host-abi: fake_target
+	@SETDLPATH@ $(rootfromhere)/gsc/gsc@exe@ -:~~bin=$(srcdirpfx)$(rootfromhere)/bin,~~lib=$(GAMBITDIR_LIB),~~include=$(GAMBITDIR_INCLUDE) -f -exe -o host-abi-workload@exe@ $(srcdirpfx)host-abi-workload.scm
+	@SETDLPATH@ ./host-abi-workload@exe@ -:m32768 && rm -f host-abi-workload@exe@
+
+bench-host-abi-quick: fake_target
+	@SETDLPATH@ $(rootfromhere)/gsc/gsc@exe@ -:~~bin=$(srcdirpfx)$(rootfromhere)/bin,~~lib=$(GAMBITDIR_LIB),~~include=$(GAMBITDIR_INCLUDE) -f -exe -o host-abi-workload@exe@ $(srcdirpfx)host-abi-workload.scm
+	GAMBIT_BENCH_QUICK=1 @SETDLPATH@ ./host-abi-workload@exe@ -:m32768 && rm -f host-abi-workload@exe@
 
 fake_target:
 

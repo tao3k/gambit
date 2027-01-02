@@ -21,9 +21,22 @@
     (set! targ-proc-code-length        0)
     (set! targ-proc-rd-res             (make-stretchable-vector #f))
     (set! targ-proc-wr-res             (make-stretchable-vector #f))
-    (set! targ-proc-lbl-tbl            (queue-empty))
+    (set! targ-proc-lbl-tbl            (make-stretchable-vector #f))
     (set! targ-proc-lbl-tbl-ord        (queue-empty))
     (set! targ-debug-info-state        (make-debug-info-state))
+    (set! targ-proc-max-stk-cache-vars 0)
+    (set! targ-proc-uses-c-code?       (not (not (proc-obj-c-name proc))))
+    (set! targ-bb-stk-uses             #f)
+    (set! targ-bb-stk-writes           #f)
+    (set! targ-bb-glo-uses             #f)
+    (set! targ-bb-clo-uses             #f)
+    (set! targ-bb-exit-frame           #f)
+    (set! targ-stk-cache               #f)
+    (set! targ-glo-cache               #f)
+    (set! targ-clo-cache               #f)
+    (set! targ-stk-cache-active?       #f)
+    (set! targ-superblock-entry?       #f)
+    (set! targ-superblock-exit?        #f)
 
     (if (proc-obj-primitive? proc)
         (targ-use-obj (string->symbol (proc-obj-name proc))))
@@ -61,7 +74,11 @@
                       (reverse val-lbls)
                       targ-proc-rd-res
                       targ-proc-wr-res
-                      info))
+                      info
+                      targ-proc-max-stk-cache-vars
+                      targ-proc-code-length
+                      targ-proc-uses-c-code?
+                      #f))
             (let loop3 ((l ord-lbls) (i i))
               (if (pair? l)
                 (let ((x (car l)))
@@ -77,6 +94,23 @@
 
     ))
 
+(define (targ-bb-continues-into? prev-bb next-bb)
+  (and prev-bb
+       next-bb
+       (eq? (bb-label-type next-bb) 'simple)
+       (let ((preds (bb-precedents next-bb)))
+         (and (pair? preds)
+              (null? (cdr preds))
+              (= (car preds) (bb-lbl-num prev-bb))))
+       (let ((br (bb-branch-instr prev-bb)))
+         (and (eq? (gvm-instr-type br) 'jump)
+              (not (jump-ret br))
+              (not (jump-nb-args br))
+              (not (jump-poll? br))
+              (lbl? (jump-opnd br))
+              (= (lbl-num (jump-opnd br)) (bb-lbl-num next-bb))))
+       (= (bb-exit-frame-size prev-bb) (bb-entry-frame-size next-bb))))
+
 (define (targ-scan-scheme-procedure bbs c-decls-queue)
 
   (set! targ-proc-entry-lbl   (bbs-entry-lbl-num bbs))
@@ -86,19 +120,34 @@
              (prev-gvm-instr #f)
              (l (bbs->code-list bbs)))
     (if (not (null? l))
-      (let ((pres-bb (code-bb (car l)))
-            (pres-gvm-instr (code-gvm-instr (car l)))
-            (pres-slots-needed (code-slots-needed (car l)))
-            (next-gvm-instr (if (null? (cdr l))
-                              #f
-                              (code-gvm-instr (cadr l)))))
+      (let* ((pres-bb (code-bb (car l)))
+             (pres-gvm-instr (code-gvm-instr (car l)))
+             (pres-slots-needed (code-slots-needed (car l)))
+             (rest (cdr l))
+             (next-gvm-instr (if (null? rest)
+                               #f
+                               (code-gvm-instr (car rest))))
+             (next-bb (and (pair? rest) (code-bb (car rest)))))
+
+        (if (not (eq? pres-bb prev-bb))
+          (if (and targ-superblock-entry?
+                   (targ-bb-continues-into? prev-bb pres-bb))
+            #f
+            (begin
+              (set! targ-superblock-entry? #f)
+              (targ-scan-bb-stk-uses l pres-bb))))
+
+        (set! targ-superblock-exit?
+              (and (pair? rest)
+                   (not (eq? next-bb pres-bb))
+                   (targ-bb-continues-into? pres-bb next-bb)))
 
         (targ-gen-gvm-instr prev-gvm-instr
                             pres-gvm-instr
                             next-gvm-instr
                             pres-slots-needed)
 
-        (loop pres-bb pres-gvm-instr (cdr l))))))
+        (loop pres-bb pres-gvm-instr rest)))))
 
 (define (targ-scan-c-procedure c-proc c-decls-queue)
 
@@ -108,6 +157,8 @@
              (cons 'psr n)))
           (else ; must be stack slot
            (list "PSSTK" (- (stk-num opnd) targ-proc-fp)))))
+
+  (set! targ-proc-uses-c-code? #t)
 
   (let* ((arity (c-proc-arity c-proc))
          (pc (targ-label-info arity #f))
@@ -243,6 +294,135 @@
 (define targ-proc-instr-node      #f)
 (define targ-proc-entry-frame     #f)
 (define targ-proc-exit-frame      #f)
+(define targ-proc-max-stk-cache-vars 0)
+(define targ-proc-uses-c-code?    #f)
+(define targ-bb-stk-uses          #f)
+(define targ-bb-stk-writes        #f)
+(define targ-bb-glo-uses          #f)
+(define targ-bb-clo-uses          #f)
+(define targ-bb-exit-frame        #f)
+(define targ-stk-cache            #f)
+(define targ-glo-cache            #f)
+(define targ-clo-cache            #f)
+(define targ-stk-cache-active?    #f)
+(define targ-superblock-entry?    #f)
+(define targ-superblock-exit?     #f)
+
+(define (targ-frame-slot-needed? slot frame)
+  (or (not frame)
+      (<= slot (frame-size frame))))
+
+(define (targ-scan-bb-stk-uses code-list bb)
+  (let ((uses (make-stretchable-vector 0))
+        (writes (make-stretchable-vector 0))
+        (glo-uses (make-table 'test: eq?))
+        (clo-uses (make-table 'test: eqv?))
+        (last-frame #f))
+
+    (define (bump-read! x)
+      (cond ((not x)
+             #f)
+            ((stk? x)
+             (let ((slot (stk-num x)))
+               (stretchable-vector-set!
+                uses
+                slot
+                (+ (stretchable-vector-ref uses slot) 1))))
+            ((glo? x)
+             (let ((name (glo-name x)))
+               (table-set! glo-uses name (+ (table-ref glo-uses name 0) 1))))
+            ((clo? x)
+             (table-set! clo-uses x (+ (table-ref clo-uses x 0) 1))
+             (bump-read! (clo-base x)))))
+
+    (define (bump-write! x)
+      (cond ((not x)
+             #f)
+            ((stk? x)
+             (let ((slot (stk-num x)))
+               (stretchable-vector-set!
+                writes
+                slot
+                (+ (stretchable-vector-ref writes slot) 1))))
+            ((clo? x)
+             (bump-read! (clo-base x)))))
+
+    (define (bump-read-list! lst)
+      (if (pair? lst)
+        (begin
+          (bump-read! (car lst))
+          (bump-read-list! (cdr lst)))))
+
+    (define (bump-apply! instr)
+      (let ((opnds (apply-opnds instr))
+            (loc (apply-loc instr))
+            (prim (apply-prim instr)))
+        (bump-read-list! opnds)
+        (if (and loc
+                 (eq? (proc-obj-side-effects? prim) #t)
+                 (pair? opnds)
+                 (not (eqv? (car opnds) loc)))
+            (bump-read! (car opnds)))
+        (bump-write! loc)))
+
+    (let loop ((ptr code-list) (cur-bb bb) (prev-instr #f))
+      (if (pair? ptr)
+        (let ((item-bb (code-bb (car ptr))))
+          (if (or (eq? item-bb cur-bb)
+                  (targ-bb-continues-into? cur-bb item-bb))
+            (let* ((same-bb? (eq? item-bb cur-bb))
+                   (active-bb (if same-bb? cur-bb item-bb))
+                   (prev* (if same-bb? prev-instr #f))
+                   (instr (code-gvm-instr (car ptr)))
+                   (next-ptr (cdr ptr))
+                   (next-instr (and (pair? next-ptr)
+                                    (eq? (code-bb (car next-ptr)) active-bb)
+                                    (code-gvm-instr (car next-ptr)))))
+              (set! last-frame (gvm-instr-frame instr))
+              (case (gvm-instr-type instr)
+                ((apply)
+                 (if (not (and next-instr
+                               (targ-apply-ifjump-optimization? instr next-instr)))
+                     (bump-apply! instr)))
+                ((copy)
+                 (if (copy-opnd instr)
+                     (begin
+                       (bump-read! (copy-opnd instr))
+                       (bump-write! (copy-loc instr)))))
+                ((close)
+                 (for-each
+                  (lambda (parm)
+                    (bump-write! (closure-parms-loc parm))
+                    (bump-read-list! (closure-parms-opnds parm)))
+                  (close-parms instr)))
+                ((ifjump)
+                 (if (and prev*
+                          (targ-apply-ifjump-optimization? prev* instr))
+                     (begin
+                       (bump-read-list! (apply-opnds prev*))
+                       (bump-write! (apply-loc prev*)))
+                     (bump-read-list! (ifjump-opnds instr))))
+                ((switch)
+                 (bump-read! (switch-opnd instr))
+                 (if (and (pair? (switch-cases instr))
+                          (pair? (cdr (switch-cases instr))))
+                     (bump-read! (switch-opnd instr))))
+                ((jump)
+                 (let ((opnd (jump-opnd instr))
+                       (nb-args (jump-nb-args instr)))
+                   (if (not (or (lbl? opnd)
+                                (and (obj? opnd)
+                                     (proc-obj? (obj-val opnd))
+                                     nb-args)
+                                (and (glo? opnd) nb-args)))
+                       (bump-read! opnd)))))
+              (loop next-ptr active-bb instr))))))
+
+    (set! targ-bb-stk-uses uses)
+    (set! targ-bb-stk-writes writes)
+    (set! targ-bb-glo-uses glo-uses)
+    (set! targ-bb-clo-uses clo-uses)
+    (set! targ-bb-exit-frame last-frame)))
 
 ;; Emit a piece of code
 
@@ -285,15 +465,13 @@
 ;; Add label "n" to label table and return label object
 
 (define (targ-get-lbl n)
-  (let ((x (assq n (queue->list targ-proc-lbl-tbl))))
-    (if x
-      (cdr x)
+  (or (stretchable-vector-ref targ-proc-lbl-tbl n)
       (let ((y (vector (targ-make-cell #f) ; eventual label number (set later)
                        #f                  ; used as a "goto" label?
                        #f                  ; class (not #f if "value" label)
                        #f)))               ; extra info if "value" label
-        (queue-put! targ-proc-lbl-tbl (cons n y))
-        y))))
+        (stretchable-vector-set! targ-proc-lbl-tbl n y)
+        y)))
 
 (define (targ-lbl-num lbl-struct)
   (vector-ref lbl-struct 0))
@@ -362,6 +540,8 @@
   (if (or heap ssb poll)
       (let ((lbl (targ-new-lbl)))
 
+        (targ-stk-cache-flush-all!)
+
         (if heap (targ-need-heap))
         (if ssb (targ-need-ssb))
         (if poll (targ-rd-fp))
@@ -395,13 +575,16 @@
         (if ssb (set! targ-proc-ssb-reserved 0)))))
 
 (define (targ-start-bb fs)
+  (targ-stk-cache-flush-all!)
   (set! targ-proc-heap-reserved 0)
   (set! targ-proc-flo-reserved 0)
   (set! targ-proc-ssb-reserved 0)
-  (set! targ-proc-fp fs))
+  (set! targ-proc-fp fs)
+  (targ-stk-cache-disable!))
 
-(define (targ-begin-fr) ; start of a floating point region
-  (targ-fp-cache-init))
+(define (targ-begin-fr) ; start of a floating point and clean-copy stack region
+  (targ-fp-cache-init)
+  (targ-stk-cache-init!))
 
 (define (targ-update-fr frame)
   (let* ((live
@@ -426,7 +609,9 @@
             (begin
               (if (live? (car l))
                 (targ-fp-cache-write-if-dirty (make-reg i)))
-              (loop2 (+ i 1) (cdr l)))))))))
+              (loop2 (+ i 1) (cdr l)))))))
+
+    (targ-stk-cache-flush-live! frame)))
 
 ;; Management of resources
 
@@ -510,6 +695,8 @@
     (+ n (+ targ-nb-non-reg-res (targ-nb-gvm-regs)))))
 
 (define (targ-use-all-res)
+  (targ-stk-cache-flush-all!)
+  (targ-stk-cache-disable!)
   (let loop ((i (- (+ targ-nb-non-reg-res (targ-nb-gvm-regs)) 1)))
     (if (>= i 0)
       (begin

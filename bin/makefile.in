@@ -130,12 +130,13 @@ gambvcs@bat@: makefile gambvcs.unix gambvcs.bat.windows
 	fi
 
 gambuild-C@bat@: makefile gambuild-C.unix gambuild-C.bat.windows
-	rm -f gambuild-C@bat@
 	if test "@bat@" = ""; then \
-	  cp gambuild-C.unix gambuild-C@bat@; \
-	  chmod +x gambuild-C@bat@; \
+	  cp gambuild-C.unix gambuild-C@bat@.tmp.$$$$ && \
+	  chmod +x gambuild-C@bat@.tmp.$$$$ && \
+	  mv -f gambuild-C@bat@.tmp.$$$$ gambuild-C@bat@; \
 	else \
-	  sed "s/\$$/\r/g" gambuild-C.bat.windows > gambuild-C@bat@; \
+	  sed "s/\$$/\r/g" gambuild-C.bat.windows > gambuild-C@bat@.tmp.$$$$ && \
+	  mv -f gambuild-C@bat@.tmp.$$$$ gambuild-C@bat@; \
 	fi
 
 gambuild-js@bat@: makefile gambuild-js.unix gambuild-js.bat.windows

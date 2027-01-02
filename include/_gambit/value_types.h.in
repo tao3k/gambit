@@ -237,6 +237,13 @@ static inline ___F64 ___F64_FROM_U64_fn(___U64 x) { return *___CAST(___F64*,&x);
 #define ___F64_TO_U64(x)___F64_TO_U64_fn(x)
 #define ___F64_FROM_U64(x)___F64_FROM_U64_fn(x)
 
+#elif !defined(__GNUC__) || defined(__MIRC__)
+
+#define ___F32_TO_U32(x)((___F32_U32){ (x) }).u32
+#define ___F32_FROM_U32(x)((___U32_F32){ (x) }).f32
+#define ___F64_TO_U64(x)((___F64_U64){ (x) }).u64
+#define ___F64_FROM_U64(x)((___U64_F64){ (x) }).f64
+
 #else
 
 #define ___F32_TO_U32(x)___CAST(___F32_U32,x).u32
@@ -426,13 +433,5 @@ ___STORE_U32(base,i,val))
 #define ___PADDING_SIZE 0
 #define ___PADDING_LBL
 #define ___PADDING_64
-#endif
-
-/* Utility macro to select code for SINGLE/MULTIPLE host. */
-
-#ifdef ___SINGLE_HOST
-#define ___SM(s,m)s
-#else
-#define ___SM(s,m)m
 #endif
 

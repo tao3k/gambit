@@ -595,10 +595,16 @@
 (define (virtual.begin!) ; initialize module
   (set! *opnd-table* '#())
   (set! *opnd-table-alloc* 0)
+  (set! *opnd-glo-table* (make-table 'test: eq?))
+  (set! *opnd-obj-table* (make-table 'test: eqv?))
+  (set! *opnd-clo-table* (make-table 'test: eq?))
   '())
 
 (define (virtual.end!) ; finalize module
   (set! *opnd-table* '())
+  (set! *opnd-glo-table* #f)
+  (set! *opnd-obj-table* #f)
+  (set! *opnd-clo-table* #f)
   '())
 
 ;;;============================================================================

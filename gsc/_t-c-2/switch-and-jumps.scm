@@ -17,7 +17,15 @@
         (targ-emit
          (targ-loc return-addr-reg (targ-opnd (make-lbl ret))))))
 
-  (targ-update-fr targ-proc-entry-frame)
+  (let ((continue-sb?
+         (and targ-superblock-exit?
+              (not ret)
+              (not nb-args)
+              (lbl? opnd)
+              (not (targ-end-of-block-checks-needed? poll?)))))
+    (set! targ-superblock-entry? continue-sb?)
+    (if (not continue-sb?)
+        (targ-update-fr targ-proc-entry-frame)))
 
   (let ((inlined
          (and (obj? opnd)
@@ -57,12 +65,23 @@
                       "targ-gen-jump, unknown procedure" (proc-obj-name proc))
                      (if (and (not (proc-obj-code proc))
                               (proc-obj-primitive? proc))
-                         (targ-emit
-                          (list (if (targ-arg-check-avoidable? proc nb-args)
-                                    "JUMPPRMFIXED"
-                                    "JUMPPRM")
-                                set-nargs
-                                x))
+                         (if (targ-arg-check-avoidable? proc nb-args)
+                             (let ((direct-gfn
+                                    (targ-demand-direct-fixed-prim proc nb-args)))
+                               (if direct-gfn
+                                   (targ-emit
+                                    (list "JUMPPRMFIXED_DIRECT"
+                                          set-nargs
+                                          x
+                                          direct-gfn))
+                                   (targ-emit
+                                    (list "JUMPPRMFIXED"
+                                          set-nargs
+                                          x))))
+                             (targ-emit
+                              (list "JUMPPRM"
+                                    set-nargs
+                                    x)))
                          (let* ((unique-name (targ-unique-name proc))
                                 (host (targ-c-id-host unique-name)))
                            (if (targ-arg-check-avoidable? proc nb-args)

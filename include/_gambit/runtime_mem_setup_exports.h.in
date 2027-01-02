@@ -430,14 +430,6 @@ void (*wb_slow)(___processor_state, ___SCMOBJ, ___WORD*);)
     wb_slow (ps, obj, slot_ptr);
 }
 
-#if defined(___SINGLE_THREADED_VMS) && defined(___GC_SCHEDULER)
-static ___GC_COLD_ATTR void ___gc_scheduler_store_slow
-  (___processor_state ps, ___SCMOBJ obj, ___WORD *dest, ___SCMOBJ value)
-{
-  ___GC_STORE_SLOT_DEFAULT (ps, obj, dest, value);
-}
-#endif
-
 /* Runtime single-frame barrier traps (___gc_store_barrier_trap,
  * ___gc_always_barrier_trap, ___gc_satb_imm_trap, ___gc_store_same3_trap)
  * are exported directly from lib/_mem/write-barrier.inc.c via ___EXT(...)
@@ -446,7 +438,6 @@ static ___GC_COLD_ATTR void ___gc_scheduler_store_slow
 #endif
 
 #ifndef ___INCLUDED_FROM_SETUP
-___GSTATEDECL
 #ifdef ___USE_C_RTS_CHAR_OPERATIONS
 ___IMP_FUNC(___BOOL,___iswalpha)
    ___P((___UCS_4 x),
@@ -674,8 +665,13 @@ ___IMP_FUNC(___SCMOBJ,___call)
 ___IMP_FUNC(___SCMOBJ,___run)
    ___P((___SCMOBJ thunk),
         ());
+#define ___HAS_MIR_DYN_LOADER 1
+___IMP_FUNC(___BOOL,___mir_loader_available) ___PVOID;
+___IMP_FUNC(___BOOL,___mir_pack_o1_file)
+   ___P((const char *cpath),
+        ());
 #ifdef ___USE_UNWIND_C_STACK_TO_TRAMPOLINE
-___IMP_FUNC(void,___unwind_c_stack_to_trampoline)
+___IMP_FUNC(void ___HOST_ABI,___unwind_c_stack_to_trampoline)
    ___P((___HOST_PROC_PARAMS_ANSI),
         ());
 #endif

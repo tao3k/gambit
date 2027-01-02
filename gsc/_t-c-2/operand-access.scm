@@ -11,18 +11,50 @@
            (cons 'r n)))
 
         ((stk? opnd)
-         (targ-rd-fp)
-         (list "STK" (- (stk-num opnd) targ-proc-fp)))
+         (let* ((slot (stk-num opnd))
+                (cached (targ-stk-cache-probe slot)))
+           (targ-stk-cache-consume-read! slot)
+           (if cached
+               cached
+               (let ((off (- slot targ-proc-fp)))
+                 (targ-rd-fp)
+                 (if (targ-stk-cache-eligible? slot)
+                     (let ((wvar (targ-stk-cache-enter slot #f)))
+                       (targ-emit (list "SET_W" wvar (list "STK" off)))
+                       wvar)
+                     (list "STK" off))))))
 
         ((glo? opnd)
-         (let ((name (glo-name opnd)))
+         (let* ((name (glo-name opnd))
+                (cached (targ-glo-cache-probe name)))
            (targ-use-glo name #f)
-           (targ-c-id-glo2 (symbol->string name))))
+           (targ-glo-cache-consume-read! name)
+           (if cached
+               cached
+               (let ((gcode (targ-c-id-glo2 (symbol->string name))))
+                 (if (targ-glo-cache-eligible? name)
+                     (let ((wvar (targ-glo-cache-enter name)))
+                       (targ-emit (list "SET_W" wvar gcode))
+                       wvar)
+                     gcode)))))
 
         ((clo? opnd)
-         (list "CLO"
-               (targ-opnd (clo-base opnd))
-               (clo-index opnd)))
+         (let ((cached (targ-clo-cache-probe opnd))
+               (base (clo-base opnd)))
+           (targ-clo-cache-consume-read! opnd)
+           (if cached
+               (begin
+                 (if (stk? base)
+                     (targ-stk-cache-consume-read! (stk-num base)))
+                 cached)
+               (let ((ccode (list "CLO"
+                                  (targ-opnd base)
+                                  (clo-index opnd))))
+                 (if (targ-clo-cache-eligible? opnd)
+                     (let ((wvar (targ-clo-cache-enter opnd)))
+                       (targ-emit (list "SET_W" wvar ccode))
+                       wvar)
+                     ccode)))))
 
         ((lbl? opnd)
          (let ((n (lbl-num opnd)))
@@ -39,16 +71,27 @@
 
   (cond ((reg? loc)
          (let ((n (reg-num loc)))
-           (targ-wr-reg n)))
+           (targ-wr-reg n))
+         (targ-clo-cache-invalidate-base! loc)
+         (targ-opnd loc))
 
         ((stk? loc)
-         (targ-rd-fp))
+         (if targ-fp-cache-enabled?
+           (targ-fp-cache-invalidate loc))
+         (targ-stk-cache-consume-write! (stk-num loc))
+         (targ-stk-cache-invalidate loc)
+         (targ-clo-cache-invalidate-base! loc)
+         (targ-rd-fp)
+         (list "STK" (- (stk-num loc) targ-proc-fp)))
 
         ((glo? loc)
          (let ((name (glo-name loc)))
-           (targ-use-glo name #t))))
+           (targ-glo-cache-invalidate name)
+           (targ-use-glo name #t)
+           (targ-c-id-glo2 (symbol->string name))))
 
-  (targ-opnd loc))
+        (else
+         (targ-opnd loc))))
 
 (define (targ-loc loc val) ; store GVM location
   (let ((x (targ-loc-no-invalidate loc val)))
@@ -63,20 +106,41 @@
   (cond ((reg? loc)
          (let ((n (reg-num loc)))
            (targ-wr-reg n)
+           (targ-clo-cache-invalidate-base! loc)
            (list 'set-r n val)))
 
         ((stk? loc)
-         (targ-rd-fp)
-         (list "SET_STK" (- (stk-num loc) targ-proc-fp) val))
+         (let ((slot (stk-num loc)))
+           (targ-stk-cache-consume-write! slot)
+           (targ-clo-cache-invalidate-base! loc)
+           (let ((existing (targ-stk-cache-probe-entry slot)))
+             (cond (existing
+                    (vector-set! existing 2 #t)
+                    (list "SET_W" (vector-ref existing 1) val))
+                   ((targ-stk-cache-write-eligible? slot)
+                    (let ((wvar (targ-stk-cache-enter slot #t)))
+                      (list "SET_W" wvar val)))
+                   (else
+                    (targ-stk-cache-invalidate loc)
+                    (targ-rd-fp)
+                    (list "SET_STK" (- slot targ-proc-fp) val))))))
 
         ((glo? loc)
-         (let ((name (glo-name loc)))
-           (list "SET_GLO"
-                 (targ-use-glo name #t)
-                 (targ-c-id-glo (symbol->string name))
-                 val)))
+         (let* ((name (glo-name loc))
+                (idx (targ-use-glo name #t))
+                (gid (targ-c-id-glo (symbol->string name))))
+           (if (targ-glo-cache-eligible? name)
+               (let ((wvar (or (targ-glo-cache-probe name)
+                               (targ-glo-cache-enter name))))
+                 (list 'seq
+                       (list "SET_W" wvar val)
+                       (list "SET_GLO" idx gid wvar)))
+               (begin
+                 (targ-glo-cache-invalidate name)
+                 (list "SET_GLO" idx gid val)))))
 
         ((clo? loc)
+         (targ-clo-cache-clear!)
          (list "SET_CLO"
                (targ-opnd (clo-base loc))
                (clo-index loc)))
@@ -102,7 +166,10 @@
            (if (and targ-fp-cache-enabled? (or (reg? opnd) (stk? opnd)))
                (let ((stamp1 (targ-fp-cache-probe opnd)))
                  (if stamp1
-                     (targ-unboxed-loc->code opnd stamp1)
+                     (begin
+                       (if (stk? opnd)
+                           (targ-stk-cache-consume-read! (stk-num opnd)))
+                       (targ-unboxed-loc->code opnd stamp1))
                      (let* ((stamp2 (targ-fp-cache-enter opnd #f))
                             (code (targ-unboxed-loc->code opnd stamp2)))
                        (targ-emit
@@ -113,13 +180,15 @@
 (define (targ-loc-flo loc val fs) ; store unboxed flonum to GVM location
   (if (and targ-fp-cache-enabled? (or (reg? loc) (stk? loc)))
     (begin
+      (if (stk? loc)
+        (targ-stk-cache-consume-write! (stk-num loc)))
       (targ-fp-cache-invalidate loc)
+      (targ-stk-cache-invalidate loc)
+      (targ-clo-cache-invalidate-base! loc)
       (let* ((stamp (targ-fp-cache-enter loc #t))
              (code (targ-unboxed-loc->code loc stamp)))
         (list "SET_F64" code val)))
-    (begin
-      (targ-heap-reserve-and-check targ-flonum-space #t fs)
-      (targ-loc loc (list "F64BOX" val)))))
+    (targ-loc loc (list "F64BOX" val))))
 
 ;;;----------------------------------------------------------------------------
 
@@ -151,6 +220,211 @@
     sn))
 
 ;;;----------------------------------------------------------------------------
+
+;; Extended non-GC region dual-home clean-copy + dirty-bit deferred writeback
+;; cache for GVM stack slots, non-mutated global cells, and immutable closure
+;; environment slots across straight-line superblocks.
+
+(define targ-stk-cache-enabled? #f)
+(set! targ-stk-cache-enabled? #t)
+
+(define (targ-stk-cache-disable!)
+  (targ-stk-cache-flush-all!)
+  (set! targ-stk-cache-active? #f)
+  (set! targ-stk-cache #f)
+  (set! targ-glo-cache #f)
+  (set! targ-clo-cache #f))
+
+(define (targ-stk-cache-init!)
+  (targ-stk-cache-flush-all!)
+  (set! targ-stk-cache-active? #t)
+  (set! targ-stk-cache (cons 0 '()))
+  (set! targ-glo-cache '())
+  (set! targ-clo-cache '()))
+
+(define (targ-stk-cache-alloc-var!)
+  (let* ((idx (car targ-stk-cache))
+         (next-idx (+ idx 1))
+         (wvar (targ-stk-cache-var idx)))
+    (set-car! targ-stk-cache next-idx)
+    (if (> next-idx targ-proc-max-stk-cache-vars)
+      (begin
+        (set! targ-proc-max-stk-cache-vars next-idx)
+        (if (> next-idx targ-module-max-stk-cache-vars)
+          (set! targ-module-max-stk-cache-vars next-idx))))
+    wvar))
+
+(define (targ-stk-cache-consume-read! slot)
+  (if targ-bb-stk-uses
+    (let ((rem (stretchable-vector-ref targ-bb-stk-uses slot)))
+      (if (> rem 0)
+        (stretchable-vector-set! targ-bb-stk-uses slot (- rem 1))))))
+
+(define (targ-stk-cache-consume-write! slot)
+  (if targ-bb-stk-writes
+    (let ((rem (stretchable-vector-ref targ-bb-stk-writes slot)))
+      (if (> rem 0)
+        (stretchable-vector-set! targ-bb-stk-writes slot (- rem 1))))))
+
+(define (targ-stk-cache-eligible? slot)
+  (and targ-stk-cache-enabled?
+       targ-stk-cache-active?
+       targ-stk-cache
+       targ-bb-stk-uses
+       (>= (stretchable-vector-ref targ-bb-stk-uses slot) 1)))
+
+(define (targ-stk-cache-write-eligible? slot)
+  (and targ-stk-cache-enabled?
+       targ-stk-cache-active?
+       targ-stk-cache
+       targ-bb-stk-uses
+       targ-bb-stk-writes
+       (or (>= (stretchable-vector-ref targ-bb-stk-uses slot) 1)
+           (>= (stretchable-vector-ref targ-bb-stk-writes slot) 1)
+           (and targ-bb-exit-frame
+                (not (targ-frame-slot-needed? slot targ-bb-exit-frame))))))
+
+(define (targ-stk-cache-var idx)
+  (list (string-append "w" (number->string idx))))
+
+(define (targ-stk-cache-probe-entry slot)
+  (and targ-stk-cache-enabled?
+       targ-stk-cache-active?
+       targ-stk-cache
+       (let loop ((lst (cdr targ-stk-cache)))
+         (if (pair? lst)
+             (let ((entry (car lst)))
+               (if (= (vector-ref entry 0) slot)
+                   entry
+                   (loop (cdr lst))))
+             #f))))
+
+(define (targ-stk-cache-probe slot)
+  (let ((entry (targ-stk-cache-probe-entry slot)))
+    (and entry (vector-ref entry 1))))
+
+(define (targ-stk-cache-enter slot dirty?)
+  (let* ((wvar (targ-stk-cache-alloc-var!))
+         (entry (vector slot wvar dirty?)))
+    (set-cdr! targ-stk-cache (cons entry (cdr targ-stk-cache)))
+    wvar))
+
+(define (targ-stk-cache-flush-live! frame)
+  (if (and targ-stk-cache (pair? (cdr targ-stk-cache)))
+      (for-each
+       (lambda (entry)
+         (if (vector-ref entry 2)
+             (let ((slot (vector-ref entry 0))
+                   (wvar (vector-ref entry 1)))
+               (if (or (and targ-bb-stk-uses
+                            (> (stretchable-vector-ref targ-bb-stk-uses slot) 0))
+                       (targ-frame-slot-needed? slot frame)
+                       (and targ-proc-entry-frame
+                            (targ-frame-slot-needed? slot targ-proc-entry-frame))
+                       (and targ-proc-exit-frame
+                            (targ-frame-slot-needed? slot targ-proc-exit-frame)))
+                   (begin
+                     (targ-rd-fp)
+                     (targ-emit (list "SET_STK" (- slot targ-proc-fp) wvar))))
+               (vector-set! entry 2 #f))))
+       (reverse (cdr targ-stk-cache)))))
+
+(define (targ-stk-cache-flush-all!)
+  (if (and targ-stk-cache (pair? (cdr targ-stk-cache)))
+      (for-each
+       (lambda (entry)
+         (if (vector-ref entry 2)
+             (let ((slot (vector-ref entry 0))
+                   (wvar (vector-ref entry 1)))
+               (targ-rd-fp)
+               (targ-emit (list "SET_STK" (- slot targ-proc-fp) wvar))
+               (vector-set! entry 2 #f))))
+       (reverse (cdr targ-stk-cache)))))
+
+(define (targ-stk-cache-invalidate opnd)
+  (if (and targ-stk-cache (stk? opnd))
+    (let ((slot (stk-num opnd)))
+      (let loop ((lst (cdr targ-stk-cache)) (acc '()))
+        (if (pair? lst)
+          (if (= (vector-ref (car lst) 0) slot)
+            (set-cdr! targ-stk-cache (append (reverse acc) (cdr lst)))
+            (loop (cdr lst) (cons (car lst) acc))))))))
+
+(define (targ-glo-cache-consume-read! name)
+  (if targ-bb-glo-uses
+      (let ((rem (table-ref targ-bb-glo-uses name 0)))
+        (if (> rem 0)
+            (table-set! targ-bb-glo-uses name (- rem 1))))))
+
+(define (targ-glo-cache-eligible? name)
+  (and targ-stk-cache-enabled?
+       targ-stk-cache-active?
+       targ-stk-cache
+       targ-bb-glo-uses
+       (>= (table-ref targ-bb-glo-uses name 0) 1)))
+
+(define (targ-glo-cache-probe name)
+  (and targ-stk-cache-enabled?
+       targ-stk-cache-active?
+       targ-glo-cache
+       (let ((entry (assq name targ-glo-cache)))
+         (and entry (cdr entry)))))
+
+(define (targ-glo-cache-enter name)
+  (let ((wvar (targ-stk-cache-alloc-var!)))
+    (set! targ-glo-cache (cons (cons name wvar) targ-glo-cache))
+    wvar))
+
+(define (targ-glo-cache-invalidate name)
+  (if targ-glo-cache
+      (let loop ((lst targ-glo-cache) (acc '()))
+        (if (pair? lst)
+            (if (eq? (caar lst) name)
+                (set! targ-glo-cache (append (reverse acc) (cdr lst)))
+                (loop (cdr lst) (cons (car lst) acc)))))))
+
+(define (targ-glo-cache-clear!)
+  (if targ-glo-cache
+      (set! targ-glo-cache '())))
+
+(define (targ-clo-cache-consume-read! opnd)
+  (if targ-bb-clo-uses
+      (let ((rem (table-ref targ-bb-clo-uses opnd 0)))
+        (if (> rem 0)
+            (table-set! targ-bb-clo-uses opnd (- rem 1))))))
+
+(define (targ-clo-cache-eligible? opnd)
+  (and targ-stk-cache-enabled?
+       targ-stk-cache-active?
+       targ-stk-cache
+       targ-bb-clo-uses
+       (>= (table-ref targ-bb-clo-uses opnd 0) 1)))
+
+(define (targ-clo-cache-probe opnd)
+  (and targ-stk-cache-enabled?
+       targ-stk-cache-active?
+       targ-clo-cache
+       (let ((entry (assv opnd targ-clo-cache)))
+         (and entry (cdr entry)))))
+
+(define (targ-clo-cache-enter opnd)
+  (let ((wvar (targ-stk-cache-alloc-var!)))
+    (set! targ-clo-cache (cons (cons opnd wvar) targ-clo-cache))
+    wvar))
+
+(define (targ-clo-cache-invalidate-base! loc)
+  (if targ-clo-cache
+      (let loop ((lst targ-clo-cache) (acc '()))
+        (if (pair? lst)
+            (let ((entry (car lst)))
+              (if (eqv? (clo-base (car entry)) loc)
+                  (loop (cdr lst) acc)
+                  (loop (cdr lst) (cons entry acc))))
+            (set! targ-clo-cache (reverse acc))))))
+
+(define (targ-clo-cache-clear!)
+  (if targ-clo-cache
+      (set! targ-clo-cache '())))
 
 ;; Floating point number cache management.
 
@@ -593,6 +867,14 @@
 
 (define (targ-ifjump-simp-u flo? name)
   (targ-ifjump-simp #f flo? name))
+
+(define (targ-ifjump-simp-se-u flo? name)
+  (targ-setup-test-proc-with-se
+    #f
+    flo?
+    #f ;; not optimizable in apply-ifjump
+    'expr
+    (targ-ifjump-simp-generator flo? name)))
 
 (define (targ-ifjump-simp proc-safe? flo? name)
   (targ-setup-test-proc*

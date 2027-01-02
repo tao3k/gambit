@@ -1,0 +1,260 @@
+;;;============================================================================
+;;; File: "mir/emit-data.scm"
+;;; Direct-MIR static immutable subtyped-object data plane.
+;;; Offloads pure-scalar zero-relocation ___DEF_SUB_* constants (homogeneous
+;;; vectors, strings, flonums, and 64-bit bignums) directly into native MIR
+;;; u64 data items so Shard-0 C never parses multi-megabyte initializer macros.
+;;;============================================================================
+
+(define mir-hex-digits "0123456789abcdef")
+
+(define (mir-write-hex-u32! port v pad?)
+  (let loop ((shift 28) (started? pad?))
+    (if (>= shift 0)
+        (let ((d (##fxand (##fxarithmetic-shift-right v shift) 15)))
+          (if (or started? (not (= d 0)) (= shift 0))
+              (begin
+                (write-char (string-ref mir-hex-digits d) port)
+                (loop (- shift 4) #t))
+              (loop (- shift 4) #f))))))
+
+(define (mir-write-u64-hi-lo! port hi lo)
+  (let ((hi32 (##fxand hi #xffffffff))
+        (lo32 (##fxand lo #xffffffff)))
+    (cond ((and (= hi32 0) (= lo32 0))
+           (write-char #\0 port))
+          ((= hi32 0)
+           (display "0x" port)
+           (mir-write-hex-u32! port lo32 #f))
+          (else
+           (display "0x" port)
+           (mir-write-hex-u32! port hi32 #f)
+           (mir-write-hex-u32! port lo32 #t)))))
+
+;; Compute (hi32 . lo32) for ___MAKE_HD(byte-len, subtype, ___PERM).
+(define (mir-perm-header-hi-lo layout byte-len subtype)
+  (let* ((lf (mir-abi-lf layout))
+         (htb (mir-abi-htb layout))
+         (perm (mir-abi-hd-perm layout))
+         (low-meta (##fxior (##fxarithmetic-shift-left subtype htb) perm))
+         (hi (##fxarithmetic-shift-right byte-len (- 32 lf)))
+         (lo (##fxior (##fxand (##fxarithmetic-shift-left byte-len lf) #xffffffff)
+                      low-meta)))
+    (cons hi lo)))
+
+;; Return #t when a sub-list entry can be offloaded to native MIR u64 data
+;; without C pointer relocations.
+(define (targ-sub-mir-data-eligible? entry layout)
+  (and (= (mir-abi-ws layout) 8)
+       (= (mir-abi-padding-size layout) 0)
+       (= (mir-abi-subtyped-body layout) 1)
+       (let ((subtype (targ-obj-subtype (car entry))))
+         (case subtype
+           ((u8vector s8vector u16vector s16vector
+             u32vector s32vector u64vector s64vector
+             f32vector f64vector flonum)
+            #t)
+           ((string)
+            (let ((lcs (mir-abi-lcs layout)))
+              (or (= lcs 0) (= lcs 1) (= lcs 2))))
+           ((bignum bigfixnum)
+            (targ-mir-bignum-abi-ok? layout))
+           (else #f)))))
+
+(define (mir-emit-packed-u8! emit! len ref-fn big-endian?)
+  (let loop ((i 0))
+    (if (< i len)
+        (let* ((b0 (##fxand (ref-fn i) #xff))
+               (b1 (if (< (+ i 1) len) (##fxand (ref-fn (+ i 1)) #xff) 0))
+               (b2 (if (< (+ i 2) len) (##fxand (ref-fn (+ i 2)) #xff) 0))
+               (b3 (if (< (+ i 3) len) (##fxand (ref-fn (+ i 3)) #xff) 0))
+               (b4 (if (< (+ i 4) len) (##fxand (ref-fn (+ i 4)) #xff) 0))
+               (b5 (if (< (+ i 5) len) (##fxand (ref-fn (+ i 5)) #xff) 0))
+               (b6 (if (< (+ i 6) len) (##fxand (ref-fn (+ i 6)) #xff) 0))
+               (b7 (if (< (+ i 7) len) (##fxand (ref-fn (+ i 7)) #xff) 0)))
+          (if big-endian?
+              (emit!
+               (##fxior (##fxarithmetic-shift-left b0 24)
+                        (##fxarithmetic-shift-left b1 16)
+                        (##fxarithmetic-shift-left b2 8)
+                        b3)
+               (##fxior (##fxarithmetic-shift-left b4 24)
+                        (##fxarithmetic-shift-left b5 16)
+                        (##fxarithmetic-shift-left b6 8)
+                        b7))
+              (emit!
+               (##fxior b4
+                        (##fxarithmetic-shift-left b5 8)
+                        (##fxarithmetic-shift-left b6 16)
+                        (##fxarithmetic-shift-left b7 24))
+               (##fxior b0
+                        (##fxarithmetic-shift-left b1 8)
+                        (##fxarithmetic-shift-left b2 16)
+                        (##fxarithmetic-shift-left b3 24))))
+          (loop (+ i 8))))))
+
+(define (mir-emit-packed-u16! emit! len ref-fn big-endian?)
+  (let loop ((i 0))
+    (if (< i len)
+        (let* ((e0 (##fxand (ref-fn i) #xffff))
+               (e1 (if (< (+ i 1) len) (##fxand (ref-fn (+ i 1)) #xffff) 0))
+               (e2 (if (< (+ i 2) len) (##fxand (ref-fn (+ i 2)) #xffff) 0))
+               (e3 (if (< (+ i 3) len) (##fxand (ref-fn (+ i 3)) #xffff) 0)))
+          (if big-endian?
+              (emit! (##fxior (##fxarithmetic-shift-left e0 16) e1)
+                     (##fxior (##fxarithmetic-shift-left e2 16) e3))
+              (emit! (##fxior e2 (##fxarithmetic-shift-left e3 16))
+                     (##fxior e0 (##fxarithmetic-shift-left e1 16))))
+          (loop (+ i 4))))))
+
+(define (mir-emit-packed-u32! emit! len ref-fn big-endian?)
+  (let loop ((i 0))
+    (if (< i len)
+        (let* ((e0 (##fxand (ref-fn i) #xffffffff))
+               (e1 (if (< (+ i 1) len) (##fxand (ref-fn (+ i 1)) #xffffffff) 0)))
+          (if big-endian?
+              (emit! e0 e1)
+              (emit! e1 e0))
+          (loop (+ i 2))))))
+
+(define (mir-dump-one-sub-data-named! port sym-name obj layout)
+  (let* ((subtype (targ-obj-subtype obj))
+         (big-endian? (not (= (mir-abi-big-endian layout) 0)))
+         (col 0)
+         (first-line? #t))
+    (define (emit-word! hi lo)
+      (cond ((= col 0)
+             (if first-line?
+                 (begin
+                   (display sym-name port)
+                   (display ": u64 " port)
+                   (set! first-line? #f))
+                 (display "  u64 " port)))
+            (else
+             (display ", " port)))
+      (mir-write-u64-hi-lo! port hi lo)
+      (set! col (+ col 1))
+      (if (= col 16)
+          (begin
+            (newline port)
+            (set! col 0))))
+    (define (emit-hd! byte-len stag)
+      (let ((hl (mir-perm-header-hi-lo layout byte-len stag)))
+        (emit-word! (car hl) (cdr hl))))
+
+    (case subtype
+      ((u8vector)
+       (let ((len (u8vect-length obj)))
+         (emit-hd! len (mir-abi-s-u8vector layout))
+         (mir-emit-packed-u8! emit-word! len (lambda (i) (u8vect-ref obj i)) big-endian?)))
+      ((s8vector)
+       (let ((len (s8vect-length obj)))
+         (emit-hd! len (mir-abi-s-s8vector layout))
+         (mir-emit-packed-u8! emit-word! len (lambda (i) (s8vect-ref obj i)) big-endian?)))
+      ((u16vector)
+       (let ((len (u16vect-length obj)))
+         (emit-hd! (* len 2) (mir-abi-s-u16vector layout))
+         (mir-emit-packed-u16! emit-word! len (lambda (i) (u16vect-ref obj i)) big-endian?)))
+      ((s16vector)
+       (let ((len (s16vect-length obj)))
+         (emit-hd! (* len 2) (mir-abi-s-s16vector layout))
+         (mir-emit-packed-u16! emit-word! len (lambda (i) (s16vect-ref obj i)) big-endian?)))
+      ((u32vector)
+       (let ((len (u32vect-length obj)))
+         (emit-hd! (* len 4) (mir-abi-s-u32vector layout))
+         (mir-emit-packed-u32! emit-word! len (lambda (i) (u32vect-ref obj i)) big-endian?)))
+      ((s32vector)
+       (let ((len (s32vect-length obj)))
+         (emit-hd! (* len 4) (mir-abi-s-s32vector layout))
+         (mir-emit-packed-u32! emit-word! len (lambda (i) (s32vect-ref obj i)) big-endian?)))
+      ((f32vector)
+       (let ((len (f32vect-length obj)))
+         (emit-hd! (* len 4) (mir-abi-s-f32vector layout))
+         (mir-emit-packed-u32! emit-word! len
+                               (lambda (i) (targ-f32->bits (f32vect-ref obj i)))
+                               big-endian?)))
+      ((u64vector)
+       (let ((len (u64vect-length obj)))
+         (emit-hd! (* len 8) (mir-abi-s-u64vector layout))
+         (let loop ((i 0))
+           (if (< i len)
+               (let ((hl (targ-u64->hi-lo-bits (u64vect-ref obj i))))
+                 (emit-word! (car hl) (cdr hl))
+                 (loop (+ i 1)))))))
+      ((s64vector)
+       (let ((len (s64vect-length obj)))
+         (emit-hd! (* len 8) (mir-abi-s-s64vector layout))
+         (let loop ((i 0))
+           (if (< i len)
+               (let ((hl (targ-s64->hi-lo-bits (s64vect-ref obj i))))
+                 (emit-word! (car hl) (cdr hl))
+                 (loop (+ i 1)))))))
+      ((f64vector)
+       (let ((len (f64vect-length obj)))
+         (emit-hd! (* len 8) (mir-abi-s-f64vector layout))
+         (let loop ((i 0))
+           (if (< i len)
+               (let ((hl (targ-f64->hi-lo-bits (f64vect-ref obj i))))
+                 (emit-word! (car hl) (cdr hl))
+                 (loop (+ i 1)))))))
+      ((flonum)
+       (let ((hl (targ-f64->hi-lo-bits obj)))
+         (emit-hd! (* (mir-abi-flonum-size layout) 8) (mir-abi-s-flonum layout))
+         (emit-word! (car hl) (cdr hl))))
+      ((string)
+       (let ((len (string-length obj))
+             (lcs (mir-abi-lcs layout))
+             (ref-ch (lambda (i) (character->unicode (string-ref obj i)))))
+         (emit-hd! (##fxarithmetic-shift-left len lcs) (mir-abi-s-string layout))
+         (cond ((= lcs 0) (mir-emit-packed-u8!  emit-word! len ref-ch big-endian?))
+               ((= lcs 1) (mir-emit-packed-u16! emit-word! len ref-ch big-endian?))
+               (else      (mir-emit-packed-u32! emit-word! len ref-ch big-endian?)))))
+      ((bignum bigfixnum)
+       (let* ((digits (targ-bignum-digits obj))
+              (n (length digits))
+              (byte-len (* (quotient (+ n 1) 2) 8)))
+         (emit-hd! byte-len (mir-abi-s-bignum layout))
+         (let loop ((lst digits))
+           (cond ((null? lst) #f)
+                 ((null? (cdr lst))
+                  (let* ((a (##fxand (car lst) #xffffffff))
+                         (hi (if (not (= (##fxand a #x80000000) 0)) #xffffffff 0)))
+                    (emit-word! hi a)))
+                 (else
+                  (let ((a (##fxand (car lst) #xffffffff))
+                        (b (##fxand (cadr lst) #xffffffff)))
+                    (emit-word! b a)
+                    (loop (cddr lst))))))))
+      (else
+       (compiler-internal-error
+        "mir-dump-one-sub-data!, unexpected subtype" subtype)))
+
+    (if (> col 0) (newline port))))
+
+(define (mir-dump-one-sub-data! port linker-name entry layout)
+  (mir-dump-one-sub-data-named!
+   port
+   (targ-mir-sub-id linker-name (targ-cell-val (caddr entry)))
+   (car entry)
+   layout))
+
+(define (mir-dump-sub-data-exports! port linker-name mir-data-subs)
+  (let loop ((lst mir-data-subs))
+    (if (pair? lst)
+        (begin
+          (display "  export " port)
+          (let chunk ((k 0) (l lst))
+            (display (targ-mir-sub-id linker-name (targ-cell-val (caddr (car l)))) port)
+            (if (and (pair? (cdr l)) (< k 5))
+                (begin
+                  (display ", " port)
+                  (chunk (+ k 1) (cdr l)))
+                (begin
+                  (newline port)
+                  (loop (cdr l)))))))))
+
+(define (mir-dump-sub-data-items! port linker-name mir-data-subs layout)
+  (for-each
+   (lambda (entry)
+     (mir-dump-one-sub-data! port linker-name entry layout))
+   mir-data-subs))

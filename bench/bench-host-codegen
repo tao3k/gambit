@@ -1,0 +1,381 @@
+#!/usr/bin/env bash
+#
+# Benchmark Gambit dual-track host C code-generation across LLVM (Clang), GCC,
+# and single-pass C11/LLVM backends (c2mir / TPDE-LLVM / -direct-codegen):
+#   - Production track (--enable-trust-c-tco): multi-host preserve_none +
+#     musttail register-pinned tail-call execution (Clang 19+ / GCC 16+)
+#   - Single-pass C11 track (--disable-trust-c-tco): Triple-Zero standard C11
+#     contract (0 indirectbr, 0 preserve_none, 0 musttail) returning via the
+#     centralized trampoline for c2mir, TPDE-LLVM, and LLVM -direct-codegen
+#   - Classic GCC single-host baseline (--enable-single-host)
+#
+# Environment variables:
+#   CLANG_CC    : LLVM Clang executable (default: clang)
+#   GCC_CC      : GCC executable (default: gcc; skipped if unavailable)
+#   C2M_CC      : optional c2mir driver executable (c2m) for single-pass C11
+#                 module compile and in-memory JIT execution under
+#                 llvm-trampoline
+#   TPDE_LLC    : optional tpde-llc executable for single-pass LLVM bitcode
+#                 compile measurement under llvm-trampoline
+#   DIRECT_CODEGEN_LLC : optional LLVM llc executable supporting
+#                 -direct-codegen for single-pass -O0 machine-code emission
+#                 and fallback accounting under llvm-trampoline
+#   TIERS       : space-separated list of configurations to measure
+#                 (default: "llvm-trust-c-tco llvm-trampoline gcc-single-host")
+#                 optional extra tiers:
+#                   "gcc-trust-c-tco llvm-single-host-label-values"
+#   RUNS        : runtime repetitions per tier (default: 3)
+#   BENCH_QUICK : set to 1 for quick deterministic smoke run (default: 0)
+#   OUT_DIR     : directory for intermediate logs and results
+#                 (default: temporary directory removed on exit unless set)
+
+set -euo pipefail
+
+ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+CLANG_CC="${CLANG_CC:-clang}"
+GCC_CC="${GCC_CC:-gcc}"
+C2M_CC="${C2M_CC:-}"
+TPDE_LLC="${TPDE_LLC:-}"
+DIRECT_CODEGEN_LLC="${DIRECT_CODEGEN_LLC:-}"
+TIERS="${TIERS:-llvm-trust-c-tco llvm-trampoline gcc-single-host}"
+RUNS="${RUNS:-3}"
+BENCH_QUICK="${BENCH_QUICK:-0}"
+
+if [ -n "${OUT_DIR:-}" ]; then
+  mkdir -p "$OUT_DIR"
+  CLEAN_OUT=0
+else
+  OUT_DIR="$(mktemp -d "${TMPDIR:-/tmp}/gambit-host-codegen-bench.XXXXXX")"
+  CLEAN_OUT=1
+fi
+
+cleanup() {
+  if [ "$CLEAN_OUT" -eq 1 ]; then
+    rm -rf "$OUT_DIR"
+  fi
+}
+trap cleanup EXIT
+
+detect_ncpu() {
+  if command -v nproc >/dev/null 2>&1; then
+    nproc
+  elif command -v sysctl >/dev/null 2>&1; then
+    sysctl -n hw.ncpu
+  else
+    echo 4
+  fi
+}
+
+NCPU="$(detect_ncpu)"
+UNAME_S="$(uname -s)"
+REPORT="$OUT_DIR/results.tsv"
+: > "$REPORT"
+
+emit() {
+  printf '%s\n' "$*" | tee -a "$REPORT"
+}
+
+run_timed() {
+  local log_file="$1"
+  shift
+  if [ "$UNAME_S" = "Darwin" ]; then
+    /usr/bin/time -l "$@" >"$log_file" 2>&1
+    awk '
+      / real / { real=$1; user=$3; sys=$5 }
+      /maximum resident set size/ { rss_mib = sprintf("%.1f", $1 / 1048576.0) }
+      END { printf "real=%ss\tuser=%ss\tsys=%ss\trss_mib=%s\n", real, user, sys, rss_mib }
+    ' "$log_file"
+  else
+    /usr/bin/time -v "$@" >"$log_file" 2>&1
+    awk -F': ' '
+      /Elapsed \(wall clock\) time/ { real=$2 }
+      /User time \(seconds\)/ { user=$2 }
+      /System time \(seconds\)/ { sys=$2 }
+      /Maximum resident set size \(kbytes\)/ { rss_mib = sprintf("%.1f", $2 / 1024.0) }
+      END { printf "real=%s\tuser=%ss\tsys=%ss\trss_mib=%s\n", real, user, sys, rss_mib }
+    ' "$log_file"
+  fi
+}
+
+common_module_defs=(
+  -Iinclude -Ilib -DHAVE_CONFIG_H
+  -D___GAMBITDIR="\"/usr/local/Gambit\""
+  -D___GAMBITDIR_USERLIB="\"~/.gambit_userlib\""
+  -D___GAMBITDIR_INSTLIB="\"~~userlib\""
+  -D___SYS_TYPE_CPU="\"$(uname -m)\""
+  -D___SYS_TYPE_VENDOR="\"unknown\""
+  -D___SYS_TYPE_OS="\"$(uname -s | tr '[:upper:]' '[:lower:]')\""
+  -D___CONFIGURE_COMMAND="\"bench-host-codegen\""
+  -D___OBJ_EXTENSION="\".o\""
+  -D___EXE_EXTENSION="\"\""
+  -D___BAT_EXTENSION="\"\""
+  -D___PRIMAL -D___LIBRARY
+)
+
+c2mir_clean_defs=(
+  -fno-blocks -Wno-macro-redefined -D__MIRC__ -D___DONT_TRUST_C_TCO
+  -D'__header_always_inline=static inline'
+  -D'__attribute__(x)=' -D'__asm(x)=' -D'__asm__(x)='
+  -D'__builtin_expect(x,y)=(x)'
+  -D'__builtin_bswap16(x)=(x)' -D'__builtin_bswap32(x)=(x)' -D'__builtin_bswap64(x)=(x)'
+  -D'__builtin_fabs(x)=fabs(x)' -D'__builtin_fabsf(x)=fabsf(x)' -D'__builtin_fabsl(x)=fabsl(x)'
+  -D'__builtin_inf()=(1.0/0.0)' -D'__builtin_inff()=(1.0f/0.0f)' -D'__builtin_infl()=(1.0L/0.0L)'
+  -D_Nullable= -D_Nonnull= -D_Null_unspecified=
+  -D_Float16=short -D'__uint128_t=struct{unsigned long a,b;}'
+)
+
+preprocess_for_c2mir() {
+  local cc_bin="$1"
+  local src_c="$2"
+  local dst_c="$3"
+  shift 3
+  "$cc_bin" -E -P "${c2mir_clean_defs[@]}" "$@" "$src_c" \
+    | sed 's/typedef __builtin_va_list/typedef char */g; s/typedef __darwin_va_list va_list;//g; s/^inline /static inline /g' \
+    > "$dst_c"
+}
+
+extract_cc_flags() {
+  awk '
+    /^C_COMPILER =/ {
+      line = $0; sub(/^[^=]*=[ \t]*/, "", line)
+      n = split(line, a, " ")
+      for (i = 2; i <= n; i++) std = std " " a[i]
+    }
+    /^FLAGS_OPT =/ { line = $0; sub(/^[^=]*=[ \t]*/, "", line); opt = line }
+    /^FLAGS_OBJ =/ { line = $0; sub(/^[^=]*=[ \t]*/, "", line); obj = line }
+    /^DEFS =/      { line = $0; sub(/^[^=]*=[ \t]*/, "", line); defs = line }
+    END { printf "%s %s %s %s\n", std, opt, obj, defs }
+  ' "$ROOT_DIR/lib/makefile"
+}
+
+measure_llvm_ir() {
+  local tier="$1"
+  local cc_bin="$2"
+  local mod="$3"
+  local extra_cflags="$4"
+  local ll_file="$OUT_DIR/${tier}_${mod}.ll"
+  local cc_flags
+  cc_flags="$(extract_cc_flags)"
+  # shellcheck disable=SC2086
+  "$cc_bin" $cc_flags $extra_cflags "${common_module_defs[@]}" -S -emit-llvm "$ROOT_DIR/lib/${mod}.c" -o "$ll_file"
+  local indbr blkaddr pnone mtail
+  indbr="$( (grep -oE '\bindirectbr\b' "$ll_file" || true) | wc -l | tr -d ' ' )"
+  blkaddr="$( (grep -oE '\bblockaddress\b' "$ll_file" || true) | wc -l | tr -d ' ' )"
+  pnone="$( (grep -o 'preserve_nonecc' "$ll_file" || true) | wc -l | tr -d ' ' )"
+  mtail="$( (grep -oE '\bmusttail\b' "$ll_file" || true) | wc -l | tr -d ' ' )"
+  emit "LLVM_IR	$tier	$mod	indirectbr=$indbr	blockaddress=$blkaddr	preserve_nonecc=$pnone	musttail=$mtail"
+  rm -f "$ll_file"
+}
+
+measure_module_compile() {
+  local tier="$1"
+  local cc_bin="$2"
+  local mod="$3"
+  local extra_cflags="$4"
+  local obj_file="$OUT_DIR/${tier}_${mod}.o"
+  local log_file="$OUT_DIR/${tier}_${mod}.time"
+  local cc_flags stats obj_bytes pch_args=()
+  cc_flags="$(extract_cc_flags)"
+  if [ -z "$extra_cflags" ] && [ -f "$ROOT_DIR/include/gambit-build.h.pch" ]; then
+    pch_args=(-include-pch "$ROOT_DIR/include/gambit-build.h.pch")
+  fi
+  # shellcheck disable=SC2086
+  stats="$(run_timed "$log_file" "$cc_bin" $cc_flags $extra_cflags "${pch_args[@]}" "${common_module_defs[@]}" -c "$ROOT_DIR/lib/${mod}.c" -o "$obj_file")"
+  obj_bytes="$(wc -c < "$obj_file" | tr -d ' ')"
+  emit "MODULE_COMPILE	$tier	$mod	$stats	obj_bytes=$obj_bytes"
+  rm -f "$obj_file" "$log_file"
+}
+
+measure_single_pass_backends() {
+  local cc_bin="$1"
+  local mod="$2"
+  if [ -n "$C2M_CC" ] && command -v "$C2M_CC" >/dev/null 2>&1 && [ "$mod" = "_num" ]; then
+    local bmir_file="$OUT_DIR/c2mir_${mod}.bmir"
+    local c2m_log="$OUT_DIR/c2mir_${mod}.time"
+    local c2m_stats c2m_bytes
+    if [ "$UNAME_S" = "Darwin" ]; then
+      local pp_file="$OUT_DIR/c2mir_${mod}_pp.c"
+      preprocess_for_c2mir "$cc_bin" "$ROOT_DIR/lib/${mod}.c" "$pp_file" "${common_module_defs[@]}"
+      c2m_stats="$(run_timed "$c2m_log" "$C2M_CC" -w -c "$pp_file" -o "$bmir_file")"
+      rm -f "$pp_file"
+    else
+      c2m_stats="$(run_timed "$c2m_log" "$C2M_CC" -w "${common_module_defs[@]}" -c "$ROOT_DIR/lib/${mod}.c" -o "$bmir_file")"
+    fi
+    c2m_bytes="$(wc -c < "$bmir_file" | tr -d ' ')"
+    emit "SINGLE_PASS_C2MIR	$mod	$c2m_stats	bmir_bytes=$c2m_bytes"
+    rm -f "$bmir_file" "$c2m_log"
+  fi
+  if [ -n "$TPDE_LLC" ] && command -v "$TPDE_LLC" >/dev/null 2>&1; then
+    local bc_file="$OUT_DIR/tpde_${mod}.bc"
+    local tpde_obj="$OUT_DIR/tpde_${mod}.o"
+    local tpde_log="$OUT_DIR/tpde_${mod}.time"
+    local tpde_stats tpde_bytes
+    "$cc_bin" -O0 -D___DONT_USE___builtin_ia32_rdtscp -D___DONT_USE___builtin_readcyclecounter \
+      "${common_module_defs[@]}" -emit-llvm -c "$ROOT_DIR/lib/${mod}.c" -o "$bc_file"
+    tpde_stats="$(run_timed "$tpde_log" "$TPDE_LLC" --regular-exit -o "$tpde_obj" "$bc_file")"
+    tpde_bytes="$(wc -c < "$tpde_obj" | tr -d ' ')"
+    emit "SINGLE_PASS_TPDE_LLC	$mod	$tpde_stats	obj_bytes=$tpde_bytes"
+    rm -f "$bc_file" "$tpde_obj" "$tpde_log"
+  fi
+  if [ -n "$DIRECT_CODEGEN_LLC" ] && command -v "$DIRECT_CODEGEN_LLC" >/dev/null 2>&1; then
+    local dcg_triple dcg_datalayout
+    case "$(uname -m)" in
+      arm64|aarch64)
+        dcg_triple="aarch64-unknown-linux-gnu"
+        dcg_datalayout="e-m:e-p270:32:32-p271:32:32-p272:64:64-i8:8:32-i16:16:32-i64:64-i128:128-n32:64-S128-Fn32"
+        ;;
+      x86_64|amd64)
+        dcg_triple="x86_64-unknown-linux-gnu"
+        dcg_datalayout="e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
+        ;;
+      *)
+        dcg_triple=""
+        ;;
+    esac
+    if [ -n "$dcg_triple" ]; then
+      local raw_ll="$OUT_DIR/dcg_${mod}_raw.ll"
+      local elf_ll="$OUT_DIR/dcg_${mod}_elf.ll"
+      local reg_obj="$OUT_DIR/dcg_${mod}_reg.o"
+      local dcg_obj="$OUT_DIR/dcg_${mod}_dcg.o"
+      local reg_log="$OUT_DIR/dcg_${mod}_reg.time"
+      local dcg_log="$OUT_DIR/dcg_${mod}_dcg.time"
+      local stat_log="$OUT_DIR/dcg_${mod}_stats.log"
+      local reg_stats dcg_stats dcg_bytes direct_fn fallback_fn
+      "$cc_bin" -O0 -D___DONT_USE___builtin_ia32_rdtscp -D___DONT_USE___builtin_readcyclecounter \
+        "${common_module_defs[@]}" -S -emit-llvm "$ROOT_DIR/lib/${mod}.c" -o "$raw_ll" 2>/dev/null
+      if [ "$UNAME_S" = "Darwin" ]; then
+        sed -e 's/"probe-stack"="__chkstk_darwin"//g' \
+            -e 's/!llvm.module.flags = !{!0, /!llvm.module.flags = !{/' \
+            -e '/^!0 = .*!"SDK Version"/d' \
+            -e "s/^target datalayout = .*/target datalayout = \"$dcg_datalayout\"/" \
+            -e "s/^target triple = .*/target triple = \"$dcg_triple\"/" \
+            -e 's/, section "__DATA,[^"]*"//g' \
+            "$raw_ll" > "$elf_ll"
+      else
+        cp "$raw_ll" "$elf_ll"
+      fi
+      reg_stats="$(run_timed "$reg_log" "$DIRECT_CODEGEN_LLC" -mtriple="$dcg_triple" -O0 -filetype=obj "$elf_ll" -o "$reg_obj")"
+      dcg_stats="$(run_timed "$dcg_log" "$DIRECT_CODEGEN_LLC" -mtriple="$dcg_triple" -O0 -direct-codegen -filetype=obj "$elf_ll" -o "$dcg_obj")"
+      "$DIRECT_CODEGEN_LLC" -mtriple="$dcg_triple" -O0 -direct-codegen -stats -filetype=obj "$elf_ll" -o "$dcg_obj" 2>"$stat_log" || true
+      direct_fn="$(awk '/Number of functions emitted by the direct code generator/ {print $1}' "$stat_log")"
+      fallback_fn="$(awk '/Number of functions left to the regular pipeline/ {print $1}' "$stat_log")"
+      [ -n "$direct_fn" ] || direct_fn=0
+      [ -n "$fallback_fn" ] || fallback_fn=0
+      dcg_bytes="$(wc -c < "$dcg_obj" | tr -d ' ')"
+      emit "SINGLE_PASS_LLC_O0	$mod	$reg_stats"
+      emit "SINGLE_PASS_DIRECT_CODEGEN	$mod	$dcg_stats	direct_fn=$direct_fn	fallback_fn=$fallback_fn	obj_bytes=$dcg_bytes"
+      rm -f "$raw_ll" "$elf_ll" "$reg_obj" "$dcg_obj" "$reg_log" "$dcg_log" "$stat_log"
+    fi
+  fi
+}
+
+measure_runtime() {
+  local tier="$1"
+  local exe="$OUT_DIR/workload_${tier}"
+  "$ROOT_DIR/gsc/gsc" -:=. -f -exe -o "$exe" "$ROOT_DIR/bench/host-abi-workload.scm"
+  local r=1
+  while [ "$r" -le "$RUNS" ]; do
+    GAMBIT_BENCH_QUICK="$BENCH_QUICK" "$exe" -:m32768 | while IFS= read -r line; do
+      emit "RUNTIME	$tier	run=$r	$line"
+    done
+    r=$((r + 1))
+  done
+  rm -f "$exe"
+}
+
+run_tier() {
+  local tier="$1"
+  local cc_bin=""
+  local conf_args=()
+  local extra_cflags=""
+  local is_llvm=0
+  local is_trampoline=0
+  local full_build=1
+
+  case "$tier" in
+    llvm-single-host-label-values)
+      cc_bin="$CLANG_CC"
+      conf_args=(--enable-single-host)
+      extra_cflags="-D___USE_LABEL_VALUES"
+      is_llvm=1
+      full_build=0
+      ;;
+    llvm-trampoline)
+      cc_bin="$CLANG_CC"
+      conf_args=(--disable-trust-c-tco --enable-c-opt=-O0 --enable-c-opt-rts=-O0)
+      is_llvm=1
+      is_trampoline=1
+      ;;
+    llvm-trust-c-tco)
+      cc_bin="$CLANG_CC"
+      conf_args=(--enable-trust-c-tco)
+      is_llvm=1
+      ;;
+    gcc-single-host)
+      cc_bin="$GCC_CC"
+      conf_args=(--enable-single-host)
+      ;;
+    gcc-trust-c-tco)
+      cc_bin="$GCC_CC"
+      conf_args=(--enable-trust-c-tco)
+      ;;
+    *)
+      echo "Unknown tier: $tier" >&2
+      exit 1
+      ;;
+  esac
+
+  if ! command -v "$cc_bin" >/dev/null 2>&1; then
+    emit "SKIP	$tier	compiler_not_found=$cc_bin"
+    return 0
+  fi
+
+  cd "$ROOT_DIR"
+  make clean >/dev/null 2>&1 || true
+  if [ -n "$extra_cflags" ]; then
+    ./configure CC="$cc_bin" CFLAGS="$extra_cflags" "${conf_args[@]}" >"$OUT_DIR/configure_${tier}.log" 2>&1
+  else
+    ./configure CC="$cc_bin" "${conf_args[@]}" >"$OUT_DIR/configure_${tier}.log" 2>&1
+  fi
+  make -C include core >/dev/null
+
+  if [ "$is_llvm" -eq 1 ]; then
+    measure_llvm_ir "$tier" "$cc_bin" "_kernel" "$extra_cflags"
+    measure_llvm_ir "$tier" "$cc_bin" "_num" "$extra_cflags"
+  fi
+
+  measure_module_compile "$tier" "$cc_bin" "_kernel" "$extra_cflags"
+  measure_module_compile "$tier" "$cc_bin" "_num" "$extra_cflags"
+
+  if [ "$is_trampoline" -eq 1 ]; then
+    measure_single_pass_backends "$cc_bin" "_kernel"
+    measure_single_pass_backends "$cc_bin" "_num"
+  fi
+
+  if [ "$full_build" -eq 1 ]; then
+    local bstats
+    bstats="$(run_timed "$OUT_DIR/build_${tier}.log" make -j"$NCPU" core)"
+    emit "FULL_BUILD	$tier	$bstats"
+    if [ "$BENCH_QUICK" -eq 0 ] && [ "$tier" != "gcc-single-host" ]; then
+      cp "$ROOT_DIR/gsc/gsc" "$ROOT_DIR/gsc-boot"
+      rm -f "$ROOT_DIR"/gsc/_*.c "$ROOT_DIR"/gsc/_*.o "$ROOT_DIR/gsc/libgambitgsc.a" "$ROOT_DIR/gsc/gsc"
+      make -j"$NCPU" -C "$ROOT_DIR/gsc" core >/dev/null 2>&1
+      cp "$ROOT_DIR/gsc/gsc" "$ROOT_DIR/gsc-boot"
+      rm -f "$ROOT_DIR"/lib/_*.c "$ROOT_DIR"/lib/_*.o "$ROOT_DIR/lib/libgambit.a" \
+            "$ROOT_DIR"/gsi/_*.c "$ROOT_DIR"/gsi/_*.o "$ROOT_DIR/gsi/libgambitgsi.a" "$ROOT_DIR/gsi/gsi" \
+            "$ROOT_DIR"/gsc/_*.c "$ROOT_DIR"/gsc/_*.o "$ROOT_DIR/gsc/libgambitgsc.a" "$ROOT_DIR/gsc/gsc"
+      make -j"$NCPU" -C "$ROOT_DIR/lib" phase1 >/dev/null 2>&1
+      make -j"$NCPU" -C "$ROOT_DIR/gsi" phase1 phase2 >/dev/null 2>&1
+      make -j"$NCPU" -C "$ROOT_DIR/gsc" phase1 phase2 >/dev/null 2>&1
+      local s2stats
+      s2stats="$(run_timed "$OUT_DIR/build_stage2_c_to_o_${tier}.log" make -j"$NCPU" core)"
+      emit "STAGE2_SHARDED_C_TO_O_BUILD	$tier	$s2stats"
+      make -C "$ROOT_DIR" dummy-gsc-boot >/dev/null 2>&1
+    fi
+    measure_runtime "$tier"
+  fi
+}
+
+for tier in $TIERS; do
+  run_tier "$tier"
+done

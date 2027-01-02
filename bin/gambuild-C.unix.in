@@ -4,8 +4,10 @@
 # bindings for CORCXXFLAGS_GAMBUILD and LDFLAGS_GAMBUILD can be
 # overridden by setting the corresponding environment variables.
 
+GAMBUILD_DEFAULT_CORCXXFLAGS=@CORCXXFLAGS_GAMBUILD_SH@
+
 if test "${CORCXXFLAGS_GAMBUILD+set}" != set; then
-  CORCXXFLAGS_GAMBUILD=@CORCXXFLAGS_GAMBUILD_SH@
+  CORCXXFLAGS_GAMBUILD="${GAMBUILD_DEFAULT_CORCXXFLAGS}"
 fi
 
 if test "${LDFLAGS_GAMBUILD+set}" != set; then
@@ -48,12 +50,12 @@ BAT_EXTENSION=@BAT_EXTENSION_SH@
 ALL_BUILD_FEATURES=@ALL_BUILD_FEATURES_SH@
 BUILD_FEATURE_C_COMP=@BUILD_FEATURE_C_COMP_SH@
 BUILD_FEATURE_OS="unix"
-
-GAMBUILD_CC_OPTIONS_REGEXP="^ #|\\*/\"\\*/\"cc-options|#"
-GAMBUILD_LD_OPTIONS_PRELUDE_REGEXP="^ #|\\*/\"\\*/\"ld-options-prelude|#"
-GAMBUILD_LD_OPTIONS_REGEXP="^ #|\\*/\"\\*/\"ld-options|#"
-GAMBUILD_PKG_CONFIG_REGEXP="^ #|\\*/\"\\*/\"pkg-config|#"
-GAMBUILD_PKG_CONFIG_PATH_REGEXP="^ #|\\*/\"\\*/\"pkg-config-path|#"
+GAMBIT_PCH_MODE=@GAMBIT_PCH_MODE_SH@
+GAMBIT_SHARD_LD_R=@GAMBIT_SHARD_LD_R_SH@
+GAMBIT_SHARD_LOCALIZE=@GAMBIT_SHARD_LOCALIZE_SH@
+CONF_PRESERVE_NONE=@CONF_PRESERVE_NONE@
+GAMBUILD_DEFAULT_BUILD_OBJ='${C_COMPILER} ${FLAGS_OPT} ${FLAGS_OBJ} ${DEFS_OBJ} -I"${GAMBITDIR_INCLUDE}" -c -o ${BUILD_OBJ_OUTPUT_FILENAME_PARAM} ${BUILD_OBJ_CC_OPTIONS_PARAM} ${BUILD_OBJ_INPUT_FILENAMES_PARAM}'
+GAMBUILD_DEFAULT_BUILD_DYN='${C_COMPILER} ${FLAGS_OPT} ${FLAGS_DYN} ${DEFS_DYN} -I"${GAMBITDIR_INCLUDE}" -o ${BUILD_DYN_OUTPUT_FILENAME_PARAM} ${BUILD_DYN_CC_OPTIONS_PARAM} ${BUILD_DYN_LD_OPTIONS_PRELUDE_PARAM} ${BUILD_DYN_INPUT_FILENAMES_PARAM} ${BUILD_DYN_LD_OPTIONS_PARAM}'
 
 GAMBUILD_SPACE=' '
 GAMBUILD_NL='
@@ -66,7 +68,18 @@ scheme_string_decode()
 
 shell_string_encode()
 {
-  printf "%s" "$1" | sed "s,','\\\\'',g;s,^,',;s,\$,'," ;
+  case "$1" in
+    *\'*) printf "%s" "$1" | sed "s,','\\\\'',g;s,^,',;s,\$,'," ;;
+    *)    printf "'%s'" "$1" ;;
+  esac
+}
+
+quote_sh_arg()
+{
+  case "$1" in
+    *\'*) GAMBUILD_Q="$(printf "%s" "$1" | sed "s,','\\\\'',g;s,^,',;s,\$,',")" ;;
+    *)    GAMBUILD_Q="'$1'" ;;
+  esac
 }
 
 shell_quote()
@@ -86,6 +99,262 @@ sed_quote()
 {
   # see: https://stackoverflow.com/questions/29613304/is-it-possible-to-escape-regex-metacharacters-reliably-with-sed
   printf "%s" "$1" | sed 's/[&/\]/\\&/g'
+}
+
+read_host_shards()
+{
+  GAMBUILD_HOST_SHARDS=1
+  test -n "${GAMBIT_SHARD_LD_R}" || return 0
+  test -n "$1" && test -f "$1" || return 0
+  _gamb_val="$(awk '
+    NR == 1 && $0 != "#ifdef ___LINKER_INFO" { exit }
+    $0 == "#else" { exit }
+    index($0, " #|*/\"*/\"host-shards|#") == 1 {
+      v = substr($0, 23)
+      gsub(/^"|"[ \t\r]*$/, "", v)
+      if (v ~ /^[0-9]+$/ && (v + 0) > 1) print v
+      exit
+    }
+  ' "$1")"
+  if test -n "${_gamb_val}"; then
+    GAMBUILD_HOST_SHARDS="${_gamb_val}"
+  fi
+}
+
+detect_gambuild_jobs()
+{
+  if test -n "${GAMBUILD_JOBS-}"; then
+    printf "%s\n" "${GAMBUILD_JOBS}"
+  elif command -v nproc >/dev/null 2>&1; then
+    nproc
+  elif command -v getconf >/dev/null 2>&1 && getconf _NPROCESSORS_ONLN >/dev/null 2>&1; then
+    getconf _NPROCESSORS_ONLN
+  elif command -v sysctl >/dev/null 2>&1 && sysctl -n hw.ncpu >/dev/null 2>&1; then
+    sysctl -n hw.ncpu
+  else
+    printf "4\n"
+  fi
+}
+
+run_shard_queue()
+{
+  _gamb_k="$1"
+  _gamb_runner="$2"
+  _gamb_tmpdir="$3"
+
+  case "${MAKEFLAGS-}" in
+    *jobserver*)
+      _gamb_mk_tmpdir="$(printf "%s" "${_gamb_tmpdir}" | sed 's/\$/\$\$/g')"
+      _gamb_mk="${_gamb_tmpdir}/shard.mk"
+      _gamb_targets=""
+      _gamb_i=0
+      while test "${_gamb_i}" -lt "${_gamb_k}"; do
+        _gamb_targets="${_gamb_targets} s${_gamb_i}"
+        _gamb_i=$((_gamb_i + 1))
+      done
+      {
+        printf ".PHONY: all%s\n" "${_gamb_targets}"
+        printf "all:%s\n" "${_gamb_targets}"
+        _gamb_i=0
+        while test "${_gamb_i}" -lt "${_gamb_k}"; do
+          printf "s%s:\n\t@'%s/run_shard.sh' %s\n" "${_gamb_i}" "${_gamb_mk_tmpdir}" "${_gamb_i}"
+          _gamb_i=$((_gamb_i + 1))
+        done
+      } > "${_gamb_mk}"
+      "${GAMBUILD_MAKE:-${MAKE:-make}}" -s --no-print-directory -f "${_gamb_mk}" all
+      return $?
+      ;;
+  esac
+
+  _gamb_max_jobs="$(detect_gambuild_jobs)"
+  case "${_gamb_max_jobs}" in
+    ''|*[!0-9]*|0) _gamb_max_jobs=4 ;;
+  esac
+  if test "${_gamb_max_jobs}" -gt "${_gamb_k}"; then
+    _gamb_max_jobs="${_gamb_k}"
+  fi
+  _gamb_pids=""
+  if test "${_gamb_max_jobs}" -gt 1 && test "${_gamb_k}" -gt "${_gamb_max_jobs}"; then
+    "${_gamb_runner}" 0 &
+    _gamb_pids="$!"
+    _gamb_pool=$((_gamb_max_jobs - 1))
+    _gamb_w=0
+    while test "${_gamb_w}" -lt "${_gamb_pool}"; do
+      (
+        _gamb_idx=$((_gamb_w + 1))
+        while test "${_gamb_idx}" -lt "${_gamb_k}"; do
+          "${_gamb_runner}" "${_gamb_idx}" || exit $?
+          _gamb_idx=$((_gamb_idx + _gamb_pool))
+        done
+      ) &
+      _gamb_pids="${_gamb_pids} $!"
+      _gamb_w=$((_gamb_w + 1))
+    done
+  else
+    _gamb_w=0
+    while test "${_gamb_w}" -lt "${_gamb_max_jobs}"; do
+      (
+        _gamb_idx="${_gamb_w}"
+        while test "${_gamb_idx}" -lt "${_gamb_k}"; do
+          "${_gamb_runner}" "${_gamb_idx}" || exit $?
+          _gamb_idx=$((_gamb_idx + _gamb_max_jobs))
+        done
+      ) &
+      _gamb_pids="${_gamb_pids} $!"
+      _gamb_w=$((_gamb_w + 1))
+    done
+  fi
+  _gamb_rc=0
+  for _gamb_pid in ${_gamb_pids}; do
+    if ! wait "${_gamb_pid}"; then
+      _gamb_rc=1
+    fi
+  done
+  return "${_gamb_rc}"
+}
+
+slice_host_shards()
+{
+  _gamb_src="$1"
+  _gamb_k="$2"
+  _gamb_dir="$3"
+  awk -v K="${_gamb_k}" -v dir="${_gamb_dir}" '
+    BEGIN {
+      k = K + 0
+      s0 = dir "/s0.c"
+      pre = dir "/common_pre.h"
+      post = dir "/common_post.h"
+      printf "" > s0
+      printf "" > pre
+      cur = -1
+      depth = 0
+      seen_pure = 0
+      post_opened = 0
+      open_s = -1
+      in_linfo = 0
+      has_linfo = 0
+      outer_depth = 0
+    }
+    NR == 1 && $0 == "#ifdef ___LINKER_INFO" {
+      in_linfo = 1
+      has_linfo = 1
+      next
+    }
+    in_linfo {
+      if ($0 == "#else") in_linfo = 0
+      next
+    }
+    cur < 0 && index($0, "#if !defined(") == 1 && match($0, /GAMBIT_SHARD == [0-9]+$/) {
+      cur = substr($0, RSTART + 16, RLENGTH - 16) + 0
+      depth = 1
+      if (cur >= 1 && !seen_pure) {
+        seen_pure = 1
+        close(pre)
+      }
+      next
+    }
+    cur >= 0 {
+      if ($0 == "#endif /* ___GAMBIT_SHARD */") {
+        if (open_s >= 1) {
+          close(dir "/s" open_s ".c")
+          open_s = -1
+        }
+        cur = -1
+        depth = 0
+        next
+      }
+      if ($0 ~ /^[ \t]*#[ \t]*(if|ifdef|ifndef)([ \t(\/]|$)/) {
+        depth++
+      } else if ($0 ~ /^[ \t]*#[ \t]*endif([ \t\/]|$)/) {
+        depth--
+        if (depth == 0) {
+          if (open_s >= 1) {
+            close(dir "/s" open_s ".c")
+            open_s = -1
+          }
+          cur = -1
+          next
+        }
+      }
+      if (cur == 0) {
+        print $0 >> s0
+      } else if (cur >= 1 && cur < k) {
+        if (open_s != cur) {
+          if (open_s >= 1) close(dir "/s" open_s ".c")
+          open_s = cur
+        }
+        f = dir "/s" cur ".c"
+        if (!seen[cur]) {
+          seen[cur] = 1
+          print "#include \"common_pre.h\"" > f
+        }
+        print $0 >> f
+      }
+      next
+    }
+    {
+      if ($0 ~ /^[ \t]*#[ \t]*(if|ifdef|ifndef)([ \t(\/]|$)/) {
+        outer_depth++
+      } else if ($0 ~ /^[ \t]*#[ \t]*endif([ \t\/]|$)/) {
+        if (has_linfo && outer_depth == 0) {
+          exit
+        }
+        if (outer_depth > 0) outer_depth--
+      }
+      print $0 >> s0
+      if (!seen_pure) {
+        print $0 >> pre
+      } else {
+        if (!post_opened) {
+          post_opened = 1
+          printf "" > post
+        }
+        print $0 >> post
+      }
+    }
+    END {
+      if (open_s >= 1) close(dir "/s" open_s ".c")
+      close(s0)
+      if (!seen_pure) close(pre)
+      if (post_opened) close(post)
+      else { printf "" > post; close(post) }
+      for (s = 1; s < k; s++) {
+        f = dir "/s" s ".c"
+        if (!seen[s]) {
+          print "#include \"common_pre.h\"" > f
+        }
+        print "#include \"common_post.h\"" >> f
+        close(f)
+      }
+    }
+  ' "${_gamb_src}"
+}
+
+merge_shard_objects()
+{
+  _gamb_k="$1"
+  _gamb_tmpdir="$2"
+  _gamb_out="$3"
+  _gamb_merged="${_gamb_tmpdir}/merged.o"
+  _gamb_objs=""
+  _gamb_i=0
+  while test "${_gamb_i}" -lt "${_gamb_k}"; do
+    _gamb_objs="${_gamb_objs} $(shell_string_encode "${_gamb_tmpdir}/s${_gamb_i}.o")"
+    _gamb_i=$((_gamb_i + 1))
+  done
+  _gamb_ld_cmd="${GAMBIT_SHARD_LD_R} -o $(shell_string_encode "${_gamb_merged}")${_gamb_objs}"
+  if test ! -z "${GAMBUILD_VERBOSE}"; then
+    printf "%s\n" "${_gamb_ld_cmd}"
+  fi
+  eval "${_gamb_ld_cmd}" || return $?
+  if test -n "${GAMBIT_SHARD_LOCALIZE}"; then
+    _gamb_loc_cmd="${GAMBIT_SHARD_LOCALIZE} $(shell_string_encode "${_gamb_merged}")"
+    if test ! -z "${GAMBUILD_VERBOSE}"; then
+      printf "%s\n" "${_gamb_loc_cmd}"
+    fi
+    eval "${_gamb_loc_cmd}" || return $?
+  fi
+  mv -f "${_gamb_merged}" "${_gamb_out}"
 }
 
 eval_sexpr()
@@ -152,26 +421,62 @@ eval_sexpr()
   fi
 }
 
-get_meta_info()
+is_pch_override_flag()
 {
-  for info in $(grep "$2" "$1" | sed -e "s,$2,,g"); do
-    val_info="$(eval_sexpr "$info")"
-    if test "$val_info" != ""; then
-      if test "$val_info" = "unsupported expression"; then
-        printf "%s\n" "*** WARNING -- unsupported meta-info is being ignored: $info" >> /dev/tty
-      else
-        printf "%s\n" "$val_info"
-      fi
-    fi
-  done
+  case "$1" in
+    -O*|-g*|-flto*|-fno-lto*|-fsanitize*|-fno-pic|-fno-PIC|-fpic|-fPIE|-fpie|-std=*|-x|-arch|-target|--target=*|-include|-include-pch|-D___SINGLE_HOST*|-U___SINGLE_HOST*|-D___MULTIPLE_HOSTS*|-U___MULTIPLE_HOSTS*|-D___TRUST_C_TCO*|-U___TRUST_C_TCO*|-D___DONT_TRUST_C_TCO*|-U___DONT_TRUST_C_TCO*|-D___USE_PROPER_TAIL_CALL*|-U___USE_PROPER_TAIL_CALL*|-D___HOST_PROC_PARAMS_IN_REGS*|-U___HOST_PROC_PARAMS_IN_REGS*|-D___PASS_HOT_PS*|-U___PASS_HOT_PS*|-D___CENTRALIZED_TRAMPOLINE*|-U___CENTRALIZED_TRAMPOLINE*|-D___NB_*|-D___MAX_CHR*|-D___DYNAMIC_TLS*|-U___DYNAMIC_TLS*|-D___GC_SCHEDULER*|-U___GC_SCHEDULER*|-D___GENERATIONAL_GC*|-U___GENERATIONAL_GC*)
+      return 0 ;;
+    *)
+      return 1 ;;
+  esac
 }
 
-get_meta_info_list()
+compile_sharded_c_file()
 {
-  GAMBUILD_META_INFO_LIST=""
-  for info in $(get_meta_info "$1" "$2"); do
-    GAMBUILD_META_INFO_LIST="${GAMBUILD_META_INFO_LIST}$(scheme_string_decode "${info}") "
-  done
+  _gamb_in="$1"
+  _gamb_out="$2"
+  _gamb_inc="$3"
+  _gamb_defs="$4"
+  _gamb_s0_opts="$5"
+  _gamb_raw_opts="$6"
+  _gamb_k="$7"
+  (
+    _gamb_in_dir="$(dirname "${_gamb_in}")"
+    _gamb_sdir="$(mktemp -d "${_gamb_out}.shards.XXXXXX")"
+    trap 'rm -rf "${_gamb_sdir}"' EXIT INT TERM HUP
+    slice_host_shards "${_gamb_in}" "${_gamb_k}" "${_gamb_sdir}"
+    _gamb_pcc="${C_COMPILER}"
+    _gamb_popt="${FLAGS_OPT}"
+    _gamb_popts="${_gamb_s0_opts}"
+    if { test -z "${GAMBUILD_PURE_SHARD_CC-}" || test "${CONF_PRESERVE_NONE}" = "0"; } && { test -n "${GAMBUILD_PURE_SHARD_CC-}" || test -n "${GAMBUILD_PURE_SHARD_CFLAGS-}"; }; then
+      _gamb_pcc="${GAMBUILD_PURE_SHARD_CC:-${C_COMPILER}}"
+      _gamb_popt="${GAMBUILD_PURE_SHARD_CFLAGS:-${FLAGS_OPT}}"
+      _gamb_popts="${_gamb_raw_opts}"
+    fi
+    _gamb_inc_q="$(shell_string_encode "${_gamb_inc}")"
+    _gamb_indir_q="$(shell_string_encode "${_gamb_in_dir}")"
+    _gamb_sdir_q="$(shell_string_encode "${_gamb_sdir}")"
+    {
+      printf "#! /bin/sh\n"
+      printf "if test \"\$1\" = \"0\"; then\n"
+      printf "  exec %s %s %s %s -I%s -I%s -I%s %s -D___GAMBIT_SHARD=0 -c -o %s/s0.o %s/s0.c\n" \
+        "${C_COMPILER}" "${FLAGS_OPT}" "${FLAGS_OBJ}" "${_gamb_defs}" \
+        "${_gamb_inc_q}" "${_gamb_indir_q}" "${_gamb_sdir_q}" \
+        "${_gamb_s0_opts}" "${_gamb_sdir_q}" "${_gamb_sdir_q}"
+      printf "else\n"
+      printf "  exec %s %s %s %s -I%s -I%s -I%s %s -D___GAMBIT_SHARD=\"\$1\" -c -o %s/s\"\$1\".o %s/s\"\$1\".c\n" \
+        "${_gamb_pcc}" "${_gamb_popt}" "${FLAGS_OBJ}" "${_gamb_defs}" \
+        "${_gamb_inc_q}" "${_gamb_indir_q}" "${_gamb_sdir_q}" \
+        "${_gamb_popts}" "${_gamb_sdir_q}" "${_gamb_sdir_q}"
+      printf "fi\n"
+    } > "${_gamb_sdir}/run_shard.sh"
+    if test -n "${GAMBUILD_VERBOSE-}"; then
+      cat "${_gamb_sdir}/run_shard.sh" >&2
+    fi
+    chmod +x "${_gamb_sdir}/run_shard.sh"
+    run_shard_queue "${_gamb_k}" "${_gamb_sdir}/run_shard.sh" "${_gamb_sdir}" && \
+    merge_shard_objects "${_gamb_k}" "${_gamb_sdir}" "${_gamb_out}"
+  )
 }
 
 process_pkg_config()
@@ -236,48 +541,236 @@ process_pkg_config_path()
   done
 }
 
+extract_file_meta_info()
+{
+  test -f "$1" || return 0
+  awk '
+    function decode_str(s,   out, i, n, c, nxt) {
+      sub(/^"/, "", s)
+      sub(/"[ \t\r]*$/, "", s)
+      out = ""
+      n = length(s)
+      for (i = 1; i <= n; i++) {
+        c = substr(s, i, 1)
+        if (c == "\\" && i < n) {
+          i++
+          nxt = substr(s, i, 1)
+          if (nxt == "t") out = out "\t"
+          else if (nxt == "v") out = out "\v"
+          else if (nxt == "f") out = out "\f"
+          else out = out nxt
+        } else {
+          out = out c
+        }
+      }
+      return out
+    }
+    function check_prefix(tag, pfx,   rest) {
+      if (index($0, pfx) != 1) return 0
+      rest = substr($0, length(pfx) + 1)
+      if (rest ~ /^"([^"\\]|\\.)*"[ \t\r]*$/) {
+        printf "VAL:%s:%s\n", tag, decode_str(rest)
+      } else {
+        printf "SEXPR:%s:%s\n", tag, rest
+      }
+      return 1
+    }
+    NR == 1 && $0 == "#ifdef ___LINKER_INFO" { bounded = 1; next }
+    bounded && $0 == "#else" { exit }
+    check_prefix("pcp", " #|*/\"*/\"pkg-config-path|#") { next }
+    check_prefix("pc",  " #|*/\"*/\"pkg-config|#") { next }
+    check_prefix("cc",  " #|*/\"*/\"cc-options|#") { next }
+    check_prefix("ldp", " #|*/\"*/\"ld-options-prelude|#") { next }
+    check_prefix("ld",  " #|*/\"*/\"ld-options|#") { next }
+    index($0, " #|*/\"*/\"host-shards|#") == 1 {
+      v = substr($0, 23)
+      gsub(/^"|"[ \t\r]*$/, "", v)
+      if (v ~ /^[0-9]+$/ && (v + 0) > 1) printf "SHARDS:%s\n", v
+      next
+    }
+  ' "$1"
+}
+
+resolve_meta_entry()
+{
+  _gamb_raw="$1"
+  _gamb_val="$(eval_sexpr "${_gamb_raw}")"
+  if test "${_gamb_val}" != ""; then
+    if test "${_gamb_val}" = "unsupported expression"; then
+      printf "%s\n" "*** WARNING -- unsupported meta-info is being ignored: ${_gamb_raw}" >> /dev/tty
+      GAMBUILD_META_ENTRY=""
+    else
+      GAMBUILD_META_ENTRY="$(scheme_string_decode "${_gamb_val}")"
+    fi
+  else
+    GAMBUILD_META_ENTRY=""
+  fi
+}
+
+ensure_gambuild_pch()
+{
+  GAMBUILD_PCH_FLAG=""
+  test -n "${GAMBIT_PCH_MODE}" || return 0
+  test -f "${GAMBITDIR_INCLUDE}/gambit.h" || return 0
+
+  _gamb_pch_suffix="${1:-}"
+  _gamb_pch_defs="${2:-${DEFS_OBJ}}"
+  _gamb_pch_hdr="${GAMBITDIR_INCLUDE}/gambit${_gamb_pch_suffix}-pch.h"
+  _gamb_pch_dir_stamp="${GAMBITDIR_INCLUDE}/gambit${_gamb_pch_suffix}.pch.dir"
+  if test "${GAMBIT_PCH_MODE}" = "include-pch"; then
+    _gamb_pch_target="${GAMBITDIR_INCLUDE}/gambit${_gamb_pch_suffix}.h.pch"
+  elif test "${GAMBIT_PCH_MODE}" = "include-gch"; then
+    _gamb_pch_target="${GAMBITDIR_INCLUDE}/gambit${_gamb_pch_suffix}-pch.h.gch"
+  else
+    return 0
+  fi
+
+  _gamb_pch_dir_ok="no"
+  if test -f "${_gamb_pch_dir_stamp}"; then
+    _gamb_stamp_dir=""
+    IFS= read -r _gamb_stamp_dir < "${_gamb_pch_dir_stamp}" 2>/dev/null || _gamb_stamp_dir=""
+    if test "${_gamb_stamp_dir}" = "${GAMBITDIR_INCLUDE}"; then
+      _gamb_pch_dir_ok="yes"
+    fi
+  elif test ! -w "${GAMBITDIR_INCLUDE}" && test -f "${_gamb_pch_target}" && test -f "${_gamb_pch_hdr}"; then
+    _gamb_pch_dir_ok="yes"
+  fi
+
+  if test "${_gamb_pch_dir_ok}" != "yes" || test ! -f "${_gamb_pch_target}" || test ! -f "${_gamb_pch_hdr}" || test "${GAMBITDIR_INCLUDE}/gambit.h" -nt "${_gamb_pch_target}"; then
+    if test -w "${GAMBITDIR_INCLUDE}"; then
+      _gamb_pch_lock="${GAMBITDIR_INCLUDE}/.gambit${_gamb_pch_suffix}-pch.lock"
+      if mkdir "${_gamb_pch_lock}" 2>/dev/null; then
+        _gamb_hdr_tmp="${_gamb_pch_hdr}.tmp.$$"
+        printf '%s\n' '#define ___GAMBIT_PCH_BUILD' '#include "gambit.h"' > "${_gamb_hdr_tmp}"
+        if test ! -f "${_gamb_pch_hdr}" || ! cmp -s "${_gamb_hdr_tmp}" "${_gamb_pch_hdr}"; then
+          mv -f "${_gamb_hdr_tmp}" "${_gamb_pch_hdr}"
+        else
+          rm -f "${_gamb_hdr_tmp}"
+        fi
+        _gamb_pch_tmp="${_gamb_pch_target}.tmp.$$"
+        if eval "${C_COMPILER} ${FLAGS_OPT} ${FLAGS_OBJ} ${_gamb_pch_defs} -I\"\${GAMBITDIR_INCLUDE}\" -x c-header \"\${_gamb_pch_hdr}\" -o \"\${_gamb_pch_tmp}\"" >/dev/null 2>&1; then
+          mv -f "${_gamb_pch_tmp}" "${_gamb_pch_target}"
+          printf '%s\n' "${GAMBITDIR_INCLUDE}" > "${_gamb_pch_dir_stamp}.tmp.$$" && mv -f "${_gamb_pch_dir_stamp}.tmp.$$" "${_gamb_pch_dir_stamp}"
+          _gamb_pch_dir_ok="yes"
+        else
+          rm -f "${_gamb_pch_tmp}"
+        fi
+        rmdir "${_gamb_pch_lock}" 2>/dev/null || true
+      else
+        _gamb_wait=0
+        while test -d "${_gamb_pch_lock}" && test "${_gamb_wait}" -lt 150; do
+          sleep 0.1 2>/dev/null || sleep 1
+          _gamb_wait=$((_gamb_wait + 1))
+        done
+        if test -f "${_gamb_pch_dir_stamp}"; then
+          _gamb_stamp_dir=""
+          IFS= read -r _gamb_stamp_dir < "${_gamb_pch_dir_stamp}" 2>/dev/null || _gamb_stamp_dir=""
+          if test "${_gamb_stamp_dir}" = "${GAMBITDIR_INCLUDE}"; then
+            _gamb_pch_dir_ok="yes"
+          fi
+        fi
+      fi
+    fi
+  fi
+
+  if test "${_gamb_pch_dir_ok}" = "yes" && test -f "${_gamb_pch_target}" && test -f "${_gamb_pch_hdr}" && ! test "${GAMBITDIR_INCLUDE}/gambit.h" -nt "${_gamb_pch_target}"; then
+    if test "${GAMBIT_PCH_MODE}" = "include-pch"; then
+      quote_sh_arg "${_gamb_pch_target}"
+      GAMBUILD_PCH_FLAG="-include-pch ${GAMBUILD_Q}"
+    else
+      quote_sh_arg "${_gamb_pch_hdr}"
+      GAMBUILD_PCH_FLAG="-include ${GAMBUILD_Q}"
+    fi
+  fi
+}
+
 extract_cc_ld_options()
 {
   GAMBUILD_CC_OPTIONS=""
   GAMBUILD_LD_OPTIONS_PRELUDE=""
   GAMBUILD_LD_OPTIONS=""
+  GAMBUILD_HOST_SHARDS=1
+  GAMBUILD_SHARDS_SCANNED="no"
   GAMBUILD_PKG_CONFIG_PATH="${PKG_CONFIG_PATH}"
+  _gamb_file_pcp=""
+  _gamb_file_pc=""
+  _gamb_file_cc=""
+  _gamb_file_ldp=""
+  _gamb_file_ld=""
+  _gamb_need_ld="${7:-yes}"
 
   GAMBUILD_SAVE_IFS="$IFS"
   IFS="${GAMBUILD_NL}"
 
-  if test ! -z "$1"; then
-    get_meta_info_list "$1" "${GAMBUILD_PKG_CONFIG_PATH_REGEXP}"
-    process_pkg_config_path "${GAMBUILD_META_INFO_LIST}"
+  for file in $1; do
+    GAMBUILD_SHARDS_SCANNED="yes"
+    for _gamb_entry in $(extract_file_meta_info "$file"); do
+      case "${_gamb_entry}" in
+        "SHARDS:"*)  GAMBUILD_HOST_SHARDS="${_gamb_entry#SHARDS:}" ;;
+        "VAL:pcp:"*) _gamb_file_pcp="${_gamb_file_pcp}${_gamb_entry#VAL:pcp:}${GAMBUILD_NL}" ;;
+        "VAL:pc:"*)  _gamb_file_pc="${_gamb_file_pc}${_gamb_entry#VAL:pc:}${GAMBUILD_NL}" ;;
+        "VAL:cc:"*)  _gamb_file_cc="${_gamb_file_cc}${_gamb_entry#VAL:cc:} " ;;
+        "VAL:ldp:"*)
+          if test "${_gamb_need_ld}" = "yes"; then
+            _gamb_file_ldp="${_gamb_file_ldp}${_gamb_entry#VAL:ldp:} "
+          fi
+          ;;
+        "VAL:ld:"*)
+          if test "${_gamb_need_ld}" = "yes"; then
+            _gamb_file_ld="${_gamb_file_ld}${_gamb_entry#VAL:ld:} "
+          fi
+          ;;
+        "SEXPR:pcp:"*)
+          resolve_meta_entry "${_gamb_entry#SEXPR:pcp:}"
+          test -n "${GAMBUILD_META_ENTRY}" && _gamb_file_pcp="${_gamb_file_pcp}${GAMBUILD_META_ENTRY}${GAMBUILD_NL}"
+          ;;
+        "SEXPR:pc:"*)
+          resolve_meta_entry "${_gamb_entry#SEXPR:pc:}"
+          test -n "${GAMBUILD_META_ENTRY}" && _gamb_file_pc="${_gamb_file_pc}${GAMBUILD_META_ENTRY}${GAMBUILD_NL}"
+          ;;
+        "SEXPR:cc:"*)
+          resolve_meta_entry "${_gamb_entry#SEXPR:cc:}"
+          test -n "${GAMBUILD_META_ENTRY}" && _gamb_file_cc="${_gamb_file_cc}${GAMBUILD_META_ENTRY} "
+          ;;
+        "SEXPR:ldp:"*)
+          if test "${_gamb_need_ld}" = "yes"; then
+            resolve_meta_entry "${_gamb_entry#SEXPR:ldp:}"
+            test -n "${GAMBUILD_META_ENTRY}" && _gamb_file_ldp="${_gamb_file_ldp}${GAMBUILD_META_ENTRY} "
+          fi
+          ;;
+        "SEXPR:ld:"*)
+          if test "${_gamb_need_ld}" = "yes"; then
+            resolve_meta_entry "${_gamb_entry#SEXPR:ld:}"
+            test -n "${GAMBUILD_META_ENTRY}" && _gamb_file_ld="${_gamb_file_ld}${GAMBUILD_META_ENTRY} "
+          fi
+          ;;
+      esac
+    done
+  done
+
+  if test -n "${_gamb_file_pcp}"; then
+    process_pkg_config_path "${_gamb_file_pcp}"
   fi
 
   process_pkg_config_path "$3"
 
   export PKG_CONFIG_PATH="${GAMBUILD_PKG_CONFIG_PATH}"
 
-  if test ! -z "$1"; then
-    get_meta_info_list "$1" "${GAMBUILD_PKG_CONFIG_REGEXP}"
-    process_pkg_config "${GAMBUILD_META_INFO_LIST}"
+  if test -n "${_gamb_file_pc}"; then
+    process_pkg_config "${_gamb_file_pc}"
   fi
 
   process_pkg_config "$2"
 
-  for file in $1; do
-
-    get_meta_info_list "$file" "${GAMBUILD_CC_OPTIONS_REGEXP}"
-    GAMBUILD_CC_OPTIONS="${GAMBUILD_CC_OPTIONS}${GAMBUILD_META_INFO_LIST}"
-
-    get_meta_info_list "$file" "${GAMBUILD_LD_OPTIONS_PRELUDE_REGEXP}"
-    GAMBUILD_LD_OPTIONS_PRELUDE="${GAMBUILD_LD_OPTIONS_PRELUDE}${GAMBUILD_META_INFO_LIST}"
-
-    get_meta_info_list "$file" "${GAMBUILD_LD_OPTIONS_REGEXP}"
-    GAMBUILD_LD_OPTIONS="${GAMBUILD_LD_OPTIONS}${GAMBUILD_META_INFO_LIST}"
-
-  done
+  GAMBUILD_CC_OPTIONS="${GAMBUILD_CC_OPTIONS}${_gamb_file_cc}"
+  GAMBUILD_LD_OPTIONS_PRELUDE="${GAMBUILD_LD_OPTIONS_PRELUDE}${_gamb_file_ldp}"
+  GAMBUILD_LD_OPTIONS="${GAMBUILD_LD_OPTIONS}${_gamb_file_ld}"
 
   accumulate_cc_options "$4" "${GAMBUILD_NL}"
-  accumulate_ld_options_prelude "$5" "${GAMBUILD_NL}"
-  accumulate_ld_options "$6" "${GAMBUILD_NL}"
+  if test "${_gamb_need_ld}" = "yes"; then
+    accumulate_ld_options_prelude "$5" "${GAMBUILD_NL}"
+    accumulate_ld_options "$6" "${GAMBUILD_NL}"
+  fi
 
   IFS="${GAMBUILD_SAVE_IFS}"
 }
@@ -337,17 +830,167 @@ case "$1" in
       FLAGS_OBJ=""
     fi
 
-    extract_cc_ld_options "${BUILD_OBJ_META_INFO_FILE_PARAM}" "${BUILD_OBJ_PKG_CONFIG_PARAM}" "${BUILD_OBJ_PKG_CONFIG_PATH_PARAM}" "${BUILD_OBJ_CC_OPTIONS_PARAM}" "${BUILD_OBJ_LD_OPTIONS_PRELUDE_PARAM}" "${BUILD_OBJ_LD_OPTIONS_PARAM}"
+    extract_cc_ld_options "${BUILD_OBJ_META_INFO_FILE_PARAM}" "${BUILD_OBJ_PKG_CONFIG_PARAM}" "${BUILD_OBJ_PKG_CONFIG_PATH_PARAM}" "${BUILD_OBJ_CC_OPTIONS_PARAM}" "${BUILD_OBJ_LD_OPTIONS_PRELUDE_PARAM}" "${BUILD_OBJ_LD_OPTIONS_PARAM}" "no"
+
+    GAMBUILD_RAW_CC_OPTIONS="${GAMBUILD_CC_OPTIONS}"
+    GAMBUILD_PCH_FLAG=""
+    if test -z "${BUILD_OBJ_CC_PARAM}" && test "${CORCXXFLAGS_GAMBUILD}" = "${GAMBUILD_DEFAULT_CORCXXFLAGS}" && test -n "${GAMBIT_PCH_MODE}"; then
+      GAMBUILD_USE_PCH="yes"
+      _gamb_pch_tag=""
+      _gamb_pch_extra=""
+      for flag in ${GAMBUILD_RAW_CC_OPTIONS}; do
+        if test "$flag" = "-g"; then
+          _gamb_pch_tag="-g"
+          _gamb_pch_extra=" -g"
+        elif is_pch_override_flag "$flag"; then
+          GAMBUILD_USE_PCH="no"
+        fi
+      done
+      if test "${GAMBUILD_USE_PCH}" = "yes"; then
+        ensure_gambuild_pch "${_gamb_pch_tag}" "${DEFS_OBJ}${_gamb_pch_extra}"
+        if test -n "${GAMBUILD_PCH_FLAG}"; then
+          GAMBUILD_CC_OPTIONS="${GAMBUILD_PCH_FLAG} ${GAMBUILD_RAW_CC_OPTIONS}"
+        fi
+      fi
+    fi
 
     BUILD_OBJ_CC_OPTIONS_PARAM="${GAMBUILD_CC_OPTIONS}"
 
-    BUILD_OBJ_CMD="$(substitute_obj "$BUILD_OBJ")"
-
-    if test ! -z "${GAMBUILD_VERBOSE}"; then
-      printf "%s\n" "${BUILD_OBJ_CMD}"
+    GAMBUILD_CAN_SHARD="no"
+    if test -z "${BUILD_OBJ_CC_PARAM}" && test -n "${GAMBIT_SHARD_LD_R}" && test -f "${BUILD_OBJ_INPUT_FILENAMES_PARAM}"; then
+      if test "${GAMBUILD_SHARDS_SCANNED}" != "yes"; then
+        read_host_shards "${BUILD_OBJ_META_INFO_FILE_PARAM:-${BUILD_OBJ_INPUT_FILENAMES_PARAM}}"
+      fi
+      if test "${GAMBUILD_HOST_SHARDS}" -gt 1; then
+        GAMBUILD_CAN_SHARD="yes"
+        for flag in ${FLAGS_OPT} ${FLAGS_OBJ} ${DEFS_OBJ} ${GAMBUILD_RAW_CC_OPTIONS}; do
+          case "$flag" in
+            -D___SINGLE_HOST*|-D___GAMBIT_SHARD*|-flto*)
+              GAMBUILD_CAN_SHARD="no"
+              ;;
+          esac
+        done
+      fi
     fi
 
-    eval "${BUILD_OBJ_CMD}"
+    if test "${GAMBUILD_CAN_SHARD}" = "yes"; then
+      compile_sharded_c_file "${BUILD_OBJ_INPUT_FILENAMES_PARAM}" "${BUILD_OBJ_OUTPUT_FILENAME_PARAM}" "${GAMBITDIR_INCLUDE}" "${DEFS_OBJ}" "${GAMBUILD_CC_OPTIONS}" "${GAMBUILD_RAW_CC_OPTIONS}" "${GAMBUILD_HOST_SHARDS}"
+    else
+      _gamb_mir_pids=""
+      case "${C_COMPILER}" in
+        c2m|*/c2m)
+          for _gamb_in in ${BUILD_OBJ_INPUT_FILENAMES_PARAM}; do
+            _gamb_mir="${_gamb_in%.c}.mir"
+            if test "${_gamb_mir}" != "${_gamb_in}" && test -f "${_gamb_mir}"; then
+              BUILD_OBJ_CC_OPTIONS_PARAM="-D___GAMBIT_DIRECT_MIR ${BUILD_OBJ_CC_OPTIONS_PARAM}"
+              quote_sh_arg "${_gamb_mir}"
+              eval "${C_COMPILER} ${FLAGS_OPT} -c -o \"\${BUILD_OBJ_OUTPUT_FILENAME_PARAM}.mir.bmir\" ${GAMBUILD_Q}" &
+              _gamb_mir_pids="${_gamb_mir_pids} $!"
+            fi
+          done
+          ;;
+      esac
+      if test "${BUILD_OBJ}" = "${GAMBUILD_DEFAULT_BUILD_OBJ}" && test -z "${GAMBUILD_VERBOSE}"; then
+        _gamb_in_q=""
+        for _gamb_in in ${BUILD_OBJ_INPUT_FILENAMES_PARAM}; do
+          quote_sh_arg "${_gamb_in}"
+          _gamb_in_q="${_gamb_in_q} ${GAMBUILD_Q}"
+        done
+        if test -z "${_gamb_mir_pids}"; then
+          eval "exec ${C_COMPILER} ${FLAGS_OPT} ${FLAGS_OBJ} ${DEFS_OBJ} -I\"\${GAMBITDIR_INCLUDE}\" -c -o \"\${BUILD_OBJ_OUTPUT_FILENAME_PARAM}\" ${BUILD_OBJ_CC_OPTIONS_PARAM}${_gamb_in_q}"
+        fi
+        _gamb_obj_rc=0
+        eval "${C_COMPILER} ${FLAGS_OPT} ${FLAGS_OBJ} ${DEFS_OBJ} -I\"\${GAMBITDIR_INCLUDE}\" -c -o \"\${BUILD_OBJ_OUTPUT_FILENAME_PARAM}\" ${BUILD_OBJ_CC_OPTIONS_PARAM}${_gamb_in_q}" || _gamb_obj_rc=$?
+      else
+        _gamb_obj_rc=0
+        BUILD_OBJ_CMD="$(substitute_obj "$BUILD_OBJ")"
+        if test ! -z "${GAMBUILD_VERBOSE}"; then
+          printf "%s\n" "${BUILD_OBJ_CMD}"
+        fi
+        eval "${BUILD_OBJ_CMD}" || _gamb_obj_rc=$?
+      fi
+      for _gamb_mpid in ${_gamb_mir_pids}; do
+        if ! wait "${_gamb_mpid}"; then
+          _gamb_obj_rc=1
+        fi
+      done
+      if test "${_gamb_obj_rc}" -ne 0; then
+        exit "${_gamb_obj_rc}"
+      fi
+    fi
+    ;;
+
+  "make-obj")
+
+    GAMBUILD_MAKE_INC="$2"
+    GAMBUILD_MAKE_OUT="$3"
+    GAMBUILD_MAKE_IN="$4"
+    GAMBUILD_MAKE_DEFS_OBJ="$5"
+    shift 5
+
+    GAMBUILD_MAKE_PCH_FLAG=""
+    _gamb_make_pch_target=""
+    if test "${GAMBIT_PCH_MODE}" = "include-pch" && test -f "${GAMBUILD_MAKE_INC}/gambit-build.h.pch"; then
+      _gamb_make_pch_target="${GAMBUILD_MAKE_INC}/gambit-build.h.pch"
+      GAMBUILD_MAKE_PCH_FLAG="-include-pch"
+      GAMBUILD_MAKE_PCH_ARG="${_gamb_make_pch_target}"
+    elif test "${GAMBIT_PCH_MODE}" = "include-gch" && test -f "${GAMBUILD_MAKE_INC}/gambit-build-pch.h.gch" && test -f "${GAMBUILD_MAKE_INC}/gambit-build-pch.h"; then
+      _gamb_make_pch_target="${GAMBUILD_MAKE_INC}/gambit-build-pch.h.gch"
+      GAMBUILD_MAKE_PCH_FLAG="-include"
+      GAMBUILD_MAKE_PCH_ARG="${GAMBUILD_MAKE_INC}/gambit-build-pch.h"
+    fi
+
+    if test -n "${_gamb_make_pch_target}"; then
+      if test -f "${GAMBUILD_MAKE_INC}/gambit.h" && test "${GAMBUILD_MAKE_INC}/gambit.h" -nt "${_gamb_make_pch_target}"; then
+        GAMBUILD_MAKE_PCH_FLAG=""
+      elif test -f "${GAMBUILD_MAKE_INC}/gambit-build.pch.defs"; then
+        _gamb_make_pch_defs=""
+        IFS= read -r _gamb_make_pch_defs < "${GAMBUILD_MAKE_INC}/gambit-build.pch.defs" 2>/dev/null || _gamb_make_pch_defs=""
+        if test "${GAMBUILD_MAKE_DEFS_OBJ}" != "${_gamb_make_pch_defs}"; then
+          GAMBUILD_MAKE_PCH_FLAG=""
+        fi
+      elif test -n "${GAMBUILD_MAKE_DEFS_OBJ}"; then
+        GAMBUILD_MAKE_PCH_FLAG=""
+      fi
+      if test -n "${GAMBUILD_MAKE_PCH_FLAG}"; then
+        for flag in "$@"; do
+          if is_pch_override_flag "$flag"; then
+            GAMBUILD_MAKE_PCH_FLAG=""
+          fi
+        done
+      fi
+    fi
+
+    read_host_shards "${GAMBUILD_MAKE_IN}"
+    if test "${GAMBUILD_HOST_SHARDS}" -gt 1; then
+      for flag in ${FLAGS_OPT} ${FLAGS_OBJ} ${GAMBUILD_MAKE_DEFS_OBJ} "$@"; do
+        case "$flag" in
+          -D___SINGLE_HOST*|-D___GAMBIT_SHARD*|-flto*)
+            GAMBUILD_HOST_SHARDS=1
+            ;;
+        esac
+      done
+    fi
+
+    if test "${GAMBUILD_HOST_SHARDS}" -le 1; then
+      if test -n "${GAMBUILD_MAKE_PCH_FLAG}"; then
+        exec ${C_COMPILER} ${FLAGS_OPT} ${FLAGS_OBJ} ${GAMBUILD_MAKE_DEFS_OBJ} -I"${GAMBUILD_MAKE_INC}" "${GAMBUILD_MAKE_PCH_FLAG}" "${GAMBUILD_MAKE_PCH_ARG}" "$@" -c -o "${GAMBUILD_MAKE_OUT}" "${GAMBUILD_MAKE_IN}"
+      else
+        exec ${C_COMPILER} ${FLAGS_OPT} ${FLAGS_OBJ} ${GAMBUILD_MAKE_DEFS_OBJ} -I"${GAMBUILD_MAKE_INC}" "$@" -c -o "${GAMBUILD_MAKE_OUT}" "${GAMBUILD_MAKE_IN}"
+      fi
+    fi
+
+    _gamb_extra_q=""
+    for _gamb_arg in "$@"; do
+      quote_sh_arg "${_gamb_arg}"
+      _gamb_extra_q="${_gamb_extra_q} ${GAMBUILD_Q}"
+    done
+    _gamb_s0_opts="${_gamb_extra_q}"
+    if test -n "${GAMBUILD_MAKE_PCH_FLAG}"; then
+      quote_sh_arg "${GAMBUILD_MAKE_PCH_ARG}"
+      _gamb_s0_opts="${GAMBUILD_MAKE_PCH_FLAG} ${GAMBUILD_Q}${_gamb_extra_q}"
+    fi
+    compile_sharded_c_file "${GAMBUILD_MAKE_IN}" "${GAMBUILD_MAKE_OUT}" "${GAMBUILD_MAKE_INC}" "${GAMBUILD_MAKE_DEFS_OBJ}" "${_gamb_s0_opts}" "${_gamb_extra_q}" "${GAMBUILD_HOST_SHARDS}"
     ;;
 
   "dyn")
@@ -359,17 +1002,80 @@ case "$1" in
 
     extract_cc_ld_options "${BUILD_DYN_META_INFO_FILE_PARAM}" "${BUILD_DYN_PKG_CONFIG_PARAM}" "${BUILD_DYN_PKG_CONFIG_PATH_PARAM}" "${BUILD_DYN_CC_OPTIONS_PARAM}" "${BUILD_DYN_LD_OPTIONS_PRELUDE_PARAM}" "${BUILD_DYN_LD_OPTIONS_PARAM}"
 
+    GAMBUILD_RAW_CC_OPTIONS="${GAMBUILD_CC_OPTIONS}"
+    GAMBUILD_PCH_FLAG=""
+    if test -z "${BUILD_DYN_CC_PARAM}" && test "${CORCXXFLAGS_GAMBUILD}" = "${GAMBUILD_DEFAULT_CORCXXFLAGS}" && test -n "${GAMBIT_PCH_MODE}"; then
+      GAMBUILD_USE_PCH="yes"
+      _gamb_pch_tag=""
+      _gamb_pch_extra=""
+      for flag in ${GAMBUILD_RAW_CC_OPTIONS}; do
+        if test "$flag" = "-g"; then
+          _gamb_pch_tag="-g"
+          _gamb_pch_extra=" -g"
+        elif is_pch_override_flag "$flag"; then
+          GAMBUILD_USE_PCH="no"
+        fi
+      done
+      if test "${GAMBUILD_USE_PCH}" = "yes"; then
+        ensure_gambuild_pch "-dyn${_gamb_pch_tag}" "${DEFS_DYN}${_gamb_pch_extra}"
+        if test -n "${GAMBUILD_PCH_FLAG}"; then
+          GAMBUILD_CC_OPTIONS="${GAMBUILD_PCH_FLAG} ${GAMBUILD_RAW_CC_OPTIONS}"
+        fi
+      fi
+    fi
+
     BUILD_DYN_CC_OPTIONS_PARAM="${GAMBUILD_CC_OPTIONS}"
     BUILD_DYN_LD_OPTIONS_PRELUDE_PARAM="${GAMBUILD_LD_OPTIONS_PRELUDE}"
     BUILD_DYN_LD_OPTIONS_PARAM="${GAMBUILD_LD_OPTIONS}"
 
-    BUILD_DYN_CMD="$(substitute_dyn "$BUILD_DYN")"
-
-    if test ! -z "${GAMBUILD_VERBOSE}"; then
-      printf "%s\n" "${BUILD_DYN_CMD}"
+    GAMBUILD_CAN_SHARD="no"
+    if test -z "${BUILD_DYN_CC_PARAM}" && test "${BUILD_DYN}" = "${GAMBUILD_DEFAULT_BUILD_DYN}" && test -n "${GAMBIT_SHARD_LD_R}" && test -f "${BUILD_DYN_INPUT_FILENAMES_PARAM}"; then
+      if test "${GAMBUILD_SHARDS_SCANNED}" != "yes"; then
+        read_host_shards "${BUILD_DYN_META_INFO_FILE_PARAM:-${BUILD_DYN_INPUT_FILENAMES_PARAM}}"
+      fi
+      if test "${GAMBUILD_HOST_SHARDS}" -gt 1; then
+        GAMBUILD_CAN_SHARD="yes"
+        for flag in ${FLAGS_OPT} ${FLAGS_DYN} ${DEFS_DYN} ${GAMBUILD_RAW_CC_OPTIONS}; do
+          case "$flag" in
+            -D___SINGLE_HOST*|-D___GAMBIT_SHARD*|-flto*)
+              GAMBUILD_CAN_SHARD="no"
+              ;;
+          esac
+        done
+      fi
     fi
 
-    eval "${BUILD_DYN_CMD}"
+    if test "${GAMBUILD_CAN_SHARD}" = "yes"; then
+      _gamb_dyn_obj="${BUILD_DYN_OUTPUT_FILENAME_PARAM}.merged.$$.o"
+      trap 'rm -f "${_gamb_dyn_obj}"' EXIT INT TERM HUP
+      compile_sharded_c_file "${BUILD_DYN_INPUT_FILENAMES_PARAM}" "${_gamb_dyn_obj}" "${GAMBITDIR_INCLUDE}" "${DEFS_DYN}" "${GAMBUILD_CC_OPTIONS}" "${GAMBUILD_RAW_CC_OPTIONS}" "${GAMBUILD_HOST_SHARDS}" && \
+      {
+        quote_sh_arg "${_gamb_dyn_obj}"
+        _gamb_dyn_link_cmd="${C_COMPILER} ${FLAGS_OPT} ${FLAGS_DYN} ${DEFS_DYN} -I\"\${GAMBITDIR_INCLUDE}\" -o \"\${BUILD_DYN_OUTPUT_FILENAME_PARAM}\" ${BUILD_DYN_LD_OPTIONS_PRELUDE_PARAM} ${GAMBUILD_Q} ${BUILD_DYN_LD_OPTIONS_PARAM}"
+        if test -n "${GAMBUILD_VERBOSE}"; then
+          printf "%s\n" "${_gamb_dyn_link_cmd}"
+        fi
+        eval "${_gamb_dyn_link_cmd}"
+      }
+      _gamb_dyn_rc=$?
+      rm -f "${_gamb_dyn_obj}"
+      test "${_gamb_dyn_rc}" -eq 0 || exit "${_gamb_dyn_rc}"
+    elif test "${BUILD_DYN}" = "${GAMBUILD_DEFAULT_BUILD_DYN}" && test -z "${GAMBUILD_VERBOSE}"; then
+      _gamb_in_q=""
+      for _gamb_in in ${BUILD_DYN_INPUT_FILENAMES_PARAM}; do
+        quote_sh_arg "${_gamb_in}"
+        _gamb_in_q="${_gamb_in_q} ${GAMBUILD_Q}"
+      done
+      eval "exec ${C_COMPILER} ${FLAGS_OPT} ${FLAGS_DYN} ${DEFS_DYN} -I\"\${GAMBITDIR_INCLUDE}\" -o \"\${BUILD_DYN_OUTPUT_FILENAME_PARAM}\" ${BUILD_DYN_CC_OPTIONS_PARAM} ${BUILD_DYN_LD_OPTIONS_PRELUDE_PARAM}${_gamb_in_q} ${BUILD_DYN_LD_OPTIONS_PARAM}"
+    else
+      BUILD_DYN_CMD="$(substitute_dyn "$BUILD_DYN")"
+
+      if test ! -z "${GAMBUILD_VERBOSE}"; then
+        printf "%s\n" "${BUILD_DYN_CMD}"
+      fi
+
+      eval "${BUILD_DYN_CMD}"
+    fi
     ;;
 
   "lib")
@@ -400,6 +1106,60 @@ case "$1" in
     BUILD_EXE_CC_OPTIONS_PARAM="${GAMBUILD_CC_OPTIONS}"
     BUILD_EXE_LD_OPTIONS_PRELUDE_PARAM="${GAMBUILD_LD_OPTIONS_PRELUDE}"
     BUILD_EXE_LD_OPTIONS_PARAM="${GAMBUILD_LD_OPTIONS}"
+
+    case "${C_COMPILER}" in
+      c2m|*/c2m)
+        _gamb_exe_inputs=""
+        _gamb_has_mir="no"
+        _gamb_n_inputs=0
+        for _gamb_in in ${BUILD_EXE_INPUT_FILENAMES_PARAM}; do
+          _gamb_exe_inputs="${_gamb_exe_inputs}${_gamb_exe_inputs:+ }${_gamb_in}"
+          _gamb_n_inputs=$((_gamb_n_inputs + 1))
+          if test -f "${_gamb_in}.mir.bmir"; then
+            _gamb_exe_inputs="${_gamb_exe_inputs} ${_gamb_in}.mir.bmir"
+            _gamb_n_inputs=$((_gamb_n_inputs + 1))
+          elif test "${_gamb_in%.c}" != "${_gamb_in}" && test -f "${_gamb_in%.c}.mir"; then
+            _gamb_exe_inputs="${_gamb_exe_inputs} ${_gamb_in%.c}.mir"
+            _gamb_has_mir="yes"
+            _gamb_n_inputs=$((_gamb_n_inputs + 1))
+          fi
+        done
+        if test "${_gamb_n_inputs}" -ge 2; then
+          _gamb_lpt_sorted="$(
+            for _gamb_f in ${_gamb_exe_inputs}; do
+              if test -f "${_gamb_f}"; then
+                _gamb_sz="$(wc -c < "${_gamb_f}" | tr -d ' \t\r\n')"
+                printf "%s\t%s\n" "${_gamb_sz:-0}" "${_gamb_f}"
+              else
+                printf "0\t%s\n" "${_gamb_f}"
+              fi
+            done | sort -t '	' -k1,1nr | cut -f2- | tr '\n' ' '
+          )"
+          if test -n "${_gamb_lpt_sorted}"; then
+            _gamb_exe_inputs="${_gamb_lpt_sorted}"
+          fi
+          case " ${BUILD_EXE_CC_OPTIONS_PARAM} " in
+            *" -p"*) ;;
+            *)
+              _gamb_c2m_p="$(detect_gambuild_jobs)"
+              case "${_gamb_c2m_p}" in
+                ''|*[!0-9]*|0) _gamb_c2m_p=4 ;;
+              esac
+              if test "${_gamb_c2m_p}" -gt "${_gamb_n_inputs}"; then
+                _gamb_c2m_p="${_gamb_n_inputs}"
+              fi
+              if test "${_gamb_c2m_p}" -gt 1; then
+                BUILD_EXE_CC_OPTIONS_PARAM="-p${_gamb_c2m_p} ${BUILD_EXE_CC_OPTIONS_PARAM}"
+              fi
+              ;;
+          esac
+        fi
+        BUILD_EXE_INPUT_FILENAMES_PARAM="${_gamb_exe_inputs}"
+        if test "${_gamb_has_mir}" = "yes"; then
+          BUILD_EXE_CC_OPTIONS_PARAM="-D___GAMBIT_DIRECT_MIR ${BUILD_EXE_CC_OPTIONS_PARAM}"
+        fi
+        ;;
+    esac
 
     BUILD_EXE_CMD="$(substitute_exe "$BUILD_EXE")"
 

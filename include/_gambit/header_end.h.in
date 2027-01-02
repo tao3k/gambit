@@ -1,2 +1,7 @@
+#else
+#undef ___GAMBIT_PCH_BUILD
+#endif /* !___GAMBIT_PCH_BUILD */
 
-#endif
+#endif /* ___VERSION */
+
+#endif /* !___GAMBIT_H */

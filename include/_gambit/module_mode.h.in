@@ -1,0 +1,219 @@
+/*---------------------------------------------------------------------------*/
+
+/* Per-translation-unit host mode, linkage, dispatch, and visibility macros. */
+
+#ifndef ___SINGLE_HOST_LIMIT
+#define ___SINGLE_HOST_LIMIT @CONF_SINGLE_HOST_LIMIT@
+#endif
+
+#ifndef ___OPTIMIZED_MODULE_LIMIT
+#define ___OPTIMIZED_MODULE_LIMIT @CONF_OPTIMIZED_MODULE_LIMIT@
+#endif
+
+#ifndef ___INLINE_JUMPS_LIMIT
+#define ___INLINE_JUMPS_LIMIT ((___OPTIMIZED_MODULE_LIMIT+4)/5)
+#endif
+
+#ifdef ___SINGLE_HOST
+#ifdef ___MULTIPLE_HOSTS
+#error "Define either ___SINGLE_HOST or ___MULTIPLE_HOSTS"
+#endif
+/* downgrade to multiple C host procedures when single-host limit is exceeded */
+#if defined(___LBLCOUNT) && ___SINGLE_HOST_LIMIT > 0 && ___LBLCOUNT > ___SINGLE_HOST_LIMIT
+#undef ___SINGLE_HOST
+#undef ___MULTIPLE_HOSTS
+#define ___MULTIPLE_HOSTS
+#endif
+#else
+#ifndef ___MULTIPLE_HOSTS
+#define ___MULTIPLE_HOSTS
+#endif
+#endif
+
+#ifdef ___SINGLE_HOST
+#undef ___GAMBIT_SHARD
+#endif
+
+#ifdef ___GAMBIT_SHARD
+#define ___SHARD_HIDDEN __attribute__((visibility("hidden")))
+#undef ___HIDDEN
+#define ___HIDDEN ___SHARD_HIDDEN
+#define ___SHARD_DEF ___SHARD_HIDDEN
+#if ___GAMBIT_SHARD == 0
+#define ___SHARD_DATA ___SHARD_HIDDEN
+#else
+#define ___SHARD_DATA extern ___SHARD_HIDDEN
+#endif
+#else
+#define ___SHARD_DEF ___LOCAL
+#define ___SHARD_DATA ___LOCAL
+#endif
+
+#ifndef ___GNUC_HOST_FUNCTION_ATTRIBUTES
+#if !__clang__ && ___GNUC_VERSION >= 400000
+/* downgrade optimization level when optimized-module limit is exceeded */
+#if defined(___LBLCOUNT) && ___OPTIMIZED_MODULE_LIMIT > 0 && ___LBLCOUNT > ___OPTIMIZED_MODULE_LIMIT
+#define ___GNUC_HOST_FUNCTION_ATTRIBUTES @CONF_GNUC_HOST_FUNCTION_ATTRIBUTES_UNOPTIMIZED_MODULE@
+#else
+#define ___GNUC_HOST_FUNCTION_ATTRIBUTES @CONF_GNUC_HOST_FUNCTION_ATTRIBUTES_OPTIMIZED_MODULE@
+#endif
+#else
+#define ___GNUC_HOST_FUNCTION_ATTRIBUTES
+#endif
+#endif
+
+/* Compiling for dynamic loading or not (default). */
+#ifdef ___DYNAMIC
+#ifdef ___NONDYNAMIC
+#error "Define either ___DYNAMIC or ___NONDYNAMIC"
+#endif
+#else
+#ifndef ___NONDYNAMIC
+#define ___NONDYNAMIC
+#endif
+#endif
+
+/* Define symbols appropriate for dynamic loading. */
+#ifdef ___DYNAMIC
+#undef ___LIBRARY
+#define ___LIBRARY
+#undef ___SHARED
+#define ___SHARED
+#undef ___BIND_LATE
+#define ___BIND_LATE
+#endif
+
+/* Compiling to produce a library or an application with a "main" (default
+   unless compiling a flat link file). */
+#ifdef ___LIBRARY
+#ifdef ___APPLICATION
+#error "Define either ___LIBRARY or ___APPLICATION"
+#endif
+#else
+#ifndef ___APPLICATION
+#ifdef ___FLAT_LINKFILE
+#define ___LIBRARY
+#else
+#define ___APPLICATION
+#endif
+#endif
+#endif
+
+/* Compiling to produce a shared-library or not (default). */
+#ifdef ___SHARED
+#ifdef ___NONSHARED
+#error "Define either ___SHARED or ___NONSHARED"
+#endif
+#else
+#ifndef ___NONSHARED
+#define ___NONSHARED
+#endif
+#endif
+
+/* Select binding time for global variables, symbols, and keywords. */
+#ifdef ___BIND_LATE
+#ifdef ___BIND_EARLY
+#error "Define either ___BIND_LATE or ___BIND_EARLY"
+#endif
+#else
+#ifndef ___BIND_EARLY
+#define ___BIND_EARLY
+#endif
+#endif
+
+/* Per-TU shared-library export/import and late-binding adjustments. */
+#ifdef ___SHARED
+#ifdef ___LIBRARY
+#undef ___EXP_FUNC
+#define ___EXP_FUNC(type,name)___EXPORT_FUNC(type,name)
+#undef ___EXP_DATA
+#define ___EXP_DATA(type,name)___EXPORT_DATA(type,name)
+#endif
+#ifndef ___PRIMAL
+#undef ___IMP_FUNC
+#define ___IMP_FUNC(type,name)___IMPORT_FUNC(type,name)
+#undef ___IMP_DATA
+#define ___IMP_DATA(type,name)___IMPORT_DATA(type,name)
+#endif
+#endif
+
+#ifndef ___CAN_IMPORT_EXPORTED
+#ifdef ___SHARED
+#ifndef ___PRIMAL
+#undef ___BIND_LATE
+#define ___BIND_LATE
+#endif
+#endif
+#endif
+
+/* Determine if label values should be used in this translation unit. */
+#ifndef ___SUPPORT_LABEL_VALUES
+
+#undef ___USE_LABEL_VALUES
+#undef ___NOT_USE_LABEL_VALUES
+#define ___NOT_USE_LABEL_VALUES
+
+#else
+
+#ifdef ___USE_LABEL_VALUES
+#ifdef ___NOT_USE_LABEL_VALUES
+#error "Define either ___USE_LABEL_VALUES or ___NOT_USE_LABEL_VALUES"
+#endif
+#else
+#ifndef ___NOT_USE_LABEL_VALUES
+#if defined(__clang__) || defined(__MIRC__) || (@CONF_PRESERVE_NONE@ && !@CONF_SINGLE_HOST@)
+/* Standard C switch dispatch avoids LLVM indirectbr/blockaddress CFG
+   explosion and keeps host functions eligible for single-pass backends
+   (LLVM TPDE / -direct-codegen and GCC-ecosystem MIR / c2mir). */
+#define ___NOT_USE_LABEL_VALUES
+#elif defined(__GNUC__)
+#if __llvm__ && !__clang__ && ___GNUC_VERSION < 405000
+/* Avoid possible LLVM GCC bug with label values */
+#define ___NOT_USE_LABEL_VALUES
+#else
+#define ___USE_LABEL_VALUES
+#endif
+#else
+#define ___NOT_USE_LABEL_VALUES
+#endif
+#endif
+#endif
+
+#endif
+
+#ifdef ___INLINE_JUMPS
+#ifdef ___DONT_INLINE_JUMPS
+#error "Define either ___INLINE_JUMPS or ___DONT_INLINE_JUMPS"
+#endif
+#else
+#ifndef ___DONT_INLINE_JUMPS
+/* Choose to inline jumps by default on clang and gcc; under preserve_none
+   multi-host tail calls, host exits perform no ___ps memory writes so
+   module-wide label count does not bloat per-procedure jump sites. */
+#if (__clang__ || ___GNUC_VERSION) && ((@CONF_PRESERVE_NONE@ && defined(___MULTIPLE_HOSTS)) || ___INLINE_JUMPS_LIMIT == 0 || (defined(___LBLCOUNT) && ___LBLCOUNT < ___INLINE_JUMPS_LIMIT))
+#define ___INLINE_JUMPS
+#endif
+#endif
+#endif
+
+#ifdef ___JUMP_WITH_EXIT_HOST
+#ifdef ___DONT_JUMP_WITH_EXIT_HOST
+#error "Define either ___JUMP_WITH_EXIT_HOST or ___DONT_JUMP_WITH_EXIT_HOST"
+#endif
+#else
+#ifndef ___DONT_JUMP_WITH_EXIT_HOST
+/* Calls and returns rarely stay in a per-procedure host. */
+#if defined(___MULTIPLE_HOSTS) && defined(___USE_PROPER_TAIL_CALL_EXCLUSIVELY_TO_EXIT_HOST) && defined(___INLINE_JUMPS)
+#define ___JUMP_WITH_EXIT_HOST
+#else
+#define ___DONT_JUMP_WITH_EXIT_HOST
+#endif
+#endif
+#endif
+
+/* Utility macro to select code for SINGLE/MULTIPLE host. */
+#ifdef ___SINGLE_HOST
+#define ___SM(s,m)s
+#else
+#define ___SM(s,m)m
+#endif

@@ -192,6 +192,14 @@
 ;;; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 
 (define (targ-setup-test-proc* proc-safe? args-flo? optimizable? generator)
+  (targ-setup-test-proc-with-se
+    proc-safe?
+    args-flo?
+    optimizable?
+    #f
+    generator))
+
+(define (targ-setup-test-proc-with-se proc-safe? args-flo? optimizable? side-effects? generator)
   (lambda (prim)
     ((targ-setup-test-proc
        proc-safe?
@@ -201,7 +209,7 @@
      prim)
     ((targ-setup-inlinable-proc
        proc-safe?
-       #f ;; side-effects?
+       side-effects?
        #f ;; flo-result?
        (lambda (opnds sn)
          (list "BOOLEAN" (generator opnds #f sn))))
@@ -308,8 +316,22 @@
                 (if (eqv? (car opnds) loc)
                   x
                   (list 'seq x (targ-loc loc (targ-opnd (car opnds)))))))
-            (let ((sn* (targ-sn-loc loc sn)))
+            (let* ((sn* (targ-sn-loc loc sn))
+                   (box-flo? (and flo-result?
+                                  (not (and targ-fp-cache-enabled?
+                                            (or (reg? loc) (stk? loc)))))))
+              (if box-flo?
+                (targ-heap-reserve-and-check
+                  (* (+ 1 (length opnds)) targ-flonum-space)
+                  #t
+                  (targ-sn-opnds opnds sn*)))
               (let ((x (generator opnds sn*)))
+                (if box-flo?
+                  (let ((extra (* (length opnds) targ-flonum-space)))
+                    (set! targ-proc-heap-reserved
+                          (- targ-proc-heap-reserved extra))
+                    (set! targ-proc-flo-reserved
+                          (- targ-proc-flo-reserved extra))))
                 (targ-emit
                   (if flo-result?
                     (targ-loc-flo loc x sn*)
@@ -349,7 +371,13 @@
         (loop (cdr l)
               (cons (targ-opnd* opnd flo?)
                     args)))
-      (cons name (reverse args)))))
+      (begin
+        (cond ((string=? name "CLOSURESET")
+               (targ-clo-cache-clear!))
+              ((or (string=? name "GLOBALVARSET")
+                   (string=? name "GLOBALVARPRIMSET"))
+               (targ-glo-cache-clear!)))
+        (cons name (reverse args))))))
 
 (define (targ-apply-fold-generator flo? name0 name1 name2 name2consty name2constx fixnum32?)
   (lambda (opnds sn)
