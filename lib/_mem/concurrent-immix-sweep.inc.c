@@ -251,7 +251,7 @@ ___BOOL include_stills;)
     {
       if (sec->major_mark_epoch == ___vms->mem.major_epoch_)
         {
-          sec->major_sweep_state = 0;
+          ___U8_STORE_RELEASE(&sec->major_sweep_state, 0);
           ___vms->mem.major_sweep_secs_[count++] = sec;
         }
       else
@@ -509,7 +509,7 @@ int max_sections;)
       if (idx >= limit)
         break;
       sec = ___vms->mem.major_sweep_secs_[idx];
-      if (sec != 0 && sec->major_sweep_state == 0)
+      if (sec != 0 && ___U8_LOAD_ACQUIRE(&sec->major_sweep_state) == 0)
         {
           major_sweep_nm (___vms, sec, phase == ___GC_MAJOR_CONCURRENT_SWEEP);
           if (___U8_LOAD_ACQUIRE(&sec->gc_role) == 4)
@@ -681,7 +681,7 @@ ___PSDKR)
             continue;
           if (sec->major_mark_epoch != ___vms->mem.major_epoch_)
             continue;
-          if (sec->major_sweep_state == 2)
+          if (___U8_LOAD_ACQUIRE(&sec->major_sweep_state) == 2)
             continue;
 
           major_sweep_nm (___vms, sec, 0);

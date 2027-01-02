@@ -637,9 +637,9 @@ ___msection *s;)
   gc_immix_reset_section_holes (s);
   ___U8_STORE_RELAXED(&s->immix_has_shrunk, 0);
   s->immix_swept_valid = 0;
-  s->major_sweep_state = 0;
+  ___U8_STORE_RELEASE(&s->major_sweep_state, 0);
   s->surv_age = 0;
-  s->weak_hinted = 0;
+  ___U8_STORE_RELEASE(&s->weak_hinted, 0);
   ___U8_STORE_RELEASE(&s->hole_hinted, 0);
   ___U8_STORE_RELEASE(&s->evac_hinted, 0);
   ___U8_STORE_RELEASE(&s->evac_tracked, 0);

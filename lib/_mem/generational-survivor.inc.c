@@ -721,7 +721,7 @@ ___virtual_machine_state ___vms;)
       ___msection *s = ms->head;
       while (s != 0)
         {
-          s->weak_hinted = 0;
+          ___U8_STORE_RELEASE(&s->weak_hinted, 0);
           s = s->next;
         }
       s = ms->head;

@@ -336,7 +336,7 @@ ___virtual_machine_state ___vms;)
   for (k = 0; k < ___vms->mem.evac_tracked_count_; k++)
     {
       ___msection *es = ___vms->mem.evac_tracked_secs_[k];
-      if (es == 0 || es->gc_gen != 1 || !es->evac_tracked)
+      if (es == 0 || es->gc_gen != 1 || ___U8_LOAD_ACQUIRE(&es->evac_tracked) == 0)
         gc_verify_fail ("seal_post", "evac_tracked_entry_corrupt",
                         k, es != 0 ? es->gc_gen : -1);
     }

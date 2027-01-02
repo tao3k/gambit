@@ -224,7 +224,7 @@ ___BOOL include_stills;)
     {
       if (sec->major_mark_epoch == ___vms->mem.major_epoch_)
         {
-          sec->major_sweep_state = 0;
+          ___U8_STORE_RELEASE(&sec->major_sweep_state, 0);
           ___vms->mem.major_sweep_secs_[count++] = sec;
         }
       else
@@ -277,7 +277,7 @@ ___PSDKR)
             continue;
           if (sec->major_mark_epoch != ___vms->mem.major_epoch_)
             continue;
-          if (sec->major_sweep_state == 2)
+          if (___U8_LOAD_ACQUIRE(&sec->major_sweep_state) == 2)
             continue;
 
           major_sweep_nm (___vms, sec, 0);

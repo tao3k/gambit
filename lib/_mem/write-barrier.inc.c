@@ -94,13 +94,13 @@ ___BOOL is_fresh_os_zero;)
   sec->gc_full_span = 0;
   sec->immix_has_shrunk = 0;
   sec->immix_swept_valid = 0;
-  sec->major_sweep_state = 0;
+  ___U8_STORE_RELEASE(&sec->major_sweep_state, 0);
   sec->minor_scan_dirty = 0;
-  sec->weak_hinted = 0;
+  ___U8_STORE_RELEASE(&sec->weak_hinted, 0);
   sec->major_mark_bits_clean = 1;
-  sec->hole_hinted = 0;
-  sec->evac_hinted = 0;
-  sec->evac_tracked = 0;
+  ___U8_STORE_RELEASE(&sec->hole_hinted, 0);
+  ___U8_STORE_RELEASE(&sec->evac_hinted, 0);
+  ___U8_STORE_RELEASE(&sec->evac_tracked, 0);
   ___U8_STORE_RELAXED(&sec->card_bytes_clean, is_fresh_os_zero ? 1 : 0);
   sec->surv_age = 0;
   sec->card_starts_hw_lo = 0;
