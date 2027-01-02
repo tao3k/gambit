@@ -311,8 +311,10 @@ ___virtual_machine_state ___vms;
 int avail_idle_parked;)
 {
   int np;
-  int total_secs;
   int active_muts;
+  int assigned;
+  int non_young;
+  int young_secs;
   int work_secs;
   ___BOOL explicit_or_full = 0;
 
@@ -321,7 +323,6 @@ int avail_idle_parked;)
   np = ___vms->processor_count;
   if (np <= 1)
     return 0;
-  total_secs = ___vms->mem.the_msections_->nb_sections;
   active_muts = (np > avail_idle_parked) ? (np - avail_idle_parked) : 1;
 
   if (___vms->mem.gc_tier_ == ___GC_TIER_FLAT_COPY ||
@@ -342,16 +343,27 @@ int avail_idle_parked;)
         explicit_or_full = 1;
     }
 
+  assigned = gc_int_load_relaxed (&___vms->mem.nb_msections_assigned_);
+  non_young =
+    ___vms->mem.nb_msections_mature_ +
+    ___vms->mem.nb_msections_survivor_ +
+    gc_int_load_relaxed (&___vms->mem.nb_msections_stacks_);
+  young_secs = (assigned > non_young) ? (assigned - non_young) : 1;
+
   if (explicit_or_full)
-    work_secs = total_secs;
+    {
+      /* Estimate actual live/assigned Full GC work (excluding empty free/headroom
+       * and stack-only sections) so tiny explicit (##gc) pauses do not wake idle
+       * cores to fragment <1 MiB live sets across multiple destination sections. */
+      int still_secs =
+        ___CAST(int, gc_occupied_words_still_load (___vms) / ___MSECTION_SIZE);
+      work_secs = ___vms->mem.nb_msections_mature_ +
+                  ___vms->mem.nb_msections_survivor_ +
+                  young_secs +
+                  still_secs;
+    }
   else
     {
-      int assigned = gc_int_load_relaxed (&___vms->mem.nb_msections_assigned_);
-      int non_young =
-        ___vms->mem.nb_msections_mature_ +
-        ___vms->mem.nb_msections_survivor_ +
-        gc_int_load_relaxed (&___vms->mem.nb_msections_stacks_);
-      int young_secs = (assigned > non_young) ? (assigned - non_young) : 1;
       int dirty_secs =
         (___WORD_LOAD_RELAXED(&___vms->mem.dirty_sec_hint_overflow_) != 0)
         ? ___vms->mem.nb_msections_mature_

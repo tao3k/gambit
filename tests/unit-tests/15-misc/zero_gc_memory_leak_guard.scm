@@ -189,8 +189,12 @@
     (test-assert (<= still-drift large-bytes))
     ;; 2. Managed live heap reclaims >99% of steady-state transient churn.
     (test-assert (< live-drift (quotient steady-transient-bytes 100)))
-    ;; 3. Managed heap capacity plateaus cleanly without unbounded section growth.
-    (test-assert (< heap-drift (quotient steady-transient-bytes 2)))
+    ;; 3. Managed heap capacity plateaus cleanly without unbounded section growth
+    ;;    (accounting for 1 MiB msection quantum per non-coordinator SMP worker).
+    (let ((smp-section-slack (* (fx- (fxmax 1 (##current-vm-processor-count)) 1)
+                                1048576)))
+      (test-assert (< heap-drift (+ (quotient steady-transient-bytes 2)
+                                    smp-section-slack))))
     ;; 4. Physical OS RSS stays O(1) bounded by active heap capacity + 1 wave
     ;;    working set under native allocators, or proportionally bounded across
     ;;    steady-waves when AddressSanitizer's UAF quarantine retains free()s.
