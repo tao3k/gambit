@@ -346,6 +346,54 @@ ___VOLATILE ___U8 *p;)
 #endif
 }
 
+static inline void ___gc_u8_update_bits_release
+   ___P((___VOLATILE ___U8 *p,
+         ___U8 clear_mask,
+         ___U8 set_mask),
+        (p,
+         clear_mask,
+         set_mask)
+___VOLATILE ___U8 *p;
+___U8 clear_mask;
+___U8 set_mask;)
+{
+#if !defined(___SINGLE_THREADED_VMS) && defined(__ATOMIC_RELEASE)
+  ___U8 old_v = __atomic_load_n (p, __ATOMIC_RELAXED);
+  for (;;)
+    {
+      ___U8 new_v = ___CAST(___U8, (old_v & ___CAST(___U8, ~clear_mask)) | set_mask);
+      if (new_v == old_v)
+        return;
+      if (__atomic_compare_exchange_n (p, &old_v, new_v, 1,
+                                       __ATOMIC_RELEASE, __ATOMIC_RELAXED))
+        return;
+    }
+#else
+  *p = ___CAST(___U8, (*p & ___CAST(___U8, ~clear_mask)) | set_mask);
+#endif
+}
+
+#define ___GC_SEC_FLAGS_LOAD(sec) \
+  ___U8_LOAD_ACQUIRE(&(sec)->gc_flags)
+#define ___GC_SEC_FLAGS_STORE(sec, val) \
+  ___U8_STORE_RELEASE(&(sec)->gc_flags, ___CAST(___U8, (val)))
+#define ___GC_SEC_FLAGS_SET(sec, bits) \
+  do { \
+    ___U8 ___gsf_b = ___CAST(___U8, (bits)); \
+    if ((___U8_LOAD_RELAXED(&(sec)->gc_flags) & ___gsf_b) != ___gsf_b) \
+      ___gc_u8_fetch_or_release (&(sec)->gc_flags, ___gsf_b); \
+  } while (0)
+#define ___GC_SEC_FLAGS_CLEAR(sec, bits) \
+  do { \
+    ___U8 ___gsf_b = ___CAST(___U8, (bits)); \
+    if ((___U8_LOAD_RELAXED(&(sec)->gc_flags) & ___gsf_b) != 0) \
+      ___gc_u8_fetch_and_relaxed (&(sec)->gc_flags, ___CAST(___U8, ~___gsf_b)); \
+  } while (0)
+#define ___GC_SEC_FLAGS_UPDATE(sec, clear_bits, set_bits) \
+  ___gc_u8_update_bits_release (&(sec)->gc_flags, \
+                                ___CAST(___U8, (clear_bits)), \
+                                ___CAST(___U8, (set_bits)))
+
 static inline unsigned int ___gc_ctz64
    ___P((___U64 x),
         (x)

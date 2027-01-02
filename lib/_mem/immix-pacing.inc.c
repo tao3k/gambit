@@ -746,7 +746,7 @@ ___BOOL reset_cards_now;)
   s->gc_gen = 0;
   ___U8_STORE_RELEASE(&s->gc_role, 0);
   ___U8_STORE_RELEASE(&s->gc_full_span, 0);
-  s->gc_flags = ___GC_SEC_VIRGIN_EMPTY;
+  ___GC_SEC_FLAGS_STORE(s, ___GC_SEC_VIRGIN_EMPTY);
   s->active_offset = 0;
   if (s->major_mark_bits_clean == 0)
     {

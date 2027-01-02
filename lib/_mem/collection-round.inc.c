@@ -983,7 +983,7 @@ ___PSDKR)
                * ___stack_overflow_undo_if_possible is called.
                */
 
-              if ((prev_stack_msection->gc_flags & ___GC_SEC_SHARED_STACK_HEAP) != 0)
+              if ((___GC_SEC_FLAGS_LOAD(prev_stack_msection) & ___GC_SEC_SHARED_STACK_HEAP) != 0)
                 {
                   ___FORBID_STACK_OVERFLOW_UNDO(alloc_stack_ptr)
                 }
@@ -1039,11 +1039,11 @@ ___PSDKR)
   ___msection *ms;
 
   if (stack_msection != heap_msection &&
-      (stack_msection->gc_flags & ___GC_SEC_SHARED_STACK_HEAP) == 0 &&
+      (___GC_SEC_FLAGS_LOAD(stack_msection) & ___GC_SEC_SHARED_STACK_HEAP) == 0 &&
       ___ps->stack_start == &___STK(-___FIRST_BREAK_FRAME_SPACE) &&
       (ms = ___CAST(___msection*,___STK(-___FIRST_BREAK_FRAME_STACK_MSECTION)))
       != NULL &&
-      (ms->gc_flags & ___GC_SEC_SHARED_STACK_HEAP) == 0)
+      (___GC_SEC_FLAGS_LOAD(ms) & ___GC_SEC_SHARED_STACK_HEAP) == 0)
     {
       /*
        * The current stack msection is not shared with the heap and

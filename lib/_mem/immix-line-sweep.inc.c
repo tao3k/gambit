@@ -408,11 +408,11 @@ ___msection *sec;)
       ___SIZE_TS aligned_limit =
         (limit + (___GC_CARD_WORDS - 1)) & ~___CAST(___SIZE_TS, ___GC_CARD_WORDS - 1);
       if (saw_ptrs)
-        sec->gc_flags |= ___GC_SEC_HAS_PTRS;
+        ___GC_SEC_FLAGS_SET(sec, ___GC_SEC_HAS_PTRS);
       else
-        sec->gc_flags &= ~___GC_SEC_HAS_PTRS;
+        ___GC_SEC_FLAGS_CLEAR(sec, ___GC_SEC_HAS_PTRS);
       if (!saw_weak)
-        sec->gc_flags &= ~___GC_SEC_HAS_WEAK;
+        ___GC_SEC_FLAGS_CLEAR(sec, ___GC_SEC_HAS_WEAK);
       if (aligned_limit <= cap_words)
         {
           if (aligned_limit > limit)
@@ -476,7 +476,7 @@ ___SIZE_TS sec_cap;)
   sec->mature_obj_words = 0;
   ___U8_STORE_RELAXED(&sec->immix_has_shrunk, 0);
   sec->immix_swept_valid = 2;
-  sec->gc_flags &= ~(___GC_SEC_HAS_WEAK | ___GC_SEC_HAS_PTRS);
+  ___GC_SEC_FLAGS_CLEAR(sec, (___GC_SEC_HAS_WEAK | ___GC_SEC_HAS_PTRS));
   gc_section_reset_cards (sec);
   gc_section_reset_card_starts (sec);
   gc_immix_reset_section_holes (sec);

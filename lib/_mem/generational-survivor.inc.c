@@ -203,7 +203,7 @@ ___msection *ms;)
   gc_section_reset_cards (ms);
   gc_section_reset_card_starts (ms);
   if (ms != stack_msection &&
-      (ms->gc_flags & ___GC_SEC_VIRGIN_EMPTY) != 0 &&
+      (___GC_SEC_FLAGS_LOAD(ms) & ___GC_SEC_VIRGIN_EMPTY) != 0 &&
       gc_policy_allow_full_span_mature (
         ___GSTATE->setup_params.max_heap,
         ___VMSTATE_FROM_PSTATE(___ps)->mem.custom_msection_alloc_ != 0,
@@ -213,7 +213,7 @@ ___msection *ms;)
     {
       ms->active_offset = 0;
       ___U8_STORE_RELEASE(&ms->gc_full_span, 1);
-      ms->gc_flags &= ~___GC_SEC_VIRGIN_EMPTY;
+      ___GC_SEC_FLAGS_CLEAR(ms, ___GC_SEC_VIRGIN_EMPTY);
       surv_msection = ms;
       surv_heap_start = ms->base;
       surv_heap_limit = ms->base + ___MSECTION_SIZE;
@@ -680,7 +680,7 @@ ___msection *s;)
 
   s->gc_gen = 1;
   ___U8_STORE_RELEASE(&s->gc_role, 1);
-  s->gc_flags |= ___GC_SEC_HAS_PTRS;
+  ___GC_SEC_FLAGS_SET(s, ___GC_SEC_HAS_PTRS);
   ___vms->mem.nb_msections_mature_++;
   ___vms->mem.occupied_words_mature_movable_ += s->mature_words;
   if (___GC_ATOMIC_LOAD_ACQUIRE(&___vms->mem.major_phase_) == ___GC_MAJOR_CONCURRENT_SWEEP &&
@@ -698,7 +698,7 @@ ___msection *s;)
     gc_record_evac_inbound_vmstate (___vms, s);
   if (s->immix_hole_lines > 0)
     gc_record_hole_sec_vmstate (___vms, s);
-  if ((s->gc_flags & ___GC_SEC_HAS_WEAK) != 0)
+  if ((___GC_SEC_FLAGS_LOAD(s) & ___GC_SEC_HAS_WEAK) != 0)
     gc_mark_section_has_weak_vmstate (___vms, s);
 }
 

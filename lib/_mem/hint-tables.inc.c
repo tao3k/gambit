@@ -59,7 +59,7 @@ ___msection *sec;)
   if (___GC_ATOMIC_LOAD_ACQUIRE(&___vms->mem.major_phase_) != ___GC_MAJOR_IDLE &&
       sec->major_mark_epoch != ___vms->mem.major_epoch_)
     {
-      sec->gc_flags &= ~___GC_SEC_POST_SNAP_SCANNED;
+      ___GC_SEC_FLAGS_CLEAR(sec, ___GC_SEC_POST_SNAP_SCANNED);
       ___WORD idx = ___WORD_FETCH_ADD_ACQ_REL(&___vms->mem.post_snap_sec_hint_count_, 1);
       if (idx < ___GC_POST_SNAP_HINT_CAP)
         ___WORD_STORE_RELEASE(
@@ -83,7 +83,7 @@ static inline void gc_mark_section_has_weak_vmstate
 ___virtual_machine_state ___vms;
 ___msection *sec;)
 {
-  sec->gc_flags |= ___GC_SEC_HAS_WEAK;
+  ___GC_SEC_FLAGS_SET(sec, ___GC_SEC_HAS_WEAK);
   if (___U8_LOAD_ACQUIRE(&sec->weak_hinted) == 0 &&
       ___gc_u8_test_and_set_acq_rel (&sec->weak_hinted))
     {
@@ -118,7 +118,7 @@ ___virtual_machine_state ___vms;)
         {
           ___msection *sec = ___CAST(___msection*,
             ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, &___vms->mem.weak_sec_hints_[k])));
-          if (sec != 0 && sec->gc_gen == 1 && (sec->gc_flags & ___GC_SEC_HAS_WEAK) != 0)
+          if (sec != 0 && sec->gc_gen == 1 && (___GC_SEC_FLAGS_LOAD(sec) & ___GC_SEC_HAS_WEAK) != 0)
             ___WORD_STORE_RELEASE(
               ___CAST(___VOLATILE ___WORD*, &___vms->mem.weak_sec_hints_[out++]),
               ___CAST(___WORD, sec));

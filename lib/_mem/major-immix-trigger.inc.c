@@ -172,7 +172,7 @@ ___virtual_machine_state ___vms;)
               for (qs = ___vms->mem.the_msections_->head; qs != 0; qs = qs->next)
                 if (qs->gc_full_span == 0)
                   {
-                    if (qs->gc_gen == 0 && (qs->gc_flags & ___GC_SEC_VIRGIN_EMPTY) != 0)
+                    if (qs->gc_gen == 0 && (___GC_SEC_FLAGS_LOAD(qs) & ___GC_SEC_VIRGIN_EMPTY) != 0)
                       v_secs++;
                     else
                       h_secs++;
