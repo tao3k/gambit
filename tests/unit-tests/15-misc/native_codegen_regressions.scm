@@ -92,3 +92,46 @@
 
 (test-equal (list 3 7 11 4 20 #t #t)
             (test-xcons-and-boolean-w-regs 1 2 3 4 5 6))
+
+;; Discarded (force p) emits FORCE1 + FORCE2 without FORCE3. On x86-64, FORCE2
+;; stores ___ps->temp2 into the procedure's [rsp + temp] frame slot, so
+;; x64-scan-proc-frame must allocate a frame even when FORCE2 has zero arguments
+;; and no other frame slots are used; otherwise FORCE2 overwrites the caller's
+;; saved return address at [rsp] (crashing glibc _Unwind_ForcedUnwind on
+;; pthread_exit during SMP VM shrink).
+(define *force-discarded-ticks* 0)
+
+(define (test-discarded-force p)
+  (force p)
+  *force-discarded-ticks*)
+
+(let* ((p1 (delay (begin (set! *force-discarded-ticks*
+                               (##fx+ *force-discarded-ticks* 1))
+                         (##void))))
+       (p2 (delay (begin (set! *force-discarded-ticks*
+                               (##fx+ *force-discarded-ticks* 10))
+                         (##void)))))
+  (test-equal 1 (test-discarded-force p1))
+  (test-equal 1 (test-discarded-force p1))
+  (let ((orig-n (##current-vm-processor-count)))
+    (if (##fx>= orig-n 2)
+        (begin
+          (##thread-migrate-to! 0)
+          (##current-vm-resize ##startup-processor! (##fx+ orig-n 1))
+          (let ((th (thread-start!
+                     (make-thread
+                      (lambda ()
+                        (##thread-migrate-to! orig-n)
+                        (test-discarded-force p2))))))
+            (test-equal 11 (thread-join! th)))
+          (let shrink ((t 0))
+            (if (and (##fx< t 20)
+                     (##not (##fx= (##current-vm-processor-count) orig-n)))
+                (begin
+                  (##thread-migrate-to! 0)
+                  (##current-vm-resize ##startup-processor! orig-n)
+                  (if (##not (##fx= (##current-vm-processor-count) orig-n))
+                      (begin
+                        (thread-sleep! 0.01)
+                        (shrink (##fx+ t 1))))))))
+        (test-equal 11 (test-discarded-force p2)))))
