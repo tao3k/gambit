@@ -83,6 +83,8 @@
 #define ___PS_R0 , ___PSR0
 #undef ___CB_R0
 #define ___CB_R0 ___W_R0
+#undef ___RL_R0
+#define ___RL_R0 ___R_R0
 #define ___V_R0
 #define ___F_R0
 #define ___S_R0
@@ -130,6 +132,8 @@
 #define ___PS_R1 , ___PSR1
 #undef ___CB_R1
 #define ___CB_R1 ___W_R1
+#undef ___RL_R1
+#define ___RL_R1 ___R_R1
 #define ___V_R1
 #define ___F_R1
 #define ___S_R1
@@ -188,6 +192,8 @@ if ((na)>0) ___POP_R1_TO_R1
 #define ___PS_R2 , ___PSR2
 #undef ___CB_R2
 #define ___CB_R2 ___W_R2
+#undef ___RL_R2
+#define ___RL_R2 ___R_R2
 #define ___V_R2
 #define ___F_R2
 #define ___S_R2
@@ -256,6 +262,8 @@ switch (na) \
 #define ___PS_R3 , ___PSR3
 #undef ___CB_R3
 #define ___CB_R3 ___W_R3
+#undef ___RL_R3
+#define ___RL_R3 ___R_R3
 #define ___V_R3
 #define ___F_R3
 #define ___S_R3
@@ -326,6 +334,8 @@ switch (na) \
 #define ___PS_R4 , ___PSR4
 #undef ___CB_R4
 #define ___CB_R4 ___W_R4
+#undef ___RL_R4
+#define ___RL_R4 ___R_R4
 #define ___V_R4
 #define ___F_R4
 #define ___S_R4
@@ -398,6 +408,8 @@ switch (na) \
 #define ___PS_R5 , ___PSR5
 #undef ___CB_R5
 #define ___CB_R5 ___W_R5
+#undef ___RL_R5
+#define ___RL_R5 ___R_R5
 #define ___V_R5
 #define ___F_R5
 #define ___S_R5
@@ -472,6 +484,8 @@ switch (na) \
 #define ___PS_R6 , ___PSR6
 #undef ___CB_R6
 #define ___CB_R6 ___W_R6
+#undef ___RL_R6
+#define ___RL_R6 ___R_R6
 #define ___V_R6
 #define ___F_R6
 #define ___S_R6
@@ -548,6 +562,8 @@ switch (na) \
 #define ___PS_R7 , ___PSR7
 #undef ___CB_R7
 #define ___CB_R7 ___W_R7
+#undef ___RL_R7
+#define ___RL_R7 ___R_R7
 #define ___V_R7
 #define ___F_R7
 #define ___S_R7
@@ -626,6 +642,8 @@ switch (na) \
 #define ___PS_R8 , ___PSR8
 #undef ___CB_R8
 #define ___CB_R8 ___W_R8
+#undef ___RL_R8
+#define ___RL_R8 ___R_R8
 #define ___V_R8
 #define ___F_R8
 #define ___S_R8
@@ -706,6 +724,8 @@ switch (na) \
 #define ___PS_R9 , ___PSR9
 #undef ___CB_R9
 #define ___CB_R9 ___W_R9
+#undef ___RL_R9
+#define ___RL_R9 ___R_R9
 #define ___V_R9
 #define ___F_R9
 #define ___S_R9
@@ -788,6 +808,8 @@ switch (na) \
 #define ___PS_R10 , ___PSR10
 #undef ___CB_R10
 #define ___CB_R10 ___W_R10
+#undef ___RL_R10
+#define ___RL_R10 ___R_R10
 #define ___V_R10
 #define ___F_R10
 #define ___S_R10

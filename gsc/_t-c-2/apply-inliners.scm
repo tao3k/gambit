@@ -335,7 +335,14 @@
 
 (define (targ-apply-simp-generator flo? ssb-space name)
   (lambda (opnds sn)
-    (let ((code (targ-apply-simp-gen opnds flo? name)))
+    (let* ((eff-name
+            (if (and ssb-space
+                     (pair? opnds)
+                     (targ-fresh-young-mutator-macro? name)
+                     (targ-fresh-young-loc? (car opnds)))
+                (string-append name "_INIT")
+                name))
+           (code (targ-apply-simp-gen opnds flo? eff-name)))
       (if #f ;;;;ssb-space  ;;TODO:should check whether using the SSB is necessary
           (let ((code2 (append code (list targ-proc-ssb-reserved))))
             (targ-ssb-reserve ssb-space)

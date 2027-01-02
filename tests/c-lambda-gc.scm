@@ -1,5 +1,7 @@
 ;;; A foreign call may collect even if its wrapper allocates nothing.
-;;; Publish the starting pointer so that the test isolates the reload.
+;;; Publish the starting pointer so that the test isolates the reload,
+;;; and also keep young objects live across the call to verify all hot
+;;; host-proc parameter registers synchronize across ___W_ALL / ___R_ALL.
 (declare (standard-bindings) (extended-bindings) (block))
 
 (c-declare "#include <stdlib.h>")
@@ -9,8 +11,15 @@
     "___EXT(___garbage_collect) (___PSP 0);"))
 
 (define (test)
-  (##c-code "___W_HEAP")
-  (collect!)
-  (##c-code "if (___hp != ___ps->hp) exit(1);"))
+  (let ((a (cons 1 2))
+        (b (vector 3 4 5)))
+    (##c-code "___W_HEAP")
+    (collect!)
+    (##c-code "if (___hp != ___ps->hp) exit(1);")
+    (if (not (and (= (car a) 1)
+                  (= (cdr a) 2)
+                  (= (vector-ref b 0) 3)
+                  (= (vector-ref b 2) 5)))
+        (exit 2))))
 
 (test)

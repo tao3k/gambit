@@ -1,10 +1,9 @@
 /*---------------------------------------------------------------------------*/
 
 /*
- * Unified GC Policy Controller (`GcPolicyAndCompactionRefinement.lean`,
- * `HeapSizingTailHoleAndCrossoverRefinement.lean`, `gc_policy_and_compaction.qnt`).
+ * Unified GC Policy Controller.
  * Centralizes heap-mode selection, SATB gating, Beltway Survivor aging, and
- * MemBalancer/Lyapunov nursery sizing into pure formally-verified predicates.
+ * MemBalancer/Lyapunov nursery sizing into pure hardware-parameterized predicates.
  */
 
 #ifndef ___GC_POLICY_CONTROLLER_INC
@@ -61,6 +60,119 @@ ___BOOL has_still_pressure;)
 
 
 /*
+ * Effective-Occupancy Mature Pacing Gate:
+ * Evaluates whether Major SATB / Immix pacing work exists using Immix-effective
+ * mature sections (excluding still-open tail/interior holes) rather than raw
+ * per-processor promotion section counts, preventing np >= satb_floor parallel
+ * promotion buffers with tiny live data from entering runaway hole-reset loops.
+ */
+static inline ___BOOL gc_policy_has_mature_pacing_work
+   ___P((int eff_mature_secs,
+         ___SIZE_TS mature_movable_words,
+         ___SIZE_TS still_words,
+         int l2_secs),
+        (eff_mature_secs,
+         mature_movable_words,
+         still_words,
+         l2_secs)
+int eff_mature_secs;
+___SIZE_TS mature_movable_words;
+___SIZE_TS still_words;
+int l2_secs;)
+{
+  int unit = (l2_secs > 0) ? l2_secs : 1;
+  int satb_floor = gc_policy_satb_min_mature_sections (unit);
+  if (still_words >= (___MSECTION_SIZE >> 1))
+    return 1;
+  if (eff_mature_secs >= unit &&
+      mature_movable_words >= (___CAST(___SIZE_TS, unit) * ___MSECTION_SIZE))
+    return 1;
+  return (eff_mature_secs >= satb_floor);
+}
+
+
+/*
+ * Severe-Sparse Evacuation Gate:
+ * Protects per-core parallel promotion buffers (`<= 2*np + l2_secs` on SMP,
+ * `<= satb_floor` on UP) from pointless MINOR_EVAC churn while still triggering
+ * immediate evacuation when genuine fragmented mature excess accumulates with
+ * `< 1/16` live density.
+ */
+static inline ___BOOL gc_policy_severe_sparse_mature
+   ___P((int mature_secs,
+         ___SIZE_TS occupied_mature_words,
+         int l2_secs,
+         int processor_count),
+        (mature_secs,
+         occupied_mature_words,
+         l2_secs,
+         processor_count)
+int mature_secs;
+___SIZE_TS occupied_mature_words;
+int l2_secs;
+int processor_count;)
+{
+  int unit = (l2_secs > 0) ? l2_secs : 1;
+  int satb_floor = gc_policy_satb_min_mature_sections (unit);
+  int min_secs = (processor_count > 1) ? ((processor_count << 1) + unit) : satb_floor;
+  if (min_secs < satb_floor)
+    min_secs = satb_floor;
+  return (mature_secs > min_secs &&
+          occupied_mature_words * 16 < ___CAST(___SIZE_TS, mature_secs) * ___MSECTION_SIZE);
+}
+
+
+/*
+ * MemBalancer Work-Amortized Multi-Mutator Young Nursery Budget (in half-sections):
+ * Combines the cache-resident per-mutator L2 baseline (`l2_unit * active_muts`)
+ * with sub-linear `O(sqrt(M))` mature amortization (`2 * l2_unit * isqrt(M)`
+ * capped at `soft_cap_secs`) so ultra-large 10M-100M node heaps amortize
+ * dirty-card scanning instead of hitting an 80%+ Minor GC storm every 6 MiB,
+ * while preserving compact sub-ms pauses on small heaps and honoring explicit
+ * `GAMBIT_GC_PAUSE_US` SLA budgets.
+ */
+static inline int gc_policy_multi_mutator_young_budget_secs
+   ___P((int active_muts,
+         int mature_secs,
+         int l2_secs,
+         int soft_cap_secs,
+         unsigned int minor_surv_rate_ema),
+        (active_muts,
+         mature_secs,
+         l2_secs,
+         soft_cap_secs,
+         minor_surv_rate_ema)
+int active_muts;
+int mature_secs;
+int l2_secs;
+int soft_cap_secs;
+unsigned int minor_surv_rate_ema;)
+{
+  int l2_unit = (l2_secs > 1) ? l2_secs : 2;
+  int base_secs =
+    (minor_surv_rate_ema >= 250u)
+    ? (l2_unit << 1)
+    : (l2_unit * active_muts);
+  int mem_secs = 0;
+
+  if (base_secs < (active_muts << 1))
+    base_secs = active_muts << 1;
+
+  if (mature_secs >= l2_unit)
+    {
+      int scaled = (l2_unit << 1) * ___CAST(int, gc_isqrt_u32 (___CAST(uint32_t, mature_secs)));
+      if (minor_surv_rate_ema >= 240u)
+        scaled >>= 1;
+      if (soft_cap_secs > 0 && scaled > soft_cap_secs)
+        scaled = soft_cap_secs;
+      mem_secs = scaled;
+    }
+
+  return (mem_secs > base_secs) ? mem_secs : base_secs;
+}
+
+
+/*
  * Hardware-parameterized idle-heap bloat predicate:
  * True iff total sections exceed `2 * active_secs + 2 * satb_floor`.
  */
@@ -81,8 +193,7 @@ int l2_secs;)
 
 
 /*
- * Local-nursery contraction anti-starvation predicate (proved in Lean 4
- * `local_nursery_cooldown_anti_starvation`): yield unconditionally when an
+ * Local-nursery contraction anti-starvation predicate: yield unconditionally when an
  * active K-step contraction cooldown (`low_water_streak > 0`) or freshly
  * collapsed Major sweep is waiting on `resize_heap`, or when the idle heap
  * exceeds the non-double-counted bloat bound `2 * active + 2 * satb_floor`.
@@ -120,7 +231,7 @@ ___BOOL sweep_collapsed;)
 
 
 /* Full-span Eden & minimum young runway predicates are defined in
- * `gc-bounded-budget.inc.c` (included above) via the unified bounded-heap
+ * `gc-bounded-budget.inc` (included above) via the unified bounded-heap
  * continuity & conservation algebra. */
 
 
@@ -181,8 +292,7 @@ unsigned int perm_build_streak;)
 
 
 /*
- * Tier 1 -> Tier 2 Copy-Work Crossover Escalation Law (proved in Lean 4
- * `TwoTierAdaptiveGcRefinement.copy_work_crossover_dominance`):
+ * Tier 1 -> Tier 2 Copy-Work Crossover Escalation Law:
  * Escalates barrier-free Flat-Copy to Generational-Concurrent when live movable
  * words reach T_up = ___MSECTION_SIZE / 2 (100% of a half-section nursery, where
  * Flat-Copy copying work equals allocation volume), OR when an explicit Pause-SLA
@@ -232,8 +342,7 @@ unsigned char *high_pause_streak;)
 
 
 /*
- * Tier 2 -> Tier 1 Quiescent Hysteresis De-escalation Law (proved in Lean 4
- * `TwoTierAdaptiveGcRefinement.hysteresis_deadband_zero_oscillation`):
+ * Tier 2 -> Tier 1 Quiescent Hysteresis De-escalation Law:
  * Collapses Generational-Concurrent back to barrier-free Flat-Copy ONLY when
  * Major SATB and incremental Evac are strictly idle AND live movable words stay
  * at or below T_down = T_up / 2 = ___MSECTION_SIZE / 4 for >= 2 consecutive
@@ -297,8 +406,7 @@ unsigned char *down_streak;)
 
 
 /*
- * Closed-Loop Pause-SLA Controller (Path P3, proved in Lean 4
- * `pause_sla_copy_bounded_and_live` & `pause_sla_forbids_monolithic_compact_spike`):
+ * Closed-Loop Pause-SLA Controller:
  * Computes max allowable copied words and survival-adjusted nursery section cap
  * strictly from runtime-measured copy bandwidth and root overhead (0 magic speeds).
  */
@@ -336,21 +444,25 @@ ___SIZE_TS copy_rate_wpus;
 unsigned int surv_permille;
 int procs;)
 {
-  int floor_secs = (procs > 0) ? procs : 1;
   ___SIZE_TS max_copy;
   unsigned int eff_surv;
-  ___SIZE_TS raw_words;
   int raw_secs;
 
+  (void)procs;
   if (pause_budget_us == 0 || copy_rate_wpus == 0)
     return 0;
   max_copy = gc_policy_pause_sla_max_copy_words (pause_budget_us, root_overhead_us, copy_rate_wpus);
+  if (max_copy == 0)
+    return 1;
   eff_surv = (surv_permille >= 100u) ? surv_permille : 100u;
-  raw_words = (max_copy <= (~___CAST(___SIZE_TS, 0) / 1000u))
-              ? ((max_copy * 1000u) / eff_surv)
-              : ((max_copy / eff_surv) * 1000u);
-  raw_secs = ___CAST(int, raw_words / ___MSECTION_SIZE);
-  return (raw_secs > floor_secs) ? raw_secs : floor_secs;
+  {
+    ___SIZE_T max_copy_u = ___CAST(___SIZE_T, max_copy);
+    ___SIZE_T raw_words_u = (max_copy_u <= ((~___CAST(___SIZE_T, 0)) / 1000u))
+                            ? ((max_copy_u * 1000u) / eff_surv)
+                            : ((max_copy_u / eff_surv) * 1000u);
+    raw_secs = ___CAST(int, raw_words_u / ___CAST(___SIZE_T, ___MSECTION_SIZE));
+  }
+  return (raw_secs > 1) ? raw_secs : 1;
 }
 
 
@@ -406,7 +518,7 @@ ___SIZE_TS *root_overhead_us_ewma;)
 
 /*
  * Dimensionless Small-Heap Nepotism Compaction Law (Cost-Optimal MemBalancer
- * Work Bound, proved in Lean 4 `nepotism_amortized_overhead_bounded`):
+ * Work Bound):
  * Below `major_trigger_secs`, low-survival workloads (`high_survival_streak == 0`)
  * can slowly promote dead nepotistic objects across Minor GCs.
  * Triggers one sub-ms `FULL_COMPACT` strictly by dimensionless growth & churn ratios:
@@ -468,33 +580,42 @@ static inline void gc_policy_record_major_confirmed_live
          ___BOOL is_explicit,
          ___SIZE_TS *confirmed_mature_io,
          ___SIZE_TS *confirmed_still_io,
+         ___SIZE_TS *backoff_anchor_io,
          unsigned int *idle_backoff_io),
         (new_mature_words,
          new_still_words,
          is_explicit,
          confirmed_mature_io,
          confirmed_still_io,
+         backoff_anchor_io,
          idle_backoff_io)
 ___SIZE_TS new_mature_words;
 ___SIZE_TS new_still_words;
 ___BOOL is_explicit;
 ___SIZE_TS *confirmed_mature_io;
 ___SIZE_TS *confirmed_still_io;
+___SIZE_TS *backoff_anchor_io;
 unsigned int *idle_backoff_io;)
 {
-  ___SIZE_TS prev_total = *confirmed_mature_io + *confirmed_still_io;
+  ___SIZE_TS prev_anchor =
+    (*idle_backoff_io > 0u && *backoff_anchor_io > 0)
+    ? *backoff_anchor_io
+    : (*confirmed_mature_io + *confirmed_still_io);
   ___SIZE_TS new_total = new_mature_words + new_still_words;
 
-  if (!is_explicit && prev_total > 0 &&
-      new_total * 10u >= prev_total * 9u &&
-      new_total * 10u <= prev_total * 11u)
+  if (!is_explicit && prev_anchor > 0 &&
+      new_total * 10u >= prev_anchor * 9u &&
+      new_total * 10u <= prev_anchor * 11u)
     {
+      if (*idle_backoff_io == 0u)
+        *backoff_anchor_io = prev_anchor;
       if (*idle_backoff_io < 4u)
         (*idle_backoff_io)++;
     }
   else
     {
       *idle_backoff_io = 0u;
+      *backoff_anchor_io = new_total;
     }
 
   *confirmed_mature_io = new_mature_words;
@@ -619,7 +740,7 @@ ___BOOL mature_backstop;)
         return 1;
       if (major_trigger_secs > 0 && mature_secs >= major_trigger_secs)
         return 1;
-      /* Copy-Work-Dominated Predictive Crossover Law (Lean 4 + Quint):
+      /* Copy-Work-Dominated Predictive Crossover Law:
        * below 3/4 of trigger, fire predictive crossover only during a high-survival
        * ramp OR when predicted Eden promotion alone >= mature_secs (E*s >= M), so
        * FULL_COMPACT strictly dominates Minor+Full without gcbench false positives. */
@@ -638,6 +759,78 @@ ___BOOL mature_backstop;)
   if ((force_contract || mature_backstop) && (mature_secs + surv_secs) > 0)
     return 1;
   return 0;
+}
+
+
+/*
+ * Large Dense Mature Graph Non-Moving Major Immix Law (mperm regime):
+ * Routes unforced Major collections on large (>= max(soft_cap_secs, 4 * satb_floor)),
+ * >= 75% dense mature heaps directly to in-place Major Immix mark-sweep instead
+ * of copying the entire live graph.
+ */
+static inline ___BOOL gc_policy_should_prefer_inplace_immix_major
+   ___P((int mature_secs,
+         ___SIZE_TS mature_words,
+         ___SIZE_TS sec_cap_words,
+         int soft_cap_secs,
+         int l2_secs,
+         ___BOOL force_contract),
+        (mature_secs,
+         mature_words,
+         sec_cap_words,
+         soft_cap_secs,
+         l2_secs,
+         force_contract)
+int mature_secs;
+___SIZE_TS mature_words;
+___SIZE_TS sec_cap_words;
+int soft_cap_secs;
+int l2_secs;
+___BOOL force_contract;)
+{
+  int satb_floor = gc_policy_satb_min_mature_sections (l2_secs);
+  int four_satb = satb_floor << 2;
+  int eff_floor = (soft_cap_secs > four_satb) ? soft_cap_secs : four_satb;
+  ___SIZE_TS total_cap;
+
+  if (force_contract || mature_secs < eff_floor || sec_cap_words == 0)
+    return 0;
+  total_cap = ___CAST(___SIZE_TS, mature_secs) * sec_cap_words;
+  return (mature_words >= (total_cap >> 1) + (total_cap >> 2));
+}
+
+
+/*
+ * Post-Spike Quiet Minor Liveness Probe Law (earley vs mperm separation):
+ * Runs one O(Live) in-place Major Immix pass after K = 4 consecutive quiet
+ * Minor GCs on an unconfirmed large mature spike (`major_idle_backoff == 0`).
+ */
+#define ___GC_HYSTERESIS_COOLDOWN_K 4u
+
+static inline ___BOOL gc_policy_should_probe_post_spike_immix
+   ___P((int mature_secs,
+         int soft_cap_secs,
+         int l2_secs,
+         unsigned int major_idle_backoff,
+         unsigned int quiet_minor_streak),
+        (mature_secs,
+         soft_cap_secs,
+         l2_secs,
+         major_idle_backoff,
+         quiet_minor_streak)
+int mature_secs;
+int soft_cap_secs;
+int l2_secs;
+unsigned int major_idle_backoff;
+unsigned int quiet_minor_streak;)
+{
+  int satb_floor = gc_policy_satb_min_mature_sections (l2_secs);
+  int four_satb = satb_floor << 2;
+  int eff_floor = (soft_cap_secs > four_satb) ? soft_cap_secs : four_satb;
+
+  return (major_idle_backoff == 0u &&
+          mature_secs >= eff_floor &&
+          quiet_minor_streak >= ___GC_HYSTERESIS_COOLDOWN_K);
 }
 
 
@@ -676,6 +869,7 @@ static inline ___SIZE_TS gc_policy_bound_target_heap_words
          int stack_secs,
          ___SIZE_TS movable_words,
          ___SIZE_TS still_words,
+         ___SIZE_TS requested_still_words,
          ___SIZE_TS overflow_res_words,
          int lower_bound_nb_sections,
          int target_procs,
@@ -689,6 +883,7 @@ static inline ___SIZE_TS gc_policy_bound_target_heap_words
          stack_secs,
          movable_words,
          still_words,
+         requested_still_words,
          overflow_res_words,
          lower_bound_nb_sections,
          target_procs,
@@ -702,6 +897,7 @@ int retained_secs;
 int stack_secs;
 ___SIZE_TS movable_words;
 ___SIZE_TS still_words;
+___SIZE_TS requested_still_words;
 ___SIZE_TS overflow_res_words;
 int lower_bound_nb_sections;
 int target_procs;
@@ -716,8 +912,12 @@ int soft_cap_secs;)
   int unit = (l2_secs > 0) ? l2_secs : 1;
   int movable_secs = compute_nb_msections_needed (movable_words);
   int live_base_secs = (retained_secs > movable_secs) ? retained_secs : movable_secs;
+  /* Already-live still objects reside in C malloc (outside movable msections)
+   * and cancel identically in `compute_free_heap_space_approximately()`; only
+   * the pending `requested_still_words` + `overflow_res_words` require movable
+   * msection headroom. */
   int still_reserve_secs =
-    compute_nb_msections_needed (still_words + overflow_res_words);
+    compute_nb_msections_needed (requested_still_words + overflow_res_words);
   int nursery_cap =
     gc_high_survival_nursery_cap_sections (live_base_secs, unit, soft_cap_secs, high_survival_streak);
   int gen_cap_sections =
@@ -762,7 +962,89 @@ int soft_cap_secs;)
 }
 
 
-/* `gc_policy_allow_ondemand_copy_tospace` is defined in `gc-bounded-budget.inc.c`. */
+/*
+ * Still-Allocation Major Escalation Gate:
+ * When `requested_words_still > 0` triggers GC, a fast Minor GC already sweeps
+ * all ephemeral `young_still_objs` in O(young_still) time without scanning the
+ * mature heap. Escalate to synchronous Full/Major GC ONLY when:
+ *   1. Bounded-heap headroom is genuinely crowded by mature+survivor+still demand, OR
+ *   2. Mature still words grew by >= max(25% of Major-confirmed live stills, 512 KiB)
+ *      since the last Major GC, OR
+ *   3. Post-Major allocation churn (backoff-scaled when steady-state) reaches
+ *      >= 2x mature still words.
+ */
+static inline ___BOOL gc_policy_still_alloc_needs_full
+   ___P((___SIZE_TS requested_words_still,
+         ___SIZE_TS mat_still_words,
+         ___SIZE_TS confirmed_still_words,
+         ___SIZE_TS minor_young_words_since_major,
+         unsigned int idle_backoff,
+         ___SIZE_TS max_heap,
+         int mature_secs,
+         int surv_secs,
+         int min_still_young_secs,
+         int still_cap_secs),
+        (requested_words_still,
+         mat_still_words,
+         confirmed_still_words,
+         minor_young_words_since_major,
+         idle_backoff,
+         max_heap,
+         mature_secs,
+         surv_secs,
+         min_still_young_secs,
+         still_cap_secs)
+___SIZE_TS requested_words_still;
+___SIZE_TS mat_still_words;
+___SIZE_TS confirmed_still_words;
+___SIZE_TS minor_young_words_since_major;
+unsigned int idle_backoff;
+___SIZE_TS max_heap;
+int mature_secs;
+int surv_secs;
+int min_still_young_secs;
+int still_cap_secs;)
+{
+  if (requested_words_still == 0)
+    return 0;
+  if (max_heap > 0 &&
+      mature_secs + surv_secs + min_still_young_secs > still_cap_secs)
+    return 1;
+  if (mat_still_words >= (___MSECTION_SIZE >> 2))
+    {
+      ___SIZE_TS growth_margin = confirmed_still_words >> 2;
+      if (growth_margin < (___MSECTION_SIZE >> 1))
+        growth_margin = (___MSECTION_SIZE >> 1);
+      if (mat_still_words > confirmed_still_words + growth_margin)
+        return 1;
+      {
+        unsigned int sh = (idle_backoff <= 4u) ? idle_backoff : 4u;
+        ___SIZE_T max_u = ~___CAST(___SIZE_T, 0);
+        ___SIZE_T churn_thresh = ___CAST(___SIZE_T, mat_still_words) << 1;
+        ___SIZE_T myw_u = (minor_young_words_since_major > 0)
+                          ? ___CAST(___SIZE_T, minor_young_words_since_major)
+                          : 0;
+        ___SIZE_T req_u = ___CAST(___SIZE_T, requested_words_still);
+        while (sh > 0u)
+          {
+            if (churn_thresh > (max_u >> 1))
+              {
+                churn_thresh = max_u;
+                break;
+              }
+            churn_thresh <<= 1;
+            sh--;
+          }
+        if (myw_u >= churn_thresh ||
+            req_u >= churn_thresh - myw_u)
+          return 1;
+      }
+    }
+  return 0;
+}
+
+
+/* `gc_policy_allow_ondemand_copy_tospace` is defined in `gc-bounded-budget.inc`. */
 
 
 /*
@@ -807,15 +1089,13 @@ unsigned int low_water_streak;)
 
 /*
  * Unified non-ratcheting contraction hysteresis with bounded low-water cooldown
- * (`K = 4`, proved in Lean 4 `hysteresis_cooldown_exact`):
+ * (`K = 4`):
  *   - Explicit contraction (`force_contract`) or `max_heap > 0` contracts
  *     immediately and resets `low_water_streak_io`.
  *   - Unforced cyclic low-water troughs (`streak < 4`) retain warm `prev`
  *     sections to eliminate `mmap`/`munmap` page-fault sawtooth thrashing.
  *   - Sustained low-water (`streak >= 4`) contracts cleanly back to the OS.
  */
-#define ___GC_HYSTERESIS_COOLDOWN_K 4u
-
 static inline int gc_policy_apply_contraction_deadband
    ___P((int target_nb_sections,
          int prev_nb_sections,

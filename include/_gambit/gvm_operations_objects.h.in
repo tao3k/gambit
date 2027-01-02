@@ -74,6 +74,7 @@ ___END_ALLOC_SUBTYPED(___BOX_SIZE), \
 ___GET_SUBTYPED(___BOX_SIZE))
 #define ___UNBOX(b)___BODY_AS(b,___tBOXVALUES)[0]
 #define ___SETBOX(b,val) ___FIELD_SET(BOXVALUES,b,0,val);
+#define ___SETBOX_INIT(b,val) ___GC_STORE_SLOT_INIT(&___BODY_AS((b),___tBOXVALUES)[0],(val));
 
 #define ___VALUESSIZE(v)___HD_FIELDS(___SUBTYPED_HEADER(v))
 #define ___VALUESLENGTH(v)___HD_FIELDS_FIX(___SUBTYPED_HEADER(v))
@@ -96,6 +97,7 @@ ___VECTUPDATESMALL(___BODY_AS(v,___tBOXVALUES),___INT(i),val,___VALUESSIZE(v),__
 #define ___VECTORLENGTH(v)___HD_FIELDS_FIX(___VECTOR_HEADER(v))
 #define ___VECTORREF(v,i)___FETCH_WORD_FX(___BODY_AS(v,___tVECTOR),i)
 #define ___VECTORSET(v,i,val) ___FIELD_SET_FX(VECTOR,v,i,val);
+#define ___VECTORSET_INIT(v,i,val) ___GC_STORE_SLOT_INIT(___FXINDX_WORD(___BODY_AS((v),___tVECTOR),(i)),(val));
 #if ___GENERATIONAL_GC
 #define ___VECTORSHRINK(v,i) do { ___SCMOBJ ___gsh_v=(v); ___WORD *___gsh_hp=&___VECTOR_HEADER(___gsh_v); ___GC_SHRINK_HEADER(___PSTATE,___gsh_v,___gsh_hp,(___WORD_LOAD_RELAXED(___CAST(___VOLATILE ___WORD*,___gsh_hp))&~___LMASK)+___CAST(___WORD,___CAST(___UWORD,(i))<<(___LF-___TB_FIXNUM+___LWS))); } while (0);
 #else
@@ -412,27 +414,8 @@ ___FIELD(STRUCTURE,obj,___STRUCTURE_TYPE)
 #define ___STRUCTUREDIOP(x,typeid)___IS_NOT_DOUBLE_AND(x,___IS_ND_STRUCTURE(x)&&___TYPEID(___STRUCTURETYPE(___temp))==(typeid))
 #endif
 #define ___UNCHECKEDSTRUCTUREREF(x,i,type,proc)___FETCH_WORD_FX(___BODY_AS(x,___tSTRUCTURE),i)
-/* Only the UP scheduler uses this table. Index the actual slot, so a
- * structure may span pages. Aliases cause extra scans, never lost hits.
- * Concurrent marking and tracked evacuation require the normal barrier. */
-#if ___GENERATIONAL_GC && defined(___SINGLE_THREADED_VMS) && defined(___SINGLE_VM)
-#define ___GC_SCHED_PAGE_SHIFT 12
-#define ___GC_SCHED_PAGE_COUNT (1u << 19)
-#define ___GC_SCHED_PAGE_INDEX(addr) \
-  ((___CAST(___UWORD,addr) >> ___GC_SCHED_PAGE_SHIFT) & (___GC_SCHED_PAGE_COUNT-1u))
-#endif
-#if defined(___GC_SCHED_PAGE_COUNT) && defined(___GC_SCHEDULER)
-extern ___U8 ___gc_scheduler_pages[___GC_SCHED_PAGE_COUNT];
-#define ___UNCHECKEDSTRUCTURESET(x,val,i,type,proc) do { \
-  ___SCMOBJ ___gs_obj = (x); \
-  ___SCMOBJ ___gs_val = (val); \
-  ___WORD *___gs_ptr = ___FXINDX_WORD(___BODY_AS(___gs_obj,___tSTRUCTURE),(i)); \
-  ___gc_scheduler_pages[___GC_SCHED_PAGE_INDEX(___gs_ptr)] = 1; \
-  ___WORD_STORE_RELAXED(___gs_ptr,___gs_val); \
-} while (0);
-#else
 #define ___UNCHECKEDSTRUCTURESET(x,val,i,type,proc) ___FIELD_SET_FX(STRUCTURE,x,i,val);
-#endif
+#define ___UNCHECKEDSTRUCTURESET_INIT(x,val,i,type,proc) ___GC_STORE_SLOT_INIT(___FXINDX_WORD(___BODY_AS((x),___tSTRUCTURE),(i)),(val));
 #if ___GENERATIONAL_GC
 #define ___UNCHECKEDSTRUCTURECAS(x,val,oldval,i,type,proc)___gc_slot_cas_barrier(___PSTATE,(x),___FXINDX_WORD(___BODY_AS((x),___tSTRUCTURE),(i)),(val),(oldval),___EXT(___gc_store_barrier_trap))
 #else
@@ -560,7 +543,23 @@ ___FIELD(SYMBOL,sym,___SYMBOL_GLOBAL)
 
 #define ___GLOBALVARREF(gv)___GLOCELL(___GLOBALVARSTRUCT(gv)->val)
 #define ___GLOBALVARPRIMREF(gv)___PRMCELL(___GLOBALVARSTRUCT(gv)->prm)
+#if ___GENERATIONAL_GC
+#define ___GLOBALVARSET(gv,x) \
+do { \
+  ___SCMOBJ ___gvs_x = (x); \
+  ___WORD *___gvs_slot = &___GLOCELL(___GLOBALVARSTRUCT(gv)->val); \
+  ___processor_state ___gvs_ps = ___PSTATE; \
+  if (___MEM_ALLOCATED(___gvs_x) && ___gvs_ps->mem.wb_last_glo_slot_ != ___gvs_slot) \
+    { \
+      int ___gvs_vt = ___HD_TYP(___HEADER(___gvs_x)); \
+      if (___EXPECT_FALSE(___gvs_vt == ___MOVABLE0 || ___gvs_vt == ___STILL)) \
+        ___gc_glo_barrier_cold(___gvs_ps, ___gvs_slot, ___gvs_x); \
+    } \
+  *___gvs_slot = ___gvs_x; \
+} while (0);
+#else
 #define ___GLOBALVARSET(gv,x)___GLOCELL(___GLOBALVARSTRUCT(gv)->val) = x;
+#endif
 #define ___GLOBALVARPRIMSET(gv,x)___PRMCELL(___GLOBALVARSTRUCT(gv)->prm) = x;
 
 #define ___MAKESYMBOL(name,hash) \

@@ -22,6 +22,9 @@
 #define surv_heap_chunk_start   ___PSTATE_MEM(surv_heap_chunk_start_)
 #define surv_heap_chunk_limit   ___PSTATE_MEM(surv_heap_chunk_limit_)
 
+#ifndef ___SINGLE_THREADED_VMS
+#define heap_chunks_to_scan_lock ___PSTATE_MEM(heap_chunks_to_scan_lock_)
+#endif
 
 #define heap_chunks_to_scan     ___PSTATE_MEM(heap_chunks_to_scan_)
 #define heap_chunks_to_scan_head ___PSTATE_MEM(heap_chunks_to_scan_head_)
@@ -31,7 +34,8 @@
 #define still_objs              ___PSTATE_MEM(still_objs_)
 #define young_still_objs        ___PSTATE_MEM(young_still_objs_)
 #define gc_triggered_by_limit   ___PSTATE_MEM(gc_triggered_by_limit_)
-#define words_still_objs        ___PSTATE_MEM(words_still_objs_)
+#define words_mature_still_objs ___PSTATE_MEM(words_mature_still_objs_)
+#define words_young_still_objs  ___PSTATE_MEM(words_young_still_objs_)
 #define words_still_objs_deferred ___PSTATE_MEM(words_still_objs_deferred_)
 #define bytes_allocated_minus_occupied ___PSTATE_MEM(bytes_allocated_minus_occupied_)
 #define rc_head                 ___PSTATE_MEM(rc_head_)
@@ -60,6 +64,52 @@ _Static_assert(___GCHASHTABLE_LIST_END != ___FIX(0),
 #define overflow_reserve        ___VMSTATE_MEM(overflow_reserve_)
 #define occupied_words_movable  ___VMSTATE_MEM(occupied_words_movable_)
 #define occupied_words_still    ___VMSTATE_MEM(occupied_words_still_)
+
+static inline ___SIZE_TS gc_occupied_words_still_load
+   ___P((___virtual_machine_state ___vms),
+        (___vms)
+___virtual_machine_state ___vms;)
+{
+#if !defined(___SINGLE_THREADED_VMS) && (defined(__GNUC__) || defined(__clang__))
+  return __atomic_load_n(&___vms->mem.occupied_words_still_, __ATOMIC_RELAXED);
+#else
+  return ___vms->mem.occupied_words_still_;
+#endif
+}
+
+static inline void gc_occupied_words_still_store
+   ___P((___virtual_machine_state ___vms,
+         ___SIZE_TS val),
+        (___vms,
+         val)
+___virtual_machine_state ___vms;
+___SIZE_TS val;)
+{
+#if !defined(___SINGLE_THREADED_VMS) && (defined(__GNUC__) || defined(__clang__))
+  __atomic_store_n(&___vms->mem.occupied_words_still_, val, __ATOMIC_RELAXED);
+#else
+  ___vms->mem.occupied_words_still_ = val;
+#endif
+}
+
+static inline void gc_refresh_occupied_words_still_vmstate
+   ___P((___virtual_machine_state ___vms),
+        (___vms)
+___virtual_machine_state ___vms;)
+{
+  int p;
+  int np = ___vms->processor_count;
+  ___SIZE_TS still = 0;
+
+  for (p = 0; p < np; p++)
+    {
+      ___processor_state ps = ___PSTATE_FROM_PROCESSOR_ID(p, ___vms);
+      still += ps->mem.words_mature_still_objs_ +
+               ps->mem.words_young_still_objs_;
+    }
+
+  gc_occupied_words_still_store (___vms, still);
+}
 #define the_msections           ___VMSTATE_MEM(the_msections_)
 #define alloc_msection          ___VMSTATE_MEM(alloc_msection_)
 #define nb_msections_assigned   ___VMSTATE_MEM(nb_msections_assigned_)
@@ -68,6 +118,13 @@ _Static_assert(___GCHASHTABLE_LIST_END != ___FIX(0),
 #define target_heap_space_hist_last ___VMSTATE_MEM(target_heap_space_hist_last_)
 #define target_processor_count  ___VMSTATE_MEM(target_processor_count_)
 
+#ifndef ___SINGLE_THREADED_VMS
+#define misc_mem_lock           ___VMSTATE_MEM(misc_mem_lock_)
+#define alloc_mem_lock          ___VMSTATE_MEM(alloc_mem_lock_)
+#define scan_termination_mutex  ___VMSTATE_MEM(scan_termination_mutex_)
+#define scan_termination_condvar ___VMSTATE_MEM(scan_termination_condvar_)
+#define scan_workers_count      ___VMSTATE_MEM(scan_workers_count_)
+#endif
 
 #define nb_gcs                  ___VMSTATE_MEM(nb_gcs_)
 #define gc_user_time            ___VMSTATE_MEM(gc_user_time_)
@@ -116,20 +173,32 @@ static inline ___BOOL ___subtype_has_scmobj_ptrs(int subtype)
     + (ps->mem.alloc_heap_ptr_ - ps->mem.alloc_heap_start_) \
     + (ps->mem.alloc_stack_start_ - ps->mem.alloc_stack_ptr_)))
 
-/* bytes occupied by this processor */
+/* core-local current-epoch bytes occupied by this processor (excludes mature
+ * still_objs_ and global occupied_words_still_ so ___bytes_allocated is exact,
+ * core-local, and strictly monotonic across Minor/Full/Concurrent GC). */
 
 #define bytes_occupied(ps) \
-(___CAST(___F64,(ps)->mem.words_still_objs_ \
+(___CAST(___F64,(ps)->mem.words_young_still_objs_ \
                 + (ps)->mem.words_still_objs_deferred_ \
                 + words_movable_objs(ps)) * ___WS)
 
 /*---------------------------------------------------------------------------*/
 
+#ifdef ___SINGLE_THREADED_VMS
 
 #define ALLOC_MEM_LOCK()
 #define ALLOC_MEM_UNLOCK()
 #define MISC_MEM_LOCK()
 #define MISC_MEM_UNLOCK()
+
+#else
+
+#define ALLOC_MEM_LOCK() ___SPINLOCK_LOCK(alloc_mem_lock)
+#define ALLOC_MEM_UNLOCK() ___SPINLOCK_UNLOCK(alloc_mem_lock)
+#define MISC_MEM_LOCK() ___SPINLOCK_LOCK(misc_mem_lock)
+#define MISC_MEM_UNLOCK() ___SPINLOCK_UNLOCK(misc_mem_lock)
+
+#endif
 
 
 /*---------------------------------------------------------------------------*/
@@ -270,16 +339,29 @@ static inline void gc_int_store_relaxed (___VOLATILE int *p, int v)
 #endif
 }
 
+#define compute_free_msection_pool_words() \
+(compute_msection_size(the_msections->nb_sections - gc_int_load_relaxed(&nb_msections_assigned)) \
+ - overflow_reserve - compute_parallel_gc_reserve() \
+ - compute_full_eden_copy_reserve())
+
 #define compute_free_heap_space_approximately() \
 (heap_size - compute_msection_size(gc_int_load_relaxed(&nb_msections_assigned)) \
  - occupied_words_still - overflow_reserve - compute_parallel_gc_reserve() \
  - compute_full_eden_copy_reserve())
 
-/* Sealing charges a whole section for each retained half-space and stack.
- * The mutator will also claim a fresh Eden section per processor. Only
- * the unassigned sections beyond those can hold the overflow reserve. */
+/* Sealing charges a whole section for each retained half-space and stack,
+ * and Tier 2 mutators claim one fresh Eden section per processor (under
+ * max_heap > 0, limit the extra post-GC rollover reserve to active mutators,
+ * floored at 1, without over-charging idle SMP processors). */
+#define compute_free_heap_space_reserve_procs() \
+((___GSTATE->setup_params.max_heap > 0 && target_processor_count > 1) \
+ ? ((___sync_active_mutator_count(___vms) > 1) ? ___sync_active_mutator_count(___vms) : 0) \
+ : target_processor_count)
+
 #define compute_free_heap_space_in_msections(nb_sections) \
-compute_msection_size((nb_sections) - nb_msections_assigned - target_processor_count)
+(((nb_sections) > nb_msections_assigned + compute_free_heap_space_reserve_procs()) \
+ ? compute_msection_size((nb_sections) - nb_msections_assigned - compute_free_heap_space_reserve_procs()) \
+ : 0)
 
 #define compute_msection_space(nb_sections) \
 (___CAST(___SIZE_TS,nb_sections) * (___MSECTION_SIZE - 2*___MSECTION_FUDGE))
@@ -287,9 +369,17 @@ compute_msection_size((nb_sections) - nb_msections_assigned - target_processor_c
 #define compute_nb_msections_needed(words) \
 (___CEILING_DIV(words, ___MSECTION_SIZE - 2*___MSECTION_FUDGE))
 
-/* Each nursery section reserves half its space for copying. */
-#define nursery_floor_sections(kib) \
-compute_nb_msections_needed(2 * (___CAST(___SIZE_T, kib) << (10 - ___LWS)))
-
 #define compute_nb_msections_min(processor_count) \
 (___MIN_NB_MSECTIONS_PER_PROCESSOR * processor_count)
+
+___HIDDEN void gc_verify_fail
+   ___P((const char *phase,
+         const char *reason,
+         ___WORD detail1,
+         ___WORD detail2),
+        ());
+
+
+#define nursery_floor_sections(kib) \
+  (2 * ___CAST(int, (((___CAST(___SIZE_TS, (kib)) << (10 - ___LWS)) + \
+                      ___MSECTION_SIZE - 1) / ___MSECTION_SIZE)))

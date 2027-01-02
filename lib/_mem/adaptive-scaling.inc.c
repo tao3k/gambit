@@ -3,10 +3,6 @@
 /*
  * Principled hardware-adaptive heap sizing, sub-linear SMP nursery headroom,
  * and collapse-aware contraction history.
- *
- * Formally verified 1:1 against:
- *   - AdaptiveHeapScalingAndSafepoints.lean
- *   - adaptive_heap_scaling_cbmc.c (--mm pso, overflow-free exact integer arithmetic)
  */
 
 #include <stdint.h>

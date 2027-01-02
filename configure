@@ -6563,7 +6563,11 @@ if test "${enable_generational_gc+set}" = set; then :
                  *) as_fn_error $? "--enable-generational-gc expects yes or no" "$LINENO" 5 ;;
                esac
 else
-  CONF_GENERATIONAL_GC=0
+  if test "$ENABLE_SMP" = yes || test "$ENABLE_MULTIPLE_THREADED_VMS" = yes || test "$ENABLE_MULTIPLE_VMS" = yes; then
+    CONF_GENERATIONAL_GC=0
+  else
+    CONF_GENERATIONAL_GC=1
+  fi
 fi
 
 if test "$CONF_GENERATIONAL_GC" = 1; then

@@ -5,7 +5,27 @@
  * O(1) evacuation/fromspace address predicates.
  */
 
-#define ___GC_IMMIX_MIN_HOLE_WORDS 512
+#define ___GC_IMMIX_MIN_HOLE_WORDS (___GC_IMMIX_MIN_HOLE_LINES * ___GC_CARD_WORDS)
+
+static inline ___U8 gc_card_promo_dirty_mask
+   ___P((___virtual_machine_state ___vms),
+        (___vms)
+___virtual_machine_state ___vms;)
+{
+  return ___vms->mem.minor_card_parity_
+         ? ___CAST(___U8, ___GC_CARD_PROMO_ODD)
+         : ___CAST(___U8, ___GC_CARD_PROMO_EVEN);
+}
+
+static inline ___U8 gc_card_prescan_dirty_mask
+   ___P((___virtual_machine_state ___vms),
+        (___vms)
+___virtual_machine_state ___vms;)
+{
+  return ___vms->mem.minor_card_parity_
+         ? ___CAST(___U8, ___GC_CARD_MUTATOR_DIRTY | ___GC_CARD_PROMO_EVEN)
+         : ___CAST(___U8, ___GC_CARD_MUTATOR_DIRTY | ___GC_CARD_PROMO_ODD);
+}
 
 
 /* Per-word major mark bit helpers for mature sections. */
@@ -41,8 +61,7 @@ ___SIZE_TS word_off;)
   if ((___WORD_LOAD_RELAXED(wp) & mask) != 0)
     return 0;
 
-  *wp |= mask;
-  return 1;
+  return (___WORD_FETCH_OR_RELEASE(wp, mask) & mask) == 0;
 }
 
 
@@ -78,6 +97,489 @@ ___msection *sec;)
 }
 
 
+static inline void gc_major_mark_record_live_span
+   ___P((___msection *sec,
+         ___SIZE_TS off,
+         ___WORD head,
+         ___BOOL is_single),
+        (sec,
+         off,
+         head,
+         is_single)
+___msection *sec;
+___SIZE_TS off;
+___WORD head;
+___BOOL is_single;)
+{
+  ___SIZE_TS snap_limit = sec->major_snapshot_words;
+  ___SIZE_TS obj_words;
+  ___SIZE_TS end_off;
+  unsigned int l0;
+  unsigned int l1;
+  unsigned int w0;
+  unsigned int w1;
+
+  if (off >= snap_limit)
+    return;
+  obj_words = 1 + ___HD_WORDS(head);
+  if (obj_words > snap_limit - off)
+    obj_words = snap_limit - off;
+  end_off = off + obj_words - 1;
+  l0 = ___CAST(unsigned int, off >> ___GC_CARD_SHIFT_WORDS);
+  l1 = ___CAST(unsigned int, end_off >> ___GC_CARD_SHIFT_WORDS);
+  if (l1 >= ___GC_MSECTION_CARDS)
+    l1 = ___GC_MSECTION_CARDS - 1u;
+  w0 = l0 >> 6;
+  w1 = l1 >> 6;
+
+  if (is_single)
+    {
+      ___GC_ATOMIC_STORE_RELAXED(
+        &sec->major_marked_words,
+        ___GC_ATOMIC_LOAD_RELAXED(&sec->major_marked_words) + ___CAST(___WORD, obj_words));
+      if (___EXPECT_TRUE(w0 == w1))
+        {
+          ___U64 m = ((~___CAST(___U64, 0)) >> (63u - (l1 - l0))) << (l0 & 63u);
+          ___gc_atomic_u64_store_relaxed (
+            &sec->immix_line_bits[w0],
+            ___gc_atomic_u64_load_relaxed (&sec->immix_line_bits[w0]) | m);
+        }
+      else
+        {
+          unsigned int w;
+          ___gc_atomic_u64_store_relaxed (
+            &sec->immix_line_bits[w0],
+            ___gc_atomic_u64_load_relaxed (&sec->immix_line_bits[w0]) |
+            ((~___CAST(___U64, 0)) << (l0 & 63u)));
+          for (w = w0 + 1u; w < w1; w++)
+            ___gc_atomic_u64_store_relaxed (&sec->immix_line_bits[w], ~___CAST(___U64, 0));
+          ___gc_atomic_u64_store_relaxed (
+            &sec->immix_line_bits[w1],
+            ___gc_atomic_u64_load_relaxed (&sec->immix_line_bits[w1]) |
+            ((~___CAST(___U64, 0)) >> (63u - (l1 & 63u))));
+        }
+    }
+  else
+    {
+      (void)___GC_ATOMIC_FETCH_ADD_ACQ_REL(&sec->major_marked_words, ___CAST(___WORD, obj_words));
+      if (___EXPECT_TRUE(w0 == w1))
+        {
+          ___U64 m = ((~___CAST(___U64, 0)) >> (63u - (l1 - l0))) << (l0 & 63u);
+          if ((___gc_atomic_u64_load_relaxed (&sec->immix_line_bits[w0]) & m) != m)
+            ___gc_atomic_u64_fetch_or_release (&sec->immix_line_bits[w0], m);
+        }
+      else
+        {
+          unsigned int w;
+          ___U64 m0 = (~___CAST(___U64, 0)) << (l0 & 63u);
+          ___U64 m1 = (~___CAST(___U64, 0)) >> (63u - (l1 & 63u));
+          if ((___gc_atomic_u64_load_relaxed (&sec->immix_line_bits[w0]) & m0) != m0)
+            ___gc_atomic_u64_fetch_or_release (&sec->immix_line_bits[w0], m0);
+          for (w = w0 + 1u; w < w1; w++)
+            if (___gc_atomic_u64_load_relaxed (&sec->immix_line_bits[w]) != ~___CAST(___U64, 0))
+              ___gc_atomic_u64_fetch_or_release (&sec->immix_line_bits[w], ~___CAST(___U64, 0));
+          if ((___gc_atomic_u64_load_relaxed (&sec->immix_line_bits[w1]) & m1) != m1)
+            ___gc_atomic_u64_fetch_or_release (&sec->immix_line_bits[w1], m1);
+        }
+    }
+}
+
+
+___HIDDEN void gc_major_mark_bits_clear_from_lines
+   ___P((___msection *sec,
+         const ___U64 *mark_lines),
+        (sec,
+         mark_lines)
+___msection *sec;
+const ___U64 *mark_lines;)
+{
+#if ___WORD_WIDTH == ___GC_CARD_WORDS
+  ___WORD *bits = section_major_mark_bits (sec);
+  unsigned int max_lines =
+    ___CAST(unsigned int, ___msection_major_mark_words(___MSECTION_SIZE));
+  unsigned int w;
+  for (w = 0; w < ___GC_IMMIX_LINE_WORDS; w++)
+    {
+      ___U64 m = mark_lines[w];
+      unsigned int base_l = w << 6;
+      if (m == 0 || base_l >= max_lines)
+        continue;
+      if (m == ~___CAST(___U64, 0) && base_l + 64u <= max_lines)
+        {
+          memset (&bits[base_l], 0, 64u * sizeof (___WORD));
+        }
+      else
+        {
+          while (m != 0)
+            {
+              unsigned int l = base_l + ___gc_ctz64 (m);
+              if (l < max_lines)
+                bits[l] = 0;
+              m &= (m - 1u);
+            }
+        }
+    }
+#else
+  (void)mark_lines;
+  gc_major_mark_bits_clear (sec);
+#endif
+}
+
+
+___HIDDEN void gc_immix_line_mark_avail_range
+   ___P((___msection *sec,
+         ___WORD *half_base,
+         unsigned int l0,
+         unsigned int l1),
+        (sec,
+         half_base,
+         l0,
+         l1)
+___msection *sec;
+___WORD *half_base;
+unsigned int l0;
+unsigned int l1;)
+{
+  unsigned int cidx_base;
+  unsigned int w0;
+  unsigned int w1;
+  unsigned int added = 0u;
+
+  if (l1 <= l0 || (l1 - l0) < ___GC_IMMIX_MIN_HOLE_LINES)
+    return;
+  if (l1 > ___GC_MSECTION_CARDS)
+    l1 = ___GC_MSECTION_CARDS;
+
+  cidx_base = ___CAST(unsigned int,
+    (___CAST(___UWORD, half_base) & ___GC_MSECTION_ALIGN_MASK)
+    >> (___GC_CARD_SHIFT_WORDS + ___LWS));
+  if (cidx_base + l1 <= ___GC_MSECTION_CARDS)
+    memset (___CAST(void*, sec->card_bytes + cidx_base + l0), 0, ___CAST(size_t, l1 - l0));
+
+  w0 = l0 >> 6;
+  w1 = (l1 - 1u) >> 6;
+  if (w0 == w1)
+    {
+      ___U64 m = ((~___CAST(___U64, 0)) >> (63u - ((l1 - 1u) - l0))) << (l0 & 63u);
+      ___U64 prev = ___gc_atomic_u64_load_relaxed (&sec->immix_line_bits[w0]);
+      ___U64 next = prev | m;
+      ___gc_atomic_u64_store_relaxed (&sec->immix_line_bits[w0], next);
+      added += ___gc_popcount64 (next ^ prev);
+    }
+  else
+    {
+      unsigned int w;
+      ___U64 m0 = (~___CAST(___U64, 0)) << (l0 & 63u);
+      ___U64 m1 = (~___CAST(___U64, 0)) >> (63u - ((l1 - 1u) & 63u));
+      ___U64 prev0 = ___gc_atomic_u64_load_relaxed (&sec->immix_line_bits[w0]);
+      ___U64 next0 = prev0 | m0;
+      ___gc_atomic_u64_store_relaxed (&sec->immix_line_bits[w0], next0);
+      added += ___gc_popcount64 (next0 ^ prev0);
+      for (w = w0 + 1u; w < w1; w++)
+        {
+          ___U64 prevw = ___gc_atomic_u64_load_relaxed (&sec->immix_line_bits[w]);
+          ___gc_atomic_u64_store_relaxed (&sec->immix_line_bits[w], ~___CAST(___U64, 0));
+          added += ___gc_popcount64 (~prevw);
+        }
+      {
+        ___U64 prev1 = ___gc_atomic_u64_load_relaxed (&sec->immix_line_bits[w1]);
+        ___U64 next1 = prev1 | m1;
+        ___gc_atomic_u64_store_relaxed (&sec->immix_line_bits[w1], next1);
+        added += ___gc_popcount64 (next1 ^ prev1);
+      }
+    }
+
+  sec->immix_hole_lines = ___CAST(unsigned short, sec->immix_hole_lines + added);
+  if (l0 < sec->immix_line_cursor)
+    sec->immix_line_cursor = ___CAST(unsigned short, l0);
+}
+
+
+___HIDDEN void gc_immix_line_consume_range
+   ___P((___msection *sec,
+         unsigned int l0,
+         unsigned int l1),
+        (sec,
+         l0,
+         l1)
+___msection *sec;
+unsigned int l0;
+unsigned int l1;)
+{
+  unsigned int w0;
+  unsigned int w1;
+  unsigned int removed = 0u;
+
+  if (l1 <= l0)
+    return;
+  if (l1 > ___GC_MSECTION_CARDS)
+    l1 = ___GC_MSECTION_CARDS;
+
+  w0 = l0 >> 6;
+  w1 = (l1 - 1u) >> 6;
+  if (w0 == w1)
+    {
+      ___U64 m = ((~___CAST(___U64, 0)) >> (63u - ((l1 - 1u) - l0))) << (l0 & 63u);
+      ___U64 prev = ___gc_atomic_u64_load_relaxed (&sec->immix_line_bits[w0]);
+      ___U64 next = prev & ~m;
+      ___gc_atomic_u64_store_relaxed (&sec->immix_line_bits[w0], next);
+      removed += ___gc_popcount64 (prev ^ next);
+    }
+  else
+    {
+      unsigned int w;
+      ___U64 m0 = (~___CAST(___U64, 0)) << (l0 & 63u);
+      ___U64 m1 = (~___CAST(___U64, 0)) >> (63u - ((l1 - 1u) & 63u));
+      ___U64 prev0 = ___gc_atomic_u64_load_relaxed (&sec->immix_line_bits[w0]);
+      ___U64 next0 = prev0 & ~m0;
+      ___gc_atomic_u64_store_relaxed (&sec->immix_line_bits[w0], next0);
+      removed += ___gc_popcount64 (prev0 ^ next0);
+      for (w = w0 + 1u; w < w1; w++)
+        {
+          ___U64 prevw = ___gc_atomic_u64_load_relaxed (&sec->immix_line_bits[w]);
+          ___gc_atomic_u64_store_relaxed (&sec->immix_line_bits[w], 0);
+          removed += ___gc_popcount64 (prevw);
+        }
+      {
+        ___U64 prev1 = ___gc_atomic_u64_load_relaxed (&sec->immix_line_bits[w1]);
+        ___U64 next1 = prev1 & ~m1;
+        ___gc_atomic_u64_store_relaxed (&sec->immix_line_bits[w1], next1);
+        removed += ___gc_popcount64 (prev1 ^ next1);
+      }
+    }
+
+  if (sec->immix_hole_lines >= removed)
+    sec->immix_hole_lines = ___CAST(unsigned short, sec->immix_hole_lines - removed);
+  else
+    sec->immix_hole_lines = 0;
+}
+
+
+static inline unsigned int gc_immix_find_next_marked_line
+   ___P((const ___U64 *mark_lines,
+         unsigned int start_line,
+         unsigned int max_line),
+        (mark_lines,
+         start_line,
+         max_line)
+const ___U64 *mark_lines;
+unsigned int start_line;
+unsigned int max_line;)
+{
+  unsigned int w;
+  unsigned int w_max;
+  ___U64 m;
+
+  if (start_line > max_line || start_line >= ___GC_MSECTION_CARDS)
+    return max_line + 1u;
+
+  w = start_line >> 6;
+  w_max = max_line >> 6;
+  if (w_max >= ___GC_IMMIX_LINE_WORDS)
+    w_max = ___GC_IMMIX_LINE_WORDS - 1u;
+
+  m = mark_lines[w] & ((~___CAST(___U64, 0)) << (start_line & 63u));
+  for (;;)
+    {
+      if (m != 0)
+        {
+          unsigned int hit = (w << 6) + ___gc_ctz64 (m);
+          return (hit <= max_line) ? hit : (max_line + 1u);
+        }
+      if (w >= w_max)
+        return max_line + 1u;
+      w++;
+      m = mark_lines[w];
+    }
+}
+
+
+___HIDDEN ___BOOL gc_immix_find_avail_hole_run
+   ___P((___msection *sec,
+         unsigned int start_cursor,
+         unsigned int min_lines,
+         unsigned int *out_l0,
+         unsigned int *out_l1,
+         unsigned int *first_avail_out),
+        (sec,
+         start_cursor,
+         min_lines,
+         out_l0,
+         out_l1,
+         first_avail_out)
+___msection *sec;
+unsigned int start_cursor;
+unsigned int min_lines;
+unsigned int *out_l0;
+unsigned int *out_l1;
+unsigned int *first_avail_out;)
+{
+  unsigned int cap_lines =
+    ___CAST(unsigned int, gc_section_cap_words (sec) >> ___GC_CARD_SHIFT_WORDS);
+  unsigned int cur = start_cursor;
+  ___BOOL saw_first = 0;
+
+  while (cur < cap_lines)
+    {
+      unsigned int w = cur >> 6;
+      ___U64 m;
+      unsigned int r0;
+      unsigned int r1;
+
+      if (w >= ___GC_IMMIX_LINE_WORDS)
+        break;
+      m = ___gc_atomic_u64_load_relaxed (&sec->immix_line_bits[w]) &
+          ((~___CAST(___U64, 0)) << (cur & 63u));
+      while (m == 0)
+        {
+          w++;
+          if (w >= ___GC_IMMIX_LINE_WORDS || (w << 6) >= cap_lines)
+            {
+              if (!saw_first && first_avail_out != 0)
+                *first_avail_out = cap_lines;
+              return 0;
+            }
+          m = ___gc_atomic_u64_load_relaxed (&sec->immix_line_bits[w]);
+        }
+
+      r0 = (w << 6) + ___gc_ctz64 (m);
+      if (r0 >= cap_lines)
+        break;
+      if (!saw_first)
+        {
+          saw_first = 1;
+          if (first_avail_out != 0)
+            *first_avail_out = r0;
+        }
+
+      r1 = r0;
+      for (;;)
+        {
+          unsigned int rw = r1 >> 6;
+          unsigned int rb = r1 & 63u;
+          ___U64 ones_shifted;
+          if (rw >= ___GC_IMMIX_LINE_WORDS)
+            break;
+          ones_shifted = ___gc_atomic_u64_load_relaxed (&sec->immix_line_bits[rw]) >> rb;
+          if (~ones_shifted == 0 && rb == 0u)
+            {
+              r1 += 64u;
+            }
+          else
+            {
+              ___U64 inv = ~ones_shifted;
+              unsigned int run_in_w = (inv != 0) ? ___gc_ctz64 (inv) : (64u - rb);
+              if (run_in_w > 64u - rb)
+                run_in_w = 64u - rb;
+              r1 += run_in_w;
+              if (run_in_w < 64u - rb)
+                break;
+            }
+          if (r1 >= cap_lines)
+            break;
+        }
+      if (r1 > cap_lines)
+        r1 = cap_lines;
+
+      if (r1 > r0 && (r1 - r0) >= min_lines)
+        {
+          *out_l0 = r0;
+          *out_l1 = r1;
+          return 1;
+        }
+      cur = r1 + 1u;
+    }
+
+  if (!saw_first && first_avail_out != 0)
+    *first_avail_out = cap_lines;
+  return 0;
+}
+
+
+___HIDDEN ___SIZE_TS gc_immix_available_hole_words_vmstate
+   ___P((___virtual_machine_state ___vms),
+        (___vms)
+___virtual_machine_state ___vms;)
+{
+  ___WORD phase = ___GC_ATOMIC_LOAD_ACQUIRE(&___vms->mem.major_phase_);
+  ___SIZE_TS total_lines = 0;
+
+  if (___vms->mem.the_msections_ == 0 ||
+      ___vms->mem.nb_msections_mature_ <= 0 ||
+      (phase != ___GC_MAJOR_IDLE &&
+       phase != ___GC_MAJOR_CONCURRENT_MARK &&
+       phase != ___GC_MAJOR_CONCURRENT_SWEEP))
+    return 0;
+
+  if (___WORD_LOAD_ACQUIRE(&___vms->mem.hole_sec_hint_overflow_) == 0)
+    {
+      ___WORD cnt = ___WORD_LOAD_ACQUIRE(&___vms->mem.hole_sec_hint_count_);
+      ___WORD k;
+      if (cnt <= ___GC_HOLE_SEC_HINT_CAP)
+        {
+          for (k = 0; k < cnt; k++)
+            {
+              ___msection *s = ___CAST(___msection*,
+                ___WORD_LOAD_ACQUIRE(
+                  ___CAST(___VOLATILE ___WORD*, &___vms->mem.hole_sec_hints_[k])));
+              if (s != 0 && s->gc_gen == 1 && ___U8_LOAD_ACQUIRE(&s->gc_role) == 1 &&
+                  s->immix_hole_lines > 0)
+                {
+                  ___BOOL post_snap =
+                    (s->major_mark_epoch != ___vms->mem.major_epoch_ &&
+                     s->major_snapshot_words == 0);
+                  if (phase == ___GC_MAJOR_IDLE ||
+                      (phase == ___GC_MAJOR_CONCURRENT_MARK && post_snap) ||
+                      (phase == ___GC_MAJOR_CONCURRENT_SWEEP &&
+                       (post_snap || ___U8_LOAD_ACQUIRE(&s->major_sweep_state) == 2)))
+                    total_lines += s->immix_hole_lines;
+                }
+            }
+          return total_lines << ___GC_CARD_SHIFT_WORDS;
+        }
+    }
+
+  {
+    ___msection *s = ___vms->mem.the_msections_->head;
+    int rem = ___vms->mem.nb_msections_mature_;
+    while (rem > 0 && s != 0)
+      {
+        if (s->gc_gen == 1 && ___U8_LOAD_ACQUIRE(&s->gc_role) == 1 &&
+            s->immix_hole_lines > 0)
+          {
+            ___BOOL post_snap =
+              (s->major_mark_epoch != ___vms->mem.major_epoch_ &&
+               s->major_snapshot_words == 0);
+            if (phase == ___GC_MAJOR_IDLE ||
+                (phase == ___GC_MAJOR_CONCURRENT_MARK && post_snap) ||
+                (phase == ___GC_MAJOR_CONCURRENT_SWEEP &&
+                 (post_snap || ___U8_LOAD_ACQUIRE(&s->major_sweep_state) == 2)))
+              total_lines += s->immix_hole_lines;
+          }
+        s = s->next;
+        rem--;
+      }
+  }
+  return total_lines << ___GC_CARD_SHIFT_WORDS;
+}
+
+
+static inline int gc_immix_effective_mature_sections_vmstate
+   ___P((___virtual_machine_state ___vms),
+        (___vms)
+___virtual_machine_state ___vms;)
+{
+  int mat = ___vms->mem.nb_msections_mature_;
+  ___SIZE_TS hw;
+  int hole_secs;
+  if (mat <= 1)
+    return mat;
+  hw = gc_immix_available_hole_words_vmstate (___vms);
+  hole_secs = ___CAST(int, hw / ___MSECTION_SIZE);
+  return (mat > hole_secs + 1) ? (mat - hole_secs) : 1;
+}
+
+
 /*
  * Single-point section lifecycle reset primitives:
  * Every section unlinked, recycled, quarantined, or re-claimed MUST go through
@@ -91,12 +593,13 @@ ___HIDDEN void gc_msection_reset_ephemeral_metadata
 ___msection *s;)
 {
   s->mature_words = 0;
+  s->mature_obj_words = 0;
   s->minor_scan_words = 0;
   s->minor_scan_dirty = 0;
   s->major_snapshot_words = 0;
-  s->major_hole_start = 0;
-  s->major_hole_end = 0;
-  s->major_hole_count = 0;
+  gc_immix_reset_section_holes (s);
+  s->immix_has_shrunk = 0;
+  s->immix_swept_valid = 0;
   s->major_sweep_state = 0;
   s->surv_age = 0;
   s->weak_hinted = 0;
@@ -104,8 +607,88 @@ ___msection *s;)
   ___U8_STORE_RELEASE(&s->evac_hinted, 0);
   ___U8_STORE_RELEASE(&s->evac_tracked, 0);
   ___WORD_STORE_RELEASE(&s->evac_inbound_hinted, 0);
-  s->card_bytes_clean = 0;
+  ___U8_STORE_RELAXED(&s->card_bytes_clean, 0);
+  ___gc_atomic_u64_store_release (&s->card_dirty_chunks, 0);
+  s->minor_scan_chunks = 0;
   ___WORD_STORE_RELEASE(&s->card_dirty_any, 0);
+}
+
+
+/*
+ * 8192-bit (1 KiB) L1-resident Young/Survivor/YoungStill/Evac Bloom filter
+ * for Minor, Full-Immix prefix, and Minor-Evac marking.
+ */
+static inline void gc_minor_bloom_bits
+   ___P((___UWORD hdr_a,
+         unsigned int *b1_out,
+         unsigned int *b2_out),
+        (hdr_a,
+         b1_out,
+         b2_out)
+___UWORD hdr_a;
+unsigned int *b1_out;
+unsigned int *b2_out;)
+{
+  uint64_t k = ___CAST(uint64_t, hdr_a) >> (___LWS + 17);
+  uint64_t h1 = k * 0x9e3779b97f4a7c15ULL;
+  uint64_t h2 = (k ^ (k >> 17)) * 0xbf58476d1ce4e5b9ULL;
+  *b1_out = ___CAST(unsigned int, h1 >> 51);
+  *b2_out = ___CAST(unsigned int, h2 >> 51);
+}
+
+static inline void gc_minor_bloom_insert
+   ___P((___virtual_machine_state ___vms,
+         ___UWORD hdr_a),
+        (___vms,
+         hdr_a)
+___virtual_machine_state ___vms;
+___UWORD hdr_a;)
+{
+  unsigned int b1, b2;
+  gc_minor_bloom_bits (hdr_a, &b1, &b2);
+  ___gc_atomic_u64_store_relaxed (
+    &___vms->mem.minor_young_bloom_[b1 >> 6],
+    ___gc_atomic_u64_load_relaxed (&___vms->mem.minor_young_bloom_[b1 >> 6]) |
+    (___CAST(___U64, 1) << (b1 & 63u)));
+  ___gc_atomic_u64_store_relaxed (
+    &___vms->mem.minor_young_bloom_[b2 >> 6],
+    ___gc_atomic_u64_load_relaxed (&___vms->mem.minor_young_bloom_[b2 >> 6]) |
+    (___CAST(___U64, 1) << (b2 & 63u)));
+}
+
+static inline void gc_minor_bloom_insert_atomic
+   ___P((___virtual_machine_state ___vms,
+         ___UWORD hdr_a),
+        (___vms,
+         hdr_a)
+___virtual_machine_state ___vms;
+___UWORD hdr_a;)
+{
+  unsigned int b1, b2;
+  ___U64 m1, m2;
+  gc_minor_bloom_bits (hdr_a, &b1, &b2);
+  m1 = ___CAST(___U64, 1) << (b1 & 63u);
+  m2 = ___CAST(___U64, 1) << (b2 & 63u);
+  if ((___gc_atomic_u64_load_relaxed (&___vms->mem.minor_young_bloom_[b1 >> 6]) & m1) == 0)
+    ___gc_atomic_u64_fetch_or_release (&___vms->mem.minor_young_bloom_[b1 >> 6], m1);
+  if ((___gc_atomic_u64_load_relaxed (&___vms->mem.minor_young_bloom_[b2 >> 6]) & m2) == 0)
+    ___gc_atomic_u64_fetch_or_release (&___vms->mem.minor_young_bloom_[b2 >> 6], m2);
+}
+
+static inline ___BOOL gc_minor_bloom_may_contain
+   ___P((___gc_atomic_u64_t *bloom,
+         ___UWORD hdr_a),
+        (bloom,
+         hdr_a)
+___gc_atomic_u64_t *bloom;
+___UWORD hdr_a;)
+{
+  unsigned int b1, b2;
+  gc_minor_bloom_bits (hdr_a, &b1, &b2);
+  return ((___gc_atomic_u64_load_relaxed (&bloom[b1 >> 6]) &
+           (___CAST(___U64, 1) << (b1 & 63u))) != 0) &&
+         ((___gc_atomic_u64_load_relaxed (&bloom[b2 >> 6]) &
+           (___CAST(___U64, 1) << (b2 & 63u))) != 0);
 }
 
 
@@ -389,7 +972,7 @@ ___WORD *hdr_ptr;)
     ___UWORD hdr_u = ___CAST(___UWORD, hdr_ptr);
     ___UWORD sec_u = hdr_u & ~___GC_MSECTION_ALIGN_MASK;
     ___UWORD epoch =
-      ___CAST(___UWORD, ___WORD_LOAD_RELAXED(&___vms->mem.surv_claim_epoch_));
+      ___CAST(___UWORD, ___WORD_LOAD_ACQUIRE(&___vms->mem.surv_claim_epoch_));
     unsigned int idx;
     ___UWORD ent;
     unsigned int kind;

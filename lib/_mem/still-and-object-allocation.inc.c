@@ -10,7 +10,14 @@ ___EXP_FUNC(void,___still_obj_refcount_inc)
         (obj)
 ___WORD obj;)
 {
+#ifndef ___SINGLE_THREADED_VMS
+  ___WORD_FETCH_ADD_ACQ_REL(
+    ___CAST(___VOLATILE ___WORD*,
+            &___BODY0(obj)[___STILL_REFCOUNT-___STILL_BODY]),
+    1);
+#else
   ___BODY0(obj)[___STILL_REFCOUNT-___STILL_BODY]++;
+#endif
 }
 
 
@@ -24,7 +31,14 @@ ___EXP_FUNC(void,___still_obj_refcount_dec)
         (obj)
 ___WORD obj;)
 {
+#ifndef ___SINGLE_THREADED_VMS
+  ___WORD_FETCH_SUB_ACQ_REL(
+    ___CAST(___VOLATILE ___WORD*,
+            &___BODY0(obj)[___STILL_REFCOUNT-___STILL_BODY]),
+    1);
+#else
   ___BODY0(obj)[___STILL_REFCOUNT-___STILL_BODY]--;
+#endif
 }
 
 
@@ -38,7 +52,13 @@ ___EXP_FUNC(___WORD,___still_obj_refcount)
         (obj)
 ___WORD obj;)
 {
+#ifndef ___SINGLE_THREADED_VMS
+  return ___WORD_LOAD_ACQUIRE(
+    ___CAST(___VOLATILE ___WORD*,
+            &___BODY0(obj)[___STILL_REFCOUNT-___STILL_BODY]));
+#else
   return ___BODY0(obj)[___STILL_REFCOUNT-___STILL_BODY];
+#endif
 }
 
 
@@ -109,7 +129,9 @@ ___SIZE_TS bytes;)
 
 #if ___tSTRUCTURE != ___tSUBTYPED
   if (subtype == ___sSTRUCTURE) return ___STRUCTURE_FROM_BODY(body);
-#elif ___tVECTOR != ___tSUBTYPED
+#endif
+
+#if ___tVECTOR != ___tSUBTYPED
   if (subtype == ___sVECTOR) return ___VECTOR_FROM_BODY(body);
 #endif
 
@@ -149,13 +171,14 @@ ___SIZE_TS bytes;)
   void *ptr;
   ___WORD *base;
   ___WORD *body;
-  ___SIZE_TS words = ___STILL_BODY + ___WORDS(bytes);
-  ___SIZE_TS words_including_deferred;
-
-  /* Charge the bitmap to the heap, but keep it outside the Scheme body. */
-  if (subtype == ___sVECTOR && ___WORDS(bytes) >= GC_STILL_VECTOR_MIN_WORDS)
-    words += gc_still_bitmap_words (___WORDS(bytes));
-  words_including_deferred = words + words_still_objs_deferred;
+  ___SIZE_TS payload_words = ___WORDS(bytes);
+  ___SIZE_TS bitmap_words =
+    (gc_still_subtype_supports_card_bitmap (subtype) &&
+     payload_words >= ___GC_STILL_BITMAP_MIN_WORDS)
+    ? gc_still_bitmap_words (payload_words)
+    : 0;
+  ___SIZE_TS words = ___STILL_BODY + payload_words + bitmap_words;
+  ___SIZE_TS words_including_deferred = words + words_still_objs_deferred;
 
 #ifdef CALL_GC_FREQUENTLY
   if (--___gc_calls_to_punt < 0) goto invoke_gc;
@@ -193,6 +216,8 @@ ___SIZE_TS bytes;)
     }
   else
     {
+      ___BOOL did_gc = 0;
+
       /*
        * The space for the still object (and the deferred previous
        * ones) is considerable, so the availability of the space must
@@ -213,19 +238,19 @@ ___SIZE_TS bytes;)
           ALLOC_MEM_UNLOCK();
 
           /*
-           * Space accounting for previous still objects is now accounted
-           * for at the VM level.
+           * Flush previously allocated deferred young stills into this
+           * processor's VM-charged young still ledger.
            */
 
-          /* A minor sweep subtracts deaths from the processor's count.
-           * Preserve the deferred portion when transferring it to the VM. */
-          words_still_objs += words_still_objs_deferred;
+          words_young_still_objs += words_still_objs_deferred;
           words_still_objs_deferred = 0;
         }
       else
         {
           /*
            * There is insufficient free heap space, so call GC.
+           * resize_heap validates demand_still = occupied_words_still + words
+           * without pre-charging unallocated words into occupied_words_still.
            */
 
           ALLOC_MEM_UNLOCK();
@@ -236,6 +261,8 @@ ___SIZE_TS bytes;)
 
           if (___garbage_collect (___PSP words))
             return ___FIX(___HEAP_OVERFLOW_ERR);
+
+          did_gc = 1;
         }
 
       /*
@@ -250,21 +277,36 @@ ___SIZE_TS bytes;)
         {
           /*
            * Couldn't allocate the still object (probably the C heap is full).
-           * So undo its accounting at the VM level.
+           * On the fast no-GC path, roll back the tentative VM charge for
+           * `words` (preserving any already-allocated deferred young stills);
+           * on the post-GC path, resize_heap kept occupied_words_still and
+           * heap_size pure so zero rollback is required.
            */
 
-          ALLOC_MEM_LOCK();
+          if (!did_gc)
+            {
+              ALLOC_MEM_LOCK();
 
-          occupied_words_still -= words;
+              occupied_words_still -= words;
 
-          ALLOC_MEM_UNLOCK();
+              ALLOC_MEM_UNLOCK();
+            }
 
           return ___FIX(___HEAP_OVERFLOW_ERR);
         }
 
-      /* Both reservation paths have charged the VM. Only charge this
-       * processor once the allocation succeeds, including after a GC. */
-      words_still_objs += words;
+      if (did_gc)
+        {
+          ALLOC_MEM_LOCK();
+
+          occupied_words_still += words;
+          heap_size += words;
+
+          ALLOC_MEM_UNLOCK();
+        }
+
+      /* Credit this processor's young still occupancy once allocation succeeds. */
+      words_young_still_objs += words;
     }
 
   /* Initialize still object and publish onto the processor's young still list. */
@@ -278,12 +320,14 @@ ___SIZE_TS bytes;)
        * Scrub pointer-bearing still-object slots before publishing on
        * young_still_objs so GC never scans uninitialized C heap garbage.
        */
-      ___SIZE_TS payload_words = ___WORDS(bytes);
       ___SIZE_TS i;
 
       for (i = 0; i < payload_words; i++)
         body[i] = ___FIX(0);
     }
+
+  if (bitmap_words > 0)
+    memset (body + payload_words, 0, bitmap_words * ___WS);
 
   base[___STILL_LINK] = young_still_objs;
   young_still_objs = ___CAST(___WORD,base);
@@ -292,10 +336,7 @@ ___SIZE_TS bytes;)
    * keep local_young_escaped_ clean so per-core zero-STW local nursery
    * collection continues unblocked. */
   if (___subtype_has_scmobj_ptrs(subtype))
-    {
-      ___ps->mem.young_still_has_ptrs_ = 1;
-      ___WORD_STORE_RELAXED(&___ps->mem.local_young_escaped_, 1);
-    }
+    ___ps->mem.young_still_has_ptrs_ = 1;
   base[___STILL_REFCOUNT] = 1;
   base[___STILL_LENGTH] = words;
   ___WORD_STORE_RELEASE(___CAST(___VOLATILE ___WORD*, &base[___STILL_MARK]),
@@ -336,7 +377,9 @@ ___SIZE_TS bytes;)
 
 #if ___tSTRUCTURE != ___tSUBTYPED
   if (subtype == ___sSTRUCTURE) return ___STRUCTURE_FROM_BODY(body);
-#elif ___tVECTOR != ___tSUBTYPED
+#endif
+
+#if ___tVECTOR != ___tSUBTYPED
   if (subtype == ___sVECTOR) return ___VECTOR_FROM_BODY(body);
 #endif
 
@@ -449,3 +492,5 @@ ___WORD init;)
       return obj;
     }
 }
+
+

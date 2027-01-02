@@ -93,14 +93,15 @@ ___WORD *orig_ptr;)
 
           while (alloc + words + ___SUBTYPED_BODY > limit)
             {
-              if (pending_chunk_start == 0)
+              if (alloc != 0 && pending_chunk_start == 0)
                 {
                   pending_chunk_start = alloc_heap_chunk_start;
                   *alloc++ = NULL_CHUNK_LINK;
+                  ___ps->mem.promo_chunk_words_++;
                   pending_chunk_end = alloc;
                   alloc_heap_ptr = alloc;
                 }
-              else
+              else if (alloc != 0)
                 {
                   alloc_heap_ptr = alloc;
                   end_heap_chunk (___ps);
@@ -168,6 +169,7 @@ ___WORD *orig_ptr;)
                 {
                   pending_chunk_start = alloc_heap_chunk_start;
                   *alloc++ = NULL_CHUNK_LINK;
+                  ___ps->mem.promo_chunk_words_++;
                   pending_chunk_end = alloc;
                   alloc_heap_ptr = alloc;
                   start_heap_chunk (___ps);
@@ -429,11 +431,21 @@ ___WORD *body;)
   ___VOLATILE ___WORD *next_slot =
     ___CAST(___VOLATILE ___WORD*, &body[___GCHASHTABLE_NEXT]);
   ___WORD head = reached_gc_hash_tables;
+#ifndef ___SINGLE_THREADED_VMS
+  if (___WORD_CAS_ACQUIRE(next_slot, ___FIX(0), head))
+    {
+      reached_gc_hash_tables = ___CAST(___WORD, body);
+      if (___WORD_LOAD_RELAXED(&___VMSTATE_FROM_PSTATE(___ps)->mem.gc_any_gcht_) == 0)
+        ___WORD_STORE_RELEASE(&___VMSTATE_FROM_PSTATE(___ps)->mem.gc_any_gcht_, 1);
+    }
+#else
   if (*next_slot == ___FIX(0))
     {
       *next_slot = head;
       reached_gc_hash_tables = ___CAST(___WORD, body);
+      ___VMSTATE_FROM_PSTATE(___ps)->mem.gc_any_gcht_ = 1;
     }
+#endif
 }
 
 
@@ -515,11 +527,12 @@ ___BOOL skip_first_slot;)
           if ((flags & ___GCHASHTABLE_FLAG_WEAK_KEYS) == 0 &&
               (flags & ___GCHASHTABLE_FLAG_MEM_ALLOC_KEYS))
             {
+              ___BOOL track_moved = ((flags & ___GCHASHTABLE_FLAG_SCHEME_INDEX) == 0);
               for (i=words-2; i>=___GCHASHTABLE_KEY0; i-=2)
                 {
                   ___SCMOBJ key = body[i];
                   mark_array (___PSP body+i, 1); /* repair this key in place */
-                  if (body[i] != key)
+                  if (track_moved && body[i] != key)
                     body[___GCHASHTABLE_FLAGS] =
                       ___FIXIOR(body[___GCHASHTABLE_FLAGS],
                                 ___FIX(___GCHASHTABLE_FLAG_KEY_MOVED));
@@ -538,6 +551,20 @@ ___BOOL skip_first_slot;)
 
     case ___sSYMBOL:
     case ___sKEYWORD:
+      if (___EXPECT_FALSE(___VMSTATE_FROM_PSTATE(___ps)->mem.gc_verify_heap_ >= 2))
+        {
+          ___SCMOBJ sname = body[0];
+          if (___MEM_ALLOCATED(sname))
+            {
+              ___WORD nh = *(___BODY0(sname) - 1);
+              if (___TYP(sname) != ___tSUBTYPED ||
+                  (!___TESTTYPE(nh, ___FORW) && ___HD_SUBTYPE(nh) != ___sSTRING))
+                gc_verify_fail ("scan_symkey",
+                                "corrupt_symkey_name",
+                                ___CAST(___WORD, nh),
+                                gc_is_minor);
+            }
+        }
       mark_array (___PSP body, 1); /* only scan name of symbols & keywords */
       break;
 
@@ -633,3 +660,64 @@ ___BOOL skip_first_slot;)
 do { \
   ptr += scan (___PSP (ptr)+1, head, 1) + 1; \
 } while (0)
+
+
+___HIDDEN void move_continuation
+   ___P((___PSDNC),
+        (___PSVNC)
+___PSDKR)
+{
+  ___PSGET
+
+  ___WORD *start;
+  ___SIZE_TS length;
+  ___WORD *p1;
+  ___WORD *p2;
+
+  start = ___ps->fp;
+
+  if (___ps->mem.gc_wm_cut_fp_ != 0)
+    {
+      /*
+       * Second pass of stack watermark promotion (strictly after all marking):
+       * copy only the hot slice [fp, gc_wm_cut_fp_) into the fresh stack
+       * section and install a break frame linked to the mature ___sFRAME chain.
+       */
+      ___WORD *cut_fp = ___ps->mem.gc_wm_cut_fp_;
+      ___WORD *new_sb = alloc_stack_ptr - ___FIRST_BREAK_FRAME_SPACE;
+      length = ___CAST(___SIZE_TS, cut_fp - start);
+      p1 = cut_fp;
+      p2 = new_sb;
+
+      ___PTR_STORE_RELEASE(&___ps->stack_start, alloc_stack_start);
+      ___ps->stack_break = new_sb;
+
+      while (p1 != start)
+        *--p2 = *--p1;
+
+      ___FP_SET_STK(new_sb, -___BREAK_FRAME_NEXT, ___ps->mem.gc_wm_cold_cf_)
+      ___FORBID_STACK_OVERFLOW_UNDO(new_sb)
+      ___FP_SET_STK(new_sb, ___ps->mem.gc_wm_cut_link_ + 1, ___GSTATE->handler_break)
+
+      alloc_stack_ptr = p2;
+      ___ps->mem.gc_wm_cut_fp_ = 0;
+      ___ps->mem.gc_wm_cut_link_ = 0;
+      ___ps->mem.gc_wm_cold_cf_ = ___FIX(0);
+      return;
+    }
+
+  length = (___ps->stack_break + ___FIRST_BREAK_FRAME_SPACE) - start;
+
+  p1 = start + length;
+  p2 = alloc_stack_ptr;
+
+  ___PTR_STORE_RELEASE(&___ps->stack_start, alloc_stack_start);
+  ___ps->stack_break = p2 - ___FIRST_BREAK_FRAME_SPACE;
+
+  while (p1 != start)
+    *--p2 = *--p1;
+
+  alloc_stack_ptr = p2;
+
+  ___FORBID_STACK_OVERFLOW_UNDO(alloc_stack_ptr) /* not a stack section overflow */
+}

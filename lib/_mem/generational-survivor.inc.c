@@ -141,10 +141,19 @@ ___WORD *hi;)
     unsigned int c1 =
       ___CAST(unsigned int, (___CAST(___UWORD, hi - 1) - base_u) >> (___GC_CARD_SHIFT_WORDS + ___LWS));
     unsigned int c;
+    ___U8 promo_bit = gc_card_promo_dirty_mask (___vms);
+    ___U64 chunk_mask = 0;
     if (c1 >= ___GC_MSECTION_CARDS)
       c1 = ___GC_MSECTION_CARDS - 1u;
     for (c = c0; c <= c1; c++)
-      ___U8_STORE_RELEASE(&sec->card_bytes[c], 1);
+      {
+        ___gc_u8_fetch_or_release (&sec->card_bytes[c], promo_bit);
+        chunk_mask |= ___CAST(___U64, 1) << (c >> 5);
+      }
+    if (chunk_mask != 0 &&
+        (___gc_atomic_u64_load_relaxed (&sec->card_dirty_chunks) & chunk_mask) != chunk_mask)
+      ___gc_atomic_u64_fetch_or_release (&sec->card_dirty_chunks, chunk_mask);
+    ___U8_STORE_RELAXED(&sec->card_bytes_clean, 0);
     gc_mark_section_dirty_vmstate (___vms, sec);
   }
 }
@@ -355,9 +364,15 @@ ___processor_state ___ps;)
     }
 
   set_surv_heap_msection (___ps, ms);
+  ___ps->mem.surv_last_card_key_ = ~___CAST(___UWORD, 0);
+  if (___VMSTATE_FROM_PSTATE(___ps)->mem.minor_bloom_ready_ != 0)
+    gc_minor_bloom_insert_atomic (___VMSTATE_FROM_PSTATE(___ps), ___CAST(___UWORD, ms));
   ___U8_STORE_RELEASE(&ms->gc_role, 7);
-  ___SHARED_MEMORY_BARRIER();
-  ___WORD_FETCH_ADD_ACQ_REL(&___VMSTATE_FROM_PSTATE(___ps)->mem.surv_claim_epoch_, 1);
+  if (___U8_LOAD_RELAXED(&ms->gc_full_span) == 0)
+    {
+      ___SHARED_MEMORY_BARRIER();
+      ___WORD_FETCH_ADD_ACQ_REL(&___VMSTATE_FROM_PSTATE(___ps)->mem.surv_claim_epoch_, 1);
+    }
   prepare_surv_msection (___ps);
   return 1;
 }
@@ -453,10 +468,56 @@ ___WORD **next_cell_out;)
 
   *salloc++ = head;
 
+#ifdef ___SINGLE_THREADED_VMS
   body[-1] = ___TAG(salloc - ___REFERENCE_TO_BODY, ___FORW);
+#else
+  if (is_single)
+    {
+      body[-1] = ___TAG(salloc - ___REFERENCE_TO_BODY, ___FORW);
+    }
+  else
+    {
+      ___WORD head_now =
+        ___COMPARE_AND_SWAP_WORD(&body[-1],
+                                 head,
+                                 ___TAG(salloc - ___REFERENCE_TO_BODY, ___FORW));
+      if (head_now != head)
+        {
+          ___SCMOBJ fw = ___TAG(___UNTAG_AS(head_now, ___FORW), ___TYP(obj));
+          salloc--;
+          *salloc_io = salloc;
+          *slimit_io = slimit;
+          *cell = fw;
+          if (___HD_TYP(___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, ___BODY0(fw) - 1))) == ___MOVABLE0)
+            {
+              ___virtual_machine_state vms = ___VMSTATE_FROM_PSTATE(___ps);
+              ___ps->mem.gc_saw_surv_ = 1;
+              if (vms->mem.custom_msection_alloc_ == 0)
+                {
+                  ___msection *s2 = ___CAST(___msection*,
+                    ___CAST(___UWORD, ___BODY0(fw) - 1) & ~___GC_MSECTION_ALIGN_MASK);
+                  if (s2->gc_gen == 2)
+                    ___ps->mem.gc_saw_old_surv_ = 1;
+                }
+              if (*tail_mat_sec_io != 0)
+                gc_dirty_mature_range (vms, *tail_mat_sec_io, cell, cell + 1);
+            }
+          *next_cell_out = 0;
+          return 1;
+        }
+    }
+#endif
 
   *cell = ___TAG(salloc - ___REFERENCE_TO_BODY, ___TYP(obj));
-  record_mature_obj_start (surv_msection, salloc - 1);
+  {
+    ___UWORD sckey =
+      ___CAST(___UWORD, salloc - 1) >> (___GC_CARD_SHIFT_WORDS + ___LWS);
+    if (___EXPECT_FALSE(sckey != ___ps->mem.surv_last_card_key_))
+      {
+        ___ps->mem.surv_last_card_key_ = sckey;
+        record_mature_obj_start (surv_msection, salloc - 1);
+      }
+  }
   ___ps->mem.gc_saw_surv_ = 1;
   if (*tail_mat_sec_io != 0)
     gc_dirty_mature_range (___VMSTATE_FROM_PSTATE(___ps), *tail_mat_sec_io, cell, cell + 1);
@@ -622,10 +683,15 @@ ___msection *s;)
   if (___GC_ATOMIC_LOAD_ACQUIRE(&___vms->mem.major_phase_) == ___GC_MAJOR_CONCURRENT_SWEEP &&
       s->mature_words > 0)
     {
+#ifndef ___SINGLE_THREADED_VMS
+      ___WORD_FETCH_ADD_RELEASE(&___vms->mem.major_sweep_live_words_,
+                                ___CAST(___WORD, s->mature_words));
+#else
       ___vms->mem.major_sweep_live_words_ += ___CAST(___WORD, s->mature_words);
+#endif
     }
   gc_record_post_snap_sec_vmstate (___vms, s);
-  if (s->major_hole_count > 0)
+  if (s->immix_hole_lines > 0)
     gc_record_hole_sec_vmstate (___vms, s);
   if ((s->gc_flags & ___GC_SEC_HAS_WEAK) != 0)
     gc_mark_section_has_weak_vmstate (___vms, s);
@@ -660,9 +726,11 @@ ___virtual_machine_state ___vms;)
           s->gc_gen = 0;
           s->gc_role = 0;
           s->mature_words = 0;
+          s->mature_obj_words = 0;
           s->major_snapshot_words = 0;
-          s->major_hole_start = 0;
-          s->major_hole_end = 0;
+          s->immix_has_shrunk = 0;
+          s->immix_swept_valid = 0;
+          gc_immix_reset_section_holes (s);
           gc_section_reset_cards (s);
           s = s->next;
           n--;
@@ -840,9 +908,15 @@ ___SIZE_TS evac_removed_words;)
         ___vms->mem.minor_surv_enabled_ ? surv_added_w : mature_added_w;
       ___SIZE_TS prev_surv_w = ___vms->mem.minor_prev_surv_words_;
       ___SIZE_TS yalloc_w = ___vms->mem.minor_young_allocated_words_;
+      /* Separate pure permanent heap builds (>= 90% Eden survival, e.g. building
+       * 10M-100M node graphs, which must promote directly without 2x Survivor
+       * copying) from medium-lived / sliding-window mutation churn (25%..89%
+       * Eden survival, which dies at 95%+ in Beltway Survivor). Sustained
+       * permanent builds with 75%..89% survival are also caught below by
+       * `perm_build_streak_ >= 2`. */
       ___BOOL perm_eden_surv =
         (yalloc_w >= (___MSECTION_SIZE >> 1) &&
-         eden_surv_w * 4 >= yalloc_w * 3);
+         eden_surv_w * 10 >= yalloc_w * 9);
       ___BOOL high_eden_surv =
         (!perm_eden_surv &&
          yalloc_w >= (___MSECTION_SIZE >> 1) &&
@@ -929,12 +1003,13 @@ ___SIZE_TS evac_removed_words;)
     }
   else
     {
-      /* Anti-Lock-In Lyapunov EMA Feedback (proved in Lean 4 + Quint):
-       * whenever FULL_COMPACT finishes with mature sections strictly below
-       * major_trigger (either dead garbage shrank or predictive crossover was
+      /* Anti-Lock-In Lyapunov EMA Feedback:
+       * whenever FULL_COMPACT or FULL_IMMIX finishes with mature sections strictly
+       * below major_trigger (either dead garbage shrank or predictive crossover was
        * a false positive), unconditionally halve minor_surv_rate_ema_ so
        * stale survival estimates can never lock out generational Minor GC. */
-      if (___vms->mem.gc_is_minor_ == ___GC_MODE_FULL &&
+      if ((___vms->mem.gc_is_minor_ == ___GC_MODE_FULL ||
+           ___vms->mem.gc_is_minor_ == ___GC_MODE_FULL_IMMIX) &&
           (___vms->mem.major_trigger_mature_sections_ <= 0 ||
            ___vms->mem.nb_msections_mature_ < ___vms->mem.major_trigger_mature_sections_))
         ___vms->mem.minor_surv_rate_ema_ >>= 1;

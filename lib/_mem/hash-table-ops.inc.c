@@ -1,9 +1,21 @@
 /*---------------------------------------------------------------------------*/
 
-/* The legacy entry points use the current processor. All writes,
- * including rehashes triggered by a lookup, must reach the barrier. */
+/*
+ * Barriered GC hash table operations (ref, set, union-find, rehash) plus
+ * legacy ABI entrypoints preserving existing calling conventions.
+ */
+
 #define GCHT_SET_SLOT_PS(ps, ht, idx, val) \
-  ___GC_STORE_SLOT((ps), (ht), &___FIELD(WEAK, (ht), (idx)), (val))
+  do { \
+    ___SCMOBJ ___ht_v = (val); \
+    ___WORD *___ht_s = &___FIELD(WEAK, (ht), (idx)); \
+    if ((ps) != 0) \
+      ___GC_STORE_SLOT((ps), (ht), ___ht_s, ___ht_v); \
+    else if (___MEM_ALLOCATED(___ht_v)) \
+      ___WORD_STORE_RELEASE(___CAST(___VOLATILE ___WORD*, ___ht_s), ___ht_v); \
+    else \
+      ___WORD_STORE_RELAXED(___CAST(___VOLATILE ___WORD*, ___ht_s), ___ht_v); \
+  } while (0)
 
 
 ___HIDDEN void gc_hash_table_rehash_barriered_ps
@@ -17,18 +29,12 @@ ___SCMOBJ ht;)
   ___SIZE_TS size2 = ___INT(___GCHASHTABLELENGTH(ht)) - ___GCHASHTABLE_KEY0;
   ___WORD *keys_start = &___FIELD(WEAK, ht, ___GCHASHTABLE_KEY0);
 
-  /* Shade pre-rehash slots BEFORE mutating table entries so concurrent SATB
-   * markers never miss strong keys/values relocated across scan cursors. */
-
   gc_hash_table_rehash_in_situ (ht);
 
   /* Dirty all cards covered by the rehashed table AFTER entries move so any
    * young key/value relocated onto a previously clean card is traced on Minor GC. */
-  if (size2 > 0)
-    {
-      ___WORD_STORE_RELAXED(&___ps->mem.local_young_escaped_, 1);
-      ___gc_write_barrier_range (___ps, ht, keys_start, size2);
-    }
+  if (___ps != 0 && size2 > 0)
+    ___gc_write_barrier_range (___ps, ht, keys_start, size2);
 }
 
 
@@ -207,7 +213,8 @@ ___SCMOBJ val;)
   ___SCMOBJ obj;
 
   gc_hash_table_rehash_exclusive_ps (___ps, ht);
-  ___ps->mem.young_weak_alloc_ = 1;
+  if (___ps != 0)
+    ___ps->mem.young_weak_alloc_ = 1;
 
   size2 = ___INT(___GCHASHTABLELENGTH(ht)) - ___GCHASHTABLE_KEY0;
   ___GCHASHTABLE_HASH_STEP(probe2, step2, key, size2>>1);
@@ -431,7 +438,8 @@ ___BOOL find;)
   ___SCMOBJ k2_probe2 = ___FIX(0);
 
   gc_hash_table_rehash_exclusive_ps (___ps, ht);
-  ___ps->mem.young_weak_alloc_ = 1;
+  if (___ps != 0)
+    ___ps->mem.young_weak_alloc_ = 1;
 
   size2 = ___INT(___GCHASHTABLELENGTH(ht)) - ___GCHASHTABLE_KEY0;
 
@@ -588,7 +596,11 @@ ___SCMOBJ ht_dst;)
   ___SIZE_TS words = ___HD_WORDS(body_src[-1]);
   int size2 = words - ___GCHASHTABLE_KEY0;
   ___WORD src_flags =
+#ifndef ___SINGLE_THREADED_VMS
+    ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, &body_src[___GCHASHTABLE_FLAGS]));
+#else
     body_src[___GCHASHTABLE_FLAGS];
+#endif
   int i;
 
   if (___FIXZEROP(___FIXAND(src_flags,
