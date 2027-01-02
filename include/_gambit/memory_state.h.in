@@ -36,6 +36,13 @@
 #define ___GC_MARK_SEG_MAX           32768
 #define ___GC_MARK_SEG_NONE          0xFFFFu
 #define ___GC_MAX_EVAC_SECS_PER_MINOR 8
+#define ___GC_MINOR_BLOOM_WORDS      128
+#define ___GC_MAJOR_GIANT_ARRAY_MIN_WORDS 4096
+#define ___GC_MAJOR_GIANT_ARRAY_CHUNK     4096
+#define ___GC_MAJOR_GIANT_POOL_CAP        32
+#define ___GC_MINOR_GIANT_STILL_MIN_WORDS 8192
+#define ___GC_MINOR_GIANT_STILL_CHUNK     16384
+#define ___GC_MINOR_GIANT_STILL_CAP       32
 
 typedef struct ___gc_mark_seg_struct
   {
@@ -43,6 +50,32 @@ typedef struct ___gc_mark_seg_struct
     unsigned int count;
     ___SCMOBJ items[___GC_MARK_SEG_CAP];
   } ___gc_mark_seg;
+
+typedef struct ___gc_major_giant_slot_struct
+  {
+    ___VOLATILE ___WORD state; /* 0=FREE, 1=INIT, 2=ACTIVE */
+    ___SCMOBJ obj;
+    ___WORD head;
+    ___SIZE_TS words;
+    ___WORD total_chunks;
+    ___VOLATILE ___WORD next_chunk;
+    ___VOLATILE ___WORD rem_chunks;
+  } ___gc_major_giant_slot;
+
+typedef struct ___gc_minor_giant_still_struct
+  {
+    ___WORD *base;
+    ___WORD mark;
+    ___SIZE_TS words;
+    ___SIZE_TS bm_words;
+    ___WORD total_chunks;
+    ___VOLATILE ___WORD next_chunk;
+    ___VOLATILE ___WORD rem_chunks;
+    ___VOLATILE ___WORD retained_cards;
+    ___VOLATILE ___WORD saw_surv;
+    unsigned char scan_mode; /* 0=whole_words, 1=dirty_cards, 2=coarse_cards */
+    unsigned char evacuating;
+  } ___gc_minor_giant_still;
 
 /* Stack watermark promotion & high-survival streak saturation */
 #define ___GC_STACK_WATERMARK_MIN_WORDS      1024
@@ -767,14 +800,22 @@ ___VOLATILE ___WORD dirty_sec_hint_count_;
 ___VOLATILE ___WORD dirty_sec_hint_overflow_;
 ___WORD dirty_sec_scan_count_;
 ___WORD dirty_sec_scan_overflow_;
+___VOLATILE ___WORD dirty_sec_scan_cursor_;
 
-/* 1024-bit (128-byte, 1 cache line) L1-resident Young/Survivor/YoungStill
- * Bloom filter for zero-DRAM-miss filtering of mature/perm pointers during
- * Minor GC card scanning and marking. */
-___gc_atomic_u64_t minor_young_bloom_[16];
+/* 8192-bit (1 KiB) L1-resident Young/Survivor/YoungStill/Evac Bloom filter
+ * for zero-DRAM-miss filtering of mature/perm pointers during Minor,
+ * Full-Immix prefix, and Minor-Evac card scanning and marking. */
+___gc_atomic_u64_t minor_young_bloom_[___GC_MINOR_BLOOM_WORDS];
 unsigned char minor_bloom_ready_;
 ___gc_atomic_u64_t vm_gc_alloc_snapshot_bytes_;
 ___gc_atomic_u64_t vm_local_alloc_since_gc_bytes_;
+
+/* Lock-free chunked parallel scanning pools for giant arrays/stills. */
+___gc_major_giant_slot major_giant_pool_[___GC_MAJOR_GIANT_POOL_CAP];
+___VOLATILE ___WORD major_giant_pending_;
+___gc_minor_giant_still minor_giant_stills_[___GC_MINOR_GIANT_STILL_CAP];
+int minor_giant_still_count_;
+unsigned char major_stw_single_worker_;
 
 /* O(post_snapshot) & O(weak) mature hint tables for sub-millisecond STW Remark. */
 #define ___GC_POST_SNAP_HINT_CAP 2048

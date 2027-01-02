@@ -362,6 +362,8 @@ ___SIZE_TS requested_words_still;)
 
   if (is_coord)
     {
+      if (gc_is_minor)
+        gc_prepare_minor_giant_stills_vmstate (___vms);
       gc_verify_heap_setup_post (___vms);
       if (___EXPECT_FALSE(___vms->mem.gc_trace_ >= 2))
         {

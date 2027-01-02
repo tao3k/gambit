@@ -41,6 +41,18 @@ unsigned int max_objs;)
           scanned++;
         }
 
+      if (max_objs > 0 && scanned >= max_objs)
+        return;
+
+      if (___WORD_LOAD_ACQUIRE(&___vms->mem.major_giant_pending_) > 0 &&
+          ___WORD_LOAD_RELAXED(&___vms->mem.major_mark_stack_len_atomic_) <
+            ___CAST(___WORD, ___GC_MARK_SEG_CAP << 4) &&
+          major_giant_scan_one_chunk (___vms, ___ps, 0))
+        {
+          scanned += 256u;
+          continue;
+        }
+
       if (max_objs > 0)
         {
           if (scanned >= max_objs)
@@ -51,7 +63,22 @@ unsigned int max_objs;)
 
       n = major_mark_stack_pop_batch (___vms, work, want);
       if (n == 0)
-        break;
+        {
+          if (___WORD_LOAD_ACQUIRE(&___vms->mem.major_giant_pending_) > 0)
+            {
+              if (major_giant_scan_one_chunk (___vms, ___ps, 0))
+                {
+                  scanned += 256u;
+                  continue;
+                }
+              if (max_objs == 0)
+                {
+                  ___CPU_RELAX();
+                  continue;
+                }
+            }
+          break;
+        }
 
       for (i = 0; i < n; i++)
         {

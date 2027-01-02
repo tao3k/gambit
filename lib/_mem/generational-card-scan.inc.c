@@ -41,9 +41,13 @@ ___msection *sec;)
   ___U64 chunks;
   ___U64 keep_chunks = 0;
   ___BOOL bloom_ready =
-    (___vms->mem.gc_is_minor_ == ___GC_MODE_MINOR &&
+    ((___vms->mem.gc_is_minor_ == ___GC_MODE_MINOR ||
+      ___vms->mem.gc_is_minor_ == ___GC_MODE_FULL_IMMIX ||
+      ___vms->mem.gc_is_minor_ == ___GC_MODE_MINOR_EVAC) &&
      ___vms->mem.minor_bloom_ready_ != 0);
   ___gc_atomic_u64_t *bloom = ___vms->mem.minor_young_bloom_;
+
+  (void)pre_mask64;
 
   if (sec == 0 ||
       !(sec->gc_gen == 1 || (sec->gc_gen == 2 && ___U8_LOAD_ACQUIRE(&sec->gc_role) == 7)) ||
@@ -126,8 +130,9 @@ ___msection *sec;)
             if (card_hi > half_end)
               card_hi = half_end;
 #if defined(__GNUC__) || defined(__clang__)
-            /* Issue parallel write-intent prefetches for bloom-matching young
-             * targets in this dirty card to overlap DRAM miss latency across MSHRs. */
+            /* Issue parallel write-intent prefetches for 8192-bit bloom-matching
+             * young/evac targets in this dirty card to overlap DRAM miss latency
+             * across MSHRs before Cheney forwarding reads body[-1]. */
             if (bloom_ready && (sec->gc_flags & ___GC_SEC_HAS_PTRS) != 0)
               {
                 ___WORD *pf;
@@ -367,12 +372,30 @@ ___PSDKR)
       active_n <= 0 || active_rank < 0)
     return;
 
-  if (gc_is_minor == ___GC_MODE_MINOR && ___vms->mem.dirty_sec_scan_overflow_ == 0)
+  if ((gc_is_minor == ___GC_MODE_MINOR || gc_is_minor == ___GC_MODE_FULL_IMMIX) &&
+      ___vms->mem.dirty_sec_scan_overflow_ == 0)
     {
-      ___WORD k;
       ___WORD n = ___vms->mem.dirty_sec_scan_count_;
-      for (k = ___CAST(___WORD, active_rank); k < n; k += ___CAST(___WORD, active_n))
-        scan_one_dirty_mature_section (___PSP ___vms, ___vms->mem.dirty_sec_scan_[k]);
+      if (active_n <= 1)
+        {
+          ___WORD k;
+          for (k = 0; k < n; k++)
+            scan_one_dirty_mature_section (___PSP ___vms, ___vms->mem.dirty_sec_scan_[k]);
+        }
+      else
+        {
+          for (;;)
+            {
+#ifndef ___SINGLE_THREADED_VMS
+              ___WORD k = ___WORD_FETCH_ADD_ACQ_REL(&___vms->mem.dirty_sec_scan_cursor_, 1);
+#else
+              ___WORD k = ___vms->mem.dirty_sec_scan_cursor_++;
+#endif
+              if (k >= n)
+                break;
+              scan_one_dirty_mature_section (___PSP ___vms, ___vms->mem.dirty_sec_scan_[k]);
+            }
+        }
       return;
     }
 
@@ -576,27 +599,27 @@ ___WORD *base;)
       ___UWORD *map = end - 1 - i;
       ___UWORD bits = *map;
       ___UWORD keep = 0;
-      unsigned int bit = 0;
       if (bits == 0)
         continue;
-      for (; bits != 0; bits >>= 1, bit++)
-        if ((bits & 1u) != 0)
-          {
-            ___SIZE_TS card = i * ___WORD_WIDTH + ___CAST(___SIZE_TS, bit);
-            ___SIZE_TS lo = (card != 0) ? (card * ___GC_CARD_WORDS - offset) : 0;
-            ___SIZE_TS hi = (card + 1) * ___GC_CARD_WORDS - offset;
-            if (lo >= words)
-              break;
-            if (hi > words)
-              hi = words;
-            ___ps->mem.gc_saw_surv_ = 0;
-            mark_array (___PSP body + lo, hi - lo);
-            if (track_surv && ___ps->mem.gc_saw_surv_ != 0)
-              {
-                keep |= ___CAST(___UWORD, 1) << bit;
-                retained_cards++;
-              }
-          }
+      while (bits != 0)
+        {
+          unsigned int bit = ___gc_ctz64 (___CAST(___U64, bits));
+          ___SIZE_TS card = i * ___WORD_WIDTH + ___CAST(___SIZE_TS, bit);
+          ___SIZE_TS lo = (card != 0) ? (card * ___GC_CARD_WORDS - offset) : 0;
+          ___SIZE_TS hi = (card + 1) * ___GC_CARD_WORDS - offset;
+          bits &= (bits - 1u);
+          if (lo >= words)
+            break;
+          if (hi > words)
+            hi = words;
+          ___ps->mem.gc_saw_surv_ = 0;
+          mark_array (___PSP body + lo, hi - lo);
+          if (track_surv && ___ps->mem.gc_saw_surv_ != 0)
+            {
+              keep |= ___CAST(___UWORD, 1) << bit;
+              retained_cards++;
+            }
+        }
       *map = keep;
     }
 
@@ -657,46 +680,46 @@ int *deferred_weak_out;)
       ___UWORD *map = end - 1 - i;
       ___UWORD bits = *map;
       ___UWORD keep = 0;
-      unsigned int bit = 0;
       if (bits == 0)
         continue;
-      for (; bits != 0; bits >>= 1, bit++)
-        if ((bits & 1u) != 0)
-          {
-            ___SIZE_TS card = i * ___WORD_WIDTH + ___CAST(___SIZE_TS, bit);
-            ___SIZE_TS lo = (card != 0) ? (card * ___GC_CARD_WORDS - offset) : 0;
-            ___SIZE_TS hi = (card + 1) * ___GC_CARD_WORDS - offset;
-            ___SIZE_TS idx;
-            if (lo >= words)
-              break;
-            if (lo < ___GCHASHTABLE_KEY0)
-              lo = ___GCHASHTABLE_KEY0;
-            if (hi > words)
-              hi = words;
-            ___ps->mem.gc_saw_surv_ = 0;
-            for (idx = lo; idx < hi; idx++)
-              {
-                if (((idx - ___GCHASHTABLE_KEY0) & 1) == 0)
-                  {
-                    if (strong_k)
-                      {
-                        ___SCMOBJ old_k = body[idx];
-                        mark_array (___PSP body + idx, 1);
-                        if (body[idx] != old_k)
-                          key_moved = 1;
-                      }
-                  }
-                else if (strong_v)
-                  {
-                    mark_array (___PSP body + idx, 1);
-                  }
-              }
-            if (!weak_k && !weak_v && track_surv && ___ps->mem.gc_saw_surv_ != 0)
-              {
-                keep |= ___CAST(___UWORD, 1) << bit;
-                retained_cards++;
-              }
-          }
+      while (bits != 0)
+        {
+          unsigned int bit = ___gc_ctz64 (___CAST(___U64, bits));
+          ___SIZE_TS card = i * ___WORD_WIDTH + ___CAST(___SIZE_TS, bit);
+          ___SIZE_TS lo = (card != 0) ? (card * ___GC_CARD_WORDS - offset) : 0;
+          ___SIZE_TS hi = (card + 1) * ___GC_CARD_WORDS - offset;
+          ___SIZE_TS idx;
+          bits &= (bits - 1u);
+          if (lo >= words)
+            break;
+          if (lo < ___GCHASHTABLE_KEY0)
+            lo = ___GCHASHTABLE_KEY0;
+          if (hi > words)
+            hi = words;
+          ___ps->mem.gc_saw_surv_ = 0;
+          for (idx = lo; idx < hi; idx++)
+            {
+              if (((idx - ___GCHASHTABLE_KEY0) & 1) == 0)
+                {
+                  if (strong_k)
+                    {
+                      ___SCMOBJ old_k = body[idx];
+                      mark_array (___PSP body + idx, 1);
+                      if (body[idx] != old_k)
+                        key_moved = 1;
+                    }
+                }
+              else if (strong_v)
+                {
+                  mark_array (___PSP body + idx, 1);
+                }
+            }
+          if (!weak_k && !weak_v && track_surv && ___ps->mem.gc_saw_surv_ != 0)
+            {
+              keep |= ___CAST(___UWORD, 1) << bit;
+              retained_cards++;
+            }
+        }
       if (!weak_k && !weak_v)
         *map = keep;
     }
@@ -1016,6 +1039,366 @@ int evacuating;)
 
 
 /*
+ * Hoist giant dirty/evac mature ___sVECTOR stills (>= 8,192 words) into a
+ * VM-wide worklist during STW setup so all active workers scan their cards or
+ * slots in parallel via lock-free chunk stealing instead of serializing on the
+ * single owning processor.
+ */
+static inline ___BOOL gc_is_hoisted_minor_giant_still
+   ___P((___virtual_machine_state ___vms,
+         ___WORD *base),
+        (___vms,
+         base)
+___virtual_machine_state ___vms;
+___WORD *base;)
+{
+  int k;
+  int cnt = ___vms->mem.minor_giant_still_count_;
+  for (k = 0; k < cnt; k++)
+    if (___vms->mem.minor_giant_stills_[k].base == base)
+      return 1;
+  return 0;
+}
+
+
+static void gc_try_hoist_one_minor_giant_still
+   ___P((___virtual_machine_state ___vms,
+         ___WORD *base,
+         ___BOOL evacuating,
+         ___BOOL track_surv),
+        (___vms,
+         base,
+         evacuating,
+         track_surv)
+___virtual_machine_state ___vms;
+___WORD *base;
+___BOOL evacuating;
+___BOOL track_surv;)
+{
+  ___WORD head;
+  int subtype;
+  ___SIZE_TS words;
+  ___WORD mark = 0;
+  unsigned char mode = 0;
+  ___SIZE_TS bm_words = 0;
+  ___WORD total_chunks = 0;
+  ___gc_minor_giant_still *slot;
+
+  if (base == 0 || ___vms->mem.minor_giant_still_count_ >= ___GC_MINOR_GIANT_STILL_CAP)
+    return;
+
+  head = base[___STILL_HEADER];
+  subtype = ___HD_SUBTYPE(head);
+  if (subtype != ___sVECTOR)
+    return;
+  words = ___HD_WORDS(head);
+  if (words < ___GC_MINOR_GIANT_STILL_MIN_WORDS)
+    return;
+
+  if (!evacuating)
+    {
+      if (!gc_still_try_claim_dirty_mark (base, &mark))
+        return;
+    }
+  else
+    {
+      if (gc_is_hoisted_minor_giant_still (___vms, base))
+        return;
+      mark = gc_still_claim_for_evac (base);
+    }
+
+  if (!evacuating &&
+      ___vms->mem.gc_is_minor_ == ___GC_MODE_MINOR &&
+      (mark & ___STILL_DIRTY_CARDS) != 0)
+    {
+      bm_words = gc_still_bitmap_words (words);
+      if (base[___STILL_LENGTH] < ___STILL_BODY + words + bm_words)
+        bm_words = (base[___STILL_LENGTH] > ___STILL_BODY + words)
+                   ? (base[___STILL_LENGTH] - (___STILL_BODY + words))
+                   : 0;
+      if (bm_words > 0)
+        {
+          mode = 1;
+          total_chunks = ___CAST(___WORD, (bm_words + 3) >> 2);
+        }
+      else
+        {
+          mode = 0;
+          total_chunks = ___CAST(___WORD, (words + ___GC_MINOR_GIANT_STILL_CHUNK - 1) / ___GC_MINOR_GIANT_STILL_CHUNK);
+        }
+    }
+  else if (!evacuating &&
+           ___vms->mem.gc_is_minor_ == ___GC_MODE_MINOR &&
+           track_surv &&
+           (mark & ___STILL_DIRTY_CARDS) == 0 &&
+           gc_still_has_tail_bitmap (base, subtype, words))
+    {
+      bm_words = gc_still_bitmap_words (words);
+      if (base[___STILL_LENGTH] < ___STILL_BODY + words + bm_words)
+        bm_words = (base[___STILL_LENGTH] > ___STILL_BODY + words)
+                   ? (base[___STILL_LENGTH] - (___STILL_BODY + words))
+                   : 0;
+      if (bm_words > 0)
+        {
+          mode = 2;
+          total_chunks = ___CAST(___WORD, (bm_words + 3) >> 2);
+        }
+      else
+        {
+          mode = 0;
+          total_chunks = ___CAST(___WORD, (words + ___GC_MINOR_GIANT_STILL_CHUNK - 1) / ___GC_MINOR_GIANT_STILL_CHUNK);
+        }
+    }
+  else
+    {
+      if ((mark & 3) == ___STILL_MATURE_DIRTY)
+        gc_still_clear_tail_bitmap (base);
+      mode = 0;
+      total_chunks = ___CAST(___WORD, (words + ___GC_MINOR_GIANT_STILL_CHUNK - 1) / ___GC_MINOR_GIANT_STILL_CHUNK);
+    }
+
+  slot = &___vms->mem.minor_giant_stills_[___vms->mem.minor_giant_still_count_++];
+  slot->base = base;
+  slot->mark = mark;
+  slot->words = words;
+  slot->bm_words = bm_words;
+  slot->total_chunks = total_chunks;
+  slot->next_chunk = 0;
+  slot->rem_chunks = total_chunks;
+  slot->retained_cards = 0;
+  slot->saw_surv = 0;
+  slot->scan_mode = mode;
+  slot->evacuating = evacuating ? 1 : 0;
+}
+
+
+___HIDDEN void gc_prepare_minor_giant_stills_vmstate
+   ___P((___virtual_machine_state ___vms),
+        (___vms)
+___virtual_machine_state ___vms;)
+{
+  int np = ___vms->processor_count;
+  int p;
+  ___BOOL evacuating;
+  ___BOOL track_surv;
+
+  ___vms->mem.minor_giant_still_count_ = 0;
+
+  if (___vms->mem.gc_is_minor_ == ___GC_MODE_FULL ||
+      ___sync_active_count (___vms) <= 1)
+    return;
+
+  evacuating = (___vms->mem.gc_is_minor_ == ___GC_MODE_MINOR_EVAC);
+  track_surv =
+    (___vms->mem.minor_surv_enabled_ != 0 || ___vms->mem.nb_msections_survivor_ != 0);
+
+  if (evacuating)
+    {
+      if (___vms->mem.evac_use_inbound_remset_ != 0 &&
+          ___WORD_LOAD_ACQUIRE(&___vms->mem.evac_inbound_still_dirty_) == 0 &&
+          ___WORD_LOAD_ACQUIRE(&___vms->mem.still_dirty_any_) == 0)
+        return;
+      for (p = 0; p < np; p++)
+        {
+          ___processor_state pps = ___PSTATE_FROM_PROCESSOR_ID(p, ___vms);
+          ___WORD *base;
+          if (pps->mem.still_ptr_count_ == 0)
+            continue;
+          base = ___CAST(___WORD*, pps->mem.still_objs_);
+          while (base != 0)
+            {
+              gc_try_hoist_one_minor_giant_still (___vms, base, 1, track_surv);
+              base = ___CAST(___WORD*, base[___STILL_LINK]);
+            }
+        }
+      return;
+    }
+
+  if (___WORD_LOAD_ACQUIRE(&___vms->mem.still_dirty_any_) == 0)
+    return;
+
+  {
+    ___BOOL any_overflow = 0;
+    for (p = 0; p < np; p++)
+      {
+        if (___gc_u32_load_acquire (
+              &___PSTATE_FROM_PROCESSOR_ID(p, ___vms)->mem.gc_still_hints_.overflow) != 0)
+          {
+            any_overflow = 1;
+            break;
+          }
+      }
+    for (p = 0; p < np; p++)
+      {
+        ___processor_state pps = ___PSTATE_FROM_PROCESSOR_ID(p, ___vms);
+        if (!any_overflow)
+          {
+            unsigned int i;
+            unsigned int n = pps->mem.gc_still_hints_.count;
+            for (i = 0; i < n; i++)
+              gc_try_hoist_one_minor_giant_still (___vms, pps->mem.gc_still_hints_.entries[i], 0, track_surv);
+          }
+        else
+          {
+            ___WORD *base = ___CAST(___WORD*, pps->mem.still_objs_);
+            while (base != 0)
+              {
+                gc_try_hoist_one_minor_giant_still (___vms, base, 0, track_surv);
+                base = ___CAST(___WORD*, base[___STILL_LINK]);
+              }
+          }
+      }
+  }
+}
+
+
+static void scan_hoisted_minor_giant_stills
+   ___P((___PSDNC),
+        (___PSVNC)
+___PSDKR)
+{
+  ___PSGET
+  ___virtual_machine_state ___vms = ___VMSTATE_FROM_PSTATE(___ps);
+  int cnt = ___vms->mem.minor_giant_still_count_;
+  int sidx;
+  ___BOOL track_surv;
+
+  if (cnt <= 0)
+    return;
+
+  track_surv =
+    (___vms->mem.minor_surv_enabled_ != 0 || ___vms->mem.nb_msections_survivor_ != 0);
+
+  for (sidx = 0; sidx < cnt; sidx++)
+    {
+      ___gc_minor_giant_still *slot = &___vms->mem.minor_giant_stills_[sidx];
+      ___WORD *base = slot->base;
+      ___WORD *body = base + ___STILL_BODY;
+      ___SIZE_TS words = slot->words;
+      ___WORD total = slot->total_chunks;
+      unsigned char mode = slot->scan_mode;
+      ___SIZE_TS offset = (mode != 0) ? gc_still_card_offset (body) : 0;
+      ___UWORD *end = (mode != 0) ? gc_still_bitmap_end (base) : 0;
+
+      for (;;)
+        {
+          ___WORD c;
+          ___WORD prev_rem;
+#ifndef ___SINGLE_THREADED_VMS
+          c = ___WORD_FETCH_ADD_ACQ_REL(&slot->next_chunk, 1);
+#else
+          c = slot->next_chunk++;
+#endif
+          if (c >= total)
+            break;
+
+          if (mode == 0)
+            {
+              ___SIZE_TS lo = ___CAST(___SIZE_TS, c) * ___GC_MINOR_GIANT_STILL_CHUNK;
+              ___SIZE_TS hi = lo + ___GC_MINOR_GIANT_STILL_CHUNK;
+              if (hi > words)
+                hi = words;
+              ___ps->mem.gc_saw_surv_ = 0;
+              if (hi > lo)
+                mark_array (___PSP body + lo, hi - lo);
+              if (track_surv && ___ps->mem.gc_saw_surv_ != 0)
+                ___WORD_STORE_RELEASE(&slot->saw_surv, 1);
+            }
+          else
+            {
+              ___SIZE_TS i_lo = ___CAST(___SIZE_TS, c) << 2;
+              ___SIZE_TS i_hi = i_lo + 4;
+              ___SIZE_TS i;
+              ___SIZE_TS local_ret = 0;
+              if (i_hi > slot->bm_words)
+                i_hi = slot->bm_words;
+              for (i = i_lo; i < i_hi; i++)
+                {
+                  ___UWORD *map = end - 1 - i;
+                  ___UWORD keep = 0;
+                  if (mode == 1)
+                    {
+                      ___UWORD bits = *map;
+                      if (bits == 0)
+                        continue;
+                      while (bits != 0)
+                        {
+                          unsigned int bit = ___gc_ctz64 (___CAST(___U64, bits));
+                          ___SIZE_TS card = i * ___WORD_WIDTH + ___CAST(___SIZE_TS, bit);
+                          ___SIZE_TS lo = (card != 0) ? (card * ___GC_CARD_WORDS - offset) : 0;
+                          ___SIZE_TS hi = (card + 1) * ___GC_CARD_WORDS - offset;
+                          bits &= (bits - 1u);
+                          if (lo >= words)
+                            break;
+                          if (hi > words)
+                            hi = words;
+                          ___ps->mem.gc_saw_surv_ = 0;
+                          mark_array (___PSP body + lo, hi - lo);
+                          if (track_surv && ___ps->mem.gc_saw_surv_ != 0)
+                            {
+                              keep |= ___CAST(___UWORD, 1) << bit;
+                              local_ret++;
+                            }
+                        }
+                    }
+                  else
+                    {
+                      unsigned int bit;
+                      for (bit = 0; bit < ___WORD_WIDTH; bit++)
+                        {
+                          ___SIZE_TS card = i * ___WORD_WIDTH + ___CAST(___SIZE_TS, bit);
+                          ___SIZE_TS lo = (card != 0) ? (card * ___GC_CARD_WORDS - offset) : 0;
+                          ___SIZE_TS hi = (card + 1) * ___GC_CARD_WORDS - offset;
+                          if (lo >= words)
+                            break;
+                          if (hi > words)
+                            hi = words;
+                          ___ps->mem.gc_saw_surv_ = 0;
+                          mark_array (___PSP body + lo, hi - lo);
+                          if (___ps->mem.gc_saw_surv_ != 0)
+                            {
+                              keep |= ___CAST(___UWORD, 1) << bit;
+                              local_ret++;
+                            }
+                        }
+                    }
+                  *map = keep;
+                }
+              if (local_ret > 0)
+                {
+#ifndef ___SINGLE_THREADED_VMS
+                  ___WORD_FETCH_ADD_ACQ_REL(&slot->retained_cards, ___CAST(___WORD, local_ret));
+#else
+                  slot->retained_cards += ___CAST(___WORD, local_ret);
+#endif
+                }
+            }
+
+#ifndef ___SINGLE_THREADED_VMS
+          prev_rem = ___WORD_FETCH_ADD_ACQ_REL(&slot->rem_chunks, -1);
+#else
+          prev_rem = slot->rem_chunks--;
+#endif
+          if (prev_rem == 1)
+            {
+              if (mode != 0)
+                {
+                  ___WORD tot_ret = ___WORD_LOAD_ACQUIRE(&slot->retained_cards);
+                  if (tot_ret > 0)
+                    gc_still_finalize_retained_cards (___ps, base, words, ___CAST(___SIZE_TS, tot_ret));
+                }
+              else if (track_surv && ___WORD_LOAD_ACQUIRE(&slot->saw_surv) != 0)
+                {
+                  gc_still_mark_mature_dirty_flags_atomic (base, ___STILL_MATURE_DIRTY);
+                  gc_record_retained_still_hint (___ps, base);
+                }
+            }
+        }
+    }
+}
+
+
+/*
  * Scan all dirty mature still objects during Minor GC.
  * When no processor overflowed its still hint log, each processor drains its
  * own pairwise-disjoint hint log in O(dirty); otherwise falls back to scanning
@@ -1050,7 +1433,8 @@ ___processor_state src_ps;)
       base = ___CAST(___WORD*, src_ps->mem.still_objs_);
       while (base != 0)
         {
-          if (___subtype_has_scmobj_ptrs(___HD_SUBTYPE(base[___STILL_HEADER])))
+          if (___subtype_has_scmobj_ptrs(___HD_SUBTYPE(base[___STILL_HEADER])) &&
+              !gc_is_hoisted_minor_giant_still (___vms, base))
             gc_scan_mature_still (___PSP base, 1);
           base = ___CAST(___WORD*, base[___STILL_LINK]);
         }
@@ -1102,6 +1486,7 @@ ___HIDDEN void scan_dirty_mature_stills
 ___PSDKR)
 {
   ___PSGET
+  scan_hoisted_minor_giant_stills (___PSPNC);
   scan_dirty_mature_stills_from (___PSP ___ps);
 }
 

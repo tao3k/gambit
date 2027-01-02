@@ -635,6 +635,7 @@ ___processor_state ___ps;)
        * and return 1 strictly when work was scanned so idle cores sleep via futex
        * instead of spinning on major_mark_lock_ while a sibling scans. */
       if (___WORD_LOAD_ACQUIRE(&___vms->mem.major_mark_stack_len_atomic_) > 0 ||
+          ___WORD_LOAD_ACQUIRE(&___vms->mem.major_giant_pending_) > 0 ||
           ___ps->mem.major_mark_local_idx_ > 0)
         return (major_mark_step (___ps, ___GC_MAJOR_CONCURRENT_BUDGET << 1) > 0);
     }
@@ -714,7 +715,10 @@ ___PSDKR)
   int is_coord = (___PROCESSOR_ID(___ps, ___vms) == ___sync_coordinator_id(___vms));
 
   if (is_coord)
-    major_initial_mark_begin (___vms);
+    {
+      ___vms->mem.major_stw_single_worker_ = (___sync_active_count (___vms) <= 1) ? 1u : 0u;
+      major_initial_mark_begin (___vms);
+    }
   BARRIER();
 
   major_initial_mark_clear_parallel (___PSPNC);
@@ -732,6 +736,7 @@ ___PSDKR)
          ___ps->mem.major_mark_local_idx_ > 0)
     {
       if (___WORD_LOAD_ACQUIRE(&___vms->mem.major_mark_stack_len_atomic_) > 0 ||
+          ___WORD_LOAD_ACQUIRE(&___vms->mem.major_giant_pending_) > 0 ||
           ___ps->mem.major_mark_local_idx_ > 0)
         (void)major_mark_step_ex (___ps, ___GC_MAJOR_CONCURRENT_BUDGET << 5, 0);
       else
@@ -753,7 +758,10 @@ ___PSDKR)
   BARRIER();
 
   if (is_coord)
-    major_remark_phase_d_coord (___vms);
+    {
+      major_remark_phase_d_coord (___vms);
+      ___vms->mem.major_stw_single_worker_ = 0u;
+    }
   BARRIER();
 }
 

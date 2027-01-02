@@ -449,10 +449,16 @@ ___virtual_machine_state ___vms;)
   ___vms->mem.dirty_sec_hint_overflow_ = 0;
   ___vms->mem.dirty_sec_scan_count_ = 0;
   ___vms->mem.dirty_sec_scan_overflow_ = 0;
-  ___gc_atomic_u64_zero_array (___vms->mem.minor_young_bloom_, 16);
+  ___vms->mem.dirty_sec_scan_cursor_ = 0;
+  ___gc_atomic_u64_zero_array (___vms->mem.minor_young_bloom_, ___GC_MINOR_BLOOM_WORDS);
   ___vms->mem.minor_bloom_ready_ = 0;
   ___gc_atomic_u64_store_relaxed (&___vms->mem.vm_gc_alloc_snapshot_bytes_, 0);
   ___gc_atomic_u64_store_relaxed (&___vms->mem.vm_local_alloc_since_gc_bytes_, 0);
+  memset (___vms->mem.major_giant_pool_, 0, sizeof (___vms->mem.major_giant_pool_));
+  ___vms->mem.major_giant_pending_ = 0;
+  memset (___vms->mem.minor_giant_stills_, 0, sizeof (___vms->mem.minor_giant_stills_));
+  ___vms->mem.minor_giant_still_count_ = 0;
+  ___vms->mem.major_stw_single_worker_ = 0;
   ___vms->mem.post_snap_sec_hint_count_ = 0;
   ___vms->mem.post_snap_sec_hint_overflow_ = 0;
   ___vms->mem.weak_sec_hint_count_ = 0;
