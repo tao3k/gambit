@@ -12,11 +12,28 @@
 ;;;   (100% immune to SysV AMD64 C-call clobbers).
 ;;;============================================================================
 
+;; Frame layout vector (c[18]): #(0 w-base f64-base spill-base fb).
+;; All 4 partitions are pairwise disjoint and strictly within [0, fb).
 (define (x64-frame-layout c) (vector-ref c 18))
-(define (x64-temp-off c)     (vector-ref (vector-ref c 18) 0))
-(define (x64-w-off c idx)    (+ (vector-ref (vector-ref c 18) 1) (* idx 8)))
-(define (x64-f64v-off c idx) (+ (vector-ref (vector-ref c 18) 2) (* (- idx 1) 8)))
-(define (x64-spill-off c k)  (+ (vector-ref (vector-ref c 18) 3) (* k 8)))
+(define (x64-check-slot! lay off lo hi who arg)
+  (if (or (< off lo) (> (+ off 8) hi))
+      (error who arg lay))
+  off)
+(define (x64-temp-off c)
+  (let ((lay (vector-ref c 18)))
+    (x64-check-slot! lay 0 0 (vector-ref lay 1) "x64-temp-off: unallocated temp slot" 0)))
+(define (x64-w-off c idx)
+  (let ((lay (vector-ref c 18)))
+    (x64-check-slot! lay (+ (vector-ref lay 1) (* idx 8))
+                     (vector-ref lay 1) (vector-ref lay 2) "x64-w-off: out of bounds" idx)))
+(define (x64-f64v-off c idx)
+  (let ((lay (vector-ref c 18)))
+    (x64-check-slot! lay (+ (vector-ref lay 2) (* (- idx 1) 8))
+                     (vector-ref lay 2) (vector-ref lay 3) "x64-f64v-off: out of bounds" idx)))
+(define (x64-spill-off c k)
+  (let ((lay (vector-ref c 18)))
+    (x64-check-slot! lay (+ (vector-ref lay 3) (* k 8))
+                     (vector-ref lay 3) (vector-ref lay 4) "x64-spill-off: out of bounds" k)))
 
 (define (x64-gvm-reg n)
   (case n
