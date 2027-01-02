@@ -1461,7 +1461,7 @@ ___RESULT = ___FAL;
 (define (**host-native-abi-layout)
   (if (not (eq? **cached-host-native-abi-layout 'uninitialized))
       **cached-host-native-abi-layout
-      (let ((v (let ((vec (make-vector 177 #f)))
+      (let ((v (let ((vec (make-vector 179 #f)))
                  (if ((c-lambda (scheme-object) bool "
 #include <stddef.h>
 ___SCMOBJ v = ___arg1;
@@ -1688,6 +1688,8 @@ ___VECTORSET(v, ___FIX(173), ___FIX(offsetof(___global_state_struct, ___gc_store
 ___VECTORSET(v, ___FIX(174), ___FIX(offsetof(___global_state_struct, ___gc_satb_imm_trap)))
 ___VECTORSET(v, ___FIX(175), ___FIX(offsetof(___global_state_struct, ___gc_satb_barrier_val)))
 ___VECTORSET(v, ___FIX(176), ___FIX(offsetof(___global_state_struct, ___round)))
+___VECTORSET(v, ___FIX(177), ___FIX(offsetof(___processor_state_struct, type_cache[___CHAR_INPUT_PORT_TYPE_CACHE])))
+___VECTORSET(v, ___FIX(178), ___FIX(offsetof(___processor_state_struct, type_cache[___CHAR_OUTPUT_PORT_TYPE_CACHE])))
 ___return(___TRU);
 " ) vec)
                      (begin
