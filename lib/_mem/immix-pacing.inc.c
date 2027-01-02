@@ -615,13 +615,8 @@ ___msection *s;)
 
 
 /*
- * 1024-bit (128-byte, single cache-line) L1-resident Young/Survivor/YoungStill
- * Bloom filter for ___GC_MODE_MINOR.
- * Every young from-space msection, stack msection, Survivor msection (both
- * from-space and in-place/to-space), and young still object's 1 MiB region
- * (`hdr_a >> (___LWS + 17)`) is inserted before parallel marking so mature,
- * permanent, and mature-still pointers are rejected in ~3 CPU cycles without
- * dereferencing `body[-1]` from DRAM.
+ * 8192-bit (1 KiB) L1-resident Young/Survivor/YoungStill/Evac Bloom filter
+ * for Minor, Full-Immix prefix, and Minor-Evac marking.
  */
 static inline void gc_minor_bloom_bits
    ___P((___UWORD hdr_a,
@@ -637,8 +632,8 @@ unsigned int *b2_out;)
   uint64_t k = ___CAST(uint64_t, hdr_a) >> (___LWS + 17);
   uint64_t h1 = k * 0x9e3779b97f4a7c15ULL;
   uint64_t h2 = (k ^ (k >> 17)) * 0xbf58476d1ce4e5b9ULL;
-  *b1_out = ___CAST(unsigned int, h1 >> 54);
-  *b2_out = ___CAST(unsigned int, h2 >> 54);
+  *b1_out = ___CAST(unsigned int, h1 >> 51);
+  *b2_out = ___CAST(unsigned int, h2 >> 51);
 }
 
 static inline void gc_minor_bloom_insert

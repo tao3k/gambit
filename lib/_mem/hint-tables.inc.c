@@ -633,8 +633,11 @@ int min_secs;)
   {
     ___WORD cnt = ___WORD_LOAD_ACQUIRE(&___vms->mem.dirty_sec_hint_count_);
     if (___WORD_LOAD_ACQUIRE(&___vms->mem.dirty_sec_hint_overflow_) == 0 &&
-        cnt > 0 && cnt <= cur_cap && ___vms->mem.dirty_sec_hints_ != 0)
-      memcpy (new_hints, ___vms->mem.dirty_sec_hints_, ___CAST(size_t, cnt) * sizeof (___msection*));
+        cnt >= 0 && cnt <= cur_cap && ___vms->mem.dirty_sec_hints_ != 0)
+      {
+        if (cnt > 0)
+          memcpy (new_hints, ___vms->mem.dirty_sec_hints_, ___CAST(size_t, cnt) * sizeof (___msection*));
+      }
     else
       ___WORD_STORE_RELEASE(&___vms->mem.dirty_sec_hint_overflow_, 1);
   }

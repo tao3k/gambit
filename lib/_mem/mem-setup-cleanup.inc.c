@@ -465,7 +465,7 @@ ___virtual_machine_state ___vms;)
   ___vms->mem.dirty_sec_hint_overflow_ = 0;
   ___vms->mem.dirty_sec_scan_count_ = 0;
   ___vms->mem.dirty_sec_scan_overflow_ = 0;
-  ___gc_atomic_u64_zero_array (___vms->mem.minor_young_bloom_, 16);
+  ___gc_atomic_u64_zero_array (___vms->mem.minor_young_bloom_, ___GC_MINOR_BLOOM_WORDS);
   ___vms->mem.minor_bloom_ready_ = 0;
   ___gc_atomic_u64_store_relaxed (&___vms->mem.vm_gc_alloc_snapshot_bytes_, 0);
   ___gc_atomic_u64_store_relaxed (&___vms->mem.vm_local_alloc_since_gc_bytes_, 0);

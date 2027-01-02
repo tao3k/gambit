@@ -45,7 +45,10 @@ ___WORD n;)
   ___WORD *slimit = surv_on ? surv_heap_limit : 0;
   ___UWORD last_card_key = ___ps->mem.promo_last_card_key_;
   ___BOOL use_minor_bloom =
-    (gc_is_minor == ___GC_MODE_MINOR && ___vms->mem.minor_bloom_ready_ != 0);
+    ((gc_is_minor == ___GC_MODE_MINOR ||
+      gc_is_minor == ___GC_MODE_FULL_IMMIX ||
+      gc_is_minor == ___GC_MODE_MINOR_EVAC) &&
+     ___vms->mem.minor_bloom_ready_ != 0);
   ___gc_atomic_u64_t *minor_bloom = ___vms->mem.minor_young_bloom_;
   ___msection *tail_mat_sec = 0;
   ___msection *tail_surv_sec = 0;
@@ -59,8 +62,9 @@ ___WORD n;)
   mark_array_call_line = line;
 #endif
 
-  /* Steady-state pure-Minor fast path: zero Survivor/Evac branches or state. */
-  if (___EXPECT_TRUE(gc_is_minor == ___GC_MODE_MINOR && !has_surv))
+  /* Steady-state pure-Minor / Full-Immix-prefix fast path: zero Survivor/Evac branches or state. */
+  if (___EXPECT_TRUE((gc_is_minor == ___GC_MODE_MINOR ||
+                      gc_is_minor == ___GC_MODE_FULL_IMMIX) && !has_surv))
     {
       while (n-- > 0)
         {

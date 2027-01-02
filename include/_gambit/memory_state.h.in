@@ -661,10 +661,11 @@ ___VOLATILE ___WORD dirty_sec_hint_overflow_;
 ___WORD dirty_sec_scan_count_;
 ___WORD dirty_sec_scan_overflow_;
 
-/* 1024-bit (128-byte, 1 cache line) L1-resident Young/Survivor/YoungStill
- * Bloom filter for zero-DRAM-miss filtering of mature/perm pointers during
- * Minor GC card scanning and marking. */
-___gc_atomic_u64_t minor_young_bloom_[16];
+/* 8192-bit (1 KiB) L1-resident Young/Survivor/YoungStill/Evac Bloom filter
+ * for zero-DRAM-miss filtering of pinned mature/perm pointers during Minor,
+ * Full-Immix prefix, and Minor-Evac card scanning and marking. */
+#define ___GC_MINOR_BLOOM_WORDS 128
+___gc_atomic_u64_t minor_young_bloom_[___GC_MINOR_BLOOM_WORDS];
 unsigned char minor_bloom_ready_;
 ___gc_atomic_u64_t vm_gc_alloc_snapshot_bytes_;
 ___gc_atomic_u64_t vm_local_alloc_since_gc_bytes_;

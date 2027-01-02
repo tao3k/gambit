@@ -41,7 +41,9 @@ ___msection *sec;)
   ___U64 chunks;
   ___U64 keep_chunks = 0;
   ___BOOL bloom_ready =
-    (___vms->mem.gc_is_minor_ == ___GC_MODE_MINOR &&
+    ((___vms->mem.gc_is_minor_ == ___GC_MODE_MINOR ||
+      ___vms->mem.gc_is_minor_ == ___GC_MODE_FULL_IMMIX ||
+      ___vms->mem.gc_is_minor_ == ___GC_MODE_MINOR_EVAC) &&
      ___vms->mem.minor_bloom_ready_ != 0);
   ___gc_atomic_u64_t *bloom = ___vms->mem.minor_young_bloom_;
 
@@ -367,7 +369,8 @@ ___PSDKR)
       active_n <= 0 || active_rank < 0)
     return;
 
-  if (gc_is_minor == ___GC_MODE_MINOR && ___vms->mem.dirty_sec_scan_overflow_ == 0)
+  if ((gc_is_minor == ___GC_MODE_MINOR || gc_is_minor == ___GC_MODE_FULL_IMMIX) &&
+      ___vms->mem.dirty_sec_scan_overflow_ == 0)
     {
       ___WORD k;
       ___WORD n = ___vms->mem.dirty_sec_scan_count_;
@@ -469,27 +472,27 @@ ___WORD *base;)
       ___UWORD *map = end - 1 - i;
       ___UWORD bits = *map;
       ___UWORD keep = 0;
-      unsigned int bit = 0;
       if (bits == 0)
         continue;
-      for (; bits != 0; bits >>= 1, bit++)
-        if ((bits & 1u) != 0)
-          {
-            ___SIZE_TS card = i * ___WORD_WIDTH + ___CAST(___SIZE_TS, bit);
-            ___SIZE_TS lo = (card != 0) ? (card * ___GC_CARD_WORDS - offset) : 0;
-            ___SIZE_TS hi = (card + 1) * ___GC_CARD_WORDS - offset;
-            if (lo >= words)
-              break;
-            if (hi > words)
-              hi = words;
-            ___ps->mem.gc_saw_surv_ = 0;
-            mark_array (___PSP body + lo, hi - lo);
-            if (track_surv && ___ps->mem.gc_saw_surv_ != 0)
-              {
-                keep |= ___CAST(___UWORD, 1) << bit;
-                retained_cards++;
-              }
-          }
+      while (bits != 0)
+        {
+          unsigned int bit = ___gc_ctz64 (___CAST(___U64, bits));
+          ___SIZE_TS card = i * ___WORD_WIDTH + ___CAST(___SIZE_TS, bit);
+          ___SIZE_TS lo = (card != 0) ? (card * ___GC_CARD_WORDS - offset) : 0;
+          ___SIZE_TS hi = (card + 1) * ___GC_CARD_WORDS - offset;
+          bits &= (bits - 1u);
+          if (lo >= words)
+            break;
+          if (hi > words)
+            hi = words;
+          ___ps->mem.gc_saw_surv_ = 0;
+          mark_array (___PSP body + lo, hi - lo);
+          if (track_surv && ___ps->mem.gc_saw_surv_ != 0)
+            {
+              keep |= ___CAST(___UWORD, 1) << bit;
+              retained_cards++;
+            }
+        }
       *map = keep;
     }
 
@@ -539,46 +542,46 @@ int *deferred_weak_out;)
       ___UWORD *map = end - 1 - i;
       ___UWORD bits = *map;
       ___UWORD keep = 0;
-      unsigned int bit = 0;
       if (bits == 0)
         continue;
-      for (; bits != 0; bits >>= 1, bit++)
-        if ((bits & 1u) != 0)
-          {
-            ___SIZE_TS card = i * ___WORD_WIDTH + ___CAST(___SIZE_TS, bit);
-            ___SIZE_TS lo = (card != 0) ? (card * ___GC_CARD_WORDS - offset) : 0;
-            ___SIZE_TS hi = (card + 1) * ___GC_CARD_WORDS - offset;
-            ___SIZE_TS idx;
-            if (lo >= words)
-              break;
-            if (lo < ___GCHASHTABLE_KEY0)
-              lo = ___GCHASHTABLE_KEY0;
-            if (hi > words)
-              hi = words;
-            ___ps->mem.gc_saw_surv_ = 0;
-            for (idx = lo; idx < hi; idx++)
-              {
-                if (((idx - ___GCHASHTABLE_KEY0) & 1) == 0)
-                  {
-                    if (strong_k)
-                      {
-                        ___SCMOBJ old_k = body[idx];
-                        mark_array (___PSP body + idx, 1);
-                        if (body[idx] != old_k)
-                          key_moved = 1;
-                      }
-                  }
-                else if (strong_v)
-                  {
-                    mark_array (___PSP body + idx, 1);
-                  }
-              }
-            if (!weak_k && !weak_v && track_surv && ___ps->mem.gc_saw_surv_ != 0)
-              {
-                keep |= ___CAST(___UWORD, 1) << bit;
-                retained_cards++;
-              }
-          }
+      while (bits != 0)
+        {
+          unsigned int bit = ___gc_ctz64 (___CAST(___U64, bits));
+          ___SIZE_TS card = i * ___WORD_WIDTH + ___CAST(___SIZE_TS, bit);
+          ___SIZE_TS lo = (card != 0) ? (card * ___GC_CARD_WORDS - offset) : 0;
+          ___SIZE_TS hi = (card + 1) * ___GC_CARD_WORDS - offset;
+          ___SIZE_TS idx;
+          bits &= (bits - 1u);
+          if (lo >= words)
+            break;
+          if (lo < ___GCHASHTABLE_KEY0)
+            lo = ___GCHASHTABLE_KEY0;
+          if (hi > words)
+            hi = words;
+          ___ps->mem.gc_saw_surv_ = 0;
+          for (idx = lo; idx < hi; idx++)
+            {
+              if (((idx - ___GCHASHTABLE_KEY0) & 1) == 0)
+                {
+                  if (strong_k)
+                    {
+                      ___SCMOBJ old_k = body[idx];
+                      mark_array (___PSP body + idx, 1);
+                      if (body[idx] != old_k)
+                        key_moved = 1;
+                    }
+                }
+              else if (strong_v)
+                {
+                  mark_array (___PSP body + idx, 1);
+                }
+            }
+          if (!weak_k && !weak_v && track_surv && ___ps->mem.gc_saw_surv_ != 0)
+            {
+              keep |= ___CAST(___UWORD, 1) << bit;
+              retained_cards++;
+            }
+        }
       if (!weak_k && !weak_v)
         *map = keep;
     }

@@ -368,8 +368,11 @@ ___processor_state ___ps;)
   if (___VMSTATE_FROM_PSTATE(___ps)->mem.minor_bloom_ready_ != 0)
     gc_minor_bloom_insert_atomic (___VMSTATE_FROM_PSTATE(___ps), ___CAST(___UWORD, ms));
   ___U8_STORE_RELEASE(&ms->gc_role, 7);
-  ___SHARED_MEMORY_BARRIER();
-  ___WORD_FETCH_ADD_ACQ_REL(&___VMSTATE_FROM_PSTATE(___ps)->mem.surv_claim_epoch_, 1);
+  if (___U8_LOAD_RELAXED(&ms->gc_full_span) == 0)
+    {
+      ___SHARED_MEMORY_BARRIER();
+      ___WORD_FETCH_ADD_ACQ_REL(&___VMSTATE_FROM_PSTATE(___ps)->mem.surv_claim_epoch_, 1);
+    }
   prepare_surv_msection (___ps);
   return 1;
 }
