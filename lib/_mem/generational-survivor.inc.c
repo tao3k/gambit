@@ -208,7 +208,7 @@ ___msection *ms;)
         ___GSTATE->setup_params.max_heap,
         ___VMSTATE_FROM_PSTATE(___ps)->mem.custom_msection_alloc_ != 0,
         gc_policy_heap_cap_sections (___GSTATE->setup_params.max_heap,
-                                     ___VMSTATE_FROM_PSTATE(___ps)->mem.occupied_words_still_),
+                                     gc_occupied_words_still_load (___VMSTATE_FROM_PSTATE(___ps))),
         ___VMSTATE_FROM_PSTATE(___ps)->processor_count))
     {
       ms->active_offset = 0;

@@ -823,6 +823,9 @@ ___processor_state ___ps;)
 }
 
 
+static inline ___BOOL gc_contraction_or_major_cut_due
+   ___P((___virtual_machine_state ___vms), ());
+
 static inline ___BOOL gc_multi_mutator_young_budget_reached
    ___P((___virtual_machine_state ___vms), ());
 
@@ -850,6 +853,11 @@ ___processor_state ___ps;)
   alloc_stack_ptr = ___ps->fp;
 
   if (alloc_heap_ptr <= alloc_heap_limit - ___MSECTION_FUDGE)
+    return 0;
+
+  if (gc_contraction_or_major_cut_due (___vms) ||
+      (___GC_ATOMIC_LOAD_ACQUIRE(&___vms->mem.major_phase_) == ___GC_MAJOR_CONCURRENT_SWEEP &&
+       major_sweep_is_complete (___vms)))
     return 0;
 
   {

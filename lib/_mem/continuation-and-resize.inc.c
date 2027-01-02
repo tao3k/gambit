@@ -47,7 +47,7 @@ ___virtual_machine_state ___vms;)
     }
 
   occupied_words_movable = movable;
-  occupied_words_still = still;
+  gc_occupied_words_still_store (___vms, still);
 
   latest_gc_alloc = bytes_allocated;
   ___gc_atomic_u64_store_release (

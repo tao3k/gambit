@@ -341,7 +341,7 @@ ___virtual_machine_state ___vms;)
        * 500 KiB local section at 80% survival. */
       {
         int cap_post = gc_policy_heap_cap_sections (___GSTATE->setup_params.max_heap,
-                                                    ___vms->mem.occupied_words_still_);
+                                                    gc_occupied_words_still_load (___vms));
         ___BOOL allow_local =
           (np > 1) &&
           gc_policy_allow_local_nursery_plab (

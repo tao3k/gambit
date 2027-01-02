@@ -406,7 +406,7 @@ ___msection *ms;)
         ___GSTATE->setup_params.max_heap,
         ___vms->mem.custom_msection_alloc_ != 0,
         gc_policy_heap_cap_sections (___GSTATE->setup_params.max_heap,
-                                     ___vms->mem.occupied_words_still_),
+                                     gc_occupied_words_still_load (___vms)),
         ___vms->processor_count))
     {
       /* Virgin-empty section: promote across 100% of the 128,000-word block
@@ -456,7 +456,7 @@ ___msection *ms;)
 
   total_secs = (___vms->mem.the_msections_ != 0) ? ___vms->mem.the_msections_->nb_sections : 0;
   cap_sec = gc_policy_heap_cap_sections (___GSTATE->setup_params.max_heap,
-                                         ___vms->mem.occupied_words_still_);
+                                         gc_occupied_words_still_load (___vms));
   return gc_policy_allow_local_nursery_plab (
     ___GSTATE->setup_params.max_heap,
     ___vms->mem.custom_msection_alloc_ != 0,
@@ -479,7 +479,7 @@ ___msection *ms;)
   ___UWORD prev_base = ___ps->mem.alloc_msection_base_;
   ___BOOL self_heal_local = gc_can_self_heal_local_window (___ps, ms);
   int cap_sec = gc_policy_heap_cap_sections (___GSTATE->setup_params.max_heap,
-                                             ___vms->mem.occupied_words_still_);
+                                             gc_occupied_words_still_load (___vms));
   ___BOOL full_dest = gc_policy_allow_full_span_mature (___GSTATE->setup_params.max_heap,
                                                         ___vms->mem.custom_msection_alloc_ != 0,
                                                         cap_sec,
@@ -962,7 +962,7 @@ ___virtual_machine_state ___vms;)
                     ___vms->mem.gc_is_minor_,
                     (the_msections != 0) ? the_msections->nb_sections : 0,
                     gc_policy_heap_cap_sections (___GSTATE->setup_params.max_heap,
-                                                 ___vms->mem.occupied_words_still_)))
+                                                 gc_occupied_words_still_load (___vms))))
                 fresh = splice_fresh_msection_after_without_locking (___vms, &the_msections, alloc_msection);
               if (fresh == 0)
                 fatal_heap_overflow ();

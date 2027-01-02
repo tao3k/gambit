@@ -1,3 +1,38 @@
+/* Hardware-parameterized contraction and Major-phase-cut budget gate:
+ * prevents single-mutator Eden refill from burning through dozens of bloated
+ * free msections when a Major phase cut (Remark or dead-section sweep) or
+ * post-spike contraction cooldown (`low_water_streak_ > 0`) is already due. */
+static inline ___BOOL gc_contraction_or_major_cut_due
+   ___P((___virtual_machine_state ___vms),
+        (___vms)
+___virtual_machine_state ___vms;)
+{
+  ___WORD mphase = ___GC_ATOMIC_LOAD_ACQUIRE(&___vms->mem.major_phase_);
+  if (mphase == ___GC_MAJOR_RM_SYNC1 &&
+      ___WORD_LOAD_ACQUIRE(&___vms->mem.major_hs_rm1_ready_) != 0)
+    return 1;
+  if (mphase == ___GC_MAJOR_IDLE)
+    {
+      if (___vms->mem.major_deferred_compact_pending_ != 0 ||
+          ___vms->mem.major_sweep_collapsed_ != 0)
+        return 1;
+      if (___vms->mem.low_water_streak_ > 0u &&
+          !___GSTATE->mem.min_heap_explicit)
+        {
+          int satb_floor = gc_policy_satb_min_mature_sections (___vms->mem.l2_sections_);
+          int assigned_young =
+            ___vms->mem.nb_msections_assigned_ -
+            ___vms->mem.nb_msections_mature_ -
+            ___vms->mem.nb_msections_survivor_ -
+            ___vms->mem.nb_msections_stacks_;
+          if (assigned_young >= satb_floor)
+            return 1;
+        }
+    }
+  return 0;
+}
+
+
 /* Hardware-parameterized multi-mutator L2 nursery section cap: prevents warm
  * leftover tail sections from accumulating 30-50 MiB of multi-core Eden that
  * would pause all active mutators for > 1 ms during high-survival copying. */
@@ -140,7 +175,8 @@ ___PSDKR)
 
     ___msection *ms = msection_free_list;
 
-    if (stack_msection != heap_msection &&
+    if (!gc_contraction_or_major_cut_due (___VMSTATE_FROM_PSTATE(___ps)) &&
+        stack_msection != heap_msection &&
         ms != NULL)
       {
         /* we can reuse an existing one */
@@ -159,6 +195,7 @@ ___PSDKR)
 #ifdef CALL_GC_FREQUENTLY
             --___gc_calls_to_punt >= 0 &&
 #endif
+            !gc_contraction_or_major_cut_due (___VMSTATE_FROM_PSTATE(___ps)) &&
             !gc_multi_mutator_young_budget_reached (___VMSTATE_FROM_PSTATE(___ps)) &&
             compute_free_msection_pool_words() >= ___MSECTION_SIZE &&
             compute_free_heap_space_approximately() >= ___MSECTION_SIZE)
@@ -202,13 +239,29 @@ ___PSDKR)
         major_mark_step (___ps, major_mutator_mark_budget (___vms));
         if (___WORD_LOAD_ACQUIRE(&___vms->mem.major_mark_quiescence_) == 0)
           (void)major_async_try_initiate_rm (___ps, 0);
+        if (___GC_ATOMIC_LOAD_ACQUIRE(&___vms->mem.major_phase_) == ___GC_MAJOR_RM_SYNC1 &&
+            ___WORD_LOAD_ACQUIRE(&___vms->mem.major_hs_rm1_ready_) != 0)
+          {
+            gc_bool_store_relaxed (&gc_triggered_by_limit, 1);
+            return 1;
+          }
+      }
+    else if (mphase == ___GC_MAJOR_RM_SYNC1 &&
+             ___WORD_LOAD_ACQUIRE(&___vms->mem.major_hs_rm1_ready_) != 0)
+      {
+        gc_bool_store_relaxed (&gc_triggered_by_limit, 1);
+        return 1;
       }
     else if (mphase == ___GC_MAJOR_CONCURRENT_SWEEP)
       {
         major_sweep_step (___ps, 4);
         if (___GC_ATOMIC_LOAD_ACQUIRE(&___vms->mem.major_phase_) == ___GC_MAJOR_CONCURRENT_SWEEP &&
-            major_sweep_is_complete (___vms))
-          (void)major_async_try_finalize_sweep (___ps);
+            major_sweep_is_complete (___vms) &&
+            !major_async_try_finalize_sweep (___ps))
+          {
+            gc_bool_store_relaxed (&gc_triggered_by_limit, 1);
+            return 1;
+          }
       }
     else if (mphase == ___GC_MAJOR_IDLE && major_async_should_start_im (___vms))
       {

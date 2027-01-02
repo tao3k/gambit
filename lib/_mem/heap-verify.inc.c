@@ -925,8 +925,8 @@ ___virtual_machine_state ___vms;)
                   gc_verify_fail ("post_gc_deep", "mature_still_mismatch", mw, sps->mem.words_mature_still_objs_);
                 sum_s += mw;
               }
-            if (sum_s != ___vms->mem.occupied_words_still_)
-              gc_verify_fail ("post_gc_deep", "occupied_still_mismatch", sum_s, ___vms->mem.occupied_words_still_);
+            if (sum_s != gc_occupied_words_still_load (___vms))
+              gc_verify_fail ("post_gc_deep", "occupied_still_mismatch", sum_s, gc_occupied_words_still_load (___vms));
           }
 #ifdef ___SINGLE_VM
           if (___vms->mem.nb_msections_mature_ > 0 ||

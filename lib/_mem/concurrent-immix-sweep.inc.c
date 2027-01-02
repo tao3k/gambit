@@ -114,7 +114,9 @@ ___SIZE_TS *freed_words_out;)
       ___U8_STORE_RELEASE(&pps->mem.still_retained_overflow_, 1u);
       if (!is_concurrent)
         {
-          pps->mem.wb_hot_still_obj_ = ___FAL;
+          ___WORD_STORE_RELEASE(
+            ___CAST(___VOLATILE ___WORD*, &pps->mem.wb_hot_still_obj_),
+            ___FAL);
           pps->mem.still_retained_count_ = 0;
           pps->mem.gc_still_hints_.count = 0;
         }

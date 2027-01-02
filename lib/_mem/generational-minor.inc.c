@@ -37,7 +37,7 @@ ___BOOL force_contract;)
   young_sec = total_sec - mature_sec - ___vms->mem.nb_msections_survivor_;
 
   int cap_sec = gc_policy_heap_cap_sections (___GSTATE->setup_params.max_heap,
-                                             ___vms->mem.occupied_words_still_);
+                                             gc_occupied_words_still_load (___vms));
   ___BOOL full_dest = gc_policy_allow_full_span_mature (
     ___GSTATE->setup_params.max_heap,
     ___vms->mem.custom_msection_alloc_ != 0,
@@ -1044,7 +1044,7 @@ ___virtual_machine_state ___vms;)
                     ___vms->mem.gc_is_minor_,
                     (the_msections != 0) ? the_msections->nb_sections : 0,
                     gc_policy_heap_cap_sections (___GSTATE->setup_params.max_heap,
-                                                 ___vms->mem.occupied_words_still_)))
+                                                 gc_occupied_words_still_load (___vms))))
                 fresh = splice_fresh_msection_after_without_locking (___vms, &the_msections, alloc_msection);
               if (fresh == 0)
                 fatal_heap_overflow ();

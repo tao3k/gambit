@@ -453,7 +453,7 @@ ___SIZE_TS requested_words_still;)
             ___vms->mem.major_sweep_collapsed_ = 1;
           gc_policy_record_major_confirmed_live
             (___vms->mem.occupied_words_mature_movable_,
-             ___vms->mem.occupied_words_still_,
+             gc_occupied_words_still_load (___vms),
              force_contract,
              &___vms->mem.major_confirmed_live_words_,
              &___vms->mem.major_confirmed_still_words_,
@@ -606,7 +606,7 @@ ___SIZE_TS requested_words_still;)
             ___CAST(double, ___vms->mem.minor_promoted_words_) * ___WS / 1048576.0,
             ___CAST(double, ___vms->mem.occupied_words_mature_movable_) * ___WS / 1048576.0,
             ___CAST(double, gc_immix_available_hole_words_vmstate (___vms)) * ___WS / 1048576.0,
-            ___CAST(double, ___vms->mem.occupied_words_still_) * ___WS / 1048576.0,
+            ___CAST(double, gc_occupied_words_still_load (___vms)) * ___WS / 1048576.0,
             (unsigned int)___vms->mem.major_idle_backoff_,
             (int)(force_contract || force_full));
         }
