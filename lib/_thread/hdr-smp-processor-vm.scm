@@ -113,12 +113,10 @@
      (macro-processor-deq-init! processor)
      processor))
 
-(##define-macro (macro-processor-init! processor id)
+(##define-macro (macro-processor-init-no-alloc! processor id)
   `(let ((processor ,processor) (id ,id))
      (##structure-type-set! processor (macro-type-processor))
-     (macro-processor-floats-set!
-      processor
-      (macro-make-floats))
+     (macro-processor-floats-set! processor #f)
      (macro-btq-deq-init! processor)
      (macro-btq-init! processor)
      (macro-toq-init! processor)
@@ -126,6 +124,14 @@
      (macro-processor-id-set! processor id)
      (macro-processor-interrupts-head-set! processor '())
      (macro-processor-interrupts-tail-set! processor '())
+     processor))
+
+(##define-macro (macro-processor-init! processor id)
+  `(let ((processor ,processor) (id ,id))
+     (macro-processor-init-no-alloc! processor id)
+     (macro-processor-floats-set!
+      processor
+      (macro-make-floats))
      processor))
 
 ;;;----------------------------------------------------------------------------
