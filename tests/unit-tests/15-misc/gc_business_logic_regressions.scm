@@ -507,13 +507,24 @@
     (p5-effect-gcht-rehash! ht dst)
     (test-equal 1 (##gc-hash-table-field-ref dst 2))
     (test-equal 4242 (##gc-hash-table-ref dst k1)))
-  ;; Effect-position ##primitive-trylock! (ticketlock on structure: slot 1 = next, slot 2 = current)
-  (let ((lk (##structure #f 0 0)))
-    (p5-effect-trylock! lk)
-    (test-equal 1 (##unchecked-structure-ref lk 1 #f #f))
-    (test-equal 0 (##unchecked-structure-ref lk 2 #f #f))
-    (##primitive-unlock! lk 1 2)
-    (test-equal 1 (##unchecked-structure-ref lk 2 #f #f))))
+  ;; Effect-position ##primitive-trylock! (ticketlock on structure: slot 1 = next, slot 2 = current).
+  ;; Under UP builds (___SINGLE_THREADED_VMS), primitive ticketlocks are no-ops;
+  ;; verify effect-position preservation whenever SMP ticketlocks are active.
+  (let ((probe (##structure #f 0 0)))
+    (##primitive-lock! probe 1 2)
+    (let ((smp-ticketlock? (= 1 (##unchecked-structure-ref probe 1 #f #f))))
+      (##primitive-unlock! probe 1 2)
+      (let ((lk (##structure #f 0 0)))
+        (p5-effect-trylock! lk)
+        (if smp-ticketlock?
+            (begin
+              (test-equal 1 (##unchecked-structure-ref lk 1 #f #f))
+              (test-equal 0 (##unchecked-structure-ref lk 2 #f #f))
+              (##primitive-unlock! lk 1 2)
+              (test-equal 1 (##unchecked-structure-ref lk 2 #f #f)))
+            (begin
+              (test-equal 0 (##unchecked-structure-ref lk 1 #f #f))
+              (test-equal 0 (##unchecked-structure-ref lk 2 #f #f))))))))
 
 ;; 9. Zero-GC enclave ___SUBTYPESET confinement (#R5-2):
 ;;    Mutating the subtype header of an external pinned leaf ___STILL u8vector
