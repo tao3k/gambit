@@ -460,7 +460,7 @@ ___SIZE_TS sec_cap;)
       cap_lines < ___GC_IMMIX_MIN_HOLE_LINES ||
       ___U8_LOAD_ACQUIRE(&sec->evac_tracked) != 0 ||
       ___WORD_LOAD_ACQUIRE(&sec->card_dirty_any) != 0 ||
-      sec->weak_hinted != 0)
+      ___U8_LOAD_ACQUIRE(&sec->weak_hinted) != 0)
     return 0;
 
   prev =

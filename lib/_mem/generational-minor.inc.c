@@ -910,7 +910,7 @@ ___virtual_machine_state ___vms;)
             ___U8_STORE_RELAXED(&s->immix_has_shrunk, 0);
             s->immix_swept_valid = 0;
             gc_immix_reset_section_holes (s);
-            s->major_sweep_state = 0;
+            ___U8_STORE_RELEASE(&s->major_sweep_state, 0);
             quar_count++;
           }
         else
@@ -925,7 +925,7 @@ ___virtual_machine_state ___vms;)
             ___U8_STORE_RELAXED(&s->immix_has_shrunk, 0);
             s->immix_swept_valid = 0;
             gc_immix_reset_section_holes (s);
-            s->major_sweep_state = 0;
+            ___U8_STORE_RELEASE(&s->major_sweep_state, 0);
             if (past_old_alloc)
               {
                 s->active_offset = 0;
