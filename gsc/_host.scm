@@ -1684,9 +1684,18 @@ ___VECTORSET(v, ___FIX(169), ___FIX(___PROMISE_STATE_SIZE))
 ___VECTORSET(v, ___FIX(170), ___FIX(___CLO_LOWLEVEL_TRAMPOLINE_SIZE))
 ___VECTORSET(v, ___FIX(171), ___FIX(___TYPE_NAME))
 ___VECTORSET(v, ___FIX(172), ___FIX(___TYPE_FIELDS))
+#if ___GENERATIONAL_GC
 ___VECTORSET(v, ___FIX(173), ___FIX(offsetof(___global_state_struct, ___gc_store_barrier_trap)))
+#else
+___VECTORSET(v, ___FIX(173), ___FIX(0))
+#endif
+#if ___GENERATIONAL_GC && defined(___GC_SATB_STACK_BREAK_BARRIER)
 ___VECTORSET(v, ___FIX(174), ___FIX(offsetof(___global_state_struct, ___gc_satb_imm_trap)))
 ___VECTORSET(v, ___FIX(175), ___FIX(offsetof(___global_state_struct, ___gc_satb_barrier_val)))
+#else
+___VECTORSET(v, ___FIX(174), ___FIX(0))
+___VECTORSET(v, ___FIX(175), ___FIX(0))
+#endif
 ___VECTORSET(v, ___FIX(176), ___FIX(offsetof(___global_state_struct, ___round)))
 ___VECTORSET(v, ___FIX(177), ___FIX(offsetof(___processor_state_struct, type_cache[___CHAR_INPUT_PORT_TYPE_CACHE])))
 ___VECTORSET(v, ___FIX(178), ___FIX(offsetof(___processor_state_struct, type_cache[___CHAR_OUTPUT_PORT_TYPE_CACHE])))
