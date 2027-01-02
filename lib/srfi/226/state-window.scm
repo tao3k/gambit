@@ -152,18 +152,11 @@
     "___WORD *___tcf = ___BODY_AS(___ARG1, ___tSTRUCTURE);
      ___WORD ___sp = ___INT(___tcf[14]);
      if (___sp > 0) {
-       ___WORD *___sb = ___BODY_AS(___tcf[13], ___tVECTOR) + ((___sp - 1) * 9);
+       ___SCMOBJ ___wv = ___tcf[13];
+       ___WORD *___sb = ___BODY_AS(___wv, ___tVECTOR) + ((___sp - 1) * 9);
        if (___sb[0] == ___ARG2 && ___sb[1] == ___ARG3 && ___sb[3] == ___FAL && ___sb[7] == ___ARG4) {
          ___WORD_STORE_RELAXED(&___tcf[14], ___FIX(___sp - 1));
-         ___WORD_STORE_RELAXED(&___sb[0], ___FAL);
-         ___WORD_STORE_RELAXED(&___sb[1], ___FAL);
-         ___WORD_STORE_RELAXED(&___sb[2], ___FAL);
-         ___WORD_STORE_RELAXED(&___sb[3], ___FAL);
-         ___WORD_STORE_RELAXED(&___sb[4], ___FAL);
-         ___WORD_STORE_RELAXED(&___sb[5], ___FAL);
-         ___WORD_STORE_RELAXED(&___sb[6], ___FAL);
-         ___WORD_STORE_RELAXED(&___sb[7], ___FAL);
-         ___WORD_STORE_RELAXED(&___sb[8], ___FAL);
+         ___srfi226_slot_clear_range(___ps, ___wv, ___sb, 9);
          ___RESULT = ___TRU;
        } else {
          ___RESULT = ___FAL;
@@ -206,7 +199,8 @@
      ___SCMOBJ ___val = ___ARG2;
      ___WORD *___tcf = ___BODY_AS(___st, ___tSTRUCTURE);
      ___WORD ___sp = ___INT(___tcf[14]);
-     ___WORD *___sb = ___BODY_AS(___tcf[13], ___tVECTOR) + ((___sp - 1) * 9);
+     ___SCMOBJ ___wv = ___tcf[13];
+     ___WORD *___sb = ___BODY_AS(___wv, ___tVECTOR) + ((___sp - 1) * 9);
      ___SCMOBJ ___tag = ___sb[1];
      ___SCMOBJ ___ek = ___sb[3];
      ___SCMOBJ ___m  = ___sb[4];
@@ -214,15 +208,7 @@
      ___SCMOBJ ___h  = ___sb[6];
      ___SCMOBJ ___uh = ___sb[8];
      ___WORD_STORE_RELAXED(&___tcf[14], ___FIX(___sp - 1));
-     ___WORD_STORE_RELAXED(&___sb[0], ___FAL);
-     ___WORD_STORE_RELAXED(&___sb[1], ___FAL);
-     ___WORD_STORE_RELAXED(&___sb[2], ___FAL);
-     ___WORD_STORE_RELAXED(&___sb[3], ___FAL);
-     ___WORD_STORE_RELAXED(&___sb[4], ___FAL);
-     ___WORD_STORE_RELAXED(&___sb[5], ___FAL);
-     ___WORD_STORE_RELAXED(&___sb[6], ___FAL);
-     ___WORD_STORE_RELAXED(&___sb[7], ___FAL);
-     ___WORD_STORE_RELAXED(&___sb[8], ___FAL);
+     ___srfi226_slot_clear_range(___ps, ___wv, ___sb, 9);
      if (___ek == ___FAL) {
        ___RESULT = ___uh;
      } else {
@@ -232,10 +218,10 @@
        }
        if (___EXPECT_FALSE(___tcf[17] != ___FIX(0))) {
          ___WORD ___msp = ___INT(___tcf[17]);
-         ___WORD *___msb = ___BODY_AS(___tcf[16], ___tVECTOR);
+         ___SCMOBJ ___mv = ___tcf[16];
+         ___WORD *___msb = ___BODY_AS(___mv, ___tVECTOR);
          ___WORD_STORE_RELAXED(&___tcf[17], ___FIX(0));
-         for (___WORD ___mk = 0; ___mk < ___msp * 3; ___mk++)
-           ___WORD_STORE_RELAXED(&___msb[___mk], ___FAL);
+         ___srfi226_slot_clear_range(___ps, ___mv, ___msb, ___msp * 3);
        }
        if (___EXPECT_FALSE(___tcf[2] != ___m)) {
          ___GC_WRITE_BARRIER(___ps, ___st, &___tcf[2], ___m);
@@ -309,22 +295,15 @@
     "___SCMOBJ ___st = ___ARG1;
      ___WORD *___tcf = ___BODY_AS(___st, ___tSTRUCTURE);
      ___WORD ___sp = ___INT(___tcf[14]);
-     ___WORD *___sb = ___BODY_AS(___tcf[13], ___tVECTOR) + ((___sp - 1) * 9);
+     ___SCMOBJ ___wv = ___tcf[13];
+     ___WORD *___sb = ___BODY_AS(___wv, ___tVECTOR) + ((___sp - 1) * 9);
      ___SCMOBJ ___ek = ___sb[3];
      ___SCMOBJ ___m  = ___sb[4];
      ___SCMOBJ ___b  = ___sb[5];
      ___SCMOBJ ___h  = ___sb[6];
      ___SCMOBJ ___uh = ___sb[8];
      ___WORD_STORE_RELAXED(&___tcf[14], ___FIX(___sp - 1));
-     ___WORD_STORE_RELAXED(&___sb[0], ___FAL);
-     ___WORD_STORE_RELAXED(&___sb[1], ___FAL);
-     ___WORD_STORE_RELAXED(&___sb[2], ___FAL);
-     ___WORD_STORE_RELAXED(&___sb[3], ___FAL);
-     ___WORD_STORE_RELAXED(&___sb[4], ___FAL);
-     ___WORD_STORE_RELAXED(&___sb[5], ___FAL);
-     ___WORD_STORE_RELAXED(&___sb[6], ___FAL);
-     ___WORD_STORE_RELAXED(&___sb[7], ___FAL);
-     ___WORD_STORE_RELAXED(&___sb[8], ___FAL);
+     ___srfi226_slot_clear_range(___ps, ___wv, ___sb, 9);
      if (___ek == ___FAL) {
        ___RESULT = ___uh;
      } else {
@@ -334,10 +313,10 @@
        }
        if (___EXPECT_FALSE(___tcf[17] != ___FIX(0))) {
          ___WORD ___msp = ___INT(___tcf[17]);
-         ___WORD *___msb = ___BODY_AS(___tcf[16], ___tVECTOR);
+         ___SCMOBJ ___mv = ___tcf[16];
+         ___WORD *___msb = ___BODY_AS(___mv, ___tVECTOR);
          ___WORD_STORE_RELAXED(&___tcf[17], ___FIX(0));
-         for (___WORD ___mk = 0; ___mk < ___msp * 3; ___mk++)
-           ___WORD_STORE_RELAXED(&___msb[___mk], ___FAL);
+         ___srfi226_slot_clear_range(___ps, ___mv, ___msb, ___msp * 3);
        }
        if (___EXPECT_FALSE(___tcf[2] != ___m)) {
          ___GC_WRITE_BARRIER(___ps, ___st, &___tcf[2], ___m);
@@ -438,10 +417,10 @@
       "___WORD *___tcf = ___BODY_AS(___ARG1, ___tSTRUCTURE);
        ___WORD ___idx = ___INT(___ARG2);
        ___WORD ___sp = ___INT(___tcf[14]);
-       ___WORD *___sb = ___BODY_AS(___tcf[13], ___tVECTOR);
+       ___SCMOBJ ___wv = ___tcf[13];
+       ___WORD *___sb = ___BODY_AS(___wv, ___tVECTOR);
        ___WORD_STORE_RELAXED(&___tcf[14], ___FIX(___idx));
-       for (___WORD ___k = ___idx * 9; ___k < ___sp * 9; ___k++)
-         ___WORD_STORE_RELAXED(&___sb[___k], ___FAL);
+       ___srfi226_slot_clear_range(___ps, ___wv, &___sb[___idx * 9], (___sp - ___idx) * 9);
        ___RESULT = ___VOID;"
       st idx)
      (begin
@@ -524,29 +503,22 @@
                ___WORD *___new_fp;
 #ifdef ___SRFI226_HAS_ONESHOT_RECLAIM
                if (___EXT(___try_return_oneshot_fiber_cont)(___ps, ___ek, &___ra, &___new_fp)) {
+                 ___SCMOBJ ___wv = ___tcf[13];
                  ___SCMOBJ ___m = ___sb[4];
                  ___SCMOBJ ___b = ___sb[5];
                  ___SCMOBJ ___hd = ___sb[6];
                  ___WORD_STORE_RELAXED(&___tcf[14], ___FIX(___sp - 1));
-                 ___WORD_STORE_RELAXED(&___sb[0], ___FAL);
-                 ___WORD_STORE_RELAXED(&___sb[1], ___FAL);
-                 ___WORD_STORE_RELAXED(&___sb[2], ___FAL);
-                 ___WORD_STORE_RELAXED(&___sb[3], ___FAL);
-                 ___WORD_STORE_RELAXED(&___sb[4], ___FAL);
-                 ___WORD_STORE_RELAXED(&___sb[5], ___FAL);
-                 ___WORD_STORE_RELAXED(&___sb[6], ___FAL);
-                 ___WORD_STORE_RELAXED(&___sb[7], ___FAL);
-                 ___WORD_STORE_RELAXED(&___sb[8], ___FAL);
+                 ___srfi226_slot_clear_range(___ps, ___wv, ___sb, 9);
                  if (___EXPECT_FALSE(___tcf[5] != ___FAL)) {
                    ___GC_WRITE_BARRIER(___ps, ___st, &___tcf[5], ___FAL);
                    ___WORD_STORE_RELAXED(&___tcf[5], ___FAL);
                  }
                  if (___EXPECT_FALSE(___tcf[17] != ___FIX(0))) {
                    ___WORD ___msp = ___INT(___tcf[17]);
-                   ___WORD *___msb = ___BODY_AS(___tcf[16], ___tVECTOR);
+                   ___SCMOBJ ___mv = ___tcf[16];
+                   ___WORD *___msb = ___BODY_AS(___mv, ___tVECTOR);
                    ___WORD_STORE_RELAXED(&___tcf[17], ___FIX(0));
-                   for (___WORD ___mk = 0; ___mk < ___msp * 3; ___mk++)
-                     ___WORD_STORE_RELAXED(&___msb[___mk], ___FAL);
+                   ___srfi226_slot_clear_range(___ps, ___mv, ___msb, ___msp * 3);
                  }
                  if (___EXPECT_FALSE(___tcf[2] != ___m)) {
                    ___GC_WRITE_BARRIER(___ps, ___st, &___tcf[2], ___m);
@@ -631,10 +603,10 @@
       "___WORD *___tcf = ___BODY_AS(___ARG1, ___tSTRUCTURE);
        ___WORD ___idx = ___INT(___ARG2);
        ___WORD ___sp = ___INT(___tcf[14]);
-       ___WORD *___sb = ___BODY_AS(___tcf[13], ___tVECTOR);
+       ___SCMOBJ ___wv = ___tcf[13];
+       ___WORD *___sb = ___BODY_AS(___wv, ___tVECTOR);
        ___WORD_STORE_RELAXED(&___tcf[14], ___FIX(___idx));
-       for (___WORD ___k = ___idx * 9; ___k < ___sp * 9; ___k++)
-         ___WORD_STORE_RELAXED(&___sb[___k], ___FAL);
+       ___srfi226_slot_clear_range(___ps, ___wv, &___sb[___idx * 9], (___sp - ___idx) * 9);
        ___RESULT = ___VOID;"
       st idx)
      (begin
