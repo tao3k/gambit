@@ -424,7 +424,8 @@
   (let* ((code (source-code source))
          (descr (env-lookup-macro env (source-code (car code))))
          (def-syn (**macro-descr-def-syntax? descr)))
-    (if (symbol? def-syn)
+    (if (and (symbol? def-syn)
+             (not (eq? def-syn 'identifier)))
         ;; Built-in syntactic alias: only replaces head symbol on an
         ;; already-deeply-sourcified source tree; skip O(N) sourcify-deep.
         (let ((locat (source-locat source)))
