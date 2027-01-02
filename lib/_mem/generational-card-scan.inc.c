@@ -832,7 +832,8 @@ int evacuating;)
   words = ___HD_WORDS(head);
 
   if (!evacuating &&
-      ___vms->mem.gc_is_minor_ == ___GC_MODE_MINOR &&
+      (___vms->mem.gc_is_minor_ == ___GC_MODE_MINOR ||
+       ___vms->mem.gc_is_minor_ == ___GC_MODE_FULL_IMMIX) &&
       (mark & ___STILL_DIRTY_CARDS) != 0 &&
       subtype == ___sVECTOR)
     {
@@ -842,7 +843,8 @@ int evacuating;)
     }
 
   if (!evacuating &&
-      ___vms->mem.gc_is_minor_ == ___GC_MODE_MINOR &&
+      (___vms->mem.gc_is_minor_ == ___GC_MODE_MINOR ||
+       ___vms->mem.gc_is_minor_ == ___GC_MODE_FULL_IMMIX) &&
       (mark & ___STILL_DIRTY_CARDS) != 0 &&
       subtype == ___sWEAK &&
       words != ___WILL_SIZE)
@@ -856,7 +858,8 @@ int evacuating;)
     }
 
   if (!evacuating &&
-      ___vms->mem.gc_is_minor_ == ___GC_MODE_MINOR &&
+      (___vms->mem.gc_is_minor_ == ___GC_MODE_MINOR ||
+       ___vms->mem.gc_is_minor_ == ___GC_MODE_FULL_IMMIX) &&
       track_surv &&
       (mark & ___STILL_DIRTY_CARDS) == 0 &&
       gc_still_has_tail_bitmap (base, subtype, words))

@@ -175,7 +175,8 @@ ___virtual_machine_state ___vms;)
 
 #ifdef ___SINGLE_VM
   if (___vms->mem.gc_verify_heap_ >= 2 &&
-      ___vms->mem.gc_is_minor_ == ___GC_MODE_MINOR)
+      (___vms->mem.gc_is_minor_ == ___GC_MODE_MINOR ||
+       ___vms->mem.gc_is_minor_ == ___GC_MODE_FULL_IMMIX))
     {
       ___BOOL any_ovf = 0;
       for (i = 0; i < np; i++)

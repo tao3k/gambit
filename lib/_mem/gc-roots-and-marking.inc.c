@@ -800,7 +800,8 @@ ___PSDKR)
       (gc_is_minor != ___GC_MODE_FULL) &&
       (___vms->mem.minor_surv_enabled_ != 0 || ___vms->mem.nb_msections_survivor_ != 0);
     ___BOOL use_hints =
-      (gc_is_minor == ___GC_MODE_MINOR && ___vms->mem.custom_msection_alloc_ == 0);
+      ((gc_is_minor == ___GC_MODE_MINOR || gc_is_minor == ___GC_MODE_FULL_IMMIX) &&
+       ___vms->mem.custom_msection_alloc_ == 0);
     int p;
 
     if (use_hints)
