@@ -254,6 +254,12 @@ ___virtual_machine_state ___vms;)
           major_mark_seg_stack_push (___vms, &___vms->mem.major_mark_free_head_, pool, seg_id);
         }
     }
+  {
+    int gi;
+    for (gi = 0; gi < ___GC_MAJOR_GIANT_POOL_CAP; gi++)
+      ___WORD_STORE_RELEASE(&___vms->mem.major_giant_pool_[gi].state, 0);
+    ___WORD_STORE_RELEASE(&___vms->mem.major_giant_pending_, 0);
+  }
   ___WORD_STORE_RELEASE(&___vms->mem.major_mark_stack_len_atomic_, 0);
 }
 

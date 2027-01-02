@@ -515,12 +515,10 @@ ___BOOL force_contract;)
         }
       if (the_msections != 0 && the_msections->nb_sections != prev_nb_sections)
         {
-          if (the_msections->nb_sections < prev_nb_sections)
-            {
-              ___WORD_STORE_RELEASE(&___vms->mem.dirty_sec_hint_overflow_, 1);
-              ___WORD_STORE_RELEASE(&___vms->mem.post_snap_sec_hint_overflow_, 1);
-              ___WORD_STORE_RELEASE(&___vms->mem.weak_sec_hint_overflow_, 1);
-            }
+          /* `gc_compact_all_mature_hint_tables_vmstate` already evicted dead
+           * mature sections above, and `adjust_msections` strictly trims unused
+           * young-tail sections (`gc_gen == 0`) above `retained_ms_now`, so
+           * mature hint tables remain intact without spurious overflow=1. */
           gc_ensure_dirty_sec_hint_cap_vmstate (___vms, the_msections->nb_sections);
           gc_refresh_young_head (___vms);
           gc_radix_rebuild (___vms);

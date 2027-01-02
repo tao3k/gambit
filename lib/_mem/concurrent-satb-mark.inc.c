@@ -54,7 +54,9 @@ ___SCMOBJ obj;)
 
             if (___vms->mem.custom_msection_alloc_ == 0)
               {
-                head = ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, hdr_ptr));
+                head = (___vms->processor_count <= 1 || ___vms->mem.major_stw_single_worker_ != 0)
+                  ? *hdr_ptr
+                  : ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, hdr_ptr));
                 have_head = 1;
                 if (___TESTTYPE(head, ___FORW))
                   return;
@@ -73,6 +75,8 @@ ___SCMOBJ obj;)
               {
                 ___WORD *half_base;
                 ___SIZE_TS off;
+                ___BOOL is_single =
+                  (___vms->processor_count <= 1 || ___vms->mem.major_stw_single_worker_ != 0);
 
                 if (sec->gc_gen != 1 || sec->major_mark_epoch != ___vms->mem.major_epoch_)
                   return;
@@ -85,7 +89,7 @@ ___SCMOBJ obj;)
                 if (off >= sec->major_snapshot_words)
                   return;
 
-                if (___vms->processor_count <= 1)
+                if (is_single)
                   {
                     if (!gc_major_mark_bit_set_single (sec, off))
                       return;
@@ -97,11 +101,13 @@ ___SCMOBJ obj;)
                   }
 
                 if (!have_head)
-                  head = ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, hdr_ptr));
+                  head = is_single
+                    ? *hdr_ptr
+                    : ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, hdr_ptr));
                 if (!___TESTTYPE(head, ___FORW) &&
                     ___HD_TYP(head) == ___MOVABLE1)
                   {
-                    gc_major_mark_record_live_span (sec, off, head, ___vms->processor_count <= 1);
+                    gc_major_mark_record_live_span (sec, off, head, is_single);
                     if (___subtype_has_scmobj_ptrs(___HD_SUBTYPE(head)))
                       major_local_push (___ps, obj);
                   }
@@ -360,6 +366,213 @@ ___WORD cf;)
 
   if (___MEM_ALLOCATED(cf))
     major_mark_obj (___vms, ___ps, cf);
+}
+
+/*
+ * Lock-free chunked parallel scanning for giant pure-pointer arrays (>= 4,096
+ * words) during both off-STW Concurrent SATB marking and STW Full Immix / Remark.
+ * Eliminates single-mutator multi-hundred-millisecond freezes on 10M-100M node
+ * vectors while letting all active SMP cores scan giant roots in parallel.
+ *
+ * Quiescence invariant:
+ *   - Enqueue adds +n_chunks to major_mark_quiescence_ and +1 to major_giant_pending_
+ *     strictly BEFORE publishing slot->state = 2 (RELEASE).
+ *   - Each chunk flushes discovered children into major_mark_work_head_ (+k to
+ *     major_mark_quiescence_) strictly BEFORE releasing its -1 chunk credit.
+ *   - The last finishing chunk (prev_rem == 1) clears slot->state = 0 and decrements
+ *     major_giant_pending_ strictly BEFORE releasing its -1 quiescence credit.
+ */
+static ___BOOL major_giant_try_enqueue
+   ___P((___virtual_machine_state ___vms,
+         ___SCMOBJ obj,
+         ___WORD head,
+         ___SIZE_TS words),
+        (___vms,
+         obj,
+         head,
+         words)
+___virtual_machine_state ___vms;
+___SCMOBJ obj;
+___WORD head;
+___SIZE_TS words;)
+{
+  int gi;
+  ___WORD n_chunks;
+
+  if (words < ___GC_MAJOR_GIANT_ARRAY_MIN_WORDS)
+    return 0;
+
+  n_chunks = ___CAST(___WORD, (words + ___GC_MAJOR_GIANT_ARRAY_CHUNK - 1) / ___GC_MAJOR_GIANT_ARRAY_CHUNK);
+  for (gi = 0; gi < ___GC_MAJOR_GIANT_POOL_CAP; gi++)
+    {
+      ___gc_major_giant_slot *slot = &___vms->mem.major_giant_pool_[gi];
+      if (___WORD_LOAD_RELAXED(&slot->state) != 0)
+        continue;
+#ifndef ___SINGLE_THREADED_VMS
+      if (___COMPARE_AND_SWAP_WORD(&slot->state, 0, 1) != 0)
+        continue;
+#else
+      slot->state = 1;
+#endif
+      slot->obj = obj;
+      slot->head = head;
+      slot->words = words;
+      slot->total_chunks = n_chunks;
+      slot->next_chunk = 0;
+      slot->rem_chunks = n_chunks;
+#ifndef ___SINGLE_THREADED_VMS
+      ___WORD_FETCH_ADD_ACQ_REL(&___vms->mem.major_mark_quiescence_, n_chunks);
+      ___WORD_FETCH_ADD_ACQ_REL(&___vms->mem.major_giant_pending_, 1);
+#else
+      ___vms->mem.major_mark_quiescence_ += n_chunks;
+      ___vms->mem.major_giant_pending_++;
+#endif
+      ___WORD_STORE_RELEASE(&slot->state, 2);
+      return 1;
+    }
+  return 0;
+}
+
+
+___HIDDEN ___BOOL major_giant_scan_one_chunk
+   ___P((___virtual_machine_state ___vms,
+         ___processor_state ___ps,
+         ___BOOL is_concurrent),
+        (___vms,
+         ___ps,
+         is_concurrent)
+___virtual_machine_state ___vms;
+___processor_state ___ps;
+___BOOL is_concurrent;)
+{
+  int start_gi;
+  int step;
+
+  if (___WORD_LOAD_ACQUIRE(&___vms->mem.major_giant_pending_) <= 0)
+    return 0;
+
+  start_gi = (___PROCESSOR_ID(___ps, ___vms) * 7) & (___GC_MAJOR_GIANT_POOL_CAP - 1);
+  for (step = 0; step < ___GC_MAJOR_GIANT_POOL_CAP; step++)
+    {
+      int gi = (start_gi + step) & (___GC_MAJOR_GIANT_POOL_CAP - 1);
+      ___gc_major_giant_slot *slot = &___vms->mem.major_giant_pool_[gi];
+      ___WORD total;
+      ___WORD c;
+
+      if (___WORD_LOAD_ACQUIRE(&slot->state) != 2)
+        continue;
+      total = slot->total_chunks;
+      if (___WORD_LOAD_RELAXED(&slot->next_chunk) >= total)
+        continue;
+#ifndef ___SINGLE_THREADED_VMS
+      c = ___WORD_FETCH_ADD_ACQ_REL(&slot->next_chunk, 1);
+#else
+      c = slot->next_chunk++;
+#endif
+      if (c >= total)
+        continue;
+
+      {
+        ___SCMOBJ obj = slot->obj;
+        ___WORD head = slot->head;
+        ___SIZE_TS words = slot->words;
+        ___WORD *body = ___BODY0(obj);
+        ___WORD *hdr_ptr = body - 1;
+        ___SIZE_TS lo = ___CAST(___SIZE_TS, c) * ___GC_MAJOR_GIANT_ARRAY_CHUNK;
+        ___SIZE_TS hi = lo + ___GC_MAJOR_GIANT_ARRAY_CHUNK;
+        ___BOOL track_evac =
+          (___GC_ATOMIC_LOAD_RELAXED(&___vms->mem.evac_tracked_state_) != 0 &&
+           ___vms->mem.custom_msection_alloc_ == 0);
+        ___msection *src_evac_sec = 0;
+        ___BOOL src_evac_still = 0;
+        ___SIZE_TS i;
+        ___WORD prev_rem;
+
+        if (hi > words)
+          hi = words;
+
+        if (___EXPECT_FALSE(track_evac))
+          {
+            int src_typ = ___HD_TYP(head);
+            if (src_typ == ___MOVABLE1)
+              src_evac_sec = ___CAST(___msection*,
+                ___CAST(___UWORD, hdr_ptr) & ~___GC_MSECTION_ALIGN_MASK);
+            else if (src_typ == ___STILL)
+              src_evac_still = 1;
+            else
+              track_evac = 0;
+          }
+
+        if (is_concurrent)
+          {
+            ___WORD cur_head = ___WORD_LOAD_ACQUIRE(___CAST(___VOLATILE ___WORD*, hdr_ptr));
+            if (!___TESTTYPE(cur_head, ___FORW))
+              {
+                ___SIZE_TS cur_words = ___HD_WORDS(cur_head);
+                if (cur_words < words)
+                  words = cur_words;
+                if (hi > words)
+                  hi = words;
+                head = cur_head;
+                for (i = lo; i < hi; i++)
+                  {
+                    if (!major_scan_slot (___vms, ___ps, hdr_ptr, &head, &words, &body[i], 1,
+                                          track_evac, src_evac_sec, src_evac_still))
+                      break;
+                    if (hi > words)
+                      hi = words;
+                  }
+              }
+          }
+        else if (___EXPECT_FALSE(track_evac))
+          {
+            for (i = lo; i < hi; i++)
+              {
+                ___SCMOBJ val = body[i];
+                if (___MEM_ALLOCATED(val))
+                  {
+                    major_record_evac_edge (___vms, val, src_evac_sec, src_evac_still);
+                    major_mark_obj (___vms, ___ps, val);
+                  }
+              }
+          }
+        else
+          {
+            for (i = lo; i < hi; i++)
+              {
+                ___SCMOBJ val = body[i];
+                if (___MEM_ALLOCATED(val))
+                  major_mark_obj (___vms, ___ps, val);
+              }
+          }
+
+        /* Flush all discovered children (+k to quiescence) strictly BEFORE
+         * freeing slot / releasing our -1 chunk quiescence credit. */
+        if (___ps->mem.major_mark_local_idx_ > 0)
+          major_flush_local_mark_buf (___ps);
+
+#ifndef ___SINGLE_THREADED_VMS
+        prev_rem = ___WORD_FETCH_ADD_ACQ_REL(&slot->rem_chunks, -1);
+        if (prev_rem == 1)
+          {
+            ___WORD_STORE_RELEASE(&slot->state, 0);
+            ___WORD_FETCH_ADD_ACQ_REL(&___vms->mem.major_giant_pending_, -1);
+          }
+        ___WORD_FETCH_ADD_ACQ_REL(&___vms->mem.major_mark_quiescence_, -1);
+#else
+        prev_rem = slot->rem_chunks--;
+        if (prev_rem == 1)
+          {
+            slot->state = 0;
+            ___vms->mem.major_giant_pending_--;
+          }
+        ___vms->mem.major_mark_quiescence_--;
+#endif
+      }
+      return 1;
+    }
+
+  return 0;
 }
 
 
@@ -621,6 +834,11 @@ ___BOOL is_concurrent;)
       break;
 
     default:
+      if (___EXPECT_FALSE(words >= ___GC_MAJOR_GIANT_ARRAY_MIN_WORDS) &&
+          (is_concurrent || ___vms->mem.major_stw_single_worker_ == 0) &&
+          subtype_is_pure_pointer_array (subtype) &&
+          major_giant_try_enqueue (___vms, obj, head, words))
+        return;
       for (i = 0; i < words; i++)
         if (!major_scan_slot (___vms, ___ps, hdr_ptr, &head, &words, &body[i], is_concurrent,
                               track_evac, src_evac_sec, src_evac_still))
@@ -669,12 +887,43 @@ ___processor_state ___ps; unsigned int budget; ___BOOL is_concurrent;)
 
       if (___ps->mem.major_mark_local_idx_ == 0)
         {
+          /* DFS mark-stack backpressure: claim the next 4K giant-array chunk
+           * only when our local buffer is empty and global queued depth is
+           * below 4,096 objects, keeping peak mark-stack RAM O(1) (~64 KiB)
+           * and children hot in cache even on 100M-node graphs. */
+          if (___WORD_LOAD_ACQUIRE(&___vms->mem.major_giant_pending_) > 0 &&
+              ___WORD_LOAD_RELAXED(&___vms->mem.major_mark_stack_len_atomic_) <
+                ___CAST(___WORD, ___GC_MARK_SEG_CAP << 4) &&
+              major_giant_scan_one_chunk (___vms, ___ps, is_concurrent))
+            {
+              scanned += 256u;
+#ifndef ___SINGLE_THREADED_VMS
+              if (is_concurrent &&
+                  ___WORD_LOAD_RELAXED(&___ps->intr_flag[___INTR_SYNC_OP]) != ___FIX(0))
+                break;
+#endif
+              continue;
+            }
+
           n = major_mark_stack_pop_batch_ex (___vms,
                                              ___ps->mem.major_mark_local_buf_,
                                              ___GC_MARK_SEG_CAP,
                                              !active);
           if (n == 0)
-            break;
+            {
+              if (___WORD_LOAD_ACQUIRE(&___vms->mem.major_giant_pending_) > 0 &&
+                  major_giant_scan_one_chunk (___vms, ___ps, is_concurrent))
+                {
+                  scanned += 256u;
+#ifndef ___SINGLE_THREADED_VMS
+                  if (is_concurrent &&
+                      ___WORD_LOAD_RELAXED(&___ps->intr_flag[___INTR_SYNC_OP]) != ___FIX(0))
+                    break;
+#endif
+                  continue;
+                }
+              break;
+            }
           ___ps->mem.major_mark_local_idx_ = n;
           active = 1;
         }

@@ -660,15 +660,40 @@ ___virtual_machine_state ___vms;)
   int i;
   int quar_count = 0;
 
-  /* Reset and build the 128-byte L1-resident Young/Survivor/YoungStill Bloom
-   * filter for ___GC_MODE_MINOR (skipping mature/perm/mature-still DRAM loads). */
+  /* Reset and build the 8192-bit (1 KiB) L1-resident Young/Survivor/YoungStill/Evac
+   * Bloom filter for Minor, Full-Immix prefix, and Minor-Evac (skipping pinned
+   * mature/perm/mature-still DRAM header loads). */
   ___vms->mem.minor_bloom_ready_ = 0;
   ___BOOL build_minor_bloom =
-    (___vms->mem.gc_is_minor_ == ___GC_MODE_MINOR &&
+    ((___vms->mem.gc_is_minor_ == ___GC_MODE_MINOR ||
+      ___vms->mem.gc_is_minor_ == ___GC_MODE_FULL_IMMIX ||
+      ___vms->mem.gc_is_minor_ == ___GC_MODE_MINOR_EVAC) &&
      ___vms->mem.custom_msection_alloc_ == 0);
   if (build_minor_bloom)
     {
-      ___gc_atomic_u64_zero_array (___vms->mem.minor_young_bloom_, 16);
+      ___gc_atomic_u64_zero_array (___vms->mem.minor_young_bloom_, ___GC_MINOR_BLOOM_WORDS);
+      if (___vms->mem.gc_is_minor_ == ___GC_MODE_MINOR_EVAC)
+        {
+          if (___vms->mem.evac_active_overflow_ == 0)
+            {
+              int ek;
+              for (ek = 0; ek < ___vms->mem.evac_active_count_; ek++)
+                if (___vms->mem.evac_active_batch_[ek] != 0)
+                  gc_minor_bloom_insert (___vms, ___CAST(___UWORD, ___vms->mem.evac_active_batch_[ek]));
+            }
+          else if (___vms->mem.the_msections_ != 0)
+            {
+              int rem = ___vms->mem.nb_msections_mature_;
+              ___msection *es = ___vms->mem.the_msections_->head;
+              while (rem > 0 && es != 0)
+                {
+                  if (___U8_LOAD_ACQUIRE(&es->gc_role) == 5)
+                    gc_minor_bloom_insert (___vms, ___CAST(___UWORD, es));
+                  es = es->next;
+                  rem--;
+                }
+            }
+        }
       {
         int ys_cnt = 0;
         for (i = 0; i < np; i++)
@@ -760,7 +785,9 @@ ___virtual_machine_state ___vms;)
         (is_evac && ___vms->mem.evac_use_inbound_remset_ != 0 &&
          ___WORD_LOAD_ACQUIRE(&___vms->mem.evac_inbound_overflow_) == 0);
       ___BOOL use_hints =
-        (___vms->mem.gc_is_minor_ == ___GC_MODE_MINOR || is_tracked_evac) &&
+        (___vms->mem.gc_is_minor_ == ___GC_MODE_MINOR ||
+         ___vms->mem.gc_is_minor_ == ___GC_MODE_FULL_IMMIX ||
+         is_tracked_evac) &&
         (___WORD_LOAD_ACQUIRE(&___vms->mem.dirty_sec_hint_overflow_) == 0);
       ___WORD raw_cnt = ___WORD_LOAD_ACQUIRE(&___vms->mem.dirty_sec_hint_count_);
       if (raw_cnt > ___vms->mem.dirty_sec_hint_cap_ ||
@@ -797,6 +824,7 @@ ___virtual_machine_state ___vms;)
             }
           ___vms->mem.dirty_sec_scan_count_ = out_n;
           ___vms->mem.dirty_sec_scan_overflow_ = 0;
+          ___WORD_STORE_RELEASE(&___vms->mem.dirty_sec_scan_cursor_, 0);
           if (is_tracked_evac)
             gc_prepare_tracked_evac_scan_bounds_vmstate (___vms);
         }
@@ -839,6 +867,7 @@ ___virtual_machine_state ___vms;)
             }
           ___vms->mem.dirty_sec_scan_count_ = 0;
           ___vms->mem.dirty_sec_scan_overflow_ = 1;
+          ___WORD_STORE_RELEASE(&___vms->mem.dirty_sec_scan_cursor_, 0);
         }
     }
   else
@@ -847,6 +876,7 @@ ___virtual_machine_state ___vms;)
       ___WORD_STORE_RELEASE(&___vms->mem.dirty_sec_hint_overflow_, 0);
       ___vms->mem.dirty_sec_scan_count_ = 0;
       ___vms->mem.dirty_sec_scan_overflow_ = 0;
+      ___WORD_STORE_RELEASE(&___vms->mem.dirty_sec_scan_cursor_, 0);
     }
 
   /* Flip only young-tail sections; mature prefix stays untouched in place.
